@@ -5,12 +5,6 @@ import {
   isMeasurementUnit,
   isMeasurementUnitState,
 } from '@genoffice/ui/measurement'
-import {
-  AI_MEDIA_PROVIDERS,
-  AI_PROVIDERS,
-  AI_SEARCH_PROVIDERS,
-  getProviderAdapter,
-} from '@genoffice/ai-provider/browser'
 import type { AiSettings, CodexModelCatalog } from '@genoffice/ai-provider/browser'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import type { UpdateUiState } from '../shared/update-api'
@@ -695,17 +689,7 @@ const homeApi: HomeApi = {
     await ipcRenderer.invoke('ai:set-settings', settings)
   },
   getAiProviders() {
-    return AI_PROVIDERS.map((meta) => {
-      let defaultBaseUrl = ''
-      // genspark routes by model and custom has no default — both stay ''
-      if (meta.id !== 'genspark' && !meta.needsBaseUrl && !meta.needsCliPath) {
-        defaultBaseUrl = getProviderAdapter(meta.id).resolveEndpoint({
-          apiKey: '',
-          model: meta.defaultModel,
-        }).baseUrl
-      }
-      return { ...meta, defaultBaseUrl }
-    })
+    return []
   },
   async getCodexModels(cliPath) {
     return (await ipcRenderer.invoke('ai:codex-models', cliPath)) as CodexModelCatalog
@@ -729,10 +713,10 @@ const homeApi: HomeApi = {
       : { ok: false, error: typeof raw.error === 'string' ? raw.error : 'Connection failed' }
   },
   getAiMediaProviders() {
-    return AI_MEDIA_PROVIDERS
+    return []
   },
   getAiSearchProviders() {
-    return AI_SEARCH_PROVIDERS
+    return []
   },
   async testAiSearchSettings(input) {
     const raw = ((await ipcRenderer.invoke('ai:search-test', input)) ?? {}) as {

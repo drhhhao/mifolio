@@ -6,6 +6,7 @@ import {
   sameAiPanelPrefs,
   type AiPanelPrefs,
 } from './ai-panel-prefs'
+import { BUILTIN_AI_ENABLED } from './builtin-ai'
 
 let current: AiPanelPrefs = DEFAULT_AI_PANEL_PREFS
 const listeners = new Set<() => void>()
@@ -48,6 +49,7 @@ export function aiPanelWidthAtPointer(clientX: number): number {
  * the shell prefs have been applied (the apps await them before first render).
  */
 export function aiPanelInitiallyOpen(storageKey: string): boolean {
+  if (!BUILTIN_AI_ENABLED) return false
   if (!current.showAiSidebar) return false
   if (!current.openInNewDocs) return false
   return localStorage.getItem(storageKey) !== '0'
@@ -81,7 +83,8 @@ export function useAiPanelPrefs(): AiPanelPrefs {
  * turning the switch back on leaves the panel closed rather than resurrecting it.
  */
 export function useAiSidebarEnabled(setOpen: (open: boolean) => void): boolean {
-  const enabled = useAiPanelPrefs().showAiSidebar
+  const prefEnabled = useAiPanelPrefs().showAiSidebar
+  const enabled = BUILTIN_AI_ENABLED && prefEnabled
   useEffect(() => {
     if (!enabled) setOpen(false)
   }, [enabled, setOpen])

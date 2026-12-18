@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./atomic-write": "./src/atomic-write.ts",
+    "./builtin-ai": "./src/builtin-ai.ts",
     "./copy-file": "./src/copy-file.ts",
     "./disk-watch": "./src/disk-watch.ts",
     "./external-sync-bus": "./src/external-sync-bus.ts",

@@ -249,3 +249,4 @@ export {
   type ExternalSyncEventKind,
   type ExternalSyncHostHandlers,
 } from './external-sync-bus'
+export { BUILTIN_AI_ENABLED } from './builtin-ai'

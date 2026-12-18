@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./ai-panel-prefs": "./src/ai-panel-prefs.ts",
+    "./builtin-ai": "./src/builtin-ai.ts",
     "./command-key": "./src/command-key.ts",
     "./ribbon-fit-motion": "./src/ribbon-fit-motion.ts",
     "./font-list": "./src/font-list.ts",

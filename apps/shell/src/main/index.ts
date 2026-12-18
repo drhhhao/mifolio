@@ -32,7 +32,6 @@ import {
 import type { MenuItemConstructorOptions, NativeImage, Rectangle, WebContents } from 'electron'
 import { atomicCopyFile, atomicWriteFile } from './atomic-write'
 import { openTrash } from './trash'
-import { registerAiNamingIpc } from './ai-naming-service'
 import { tabStripOverlay } from './title-bar-overlay'
 import { shellWindowBackground } from './window-background'
 import {
@@ -145,7 +144,6 @@ import { controlHandler, gotoTabTarget, parseOpenPage } from './control-handlers
 import { installCliLinkBestEffort } from './cli-link'
 import { createDefaultAppService, execFileRunner } from './default-app'
 import { registerIntegrationsIpc } from './integrations-ipc'
-import { makeUserCliRunner, registerUserSkillsIpc } from './user-cli'
 import {
   ANALYTICS_ENABLED_KEY,
   analyticsEnabledFrom,
@@ -155,8 +153,6 @@ import {
   markAnalyticsFirstLaunchSent,
 } from './analytics'
 import type { Analytics, AnalyticsKeys } from './analytics'
-import { resolveGskAppId } from './gsk-app-id'
-import { setGskAppId } from '@genoffice/ai-provider'
 import {
   LAST_RUN_VERSION_KEY,
   STAR_PROMPT_KEY,
@@ -169,23 +165,8 @@ import {
   withResolved,
   withShown,
 } from './star-prompt'
-import {
-  clearCloudProjectsStore,
-  cloudProjectExternalUrl,
-  readCloudProjectsStore,
-  syncCloudProjects,
-} from './cloud-projects'
 import { handleDroppedFiles, unsupportedDropMessage } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
-import {
-  genofficeLogout,
-  gskLoginInfo,
-  loadGenofficeAuth,
-  setGenofficeLoginSuccessListener,
-  setGskProxyUrl,
-  startGenofficeLogin,
-  watchGskApiKey,
-} from '@genoffice/ai-search'
 
 import {
   buildDocsMenu,
@@ -200,8 +181,6 @@ import {
   removeStarredFiles,
   addStarredFiles,
   replaceRecentFile,
-  registerAiIpc,
-  registerProjectIpc,
   setStarredGroup,
   toggleStarredFile,
   registerDocsIpc,
@@ -210,14 +189,10 @@ import {
   setDocsMenuDecorator,
   setDocsMenuGate,
   setDocsShellHooks,
-  createAiDocument,
-  projectFilePaths,
-  projectFileRenamed,
   setDocsHostWindowHook,
   setDocsShellWindow,
   setDocsFileSavedHook,
   setDocsFileOpenedHook,
-  setSessionPathResolver,
   defaultSaveDir,
   uniquePathIn,
   authorizeMcpDocWrite,
@@ -254,7 +229,6 @@ import {
   hasActiveQueuedWorkbook,
   installSheetsMenu,
   markSheetsShuttingDown,
-  resolveSheetsSessionPath,
   markSheetsUnsavedNew,
   markSheetsUntitledPath,
   pendingUnsavedNewRecoveries,
@@ -341,7 +315,6 @@ import {
   setHtmlProvisionalTitleHook,
 } from '../../../html/src/main/html-main'
 import type {
-  AccountLoginEvent,
   AutoSaveDefault,
   AuthorNameSetting,
   FolderListing,
@@ -357,16 +330,10 @@ import type {
   UiTheme,
   FileSearchPage,
   FileSearchQuery,
-  FileSearchRerank,
-  FileSearchSettings,
 } from '../shared/home-api'
 import { CSV_IMPORT_LIMIT_CHOICES_MB, HOME_CHANNELS } from '../shared/home-api'
 import { csvImportLimitMb } from './csv-import-limit'
-import {
-  normalizeAiPanelPrefs,
-  sameAiPanelPrefs,
-  type AiPanelPrefs,
-} from '@genoffice/ui/ai-panel-prefs'
+import { DEFAULT_AI_PANEL_PREFS, type AiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
 import {
   MEASUREMENT_UNIT_CHANNELS,
   defaultMeasurementUnit,
@@ -421,17 +388,6 @@ import {
 import extractWorkerPath from './file-index/extract-worker?modulePath'
 import { FileIndexer } from './file-index/indexer'
 import { FileIndexStore } from './file-index/store'
-import { normalizeFileSearchSettings, probeDecision, SearchReranker } from './file-index/rerank'
-import {
-  createKnowledgeDocument,
-  listKnowledgeFiles,
-  parseKbCreateRequest,
-  readKnowledgeFilePage,
-  searchKnowledgeBase,
-} from './knowledge-base'
-import { createFileViaCli } from './mcp/headless-cli'
-import { homeCliContext, runHomeCli, type HomeCliDeps } from './home-cli'
-import { sanitizeFileBase } from './mcp/tools/document-tools'
 import { runHeadlessExport, type HeadlessExporters } from './headless-export'
 import { tabKeyAction } from './tab-keys'
 import { TabManager } from './tab-manager'
@@ -456,7 +412,6 @@ import {
   closeDetachedWithoutPrompt,
   describeDetachedWebContents,
   createDetachedEditorWindow,
-  detachedFileForWebContents,
   detachedFilePaths,
   detachedOpenDocuments,
   detachedRenameFile,
@@ -612,9 +567,6 @@ configureSheetsRuntime({
   rendererFile: join(SHEETS_OUT, 'renderer', 'index.html'),
   sidecarPath: SIDECAR_BIN,
   openGeneratedPath: (path) => openGeneratedDocument(path),
-  // The sheets AI's create_document (docx/pdf/md) funnels into the docs-owned
-  // creation flow, like the pdf app below.
-  createDocument: createAiDocument,
 })
 const OBJECT_PREVIEW_TIMEOUT_MS = 45_000
 const objectPreviewDeps: ObjectPreviewDeps = {
@@ -651,14 +603,12 @@ configureSlidesRuntime({
   rendererFilePath: join(SLIDES_OUT, 'renderer', 'index.html'),
   openGeneratedPath: (path) => openGeneratedDocument(path),
   renderObjectPreview: (bytes, ext) => renderObjectPreview(bytes, ext, objectPreviewDeps),
-  createDocument: createAiDocument,
 })
 configurePdfRuntime({
   preloadPath: join(PDF_OUT, 'preload', 'index.js'),
   rendererUrl: process.env.PDF_RENDERER_URL,
   rendererFile: join(PDF_OUT, 'renderer', 'index.html'),
   openGeneratedPath: (path) => openGeneratedDocument(path),
-  createDocument: createAiDocument,
 })
 configureMarkdownRuntime({
   preloadPath: join(MARKDOWN_OUT, 'preload', 'index.js'),
@@ -683,7 +633,6 @@ const APP_SETTINGS_PATH = () => join(app.getPath('userData'), 'app-settings.json
 const OPEN_DOCUMENTS_PATH = () => join(app.getPath('userData'), OPEN_DOCUMENTS_FILE)
 /** only the instance holding the single-instance lock may write or remove the registry */
 let ownsOpenDocumentsRegistry = false
-let stopAuthWatch: (() => void) | null = null
 let workspaceSidebar: WorkspaceSidebarController | null = null
 let externalSync: ExternalSyncController | null = null
 const publishOpenDocumentsIfOwner = (paths: readonly string[], dirtyPaths?: readonly string[]) => {
@@ -823,20 +772,11 @@ function tabSleepEnabled(): boolean {
   return cachedTabSleepEnabled
 }
 
-let cachedAiPanelPrefs: AiPanelPrefs | null = null
-function currentAiPanelPrefs(): AiPanelPrefs {
-  if (cachedAiPanelPrefs) return cachedAiPanelPrefs
-  const saved = readAppSettings(APP_SETTINGS_PATH())
-  cachedAiPanelPrefs = normalizeAiPanelPrefs({
-    side: saved.aiPanelSide,
-    fontSize: saved.aiPanelFontSize,
-    customFontSize: saved.aiPanelCustomFontSize,
-    spellcheck: saved.aiPanelSpellcheck,
-    openInNewDocs: saved.aiPanelOpenInNewDocs,
-    showAiSidebar: saved.aiPanelShowSidebar,
-    showAiAskTrigger: saved.aiPanelShowAskTrigger,
-  })
-  return cachedAiPanelPrefs
+const DISABLED_AI_PANEL_PREFS: AiPanelPrefs = {
+  ...DEFAULT_AI_PANEL_PREFS,
+  openInNewDocs: false,
+  showAiSidebar: false,
+  showAiAskTrigger: false,
 }
 
 // ---- anonymous usage analytics (see src/main/analytics.ts) ----
@@ -905,16 +845,6 @@ function initAnalytics(): void {
     // analytics must never block startup
   }
 }
-
-// ---- first-run onboarding ----
-// The GenTeam community page opened from the onboarding's second slide.
-// Stable short link served by the genoffice.ai site; it 302s to the tokened
-// invite link, which stays out of this repo and rotates server-side.
-const GENTEAM_URL = 'https://genoffice.ai/join'
-
-// Genspark credit-usage page opened from the account menu's credits row.
-// Kept main-side so the renderer never supplies the URL.
-const CREDIT_USAGE_URL = 'https://www.genspark.ai/credit-usage'
 
 // ---- "star us on GitHub" prompt (see star-prompt.ts for the rules) ----
 
@@ -4395,12 +4325,11 @@ function applyPendingDir(wcId: number, filePath: string): string {
 
 /**
  * Everything that keys on a file path follows a rename/move: recents, stars,
- * the AI chat history (project-store), the slides start-screen list and any
- * open tab (which re-grants the new path and refreshes its title).
+ * the slides start-screen list and any open tab (which re-grants the new path
+ * and refreshes its title).
  */
 function afterFileMoved(oldPath: string, newPath: string): void {
   replaceRecentFile(oldPath, newPath)
-  projectFileRenamed(oldPath, newPath)
   if (/\.pptx$/i.test(newPath)) void replaceSlidesRecentFile(oldPath, newPath)
   const affected = tabManager?.renameTabFile(oldPath, newPath) ?? []
   const detachedAffected = detachedRenameFile(oldPath, newPath)
@@ -4420,7 +4349,6 @@ function trackedFilesUnder(dir: string): string[] {
   return pathsUnder(dir, [
     ...readRecentFiles(),
     ...readStarredFiles(),
-    ...projectFilePaths(),
     ...readSlidesRecentFiles(),
     ...(tabManager?.openFilePaths() ?? []),
     ...detachedFilePaths(),
@@ -4441,7 +4369,6 @@ function fileTargetSources(): FileTargetSources {
     trackedPaths: [
       ...readRecentFiles(),
       ...readStarredFiles(),
-      ...projectFilePaths(),
       ...readSlidesRecentFiles(),
       ...(tabManager?.openFilePaths() ?? []),
       ...detachedFilePaths(),
@@ -4458,11 +4385,6 @@ const folderWatchers = new Map<string, FolderWatcher>()
 
 let fileIndexStore: FileIndexStore | null = null
 let fileIndexer: FileIndexer | null = null
-let searchReranker: SearchReranker | null = null
-
-function readFileSearchSettings(): FileSearchSettings {
-  return normalizeFileSearchSettings(readAppSettings(APP_SETTINGS_PATH()).fileSearch)
-}
 
 /** the search index lives in userData and follows the save folder plus recents/starred */
 function ensureFileIndexer(): FileIndexer | null {
@@ -5031,7 +4953,6 @@ function createShellWindow(): void {
     manager.setTabFileFor(wc.id, newPath)
     detachedSetFileFor(wc.id, newPath)
     replaceRecentFile(oldPath, newPath)
-    projectFileRenamed(oldPath, newPath)
   })
   // markdown "convert & open in Docs" → route the fresh .docx to a docs tab
   setMarkdownDocxExportedHook((path) => {
@@ -5559,55 +5480,6 @@ function statEntries(paths: string[]): Promise<RecentEntry[]> {
 }
 
 function registerHomeIpc(): void {
-  // signed-in means GenOffice's own device-code login; the shared gsk CLI key
-  // is only a silent fallback, deliberately not shown here to nudge users onto our key
-  ipcMain.handle(HOME_CHANNELS.accountStatus, async () => {
-    if (!loadGenofficeAuth()) return { loggedIn: false }
-    await proxyBootstrap
-    const info = await gskLoginInfo()
-    if (info) return { loggedIn: true, email: info.email, creditBalance: info.creditBalance }
-    // login-info answering 401 drops an expired key: report signed-out right away
-    return { loggedIn: !!loadGenofficeAuth() }
-  })
-
-  // login progress is streamed to the requesting renderer; the auth URL is
-  // kept main-side so the "open manually" rescue never opens a renderer-supplied URL
-  let pendingLoginUrl = ''
-  ipcMain.handle(HOME_CHANNELS.accountLogin, async (event) => {
-    analytics.track('login_click')
-    const sender = event.sender
-    pendingLoginUrl = ''
-    await proxyBootstrap
-    const send = (payload: AccountLoginEvent) => {
-      if (!sender.isDestroyed()) sender.send(HOME_CHANNELS.accountLoginEvent, payload)
-    }
-    // open the browser on the first url event only; later events refresh the rescue URL
-    let opened = false
-    const launched = startGenofficeLogin((progress) => {
-      if (progress.url) {
-        pendingLoginUrl = progress.url
-        if (!opened) {
-          opened = true
-          void shell.openExternal(progress.url)
-        }
-      }
-      if (progress.phase === 'success') analytics.track('login_success')
-      send(progress)
-    })
-    if (launched) send({ phase: 'launched' })
-    return launched
-  })
-
-  ipcMain.handle(HOME_CHANNELS.accountLoginOpenUrl, () => {
-    if (pendingLoginUrl) void shell.openExternal(pendingLoginUrl)
-  })
-
-  ipcMain.handle(HOME_CHANNELS.accountLogout, async () => {
-    await genofficeLogout()
-    // the cloud projects cache belongs to the account that just signed out
-    clearCloudProjectsStore(cloudProjectsStorePath())
-  })
-
   ipcMain.handle(HOME_CHANNELS.getAppVersion, (): string => app.getVersion())
 
   ipcMain.handle(HOME_CHANNELS.recents, (_event, query: unknown): Promise<RecentPage> =>
@@ -5635,143 +5507,6 @@ function registerHomeIpc(): void {
       index: indexer.progress(),
     }
   })
-
-  // Knowledge-base channel: the AI-side read access to the reader's starred
-  // files (docs wires these into its panel; see knowledge-base.ts). Path
-  // arguments are validated against the starred set — a corpus file is the
-  // only thing a knowledge tool may read.
-  ipcMain.handle('kb:list', (): unknown => listKnowledgeFiles(readStarredFiles()))
-
-  ipcMain.handle('kb:search', (_event, raw: unknown): unknown => {
-    const query = (raw && typeof raw === 'object' ? raw : {}) as { q?: unknown; limit?: unknown }
-    const q = typeof query.q === 'string' ? query.q : ''
-    const limitRaw = Number(query.limit)
-    const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.floor(limitRaw)) : 8
-    const store = fileIndexStore
-    if (!q.trim() || !store) return []
-    ensureFileIndexer()?.refreshIfStale(60_000)
-    const starred = readStarredFiles()
-    const hits = searchKnowledgeBase(
-      (qq, pool) =>
-        store.search(qq, { limit: pool }).hits.map((h) => ({
-          path: h.path,
-          name: h.name,
-          ext: h.ext,
-          snippetText: (h.snippet ?? []).map((part) => part.text).join(''),
-        })),
-      q,
-      starred,
-      Math.min(limit, 20),
-    )
-    return hits
-  })
-
-  ipcMain.handle('kb:read', async (_event, raw: unknown): Promise<unknown> => {
-    const req = (raw && typeof raw === 'object' ? raw : {}) as {
-      path?: unknown
-      offset?: unknown
-    }
-    const path = typeof req.path === 'string' ? req.path : ''
-    const offsetRaw = Number(req.offset)
-    const offset = Number.isFinite(offsetRaw) ? Math.floor(offsetRaw) : 0
-    if (!path || !readStarredFiles().includes(path)) {
-      throw new Error('path is not in the knowledge base')
-    }
-    return readKnowledgeFilePage(path, offset)
-  })
-
-  // an @ mention attaches a corpus file: the attachment reads need it in the ledger
-  ipcMain.handle('kb:grant-mention', (event, path: unknown): boolean => {
-    if (typeof path !== 'string' || !readStarredFiles().includes(path)) return false
-    sharedPathGrants().grant(event.sender.id, [path])
-    return true
-  })
-
-  ipcMain.handle('kb:create-document', async (_event, raw: unknown): Promise<unknown> => {
-    const req = parseKbCreateRequest(raw)
-    return createKnowledgeDocument(
-      {
-        dir: defaultSaveDir,
-        uniquePath: uniquePathIn,
-        sanitizeBase: sanitizeFileBase,
-        writeText: (path, text) => atomicWriteFile(path, Buffer.from(text, 'utf8')),
-        markdownToDocx: async (markdown, out) => {
-          await createFileViaCli(bundledCliRunner(), {
-            type: 'docx',
-            input: { name: 'content.md', content: markdown },
-            out,
-          })
-        },
-        recordRecent: recordRecentFile,
-      },
-      req,
-    )
-  })
-
-  // Ask AI building files: the bundled CLI, confined to the conversation's
-  // work directory, the save folder and the starred files' folders (home-cli.ts)
-  const homeCliDeps: HomeCliDeps = {
-    runner: bundledCliRunner,
-    workRoot: () => join(app.getPath('userData'), 'ask-ai-work'),
-    outDir: defaultSaveDir,
-    sourcePaths: readStarredFiles,
-    recordRecent: recordRecentFile,
-  }
-  ipcMain.handle('kb:cli-context', (_event, sessionId: unknown): unknown =>
-    homeCliContext(homeCliDeps, typeof sessionId === 'string' ? sessionId : ''),
-  )
-  ipcMain.handle('kb:run-cli', async (_event, raw: unknown): Promise<unknown> => {
-    const req = (raw && typeof raw === 'object' ? raw : {}) as {
-      sessionId?: unknown
-      args?: unknown
-      files?: unknown
-      sources?: unknown
-    }
-    return runHomeCli(homeCliDeps, typeof req.sessionId === 'string' ? req.sessionId : '', {
-      args: Array.isArray(req.args) ? (req.args as string[]) : [],
-      files: Array.isArray(req.files) ? (req.files as { name: string; content: string }[]) : [],
-      sources: Array.isArray(req.sources) ? (req.sources as string[]) : [],
-    })
-  })
-
-  ipcMain.handle(
-    HOME_CHANNELS.rerankSearch,
-    async (_event, raw: unknown): Promise<FileSearchRerank | null> => {
-      const settings = readFileSearchSettings()
-      if (!settings.rerank) return null
-      const query = (raw && typeof raw === 'object' ? raw : {}) as { q?: unknown; paths?: unknown }
-      const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
-      const paths = Array.isArray(query.paths)
-        ? query.paths.filter((p): p is string => typeof p === 'string').slice(0, 20)
-        : []
-      if (!q || paths.length < 2 || !ensureFileIndexer() || !fileIndexStore) return null
-      searchReranker ??= new SearchReranker(fileIndexStore)
-      return searchReranker.rerank(q, paths, settings)
-    },
-  )
-
-  ipcMain.handle(HOME_CHANNELS.getFileSearchSettings, (): FileSearchSettings =>
-    readFileSearchSettings(),
-  )
-
-  ipcMain.handle(
-    HOME_CHANNELS.setFileSearchSettings,
-    (_event, patch: unknown): FileSearchSettings => {
-      const current = readFileSearchSettings()
-      const p = (patch && typeof patch === 'object' ? patch : {}) as Partial<FileSearchSettings>
-      const next = normalizeFileSearchSettings({
-        ...current,
-        ...p,
-        keys: { ...current.keys, ...(p.keys ?? {}) },
-      })
-      writeAppSetting(APP_SETTINGS_PATH(), 'fileSearch', next)
-      return next
-    },
-  )
-
-  ipcMain.handle(HOME_CHANNELS.testFileSearchRerank, (_event, input: unknown) =>
-    probeDecision(normalizeFileSearchSettings(input)),
-  )
 
   // Starred files sort by mtime, which requires stat-ing them all first; they are hand-picked and few, so this is fine
   ipcMain.handle(HOME_CHANNELS.starred, async (_event, query: unknown): Promise<RecentPage> => {
@@ -6283,39 +6018,10 @@ function registerHomeIpc(): void {
     return persistAnalyticsPreference(enabled)
   })
 
-  ipcMain.handle(HOME_CHANNELS.getAiPanelPrefs, (): AiPanelPrefs => currentAiPanelPrefs())
-  ipcMain.handle('app:get-ai-panel-prefs', (): AiPanelPrefs => currentAiPanelPrefs())
-
-  const setAiPanelPrefs = (patch: unknown): AiPanelPrefs => {
-    const prev = currentAiPanelPrefs()
-    const raw =
-      patch !== null && typeof patch === 'object' ? (patch as Record<string, unknown>) : {}
-    // unknown/malformed fields fall back to the previous value, not the default
-    const next = normalizeAiPanelPrefs({
-      side: raw.side === 'left' || raw.side === 'right' ? raw.side : prev.side,
-      fontSize: 'fontSize' in raw ? raw.fontSize : prev.fontSize,
-      customFontSize: 'customFontSize' in raw ? raw.customFontSize : prev.customFontSize,
-      spellcheck: 'spellcheck' in raw ? raw.spellcheck : prev.spellcheck,
-      openInNewDocs: 'openInNewDocs' in raw ? raw.openInNewDocs : prev.openInNewDocs,
-      showAiSidebar: 'showAiSidebar' in raw ? raw.showAiSidebar : prev.showAiSidebar,
-      showAiAskTrigger: 'showAiAskTrigger' in raw ? raw.showAiAskTrigger : prev.showAiAskTrigger,
-    })
-    if (sameAiPanelPrefs(next, prev)) return prev
-    cachedAiPanelPrefs = next
-    writeAppSettings(APP_SETTINGS_PATH(), {
-      aiPanelSide: next.side,
-      aiPanelFontSize: next.fontSize,
-      aiPanelCustomFontSize: next.customFontSize,
-      aiPanelSpellcheck: next.spellcheck,
-      aiPanelOpenInNewDocs: next.openInNewDocs,
-      aiPanelShowSidebar: next.showAiSidebar,
-      aiPanelShowAskTrigger: next.showAiAskTrigger,
-    })
-    for (const wc of webContents.getAllWebContents()) wc.send('app:ai-panel-prefs-changed', next)
-    return next
-  }
-  ipcMain.handle(HOME_CHANNELS.setAiPanelPrefs, (_event, patch) => setAiPanelPrefs(patch))
-  ipcMain.handle('app:set-ai-panel-prefs', (_event, patch) => setAiPanelPrefs(patch))
+  ipcMain.handle(HOME_CHANNELS.getAiPanelPrefs, (): AiPanelPrefs => DISABLED_AI_PANEL_PREFS)
+  ipcMain.handle('app:get-ai-panel-prefs', (): AiPanelPrefs => DISABLED_AI_PANEL_PREFS)
+  ipcMain.handle(HOME_CHANNELS.setAiPanelPrefs, (): AiPanelPrefs => DISABLED_AI_PANEL_PREFS)
+  ipcMain.handle('app:set-ai-panel-prefs', (): AiPanelPrefs => DISABLED_AI_PANEL_PREFS)
 
   // effective folder where new/untitled files land; the editor mains resolve
   // the same setting themselves (configuredDefaultSaveDir via docs' defaultSaveDir)
@@ -6448,7 +6154,6 @@ function registerHomeIpc(): void {
               displaced.push(parked)
               removeRecentFiles(files)
               removeStarredFiles(files)
-              for (const file of files) projectFileRenamed(file, rebasePath(file, path, parked))
             },
             rollback: () => renameSync(parked, path),
           }
@@ -6511,18 +6216,6 @@ function registerHomeIpc(): void {
     return picked
   })
 
-  ipcMain.handle(HOME_CHANNELS.openGenTeam, () => {
-    shell.openExternal(GENTEAM_URL).catch(() => {
-      // no browser handler available; nothing actionable for the user here
-    })
-  })
-
-  ipcMain.handle(HOME_CHANNELS.openCreditUsage, () => {
-    shell.openExternal(CREDIT_USAGE_URL).catch(() => {
-      // no browser handler available; nothing actionable for the user here
-    })
-  })
-
   ipcMain.handle(HOME_CHANNELS.openGitHubRepo, () => {
     shell.openExternal(GITHUB_REPO_URL).catch(() => {
       // no browser handler available; nothing actionable for the user here
@@ -6563,19 +6256,6 @@ function registerHomeIpc(): void {
     starPromptSessionGrant = null
     // 'later' needs no write: the display was already counted by the query
     if (action === 'starred') writeStarPrompt(withResolved(readStarPrompt()))
-  })
-
-  const cloudProjectsStorePath = () => join(app.getPath('userData'), 'cloud-projects.json')
-
-  ipcMain.handle(HOME_CHANNELS.cloudProjectsCached, () =>
-    readCloudProjectsStore(cloudProjectsStorePath()),
-  )
-
-  ipcMain.handle(HOME_CHANNELS.cloudProjects, () => syncCloudProjects(cloudProjectsStorePath()))
-
-  ipcMain.handle(HOME_CHANNELS.openCloudProject, (_event, projectUrl: unknown) => {
-    const url = cloudProjectExternalUrl(projectUrl)
-    if (url) void shell.openExternal(url)
   })
 }
 
@@ -7920,9 +7600,6 @@ function installDockMenu(): void {
 // Prefer proxy env vars (terminal launch); a packaged app launched from Finder inherits no shell
 // env vars, so fall back to the system HTTP proxy. The renderer uses Chromium's system proxy and
 // is unaffected. Same bootstrap as slides-main startSlidesStandalone.
-// awaited by login IPC so the first status probe / login click cannot race the proxy resolution
-let proxyBootstrap: Promise<void> = Promise.resolve()
-
 async function installMainProcessProxy(): Promise<void> {
   let proxyUrl = [
     process.env.HTTPS_PROXY,
@@ -7934,9 +7611,7 @@ async function installMainProcessProxy(): Promise<void> {
   ].find((v) => v && /^https?:\/\//.test(v))
   if (!proxyUrl) {
     try {
-      // PAC/rule proxies answer per-host: probe the host the login flow, the
-      // Genspark LLM proxy and the gsk CLI actually target
-      const resolved = await session.defaultSession.resolveProxy('https://www.genspark.ai/')
+      const resolved = await session.defaultSession.resolveProxy('https://github.com/')
       const m = /PROXY\s+([^;\s]+)/.exec(resolved)
       if (m) proxyUrl = `http://${m[1]}`
     } catch {
@@ -7944,13 +7619,9 @@ async function installMainProcessProxy(): Promise<void> {
     }
   }
   if (!proxyUrl) return
-  // spawned gsk CLI children (login/search/…) do their own fetch and never see
-  // the dispatcher below — forward the proxy to them via env
-  setGskProxyUrl(proxyUrl)
   try {
     const { setGlobalDispatcher } = await import('undici')
-    // loopback stays direct: a Custom provider on 127.0.0.1 must not ride
-    // the proxy as an absolute-form request (genoffice#2084)
+    // loopback stays direct so local HTTP bridges never ride the proxy
     setGlobalDispatcher(await createMainProcessProxyDispatcher(proxyUrl))
     // strip user:pass credentials before logging
     console.log('[proxy] main-process fetch via', proxyUrl.replace(/\/\/[^@/]*@/, '//***@'))
@@ -8001,23 +7672,6 @@ app.on('second-instance', (_event, argv, _cwd, additionalData) => {
 
 installNavigationGuard(app)
 installContextMenu(app, () => contextMenuLabels(currentLang()))
-registerAiIpc()
-const openHomeSettings = (section: 'aiModel' | 'skills'): void => {
-  const win = shellWindow
-  if (!win || win.isDestroyed()) return
-  // the request may come from a detached window or while the shell is minimized
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
-  tabManager?.openHomeTab()
-  win.webContents.send(HOME_CHANNELS.openSettings, { section })
-}
-ipcMain.handle('ai:open-model-settings', () => openHomeSettings('aiModel'))
-ipcMain.handle('ai:open-skills-settings', () => openHomeSettings('skills'))
-// Model file naming. Registered here beside the other AI wiring so every
-// window type can reach it.
-registerAiNamingIpc(() => currentLang())
-registerProjectIpc()
 registerDocsIpc()
 registerHomeIpc()
 registerIntegrationsIpc({
@@ -8032,21 +7686,9 @@ registerIntegrationsIpc({
   cliPackageJson: app.isPackaged
     ? join(process.resourcesPath, 'cli', 'package.json')
     : join(APPS_ROOT, '..', 'packages', 'cli', 'package.json'),
-  recommendedSkillsDir: app.isPackaged
-    ? join(process.resourcesPath, 'cli', 'skills', 'recommended')
-    : join(APPS_ROOT, '..', 'skills', 'recommended'),
 })
 registerTabsIpc()
 registerDroppedFilesIpc()
-registerUserSkillsIpc({
-  cliRunner: makeUserCliRunner,
-  folderRoots: folderRootPaths,
-  senderFile: (wcId) =>
-    tabManager?.describeWebContents(wcId)?.filePath ?? detachedFileForWebContents(wcId),
-})
-
-// sheets' project:resolveChat goes through the handler registered by docs-main; the sessionId reverse lookup hooks in here
-setSessionPathResolver(resolveSheetsSessionPath)
 
 /** Dev-only pid marker for the takeover below; scoped to userData like the lock itself. */
 const devPidFile = () => join(app.getPath('userData'), 'dev-instance.pid')
@@ -8096,7 +7738,7 @@ app.whenReady().then(async () => {
     rendererUrl: process.env.WHITEBOARD_RENDERER_URL,
     language: currentLang,
     theme: currentTheme,
-    aiModelSettings: true,
+    aiModelSettings: false,
     insertPicture: async (wc, target, picture) => {
       if (!boardInsertHost) throw new Error('GenOffice is not ready')
       await insertIntoLatestTab(boardInsertHost, target, picture)
@@ -8165,29 +7807,6 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
-  // another GenOffice-family app re-logging in rotates the shared key; the
-  // home page re-reads its account status. A logout that leaves only the
-  // gsk CLI fallback key is not a login
-  stopAuthWatch = watchGskApiKey(() => {
-    if (!loadGenofficeAuth()) return
-    for (const w of BrowserWindow.getAllWindows())
-      w.webContents.send(HOME_CHANNELS.accountLoginEvent, { phase: 'success' })
-  })
-  // A browser-approved login is otherwise invisible from the app: the approval
-  // happens in the system browser and nothing navigates back. Pull the window
-  // the user left back to the front and tell every view, so the surface they
-  // logged in from — an editor AI panel included — confirms the login at once.
-  setGenofficeLoginSuccessListener(() => {
-    if (shellWindow && !shellWindow.isDestroyed()) {
-      if (shellWindow.isMinimized()) shellWindow.restore()
-      shellWindow.show()
-      shellWindow.moveTop()
-      shellWindow.focus()
-    }
-    app.focus({ steal: true })
-    for (const wc of webContents.getAllWebContents())
-      if (!wc.isDestroyed()) wc.send('ai:gsk-login-landed')
-  })
   // a registry left by a crashed instance must not block genoffice writes
   ownsOpenDocumentsRegistry = true
   publishOpenDocuments(OPEN_DOCUMENTS_PATH(), [])
@@ -8199,7 +7818,7 @@ app.whenReady().then(async () => {
     }
   }
 
-  proxyBootstrap = installMainProcessProxy()
+  void installMainProcessProxy()
   // Settle the shared uiLang from saved settings BEFORE any tab renderer can
   // ask 'app:get-language': the editor handlers return the i18n module's
   // mutable lang, whose 'zh' default otherwise wins the race for whichever
@@ -8233,13 +7852,6 @@ app.whenReady().then(async () => {
   // off the startup path: a symlink / registry write nobody is waiting for
   setTimeout(() => installCliLinkBestEffort(APP_SETTINGS_PATH()), 3000)
   initAnalytics()
-  setGskAppId(
-    resolveGskAppId(
-      app.isPackaged,
-      () => JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')),
-      process.env,
-    ),
-  )
   analytics.track('app_launch')
   startSheetsCaptureServer()
   // Register the docs renderer bridge listeners before the MCP server can take
@@ -8577,7 +8189,6 @@ app.on('before-quit', () => {
 app.on('will-quit', () => {
   fileIndexer?.stop()
   fileIndexStore?.close()
-  stopAuthWatch?.()
   for (const watcher of folderWatchers.values()) watcher.close()
   controlServer?.close()
   // a second instance that lost the lock quits too; it must not delete the running editor's list
