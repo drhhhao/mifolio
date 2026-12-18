@@ -9,6 +9,8 @@ import { BrowserWindow, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import type { DocumentDiskWatcher } from '@genoffice/electron-utils/disk-watch'
+import { emitDocumentDirtyChanged } from '@genoffice/electron-utils/external-sync-bus'
 import {
   materializeSlide,
   syncDiagramFrames,
@@ -121,13 +123,47 @@ export interface Session {
   opSeq?: number
   /** Applied-op journal, capped ring — the attachment point for a future sync transport */
   opLog?: OpLogEntry[]
+  /** Disk watcher shared across all views attached to this session */
+  watcher?: DocumentDiskWatcher
+  /** In-flight external reload promise, coalescing concurrent reload triggers */
+  externalReloading?: Promise<boolean>
 }
 export const sessions = new Map<number, Session>()
+
+const lastDirtyByWc = new Map<number, boolean>()
+
+export function sessionDirty(session: Session): boolean {
+  return (
+    !!session.metaDirty ||
+    (session.opened?.deck?.slides?.some(
+      (s) => s.structureDirty || s.elements?.some((el) => el.dirty || el.dirtyTransform),
+    ) ??
+      false)
+  )
+}
+
+/** Notify the external-sync bus whenever a session's dirty status transitions for any attached editor view. */
+export function syncSlidesDirtyState(session: Session): void {
+  const dirty = sessionDirty(session)
+  for (const id of editorAttachedIds(session)) {
+    if (lastDirtyByWc.get(id) === dirty) continue
+    lastDirtyByWc.set(id, dirty)
+    emitDocumentDirtyChanged(id, dirty)
+  }
+}
+
+export function clearSlidesDirtyState(wcId: number): void {
+  if (lastDirtyByWc.get(wcId)) {
+    emitDocumentDirtyChanged(wcId, false)
+  }
+  lastDirtyByWc.delete(wcId)
+}
 
 /** Flag an archive-only edit (notes/comments) and advance the save-snapshot counter. */
 export function markMetaDirty(session: Session): void {
   session.metaDirty = true
   session.metaRev = (session.metaRev ?? 0) + 1
+  syncSlidesDirtyState(session)
 }
 
 // ── Op journal (collab groundwork) ──────────────────────────────────────
@@ -215,6 +251,7 @@ export function scheduleHistoryNotify(session: Session): void {
   setImmediate(() => {
     session.historyNotifyScheduled = false
     pruneMediaSources(session)
+    syncSlidesDirtyState(session)
     // A shared session (second window on the same file, presenter audience) has
     // several attached webContents; the undo/redo button states change for all.
     for (const id of attachedIds(session)) {
@@ -259,6 +296,7 @@ export function scheduleDeckBroadcast(session: Session): void {
   session.deckBroadcastScheduled = true
   setImmediate(() => {
     session.deckBroadcastScheduled = false
+    syncSlidesDirtyState(session)
     const updates = session.deckBroadcastUpdates ?? []
     session.deckBroadcastUpdates = undefined
     const ids = attachedIds(session)

@@ -56,6 +56,7 @@ export interface WhiteboardApi {
   onSaved(listener: (revision: number) => void): () => void
   // the board's file, each time it gets one or another: after a save, and when it is renamed
   onPath(listener: (path: string) => void): () => void
+  onReloaded(listener: (payload: { board: Board; path?: string }) => void): () => void
   // a press on the shell's tab strip, which this page never sees: open menus close on it
   onChromePressed(handler: () => void): () => void
   onSaveRequested(listener: (asCopy: boolean) => void): () => void
@@ -81,6 +82,7 @@ export const WHITEBOARD_CHANNELS = {
   copied: 'whiteboard:copied',
   saved: 'whiteboard:saved',
   path: 'whiteboard:path',
+  reloaded: 'whiteboard:reloaded',
   chromePressed: 'app:chrome-pressed',
   requestSave: 'whiteboard:request-save',
   applyOps: 'whiteboard:apply-ops',

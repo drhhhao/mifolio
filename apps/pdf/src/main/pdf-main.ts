@@ -28,6 +28,16 @@ import {
   registerRendererScheme,
   rendererUrl,
 } from '@genoffice/electron-utils'
+import {
+  createDocumentDiskWatcher,
+  retryOnTransientReadError,
+  type DocumentDiskWatcher,
+} from '@genoffice/electron-utils/disk-watch'
+import {
+  emitDocumentDirtyChanged,
+  emitExternalSyncEvent,
+  registerExternalSyncHandlers,
+} from '@genoffice/electron-utils/external-sync-bus'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { PDF_CHANNELS, PDF_READ_CHUNK_BYTES } from '../shared/ipc'
@@ -786,6 +796,37 @@ const openPathByWc = new Map<number, string>()
 const allowedByWc = new Map<number, Set<string>>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
+const diskWatcherByWc = new Map<number, DocumentDiskWatcher>()
+const conflictByWc = new Set<number>()
+const unregisterSyncByWc = new Map<number, () => void>()
+let nextExternalSyncReqId = 1
+const externalSyncWaiters = new Map<number, { wcId: number; resolve: (ok: boolean) => void }>()
+
+function setPdfDirtyFlag(wcId: number, dirty: boolean): void {
+  const prev = dirtyByWc.has(wcId)
+  if (dirty) dirtyByWc.add(wcId)
+  else dirtyByWc.delete(wcId)
+  if (prev !== dirty) emitDocumentDirtyChanged(wcId, dirty)
+}
+
+async function withOwnPdfWrite<T>(
+  wcId: number,
+  targetPath: string,
+  fn: () => Promise<T>,
+  switchWatchedPath = false,
+): Promise<T> {
+  const watched = openPathByWc.get(wcId)
+  const watcher = diskWatcherByWc.get(wcId)
+  if (!watcher || (!switchWatchedPath && watched !== targetPath)) {
+    return fn()
+  }
+  watcher.beginOwnWrite()
+  try {
+    return await fn()
+  } finally {
+    await watcher.endOwnWrite(switchWatchedPath ? targetPath : (watched ?? targetPath))
+  }
+}
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 const saveAsWaiters = new Map<number, (ok: boolean) => void>()
 /** Save As destination granted per view (main-process dialog pick); the save handler refuses any other non-source target */
@@ -944,7 +985,7 @@ export function pdfIsDirty(webContentsId: number): boolean {
 
 /** Drop the mirrored dirty flag (webContents.reload does not destroy the view). */
 export function clearPdfDirty(webContentsId: number): void {
-  dirtyByWc.delete(webContentsId)
+  setPdfDirtyFlag(webContentsId, false)
 }
 
 // ── Content-derived auto-naming (pdf's analog of sheets' autoRenameWorkbook) ──
@@ -972,6 +1013,7 @@ export function pdfFileRenamed(contents: WebContents, oldPath: string, newPath: 
   if (allowed?.has(oldPath)) allowed.add(newPath)
   if (saveAsTargetByWc.get(wcId) === oldPath) saveAsTargetByWc.set(wcId, newPath)
   if (untitledPdfPaths.delete(oldPath)) untitledPdfPaths.add(newPath)
+  if (openPathByWc.get(wcId) === newPath) void diskWatcherByWc.get(wcId)?.watch(newPath)
   if (!contents.isDestroyed()) contents.send(PDF_CHANNELS.fileRenamed, newPath)
 }
 
@@ -1420,7 +1462,7 @@ function registerPdfIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('pdf: path not granted to this view')
     }
-    const buf = await readFile(path)
+    const buf = await retryOnTransientReadError(() => readFile(path))
     return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
   })
 
@@ -1440,16 +1482,18 @@ function registerPdfIpc(): void {
       if (from < 0 || to < 0 || to - from > PDF_READ_CHUNK_BYTES) {
         throw new Error('pdf: invalid chunk range')
       }
-      const handle = await open(path, 'r')
-      try {
-        const length = to - from
-        const buf = Buffer.alloc(length)
-        const { bytesRead } = await handle.read(buf, 0, length, from)
-        const { size: fileSize, mtimeMs } = await handle.stat()
-        return { data: new Uint8Array(buf.subarray(0, bytesRead)), fileSize, mtimeMs }
-      } finally {
-        await handle.close()
-      }
+      return retryOnTransientReadError(async () => {
+        const handle = await open(path, 'r')
+        try {
+          const length = to - from
+          const buf = Buffer.alloc(length)
+          const { bytesRead } = await handle.read(buf, 0, length, from)
+          const { size: fileSize, mtimeMs } = await handle.stat()
+          return { data: new Uint8Array(buf.subarray(0, bytesRead)), fileSize, mtimeMs }
+        } finally {
+          await handle.close()
+        }
+      })
     },
   )
   // The driver option groups one queue advertises, for the print dialog's
@@ -1578,10 +1622,12 @@ function registerPdfIpc(): void {
       request = { ...request, redactions: regions }
     }
     try {
-      const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await savePdfToPath(
-        path,
+      const switchWatched = request.redactions !== undefined
+      const { skippedTextEdits, skippedTextInserts, skippedImageEdits } = await withOwnPdfWrite(
+        e.sender.id,
         target,
-        request,
+        () => savePdfToPath(path, target, request),
+        switchWatched,
       )
       if (request.redactions !== undefined) {
         // Commit document identity only after the atomic write succeeds. Revoke the
@@ -1594,6 +1640,14 @@ function registerPdfIpc(): void {
         } catch (err) {
           console.warn('[pdf] redaction saved hook failed:', err)
         }
+      }
+      if ((target === path || switchWatched) && conflictByWc.delete(e.sender.id)) {
+        emitExternalSyncEvent({
+          wcId: e.sender.id,
+          filePath: target,
+          kind: 'resolved',
+          timestamp: Date.now(),
+        })
       }
       return {
         ok: true,
@@ -1722,7 +1776,10 @@ function registerPdfIpc(): void {
       // Replace rather than mutate the grant set: the old path is revoked in
       // the same operation that grants the new one, even if it is recreated.
       allowedByWc.set(e.sender.id, new Set([target]))
-      if (openPathByWc.get(e.sender.id) === path) openPathByWc.set(e.sender.id, target)
+      if (openPathByWc.get(e.sender.id) === path) {
+        openPathByWc.set(e.sender.id, target)
+        void diskWatcherByWc.get(e.sender.id)?.watch(target)
+      }
       untitledPdfPaths.delete(path)
       try {
         pdfRenamedHook?.(e.sender, path, target)
@@ -1948,8 +2005,10 @@ function registerPdfIpc(): void {
       if (picked.canceled || !other) return { ok: true, canceled: true }
       try {
         const src = await loadPdfFile(other)
-        const count = await editPdfFile(path, (doc) =>
-          insertPdfIn(doc, src, typeof afterPageIndex === 'number' ? afterPageIndex : -1),
+        const count = await withOwnPdfWrite(e.sender.id, path, () =>
+          editPdfFile(path, (doc) =>
+            insertPdfIn(doc, src, typeof afterPageIndex === 'number' ? afterPageIndex : -1),
+          ),
         )
         return { ok: true, insertedCount: count }
       } catch (err) {
@@ -2040,7 +2099,9 @@ function registerPdfIpc(): void {
           imagesDownsampled: result.imagesDownsampled,
         }
       }
-      await writePdfAtomically(picked.filePath, after)
+      await withOwnPdfWrite(e.sender.id, picked.filePath, () =>
+        writePdfAtomically(picked.filePath, after),
+      )
       return {
         ok: true as const,
         targetPath: picked.filePath,
@@ -2066,7 +2127,7 @@ function registerPdfIpc(): void {
           new Uint8Array(await readFile(path)),
           typeof afterPageIndex === 'number' ? afterPageIndex : -1,
         )
-        await writePdfAtomically(path, bytes)
+        await withOwnPdfWrite(e.sender.id, path, () => writePdfAtomically(path, bytes))
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2190,8 +2251,8 @@ function registerPdfIpc(): void {
       if (picked.canceled || !other) return { ok: true, canceled: true }
       try {
         const src = await loadPdfFile(other)
-        const { removed, inserted } = await editPdfFile(path, (doc) =>
-          replacePagesIn(doc, src, pages),
+        const { removed, inserted } = await withOwnPdfWrite(e.sender.id, path, () =>
+          editPdfFile(path, (doc) => replacePagesIn(doc, src, pages)),
         )
         return { ok: true, removed, inserted }
       } catch (err) {
@@ -2258,7 +2319,7 @@ function registerPdfIpc(): void {
         return { ok: false, error: 'pdf: path not granted to this view' }
       }
       try {
-        await atomicCopyFile(file, path)
+        await withOwnPdfWrite(e.sender.id, path, () => atomicCopyFile(file, path))
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2277,7 +2338,9 @@ function registerPdfIpc(): void {
         return { ok: false, error: 'pdf: invalid page size' }
       }
       try {
-        await editPdfFile(path, (doc) => setPageSizeIn(doc, width, height))
+        await withOwnPdfWrite(e.sender.id, path, () =>
+          editPdfFile(path, (doc) => setPageSizeIn(doc, width, height)),
+        )
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2324,7 +2387,9 @@ function registerPdfIpc(): void {
         return { ok: false, error: 'pdf: path not granted to this view' }
       }
       try {
-        await editPdfFile(path, (doc) => cropPagesIn(doc, pages, rect))
+        await withOwnPdfWrite(e.sender.id, path, () =>
+          editPdfFile(path, (doc) => cropPagesIn(doc, pages, rect)),
+        )
         return { ok: true }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : String(err) }
@@ -2533,7 +2598,7 @@ function registerPdfIpc(): void {
           ...opened.sign,
           ...options,
         })
-        await writePdfAtomically(target, signed)
+        await withOwnPdfWrite(e.sender.id, target, () => writePdfAtomically(target, signed), true)
         allowedByWc.set(e.sender.id, new Set([target]))
         openPathByWc.set(e.sender.id, target)
         try {
@@ -2580,8 +2645,38 @@ function registerPdfIpc(): void {
   )
 
   ipcMain.on(PDF_CHANNELS.dirtyChanged, (e, dirty: unknown) => {
-    if (dirty === true) dirtyByWc.add(e.sender.id)
-    else dirtyByWc.delete(e.sender.id)
+    setPdfDirtyFlag(e.sender.id, dirty === true)
+  })
+
+  ipcMain.on(
+    PDF_CHANNELS.ackFileChangedOnDisk,
+    (e, opts?: { reloaded?: unknown; conflict?: unknown }) => {
+      const wcId = e.sender.id
+      const filePath = openPathByWc.get(wcId)
+      if (opts?.conflict === true) {
+        if (filePath) {
+          conflictByWc.add(wcId)
+          emitExternalSyncEvent({ wcId, filePath, kind: 'conflict', timestamp: Date.now() })
+        }
+        return
+      }
+      void diskWatcherByWc.get(wcId)?.acknowledge()
+      if (opts?.reloaded === true) {
+        conflictByWc.delete(wcId)
+        if (filePath) {
+          emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+        }
+      }
+    },
+  )
+
+  ipcMain.on(PDF_CHANNELS.externalSyncResult, (e, result: unknown) => {
+    const payload = result as { requestId?: unknown; ok?: unknown } | null
+    const requestId = typeof payload?.requestId === 'number' ? payload.requestId : 0
+    const waiter = externalSyncWaiters.get(requestId)
+    if (!waiter || waiter.wcId !== e.sender.id) return
+    externalSyncWaiters.delete(requestId)
+    waiter.resolve(payload?.ok === true)
   })
 
   ipcMain.on(PDF_CHANNELS.closeSaveResult, (e, ok: unknown) => {
@@ -2601,13 +2696,79 @@ function registerPdfIpc(): void {
   ipcMain.handle(PDF_CHANNELS.getLanguage, () => getUiLang())
 }
 
+function dispatchPdfExternalReload(
+  wc: WebContents,
+  filePath: string,
+  force: boolean,
+): Promise<boolean> {
+  if (wc.isDestroyed()) return Promise.resolve(false)
+  const wcId = wc.id
+  const requestId = nextExternalSyncReqId++
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      externalSyncWaiters.delete(requestId)
+      resolve(false)
+    }, 20_000)
+    externalSyncWaiters.set(requestId, {
+      wcId,
+      resolve: (ok) => {
+        clearTimeout(timer)
+        resolve(ok)
+      },
+    })
+    wc.send(PDF_CHANNELS.fileChangedOnDisk, { path: filePath, force, requestId })
+  })
+}
+
 function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   const wcId = wc.id
   const allowedPaths = new Set<string>()
   allowedByWc.set(wcId, allowedPaths)
+  const watcher = createDocumentDiskWatcher((changedPath) => {
+    if (wc.isDestroyed() || openPathByWc.get(wcId) !== changedPath) return
+    if (dirtyByWc.has(wcId)) {
+      conflictByWc.add(wcId)
+      emitExternalSyncEvent({
+        wcId,
+        filePath: changedPath,
+        kind: 'conflict',
+        timestamp: Date.now(),
+      })
+      return
+    }
+    wc.send(PDF_CHANNELS.fileChangedOnDisk, { path: changedPath, force: false })
+  })
+  diskWatcherByWc.set(wcId, watcher)
+  const unregisterSync = registerExternalSyncHandlers(wcId, {
+    reloadFromDisk: async (opts) => {
+      if (wc.isDestroyed()) return false
+      const filePath = openPathByWc.get(wcId)
+      if (!filePath) return false
+      if (!opts?.force && dirtyByWc.has(wcId)) return false
+      const ok = await dispatchPdfExternalReload(wc, filePath, opts?.force === true)
+      if (!ok) return false
+      await watcher.acknowledge()
+      setPdfDirtyFlag(wcId, false)
+      conflictByWc.delete(wcId)
+      const now = Date.now()
+      emitExternalSyncEvent({ wcId, filePath, kind: 'resolved', timestamp: now })
+      emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: now })
+      return true
+    },
+    keepMine: async () => {
+      await watcher.acknowledge()
+      conflictByWc.delete(wcId)
+      const filePath = openPathByWc.get(wcId)
+      if (filePath) {
+        emitExternalSyncEvent({ wcId, filePath, kind: 'resolved', timestamp: Date.now() })
+      }
+    },
+  })
+  unregisterSyncByWc.set(wcId, unregisterSync)
   if (openPath && existsSync(openPath)) {
     openPathByWc.set(wcId, openPath)
     allowedPaths.add(openPath)
+    void watcher.watch(openPath)
   }
   // External links inside the PDF (Link annots with target=_blank) go to the system browser
   wc.setWindowOpenHandler(({ url }) => {
@@ -2616,11 +2777,22 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     return { action: 'deny' }
   })
   wc.once('destroyed', () => {
+    unregisterSyncByWc.get(wcId)?.()
+    unregisterSyncByWc.delete(wcId)
+    for (const [reqId, waiter] of externalSyncWaiters) {
+      if (waiter.wcId === wcId) {
+        externalSyncWaiters.delete(reqId)
+        waiter.resolve(false)
+      }
+    }
+    diskWatcherByWc.get(wcId)?.dispose()
+    diskWatcherByWc.delete(wcId)
     openPathByWc.delete(wcId)
     redactionPathByWc.delete(wcId)
     redactionFlows.delete(wcId)
     allowedByWc.delete(wcId)
-    dirtyByWc.delete(wcId)
+    setPdfDirtyFlag(wcId, false)
+    conflictByWc.delete(wcId)
     certEntriesByWc.delete(wcId)
     saveAsTargetByWc.delete(wcId)
     closeSaveWaiters.get(wcId)?.(false)
@@ -2632,7 +2804,8 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   // destroyed handler never runs. A remount discards in-memory edits; the
   // close guard must not still think the tab is dirty.
   wc.on('did-start-loading', () => {
-    dirtyByWc.delete(wcId)
+    setPdfDirtyFlag(wcId, false)
+    conflictByWc.delete(wcId)
   })
 }
 

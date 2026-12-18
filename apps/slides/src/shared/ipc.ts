@@ -3039,6 +3039,7 @@ export interface SlidesApi {
   onExternalPicture: (handler: (request: ExternalPictureRequest) => void) => () => void
   reportExternalPicture: (requestId: string, ok: boolean) => void
   onOpened: (handler: (result: OpenResult) => void) => () => void
+  onExternalReloaded?: (handler: (result: OpenResult) => void) => () => void
   /** The file was renamed externally (shell Home list rename) — pushes the new path, the renderer updates the title bar */
   onRenamed: (handler: (newPath: string) => void) => () => void
   /** another window of this deck switched it between read-only and editable */

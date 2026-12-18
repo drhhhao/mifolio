@@ -87,6 +87,16 @@ import {
 } from '@genoffice/electron-utils'
 import { createMainProcessProxyDispatcher } from '@genoffice/electron-utils/main-proxy'
 import { fetchRemoteTable } from '@genoffice/electron-utils/remote-table'
+import {
+  createDocumentDiskWatcher,
+  retryOnTransientReadError,
+  type DocumentDiskWatcher,
+} from '@genoffice/electron-utils/disk-watch'
+import {
+  emitDocumentDirtyChanged,
+  emitExternalSyncEvent,
+  registerExternalSyncHandlers,
+} from '@genoffice/electron-utils/external-sync-bus'
 import { createI18n, getUiLang, type Lang, normalizeLang, setUiLang } from '@genoffice/i18n'
 import { ProjectStore } from '@genoffice/project-store'
 
@@ -2054,6 +2064,12 @@ interface SheetsTabSession {
   /// cross-workbook picker matches external links against. null until the
   /// first open lands; Save As keeps it current.
   currentPath: string | null
+  /// Disk watcher for the real file on disk (never the private snapshot copy).
+  readonly watcher: DocumentDiskWatcher
+  watchedPath: string | null
+  saveInFlight: number
+  externalReloadInFlight: boolean
+  readonly disposeSyncHandlers: () => void
 }
 
 /** per-tab session state, keyed by webContents.id — replaces the old single-window closures
@@ -2201,30 +2217,257 @@ function broadcastSidecarCrash(client: XlsxSidecarClient): void {
   }
 }
 
+const lastReportedDirtyByWc = new Map<number, boolean>()
+const externalReloadWaiters = new Map<string, (ok: boolean) => void>()
+
+function reportSheetsDirtyState(wcId: number, dirty: boolean): void {
+  if (lastReportedDirtyByWc.get(wcId) === dirty) return
+  lastReportedDirtyByWc.set(wcId, dirty)
+  emitDocumentDirtyChanged(wcId, dirty)
+}
+
+function clearSheetsDirtyState(wcId: number): void {
+  if (lastReportedDirtyByWc.get(wcId)) {
+    emitDocumentDirtyChanged(wcId, false)
+  }
+  lastReportedDirtyByWc.delete(wcId)
+}
+
+function watchedPathForSession(session: SessionInfo): string | null {
+  if (session.unsavedNew) return null
+  if (session.csvSourcePath !== undefined) return session.csvSourcePath
+  if (session.restoreTarget !== undefined) return session.restoreTarget
+  if (session.importTempDir !== undefined) return null
+  return session.path
+}
+
+function primarySessionForTab(
+  entry: SheetsTabSession,
+): { id: string; session: SessionInfo } | null {
+  const target = entry.watchedPath ?? entry.currentPath
+  if (target) {
+    for (const [id, session] of entry.sessions) {
+      if (watchedPathForSession(session) === target) return { id, session }
+    }
+  }
+  for (const [id, session] of entry.sessions) {
+    if (watchedPathForSession(session) !== null) return { id, session }
+  }
+  return null
+}
+
+function syncTabWatchedPath(entry: SheetsTabSession, nextPath: string | null): void {
+  entry.watchedPath = nextPath
+  void entry.watcher.watch(nextPath)
+}
+
+async function withTabOwnWrite<T>(
+  entry: SheetsTabSession,
+  nextWatchedPath: string | null,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prevWatched = entry.watchedPath
+  entry.saveInFlight += 1
+  entry.watcher.beginOwnWrite()
+  let succeeded = false
+  try {
+    const result = await fn()
+    succeeded = true
+    return result
+  } finally {
+    entry.saveInFlight = Math.max(0, entry.saveInFlight - 1)
+    const finalPath = succeeded ? nextWatchedPath : prevWatched
+    entry.watchedPath = finalPath
+    if (finalPath) {
+      await entry.watcher.endOwnWrite(finalPath)
+    } else {
+      await entry.watcher.endOwnWrite('')
+      await entry.watcher.watch(null)
+    }
+  }
+}
+
+async function handleSheetsExternalChange(
+  entry: SheetsTabSession,
+  changedPath: string,
+): Promise<void> {
+  if (entry.webContents.isDestroyed()) return
+  if (entry.watchedPath !== changedPath) return
+  const primary = primarySessionForTab(entry)
+  if (!primary) return
+  const currentSha = await retryOnTransientReadError(() => sha256File(changedPath)).catch(
+    () => undefined,
+  )
+  if (currentSha === undefined) return
+  const expectedSha =
+    primary.session.csvSourcePath === changedPath
+      ? primary.session.csvSourceSha
+      : primary.session.restoreTarget === changedPath
+        ? primary.session.restoreTargetSha
+        : primary.session.sha256
+  if (expectedSha !== undefined && currentSha === expectedSha) {
+    await entry.watcher.acknowledge()
+    return
+  }
+  if (
+    sheetsPendingEditCount(entry.webContents.id) > 0 ||
+    entry.saveInFlight > 0 ||
+    entry.externalReloadInFlight
+  ) {
+    emitExternalSyncEvent({
+      wcId: entry.webContents.id,
+      filePath: changedPath,
+      kind: 'conflict',
+      timestamp: Date.now(),
+    })
+    return
+  }
+  await requestSheetsExternalReload(entry, changedPath, false)
+}
+
+async function requestSheetsExternalReload(
+  entry: SheetsTabSession,
+  targetPath: string,
+  force: boolean,
+): Promise<boolean> {
+  if (entry.webContents.isDestroyed() || !targetPath) return false
+  const wcId = entry.webContents.id
+  if (!force && (sheetsPendingEditCount(wcId) > 0 || entry.saveInFlight > 0)) {
+    emitExternalSyncEvent({
+      wcId,
+      filePath: targetPath,
+      kind: 'conflict',
+      timestamp: Date.now(),
+    })
+    return false
+  }
+  if (entry.externalReloadInFlight) return false
+  entry.externalReloadInFlight = true
+  if (force) clearWorkbookRecovery(targetPath)
+  const requestId = randomUUID()
+  const waiterKey = `${wcId}:${requestId}`
+  try {
+    const ok = await new Promise<boolean>((resolveReload) => {
+      const timer = setTimeout(() => {
+        externalReloadWaiters.delete(waiterKey)
+        resolveReload(false)
+      }, 60_000)
+      externalReloadWaiters.set(waiterKey, (succeeded) => {
+        clearTimeout(timer)
+        externalReloadWaiters.delete(waiterKey)
+        resolveReload(succeeded)
+      })
+      if (entry.webContents.isDestroyed()) {
+        clearTimeout(timer)
+        externalReloadWaiters.delete(waiterKey)
+        resolveReload(false)
+        return
+      }
+      entry.webContents.send(IPC_CHANNELS.externalFileChanged, {
+        path: targetPath,
+        force,
+        requestId,
+      })
+    })
+    if (!ok || entry.webContents.isDestroyed()) return false
+    await entry.watcher.acknowledge()
+    pendingEditCounts.set(wcId, 0)
+    reportSheetsDirtyState(wcId, false)
+    const now = Date.now()
+    if (force) {
+      emitExternalSyncEvent({ wcId, filePath: targetPath, kind: 'resolved', timestamp: now })
+    }
+    emitExternalSyncEvent({ wcId, filePath: targetPath, kind: 'reloaded', timestamp: now })
+    return true
+  } finally {
+    entry.externalReloadInFlight = false
+  }
+}
+
+async function keepMineSheets(entry: SheetsTabSession): Promise<void> {
+  if (entry.webContents.isDestroyed()) return
+  const targetPath = entry.watchedPath ?? entry.currentPath
+  if (!targetPath) return
+  const primary = primarySessionForTab(entry)
+  const diskSha = await retryOnTransientReadError(() => sha256File(targetPath)).catch(
+    () => undefined,
+  )
+  if (primary && diskSha !== undefined) {
+    if (primary.session.csvSourcePath === targetPath) {
+      entry.sessions.set(primary.id, { ...primary.session, csvSourceSha: diskSha })
+    } else if (primary.session.restoreTarget === targetPath) {
+      entry.sessions.set(primary.id, { ...primary.session, restoreTargetSha: diskSha })
+    } else {
+      entry.sessions.set(primary.id, { ...primary.session, sha256: diskSha })
+    }
+  }
+  await entry.watcher.acknowledge()
+  emitExternalSyncEvent({
+    wcId: entry.webContents.id,
+    filePath: targetPath,
+    kind: 'resolved',
+    timestamp: Date.now(),
+  })
+}
+
 function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClient): void {
   startPastedTempCleanup()
   if (!crashNotifiedClients.has(client)) {
     crashNotifiedClients.add(client)
     client.onProcessExit(() => broadcastSidecarCrash(client))
   }
-  sheetsTabs.set(webContents.id, {
+  const wcId = webContents.id
+  const watcher = createDocumentDiskWatcher(
+    (changedPath) => {
+      const current = sheetsTabs.get(wcId)
+      if (current) void handleSheetsExternalChange(current, changedPath)
+    },
+    { intervalMs: 500 },
+  )
+  const disposeSyncHandlers = registerExternalSyncHandlers(wcId, {
+    reloadFromDisk: (opts) => {
+      const current = sheetsTabs.get(wcId)
+      const target = current?.watchedPath ?? current?.currentPath
+      if (!current || !target) return Promise.resolve(false)
+      return requestSheetsExternalReload(current, target, opts?.force === true)
+    },
+    keepMine: async () => {
+      const current = sheetsTabs.get(wcId)
+      if (current) await keepMineSheets(current)
+    },
+  })
+  sheetsTabs.set(wcId, {
     webContents,
     client,
     sessions: new Map(),
     aiStreams: new Map(),
     saveTransfers: new SaveEditsTransferStore(),
     currentPath: null,
+    watcher,
+    watchedPath: null,
+    saveInFlight: 0,
+    externalReloadInFlight: false,
+    disposeSyncHandlers,
   })
   activeSheetsWebContents = webContents
   webContents.once('destroyed', () => {
-    const entry = sheetsTabs.get(webContents.id)
-    sheetsTabs.delete(webContents.id)
+    const entry = sheetsTabs.get(wcId)
+    sheetsTabs.delete(wcId)
+    for (const [key, resolveWaiter] of externalReloadWaiters) {
+      if (key.startsWith(`${wcId}:`)) {
+        externalReloadWaiters.delete(key)
+        resolveWaiter(false)
+      }
+    }
     if (entry) {
+      entry.watcher.dispose()
+      entry.disposeSyncHandlers()
       // Free pending chunked-save uploads with the tab (the sweep timer's
       // closure would otherwise keep them reachable until the idle expiry).
       entry.saveTransfers.dispose()
       void closeAllSessions(entry)
     }
+    clearSheetsDirtyState(wcId)
     if (activeSheetsWebContents === webContents) activeSheetsWebContents = null
   })
 }
@@ -2279,7 +2522,11 @@ export function sheetsFileRenamed(wc: WebContents, oldPath: string, newPath: str
     entry.sessions.set(id, renamed)
     matched = true
   }
-  if (matched) wc.send(IPC_CHANNELS.workbookRenamed, basename(newPath))
+  if (matched) {
+    if (entry.currentPath === oldPath) entry.currentPath = newPath
+    if (entry.watchedPath === oldPath) syncTabWatchedPath(entry, newPath)
+    wc.send(IPC_CHANNELS.workbookRenamed, basename(newPath))
+  }
 }
 
 /**
@@ -3096,16 +3343,29 @@ export function registerSheetsIpc(): void {
   ipcMain.on(IPC_CHANNELS.pendingEditsChanged, (event, count: unknown) => {
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) return
     const senderId = event.sender.id
-    pendingEditCounts.set(senderId, Math.floor(count))
+    const nextCount = Math.floor(count)
+    pendingEditCounts.set(senderId, nextCount)
+    reportSheetsDirtyState(senderId, nextCount > 0)
     if (!trackedEditSenders.has(senderId)) {
       trackedEditSenders.add(senderId)
       event.sender.once('destroyed', () => {
         trackedEditSenders.delete(senderId)
         pendingEditCounts.delete(senderId)
+        clearSheetsDirtyState(senderId)
         closeSaveWaiters.get(senderId)?.(false)
         closeSaveWaiters.delete(senderId)
       })
     }
+  })
+
+  ipcMain.on(IPC_CHANNELS.externalReloadResult, (event, payload: unknown) => {
+    const record = payload as { requestId?: unknown; ok?: unknown } | null
+    if (!record || typeof record.requestId !== 'string') return
+    const key = `${event.sender.id}:${record.requestId}`
+    const waiter = externalReloadWaiters.get(key)
+    if (!waiter) return
+    externalReloadWaiters.delete(key)
+    waiter(record.ok === true)
   })
 
   ipcMain.on(IPC_CHANNELS.closeSaveResult, (event, ok: unknown) => {
@@ -3302,6 +3562,12 @@ export function registerSheetsIpc(): void {
     // an unsaved new workbook's tab already shows the untitled name; its temp
     // backing path must not become a recent file
     if (!prepared.unsavedNew) workbookOpenedHook?.(event.sender, path)
+    const openedSession = entry.sessions.get(result.sessionId)
+    syncTabWatchedPath(entry, openedSession ? watchedPathForSession(openedSession) : null)
+    if (prepared.restoreTarget === undefined) {
+      pendingEditCounts.set(event.sender.id, 0)
+      reportSheetsDirtyState(event.sender.id, false)
+    }
     return result
   }
 
@@ -3356,10 +3622,16 @@ export function registerSheetsIpc(): void {
     }
 
     const encryptedBytes = encryptOoxml(await readFile(session.snapshotPath), newPassword)
-    await atomicWriteFile(session.path, encryptedBytes)
+    await withTabOwnWrite(entry, session.path, () => atomicWriteFile(session.path, encryptedBytes))
     const sha256 = createHash('sha256').update(encryptedBytes).digest('hex')
     entry.sessions.set(sessionId, { ...session, password: newPassword, sha256 })
     clearWorkbookRecovery(session.path)
+    emitExternalSyncEvent({
+      wcId: event.sender.id,
+      filePath: session.path,
+      kind: 'resolved',
+      timestamp: Date.now(),
+    })
     return { sha256, fileBytes: encryptedBytes.byteLength, passwordProtected: true as const }
   })
 
@@ -3372,12 +3644,17 @@ export function registerSheetsIpc(): void {
     const ext = validated.slice(validated.lastIndexOf('.') + 1).toLowerCase()
     if (!WORKBOOK_EXTS.has(ext)) throw new Error(`Unsupported workbook: ${ext}`)
     const priorSession = [...sessionFor(event).sessions.values()].find(
-      (session) => session.path === validated || session.restoreTarget === validated,
+      (session) =>
+        session.path === validated ||
+        session.restoreTarget === validated ||
+        session.csvSourcePath === validated,
     )
     // a crash re-open reopens THIS view's own workbook — the path was issued
     // by main at open time; anything else is an arbitrary open attempt
     if (!priorSession) throw new Error('Workbook is not open in this view.')
-    return openSelectedWorkbook(event, validated, priorSession?.password)
+    return retryOnTransientReadError(() =>
+      openSelectedWorkbook(event, validated, priorSession?.password),
+    )
   })
 
   // Merge sources: same open pipeline as selectWorkbook, but multi-select,
@@ -4162,23 +4439,30 @@ export function registerSheetsIpc(): void {
       }
     }
 
-    const mutation = await writeWorkbookTo(client, session, request, targetPath)
+    const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
+    const nextWatchedPath = quietUnsavedNew
+      ? null
+      : ((csvInPlace ? session.csvSourcePath : undefined) ?? targetPath)
 
-    if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
-      // The temp copy already holds the saved bytes: refresh the session's
-      // guard digest first, so a failed CSV write-back below leaves a
-      // retryable session instead of stranding the next Save on
-      // errDiskChanged against its own write.
-      const savedSha = await sha256File(session.path).catch(() => undefined)
-      if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
-        entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
+    const mutation = await withTabOwnWrite(entry, nextWatchedPath, async () => {
+      const writeResult = await writeWorkbookTo(client, session, request, targetPath)
+      if (csvInPlace && session.csvSourcePath !== undefined && request.csvContent !== undefined) {
+        // The temp copy already holds the saved bytes: refresh the session's
+        // guard digest first, so a failed CSV write-back below leaves a
+        // retryable session instead of stranding the next Save on
+        // errDiskChanged against its own write.
+        const savedSha = await sha256File(session.path).catch(() => undefined)
+        if (savedSha !== undefined && entry.sessions.has(request.sessionId)) {
+          entry.sessions.set(request.sessionId, { ...session, sha256: savedSha })
+        }
+        // UTF-8 BOM so Excel decodes the reopened file correctly.
+        await writeFile(
+          session.csvSourcePath,
+          Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
+        )
       }
-      // UTF-8 BOM so Excel decodes the reopened file correctly.
-      await writeFile(
-        session.csvSourcePath,
-        Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(request.csvContent, 'utf8')]),
-      )
-    }
+      return writeResult
+    })
 
     // A background save of cell edits leaves the session as it is: its save
     // base is the snapshot, so the next save replays the same journal and the
@@ -4202,6 +4486,16 @@ export function registerSheetsIpc(): void {
         entry.sessions.set(request.sessionId, { ...session, sha256: keptSha })
       }
       clearWorkbookRecovery(targetPath)
+      pendingEditCounts.set(event.sender.id, 0)
+      reportSheetsDirtyState(event.sender.id, false)
+      if (nextWatchedPath) {
+        emitExternalSyncEvent({
+          wcId: event.sender.id,
+          filePath: nextWatchedPath,
+          kind: 'resolved',
+          timestamp: Date.now(),
+        })
+      }
       return {
         canceled: false,
         sessionKept: true as const,
@@ -4211,7 +4505,6 @@ export function registerSheetsIpc(): void {
 
     // The sidecar session still streams the pre-save bytes; swap it for a
     // fresh session over the saved file so future reads match the disk state.
-    const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
     entry.sessions.delete(request.sessionId)
     await cleanupSessionResources({
       tempRoot: app.getPath('temp'),
@@ -4270,6 +4563,16 @@ export function registerSheetsIpc(): void {
     // Restored session saved (possibly Save As elsewhere): the unsaved work is
     // persisted, so the original's recovery copy must not re-offer it.
     if (session.restoreTarget !== undefined) clearWorkbookRecovery(session.restoreTarget)
+    pendingEditCounts.set(event.sender.id, 0)
+    reportSheetsDirtyState(event.sender.id, false)
+    if (nextWatchedPath) {
+      emitExternalSyncEvent({
+        wcId: event.sender.id,
+        filePath: nextWatchedPath,
+        kind: 'resolved',
+        timestamp: Date.now(),
+      })
+    }
     return { canceled: false, file, touchedEntries: mutation.touchedEntries }
   })
 
@@ -4402,6 +4705,8 @@ export function registerSheetsIpc(): void {
       }
       untitledWorkbookPaths.delete(session.path)
       entry.sessions.set(validatedSessionId, { ...session, path: target })
+      entry.currentPath = target
+      syncTabWatchedPath(entry, target)
       event.sender.send(IPC_CHANNELS.workbookRenamed, basename(target))
       // Same contract as open/save: shell updates the tab title and recents
       workbookOpenedHook?.(event.sender, target)

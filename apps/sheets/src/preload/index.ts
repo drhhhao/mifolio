@@ -242,6 +242,24 @@ const desktopApi: DesktopApi = {
     ipcRenderer.on(IPC_CHANNELS.sidecarCrashed, listener)
     return () => ipcRenderer.removeListener(IPC_CHANNELS.sidecarCrashed, listener)
   },
+  onExternalFileChanged(callback) {
+    const listener = (_event: Electron.IpcRendererEvent, payload: unknown): void => {
+      if (!isRecord(payload) || typeof payload.path !== 'string') return
+      const force = payload.force === true
+      const requestId = typeof payload.requestId === 'string' ? payload.requestId : undefined
+      callback({ path: payload.path, force, ...(requestId ? { requestId } : {}) })
+    }
+    ipcRenderer.on(IPC_CHANNELS.externalFileChanged, listener)
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.externalFileChanged, listener)
+  },
+  reportExternalReloadResult(result) {
+    if (!isRecord(result) || typeof result.path !== 'string') return
+    ipcRenderer.send(IPC_CHANNELS.externalReloadResult, {
+      ...(typeof result.requestId === 'string' ? { requestId: result.requestId } : {}),
+      ok: result.ok === true,
+      path: result.path,
+    })
+  },
   async readWorkbookRange(request) {
     const validatedRequest = parseRangeRequest(request)
     const result: unknown = await ipcRenderer.invoke(

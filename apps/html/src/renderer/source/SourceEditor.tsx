@@ -284,9 +284,17 @@ export const SourceEditor = memo(
           const view = viewRef.current
           if (!view) return
           if (view.state.doc.length === text.length && view.state.doc.toString() === text) return
+          const scrollTop = view.scrollDOM.scrollTop
+          const sel = view.state.selection.main
+          const nextAnchor = Math.min(sel.anchor, text.length)
+          const nextHead = Math.min(sel.head, text.length)
           view.dispatch({
             changes: { from: 0, to: view.state.doc.length, insert: text },
+            selection: { anchor: nextAnchor, head: nextHead },
             annotations: [External.of(true)],
+          })
+          requestAnimationFrame(() => {
+            if (viewRef.current) viewRef.current.scrollDOM.scrollTop = scrollTop
           })
         },
         replaceDoc(text, highlightAi) {

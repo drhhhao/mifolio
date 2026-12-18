@@ -4,7 +4,7 @@ import type { Lang } from '@genoffice/i18n'
 import type { AiStreamChunk } from '@genoffice/ai-provider'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { AI_CHANNELS, PDF_CHANNELS } from '../shared/ipc'
-import type { PdfApi, UiTheme } from '../shared/ipc'
+import type { PdfApi, PdfDiskChangeEvent, UiTheme } from '../shared/ipc'
 
 const api: PdfApi = {
   consumePending: () => ipcRenderer.invoke(PDF_CHANNELS.consumePending),
@@ -119,6 +119,13 @@ const api: PdfApi = {
     ipcRenderer.on(PDF_CHANNELS.fileRenamed, listener)
     return () => ipcRenderer.removeListener(PDF_CHANNELS.fileRenamed, listener)
   },
+  onFileChangedOnDisk: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, event: PdfDiskChangeEvent) => handler(event)
+    ipcRenderer.on(PDF_CHANNELS.fileChangedOnDisk, listener)
+    return () => ipcRenderer.removeListener(PDF_CHANNELS.fileChangedOnDisk, listener)
+  },
+  ackFileChangedOnDisk: (opts) => ipcRenderer.send(PDF_CHANNELS.ackFileChangedOnDisk, opts),
+  sendExternalSyncResult: (result) => ipcRenderer.send(PDF_CHANNELS.externalSyncResult, result),
   getLanguage: () => ipcRenderer.invoke(PDF_CHANNELS.getLanguage),
   onLanguageChanged: (handler) => {
     const listener = (_e: Electron.IpcRendererEvent, lang: Lang) => handler(lang)

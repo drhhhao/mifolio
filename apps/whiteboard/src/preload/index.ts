@@ -40,6 +40,7 @@ const api: WhiteboardApi = {
   onCopied: (listener) => subscribe(ipc.copied, listener),
   onSaved: (listener) => subscribe(ipc.saved, listener),
   onPath: (listener) => subscribe(ipc.path, listener),
+  onReloaded: (listener) => subscribe(ipc.reloaded, listener),
   onChromePressed: (handler) => subscribe(ipc.chromePressed, () => handler()),
   onSaveRequested: (listener) => subscribe(ipc.requestSave, listener),
   onApplyOps: (listener) => subscribe(ipc.applyOps, listener),

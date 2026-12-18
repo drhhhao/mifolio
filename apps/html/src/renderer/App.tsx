@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Dropdown,
+  ExternalReloadToast,
   FindPanel,
   type FindFocusRequest,
   type AiScopeQuoteData,
@@ -224,6 +225,8 @@ export default function App() {
   const overwriteRef = useRef(false)
   const [diskNotice, setDiskNoticeState] = useState<'changed' | 'conflict' | null>(null)
   const diskNoticeRef = useRef<'changed' | 'conflict' | null>(null)
+  const [hostedByShell, setHostedByShell] = useState(false)
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   const setDiskNotice = (next: 'changed' | 'conflict' | null) => {
     diskNoticeRef.current = next
     setDiskNoticeState(next)
@@ -1320,7 +1323,10 @@ export default function App() {
           pushPreview(adopted.liveText)
           return true
         }
-        if (!result.ok && result.conflict) setDiskNotice('conflict')
+        if (!result.ok && result.conflict) {
+          if (result.hostedByShell) setHostedByShell(true)
+          setDiskNotice('conflict')
+        }
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
@@ -1336,10 +1342,12 @@ export default function App() {
 
   /** another program wrote the file: swap the text in and show it as the saved state */
   const reloadFromDisk = useCallback(
-    (raw: string) => {
+    (raw: string, opts?: { showToast?: boolean }) => {
       diskTextRef.current = raw
       overwriteRef.current = false
       setDiskNotice(null)
+      pendingStylesRef.current = {}
+      setPendingCount(0)
       const doc = parseDocText(raw)
       envelopeRef.current = doc.envelope
       editorRef.current?.setDoc(doc.text)
@@ -1348,6 +1356,8 @@ export default function App() {
       setSavedText(doc.text)
       setSaveState('idle')
       pushPreview(doc.text)
+      window.htmlApi.setDirty(false)
+      if (opts?.showToast) setExternalReloadedAt(Date.now())
     },
     [commitText, pushPreview],
   )
@@ -1356,8 +1366,9 @@ export default function App() {
     const current = pathRef.current
     if (!current) return
     try {
-      window.htmlApi.ackFileChangedOnDisk()
-      reloadFromDisk(await window.htmlApi.readFile(current))
+      const raw = await window.htmlApi.readFile(current)
+      reloadFromDisk(raw, { showToast: true })
+      window.htmlApi.ackFileChangedOnDisk({ reloaded: true })
     } catch (err) {
       console.error('[html] reload from disk failed:', err)
     }
@@ -1531,10 +1542,14 @@ export default function App() {
       })()
     })
     const offRenamed = window.htmlApi.onFileRenamed((next) => setPath(next))
-    const offDisk = window.htmlApi.onFileChangedOnDisk((changedPath) => {
+    const offDisk = window.htmlApi.onFileChangedOnDisk((event) => {
+      const changedPath = typeof event === 'string' ? event : event.path
+      const hosted = typeof event === 'string' ? false : event.hostedByShell
+      setHostedByShell(hosted)
       // the watcher keeps refusing saves until the change is acknowledged; a
-      // change parked behind the bar stays unacknowledged until the user decides
+      // change parked behind the conflict bar stays unacknowledged until the user decides
       let awaitingUser = false
+      let didReload = false
       void (async () => {
         try {
           if (changedPath !== pathRef.current || statusRef.current !== 'ready') return
@@ -1548,14 +1563,49 @@ export default function App() {
           if (dirtyNow) {
             diskTextRef.current = raw
             setDiskNotice('changed')
+            window.htmlApi.reportExternalConflict?.(changedPath)
             awaitingUser = true
             return
           }
-          reloadFromDisk(raw)
+          reloadFromDisk(raw, { showToast: true })
+          didReload = true
         } catch (err) {
           console.error('[html] reload after external change failed:', err)
         } finally {
-          if (!awaitingUser) window.htmlApi.ackFileChangedOnDisk()
+          if (!awaitingUser) {
+            window.htmlApi.ackFileChangedOnDisk(didReload ? { reloaded: true } : undefined)
+          }
+        }
+      })()
+    })
+    const offExternalSync = window.htmlApi.onExternalSyncCommand?.((command) => {
+      void (async () => {
+        if (command.action === 'keepMine') {
+          overwriteRef.current = true
+          setDiskNotice(null)
+          window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
+          return
+        }
+        const current = pathRef.current
+        if (!current || statusRef.current !== 'ready') {
+          window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
+          return
+        }
+        const dirtyNow =
+          textRef.current !== savedTextRef.current ||
+          Object.keys(pendingStylesRef.current).length > 0 ||
+          savingRef.current
+        if (!command.force && dirtyNow) {
+          window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
+          return
+        }
+        try {
+          const raw = await window.htmlApi.readFile(current)
+          reloadFromDisk(raw, { showToast: true })
+          window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
+        } catch (err) {
+          console.error('[html] forced reload from disk failed:', err)
+          window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
         }
       })()
     })
@@ -1618,6 +1668,7 @@ export default function App() {
       offClose()
       offRenamed()
       offDisk()
+      offExternalSync?.()
       offExport()
       offPrint()
       offTheme()
@@ -1844,7 +1895,7 @@ export default function App() {
           />
         </div>
         <div className="app-content">
-          {diskNotice && (
+          {diskNotice && !hostedByShell && (
             <div className="disk-notice" role="status">
               <span>{t(diskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}</span>
               <button type="button" onClick={() => void reloadNow()}>
@@ -2087,6 +2138,10 @@ export default function App() {
           onCancel={() => setPictureDialog(null)}
         />
       )}
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={lang === 'zh' || lang === 'zh-TW' ? '已同步外部更新' : 'Synced external edit'}
+      />
     </div>
   )
 }

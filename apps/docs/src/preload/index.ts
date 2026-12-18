@@ -132,6 +132,15 @@ const api: DesktopApi = {
     ipcRenderer.on('docs:renamed', listener)
     return () => ipcRenderer.removeListener('docs:renamed', listener)
   },
+  setDirty: (dirty: boolean) => ipcRenderer.send('docs:dirty-changed', dirty === true),
+  reloadFromDisk: () => ipcRenderer.invoke('docs:reload-from-disk'),
+  onExternalReload: (handler) => {
+    const listener = (_event: IpcRendererEvent, payload: Parameters<typeof handler>[0]) =>
+      handler(payload)
+    ipcRenderer.on('docs:external-reload', listener)
+    return () => ipcRenderer.removeListener('docs:external-reload', listener)
+  },
+  sendExternalReloadResult: (result) => ipcRenderer.send('docs:external-reload-result', result),
   saveDocx: (path: string, data: ArrayBuffer, auto?: boolean) =>
     ipcRenderer.invoke('docs:save', path, data, auto === true),
   writeRecoveryCopy: (path: string, data: ArrayBuffer) =>

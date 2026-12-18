@@ -17,6 +17,16 @@ import {
   rendererUrl,
   safeExternalUrl,
 } from '@genoffice/electron-utils'
+import {
+  createDocumentDiskWatcher,
+  retryOnTransientReadError,
+  type DocumentDiskWatcher,
+} from '@genoffice/electron-utils/disk-watch'
+import {
+  emitDocumentDirtyChanged,
+  emitExternalSyncEvent,
+  registerExternalSyncHandlers,
+} from '@genoffice/electron-utils/external-sync-bus'
 import { normalizeLang, type Lang } from '@genoffice/i18n'
 import { z } from 'zod'
 import { VsdxError, readVsdx, writeVsdx } from '@genoffice/vsdx-reader'
@@ -88,6 +98,9 @@ interface Session {
   // where the unsaved state of `path` is kept, and of a board that has no file yet
   copy?: string
   draft?: string
+  watcher: DocumentDiskWatcher
+  lastReportedDirty?: boolean
+  externalReloading?: Promise<boolean>
 }
 
 const sessions = new Map<number, Session>()
@@ -136,7 +149,9 @@ async function loadFile(session: Session, path: string): Promise<void> {
   const { bytes, modified } = await readWhole(path, MAX_BOARD_BYTES, 'errFileSize')
   session.board = boardSchema.parse(JSON.parse(bytes.toString('utf8')))
   session.modified = modified
+  if (!session.closed) await session.watcher.watch(path)
   await offerRecovery(session, session.copy)
+  syncDirtyState(session)
 }
 
 // One copy per file, however its path is spelled.
@@ -154,6 +169,126 @@ async function copyOf(path: string): Promise<string> {
   )
 }
 const isDirty = (session: Session) => session.revision !== session.savedRevision
+
+function syncDirtyState(session: Session): void {
+  const dirty = isDirty(session)
+  if (session.lastReportedDirty === dirty) return
+  session.lastReportedDirty = dirty
+  emitDocumentDirtyChanged(session.wc.id, dirty)
+}
+
+async function handleExternalDiskChange(session: Session, changedPath: string): Promise<void> {
+  if (session.closed || !session.path) return
+  if (!session.ready) {
+    await session.loaded.catch(() => {})
+    if (session.closed || !session.ready || !session.path) return
+  }
+  if (session.path !== changedPath) return
+  if (isDirty(session) || session.saving || session.asking || session.auto) {
+    emitExternalSyncEvent({
+      wcId: session.wc.id,
+      filePath: session.path,
+      kind: 'conflict',
+      timestamp: Date.now(),
+    })
+    return
+  }
+  await reloadWhiteboardFromDisk(session, false)
+}
+
+async function reloadWhiteboardFromDisk(session: Session, force: boolean): Promise<boolean> {
+  if (session.externalReloading) return session.externalReloading
+  const run = (async (): Promise<boolean> => {
+    if (session.closed || !session.path) return false
+    if (!force && (isDirty(session) || session.saving || session.asking || session.auto)) {
+      emitExternalSyncEvent({
+        wcId: session.wc.id,
+        filePath: session.path,
+        kind: 'conflict',
+        timestamp: Date.now(),
+      })
+      return false
+    }
+    if (force) {
+      while (session.saving) await session.saving
+      while (session.auto) await session.auto
+    }
+    const targetPath = session.path
+    if (session.closed || !targetPath) return false
+    try {
+      const { board, modified } = await retryOnTransientReadError(async () => {
+        const { bytes, modified: mtime } = await readWhole(
+          targetPath,
+          MAX_BOARD_BYTES,
+          'errFileSize',
+        )
+        const parsed = boardSchema.parse(JSON.parse(bytes.toString('utf8')))
+        return { board: parsed, modified: mtime }
+      })
+      if (session.closed || session.path !== targetPath) return false
+      if (!force && (isDirty(session) || session.saving || session.asking || session.auto)) {
+        emitExternalSyncEvent({
+          wcId: session.wc.id,
+          filePath: targetPath,
+          kind: 'conflict',
+          timestamp: Date.now(),
+        })
+        return false
+      }
+      const wasDirty = isDirty(session)
+      session.board = board
+      session.modified = modified
+      session.revision = 0
+      session.savedRevision = 0
+      if (wasDirty || force) {
+        await clearRecovery(session)
+      }
+      syncDirtyState(session)
+      await session.watcher.acknowledge()
+      if (!session.wc.isDestroyed()) {
+        session.wc.send(ipc.reloaded, { board, path: targetPath })
+      }
+      const now = Date.now()
+      if (force) {
+        emitExternalSyncEvent({
+          wcId: session.wc.id,
+          filePath: targetPath,
+          kind: 'resolved',
+          timestamp: now,
+        })
+      }
+      emitExternalSyncEvent({
+        wcId: session.wc.id,
+        filePath: targetPath,
+        kind: 'reloaded',
+        timestamp: now,
+      })
+      return true
+    } catch (error) {
+      console.warn('[whiteboard] external reload failed:', error)
+      return false
+    }
+  })().finally(() => {
+    session.externalReloading = undefined
+  })
+  session.externalReloading = run
+  return run
+}
+
+async function keepMineWhiteboard(session: Session): Promise<void> {
+  if (session.closed || !session.path) return
+  const targetPath = session.path
+  const writePath = await realpath(targetPath).catch(() => targetPath)
+  const details = await stat(writePath).catch(() => undefined)
+  if (details) session.modified = details.mtimeMs
+  await session.watcher.acknowledge()
+  emitExternalSyncEvent({
+    wcId: session.wc.id,
+    filePath: targetPath,
+    kind: 'resolved',
+    timestamp: Date.now(),
+  })
+}
 
 // By what it holds: the editor may send the same board again as a new object.
 const givenUp = (session: Session, board: Board): boolean =>
@@ -296,6 +431,12 @@ export function createWhiteboardView(path?: string, folder?: string): WebContent
   const wc = view.webContents
   const initial = blankBoard(tm('untitledBoard'))
   const imported = !!path && VISIO_RE.test(path)
+  const watcher = createDocumentDiskWatcher(
+    (changedPath) => {
+      void handleExternalDiskChange(session, changedPath)
+    },
+    { intervalMs: 500 },
+  )
   const session: Session = {
     wc,
     path: imported ? undefined : path,
@@ -305,6 +446,7 @@ export function createWhiteboardView(path?: string, folder?: string): WebContent
     revision: 0,
     savedRevision: 0,
     loaded: Promise.resolve(),
+    watcher,
   }
   if (path) {
     session.loaded = imported ? importVisio(session, path) : loadFile(session, path)
@@ -317,12 +459,22 @@ export function createWhiteboardView(path?: string, folder?: string): WebContent
     session.ready = true
   }
   sessions.set(wc.id, session)
+  const unregisterSync = registerExternalSyncHandlers(wc.id, {
+    reloadFromDisk: (opts) => reloadWhiteboardFromDisk(session, opts?.force === true),
+    keepMine: () => keepMineWhiteboard(session),
+  })
   const id = wc.id
   wc.once('destroyed', () => {
     // closed with nothing unsaved: whatever is left of a copy is stale. One that never
     // opened has not offered its copy yet, and keeps it
     if (session.ready && !isDirty(session)) void clearRecovery(session)
     session.closed = true
+    session.watcher.dispose()
+    unregisterSync()
+    if (session.lastReportedDirty) {
+      session.lastReportedDirty = false
+      emitDocumentDirtyChanged(id, false)
+    }
     sessions.delete(id)
   })
   // its own turn: a round under way may already be past this board
@@ -351,6 +503,7 @@ export function registerWhiteboardIpc(): void {
     const dirty = isDirty(session)
     session.revision = 0
     session.savedRevision = dirty ? -1 : 0
+    syncDirtyState(session)
     const importNotes = session.notes
     session.notes = undefined
     return {
@@ -390,6 +543,7 @@ export function registerWhiteboardIpc(): void {
     if (!value.success) return
     session.board = value.data
     session.revision = revision as number
+    syncDirtyState(session)
   })
   ipcMain.on(ipc.openLink, ({ sender, senderFrame }, link: unknown) => {
     const session = sessions.get(sender.id)
@@ -527,6 +681,7 @@ export function whiteboardFileRenamed(wc: WebContents, newPath: string): void {
   const session = sessions.get(wc.id)
   if (session?.path) {
     session.path = newPath
+    void session.watcher.watch(newPath)
     if (!wc.isDestroyed()) wc.send(ipc.path, newPath)
     const move = () =>
       inTurn(async () => {
@@ -625,7 +780,21 @@ function saveWhiteboard(
       // given up since this began, whatever was edited between: nothing nobody asked for
       // is written
       if (silent?.auto && (session.drops !== drops || givenUp(session, snapshot))) return true
-      await atomicWriteFile(writePath, Buffer.from(encodeBoard(snapshot)))
+      session.watcher.beginOwnWrite()
+      let wrote = false
+      try {
+        await atomicWriteFile(writePath, Buffer.from(encodeBoard(snapshot)))
+        wrote = true
+      } finally {
+        if (wrote) {
+          await session.watcher.endOwnWrite(path)
+        } else if (session.path) {
+          await session.watcher.endOwnWrite(session.path)
+        } else {
+          await session.watcher.endOwnWrite('')
+          await session.watcher.watch(null)
+        }
+      }
       session.modified = (await stat(writePath)).mtimeMs
       // gone before the save is reported, with whatever an earlier board left for this file;
       // what was edited meanwhile is copied again for it
@@ -635,6 +804,13 @@ function saveWhiteboard(
       session.path = path
       session.source = undefined
       session.savedRevision = revision
+      syncDirtyState(session)
+      emitExternalSyncEvent({
+        wcId: wc.id,
+        filePath: path,
+        kind: 'resolved',
+        timestamp: Date.now(),
+      })
       if (!wc.isDestroyed()) {
         runtime.saved?.(wc, path)
         wc.send(ipc.saved, revision)

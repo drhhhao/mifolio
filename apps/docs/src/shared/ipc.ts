@@ -554,6 +554,20 @@ export interface DesktopApi {
   onOpenDocx(handler: (result: Exclude<OpenDocxResult, null>) => void): () => void
   /** File was renamed externally (renamed in the shell Home list) — pushes old and new paths; renderer syncs its save path and title bar */
   onRenamedDocx(handler: (paths: { oldPath: string; newPath: string }) => void): () => void
+  /** Mirror composite dirty state to the main process so Shell open-documents stays accurate */
+  setDirty?(dirty: boolean): void
+  /** Reload the currently open document from disk using retry-on-transient-read-error */
+  reloadFromDisk?(): Promise<OpenDocxResult>
+  /** External hot-reload pushed by the main-process disk watcher or shell conflict bar */
+  onExternalReload?(
+    handler: (payload: {
+      requestId: number
+      result: Exclude<OpenDocxResult, null>
+      force: boolean
+    }) => void,
+  ): () => void
+  /** Acknowledge completion of a docs:external-reload request */
+  sendExternalReloadResult?(result: { requestId: number; ok: boolean }): void
   /** auto=true marks an autosave: an externally modified file then fails with
    *  reason 'external-modified' instead of prompting (manual saves get an
    *  Overwrite/Cancel dialog in the main process) */

@@ -72,6 +72,10 @@ export const IPC_CHANNELS = {
   /// Re-open an already-known path through the normal open path (the same
   /// pipeline selectWorkbook runs), for recovering from a sidecar crash.
   reopenWorkbook: 'workbook:reopen',
+  /// Main notified the renderer that the active workbook file changed on disk.
+  externalFileChanged: 'workbook:external-file-changed',
+  /// Renderer reports whether the requested external reload succeeded.
+  externalReloadResult: 'workbook:external-reload-result',
   /// How far a delimited import (a .csv/.tsv opened as a workbook) is
   importProgress: 'workbook:import-progress',
   /// Stop the delimited import that is running for this tab

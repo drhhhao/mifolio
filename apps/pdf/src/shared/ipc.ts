@@ -87,6 +87,9 @@ export const PDF_CHANNELS = {
   printerOptions: 'pdf:printer-options',
   printers: 'pdf:printers',
   fileRenamed: 'pdf:file-renamed',
+  fileChangedOnDisk: 'pdf:file-changed-on-disk',
+  ackFileChangedOnDisk: 'pdf:ack-file-changed-on-disk',
+  externalSyncResult: 'pdf:external-sync-result',
   getLanguage: 'app:get-language',
   languageChanged: 'app:language-changed',
   getTheme: 'app:get-theme',
@@ -1355,6 +1358,12 @@ export interface PdfApi {
   printerOptions(queue: string): Promise<PrinterOption[]>
   /** The file was renamed or moved from the shell (home Folders / Files pane); the viewer follows the new path */
   onFileRenamed(handler: (newPath: string) => void): () => void
+  /** Another program wrote the open PDF; renderer reloads when clean (or when forced by shell conflict bar) */
+  onFileChangedOnDisk?(handler: (event: PdfDiskChangeEvent) => void): () => void
+  /** Acknowledge clean external reload (or report a race-condition conflict) to main */
+  ackFileChangedOnDisk?(opts?: { reloaded?: boolean; conflict?: boolean }): void
+  /** Reply to a forced reload request dispatched by the shell conflict bar */
+  sendExternalSyncResult?(result: PdfExternalSyncResult): void
   getLanguage(): Promise<Lang>
   onLanguageChanged(handler: (lang: Lang) => void): () => void
   getTheme(): Promise<UiTheme>
@@ -1383,4 +1392,15 @@ export interface PdfApi {
   aiStream(request: AiStreamRequest): Promise<void>
   aiStreamCancel(requestId: string): Promise<void>
   onAiStream(handler: (chunk: AiStreamChunk) => void): () => void
+}
+
+export interface PdfDiskChangeEvent {
+  path: string
+  force: boolean
+  requestId?: number
+}
+
+export interface PdfExternalSyncResult {
+  requestId: number
+  ok: boolean
 }

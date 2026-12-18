@@ -26,6 +26,9 @@ export const HTML_CHANNELS = {
   fileRenamed: 'html:file-renamed',
   fileChangedOnDisk: 'html:file-changed-on-disk',
   ackFileChangedOnDisk: 'html:ack-file-changed-on-disk',
+  reportExternalConflict: 'html:report-external-conflict',
+  externalSyncCommand: 'html:external-sync-command',
+  externalSyncResult: 'html:external-sync-result',
   provisionalTitle: 'html:provisional-title',
   pickImage: 'html:pick-image',
   saveImage: 'html:save-image',
@@ -125,7 +128,7 @@ export type SaveHtmlResult =
       imageRewrites?: Array<{ from: string; to: string }>
     }
   | { ok: true; canceled: true }
-  | { ok: false; error: string; conflict?: true }
+  | { ok: false; error: string; conflict?: true; hostedByShell?: boolean }
 
 /** AI channels are app-wide shared ipcMain handlers (shell registers via docs-main registerAiIpc); pass-through only */
 export const AI_CHANNELS = {
@@ -205,6 +208,20 @@ export interface ImageData {
   mime: 'image/png' | 'image/jpeg' | 'image/gif'
 }
 
+export interface HtmlDiskChangeEvent {
+  path: string
+  hostedByShell: boolean
+}
+
+export type HtmlExternalSyncCommand =
+  | { requestId: number; action: 'reload'; force?: boolean }
+  | { requestId: number; action: 'keepMine' }
+
+export interface HtmlExternalSyncResult {
+  requestId: number
+  ok: boolean
+}
+
 /** API exposed by preload to the renderer (window.htmlApi) */
 export interface HtmlApi {
   /** Take the md path pending for this view (queued at tab creation); null = new untitled document */
@@ -249,9 +266,15 @@ export interface HtmlApi {
   /** The file was renamed on disk (Home list rename) — renderer syncs its display path */
   onFileRenamed(handler: (newPath: string) => void): () => void
   /** Another program wrote the open file; the renderer re-reads and decides whether to reload */
-  onFileChangedOnDisk(handler: (path: string) => void): () => void
-  /** the renderer has read the changed file and decided; a later save is checked against this version */
-  ackFileChangedOnDisk(): void
+  onFileChangedOnDisk(handler: (event: HtmlDiskChangeEvent) => void): () => void
+  /** The renderer has read the changed file and decided; a later save is checked against this version */
+  ackFileChangedOnDisk(opts?: { reloaded?: boolean }): void
+  /** Report an external-change conflict on a dirty document so the shell can show the conflict bar */
+  reportExternalConflict(path: string): void
+  /** Shell conflict-bar command (reload from disk or keep mine) dispatched from main */
+  onExternalSyncCommand(handler: (command: HtmlExternalSyncCommand) => void): () => void
+  /** Acknowledge completion of an externalSyncCommand */
+  sendExternalSyncResult(result: HtmlExternalSyncResult): void
   /** Name an untitled document's tab before its first save (derived from the user's first AI request) */
   setProvisionalTitle(title: string): void
   /**

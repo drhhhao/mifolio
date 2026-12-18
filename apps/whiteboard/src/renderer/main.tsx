@@ -5,6 +5,7 @@ import type { Theme, WhiteboardApi } from '../shared/api'
 import { App } from './App'
 import { LocaleProvider, applyDocumentLang, translateFor } from './i18n/locale'
 import '@genoffice/ui/screentip.css'
+import '@genoffice/ui/external-reload-toast.css'
 import './styles.css'
 
 installScreenTips()

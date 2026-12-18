@@ -228,6 +228,7 @@ import type { CharStyle } from './color-runs'
 import { platformShortcuts } from '@genoffice/i18n'
 import {
   Dropdown,
+  ExternalReloadToast,
   IconAiSpark,
   RibbonEdgeScroll,
   aiPanelInitiallyOpen,
@@ -504,6 +505,17 @@ export default function App() {
   const [failedPages, setFailedPages] = useState<Set<number>>(new Set())
   /** the message of a failed open, shown with the placeholder's loadError line */
   const [openError, setOpenError] = useState<string | null>(null)
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
+  const externalReloadHandlerRef = useRef<
+    (event: { path: string; force: boolean; requestId?: number }) => void
+  >(() => {})
+  useEffect(
+    () =>
+      window.pdfApi.onFileChangedOnDisk?.((event) => {
+        externalReloadHandlerRef.current(event)
+      }),
+    [],
+  )
   // Blank pages added this session live past the document's pages as virtual original
   // indices (see BlankPageInput); allSizes is the page table every index lookup uses
   const [blankPages, setBlankPages] = useState<LocalBlankPage[]>([])
@@ -8695,8 +8707,29 @@ export default function App() {
   const staleReload = {
     doc,
     idle: () => !dirty && saveInFlightRef.current === null && loadsInFlightRef.current === 0,
-    run: async () => {
+    run: async (opts?: { force?: boolean; requestId?: number }) => {
+      const force = opts?.force === true
+      const requestId = opts?.requestId
+      if (!filePath || !doc) {
+        if (requestId !== undefined) {
+          window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
+        }
+        return
+      }
+      if (!force && (dirty || saveInFlightRef.current !== null)) {
+        if (requestId !== undefined) {
+          window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
+        } else {
+          window.pdfApi.ackFileChangedOnDisk?.({ conflict: true })
+        }
+        return
+      }
       try {
+        if (force) {
+          commitBlankPages([])
+          commitFormFields([])
+          setOcrKeep(false)
+        }
         await loadDoc(filePath, doc)
         // read now, not before the load: the reader may have scrolled meanwhile
         const scrollTop = scrollRef.current?.scrollTop ?? 0
@@ -8704,9 +8737,21 @@ export default function App() {
         setSearchResult(null)
         setSearchCur(0)
         requestAnimationFrame(() => {
-          if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
+          requestAnimationFrame(() => {
+            if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
+          })
         })
+        setExternalReloadedAt(Date.now())
+        if (requestId !== undefined) {
+          window.pdfApi.sendExternalSyncResult?.({ requestId, ok: true })
+        } else {
+          window.pdfApi.ackFileChangedOnDisk?.({ reloaded: true })
+        }
       } catch (err) {
+        if (requestId !== undefined) {
+          window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
+          return
+        }
         // still being written: look again once it settles; gone or unreadable,
         // the pages already shown stay
         if (err instanceof StaleSourceError && doc) staleSourceRef.current(doc)
@@ -8714,6 +8759,15 @@ export default function App() {
     },
   }
   staleReloadRef.current = staleReload
+  externalReloadHandlerRef.current = (event) => {
+    if (event.path !== filePath) {
+      if (event.requestId !== undefined) {
+        window.pdfApi.sendExternalSyncResult?.({ requestId: event.requestId, ok: false })
+      }
+      return
+    }
+    void staleReload.run({ force: event.force, requestId: event.requestId })
+  }
   staleSourceRef.current = (staleDoc) => {
     const check = () => {
       const now = staleReloadRef.current
@@ -12892,6 +12946,10 @@ export default function App() {
           </footer>
         </div>
       </div>
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={lang === 'zh' || lang === 'zh-TW' ? '已同步外部更新' : 'Synced external edit'}
+      />
     </div>
   )
 }

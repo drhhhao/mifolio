@@ -98,6 +98,7 @@ import { consumePendingUndoCarry, undoStackDepth } from './undo-carry'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  ExternalReloadToast,
   useAutoSavePref,
   addTokenUsage,
   ImageViewer,
@@ -788,6 +789,9 @@ export function App({
   /// The workbook's refreshable data connections (web queries for now).
   const [queryConnections, setQueryConnections] = useState<QueryConnection[]>([])
   const [pendingEdits, setPendingEdits] = useState(0)
+  const pendingEditsRef = useRef(0)
+  pendingEditsRef.current = pendingEdits
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   /// The note-picture lookup reads the file through a ref: the hover-card
   /// install lives once per runtime while the file changes across loads.
   const workbookFileRef = useRef<WorkbookFile | null>(null)
@@ -1126,11 +1130,18 @@ export function App({
   /// resetting the view to the first sheet's A1.
   const viewRestoreRef = useRef<{
     sheetId: string
+    sheetName?: string
     row: number
     column: number
     viewRow: number
     viewColumn: number
   } | null>(null)
+  const openLazyWorkbookRef = useRef<
+    (
+      opened: WorkbookFile,
+      opts?: { continueChat?: boolean; force?: boolean; onInitialRangeLoaded?: () => void },
+    ) => Promise<boolean>
+  >(() => Promise.resolve(false))
   /// Set by a save's reopen: the next session-id change continues the same
   /// AI conversation instead of rehydrating it (which would show the live
   /// turn a second time under "Earlier conversation").
@@ -1519,6 +1530,66 @@ export function App({
     () =>
       window.desktopApi?.onSidecarCrashed?.(() => {
         noteSidecarCrash()
+      }) ?? (() => undefined),
+    [],
+  )
+
+  useEffect(
+    () =>
+      window.desktopApi?.onExternalFileChanged?.((payload) => {
+        const { path, force, requestId } = payload
+        const report = (ok: boolean) => {
+          window.desktopApi?.reportExternalReloadResult?.({
+            ...(requestId ? { requestId } : {}),
+            ok,
+            path,
+          })
+        }
+        if (!force && pendingEditsRef.current > 0) {
+          report(false)
+          return
+        }
+        void (async () => {
+          const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+          const sheet = workbook?.getActiveSheet()
+          if (workbook && sheet) {
+            const range = (() => {
+              try {
+                return workbook.getActiveRange()
+              } catch {
+                return null
+              }
+            })()
+            const anchor = getScrollAnchor(workbook, sheet)
+            const row = range?.getRow() ?? 0
+            const column = range?.getColumn() ?? 0
+            viewRestoreRef.current = {
+              sheetId: sheet.getSheetId(),
+              sheetName: sheet.getSheetName(),
+              row,
+              column,
+              viewRow: anchor?.row ?? row,
+              viewColumn: anchor?.column ?? column,
+            }
+          }
+          try {
+            const reopened = await window.desktopApi.reopenWorkbook(path)
+            if (!reopened) {
+              viewRestoreRef.current = null
+              report(false)
+              return
+            }
+            const ok = await openLazyWorkbookRef.current(reopened, {
+              continueChat: true,
+              force,
+            })
+            if (ok) setExternalReloadedAt(Date.now())
+            report(ok)
+          } catch {
+            viewRestoreRef.current = null
+            report(false)
+          }
+        })()
       }) ?? (() => undefined),
     [],
   )
@@ -5539,9 +5610,9 @@ export function App({
 
   async function openLazyWorkbook(
     opened: WorkbookFile,
-    opts?: { continueChat?: boolean; onInitialRangeLoaded?: () => void },
+    opts?: { continueChat?: boolean; force?: boolean; onInitialRangeLoaded?: () => void },
   ): Promise<boolean> {
-    if (!(await commitActiveEditor())) return false
+    if (!(await commitActiveEditor()) && !opts?.force) return false
     await untilCellFontsLoaded(registerCellFontAliases(workbookFontFamilies(opened)))
     if (opts?.continueChat) chatContinuesRef.current = true
     const selected: WorkbookFile = {
@@ -5953,15 +6024,41 @@ export function App({
         // origin when the stashed sheet no longer exists.
         const restore = viewRestoreRef.current
         viewRestoreRef.current = null
-        const restoredSheet = restore ? workbook.getSheetBySheetId(restore.sheetId) : null
+        const restoredSheet = restore
+          ? (workbook.getSheetBySheetId(restore.sheetId) ??
+            (restore.sheetName
+              ? (workbook.getSheets().find((s) => s.getSheetName() === restore.sheetName) ?? null)
+              : null))
+          : null
+        const clampedRestore =
+          restore && restoredSheet
+            ? {
+                row: Math.max(
+                  0,
+                  Math.min(restore.row, Math.max(0, restoredSheet.getMaxRows() - 1)),
+                ),
+                column: Math.max(
+                  0,
+                  Math.min(restore.column, Math.max(0, restoredSheet.getMaxColumns() - 1)),
+                ),
+                viewRow: Math.max(
+                  0,
+                  Math.min(restore.viewRow, Math.max(0, restoredSheet.getMaxRows() - 1)),
+                ),
+                viewColumn: Math.max(
+                  0,
+                  Math.min(restore.viewColumn, Math.max(0, restoredSheet.getMaxColumns() - 1)),
+                ),
+              }
+            : null
         try {
-          if (restore && restoredSheet) {
+          if (clampedRestore && restoredSheet) {
             workbook.setActiveSheet(restoredSheet)
-            restoredSheet.getRange(restore.row, restore.column, 1, 1).activate()
+            restoredSheet.getRange(clampedRestore.row, clampedRestore.column, 1, 1).activate()
             // scrollToCell puts its target at the viewport's top-left, so
             // scroll to the captured viewport origin — not the selection —
             // to reproduce the exact pre-save view.
-            restoredSheet.scrollToCell(restore.viewRow, restore.viewColumn)
+            restoredSheet.scrollToCell(clampedRestore.viewRow, clampedRestore.viewColumn)
           } else {
             worksheet.scrollToCell(0, 0)
           }
@@ -5979,8 +6076,8 @@ export function App({
           lazyWorkbookRef,
           restoredSheet ?? worksheet,
           setMessage,
-          restore && restoredSheet
-            ? { row: restore.viewRow, column: restore.viewColumn }
+          clampedRestore && restoredSheet
+            ? { row: clampedRestore.viewRow, column: clampedRestore.viewColumn }
             : undefined,
           progressive,
         )
@@ -6538,8 +6635,14 @@ export function App({
 
   const aiScopeChip = resolveScopeChip(aiRunScope, aiScope, aiScopeDismissed)
 
+  openLazyWorkbookRef.current = openLazyWorkbook
+
   return (
     <>
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={getLang().startsWith('zh') ? '已同步外部更新' : 'Synced external edit'}
+      />
       <ToastHost />
       {recoveryPrompt && (
         <RecoveryDialog

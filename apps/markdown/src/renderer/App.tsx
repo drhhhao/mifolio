@@ -6,6 +6,7 @@ import {
 } from './markdown/roundtripSerializer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ExternalReloadToast,
   ImageViewer,
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
@@ -265,6 +266,8 @@ export default function App() {
   const overwriteRef = useRef(false)
   const [diskNotice, setDiskNoticeState] = useState<'changed' | 'conflict' | null>(null)
   const diskNoticeRef = useRef<'changed' | 'conflict' | null>(null)
+  const [hostedByShell, setHostedByShell] = useState(false)
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   const setDiskNotice = (next: 'changed' | 'conflict' | null) => {
     diskNoticeRef.current = next
     setDiskNoticeState(next)
@@ -576,7 +579,10 @@ export default function App() {
         }
         return true
       }
-      if (!result.ok && result.conflict) setDiskNotice('conflict')
+      if (!result.ok && result.conflict) {
+        if (result.hostedByShell) setHostedByShell(true)
+        setDiskNotice('conflict')
+      }
       setSaveState(result.ok ? 'idle' : 'failed')
       return false
     } catch (err) {
@@ -787,7 +793,10 @@ export default function App() {
           }
           return true
         }
-        if (!result.ok && result.conflict) setDiskNotice('conflict')
+        if (!result.ok && result.conflict) {
+          if (result.hostedByShell) setHostedByShell(true)
+          setDiskNotice('conflict')
+        }
         setSaveState(result.ok ? 'idle' : 'failed')
         return false
       } catch (err) {
@@ -803,15 +812,21 @@ export default function App() {
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
   const reloadFromDisk = useCallback(
-    (path: string, raw: string) => {
+    (path: string, raw: string, opts?: { showToast?: boolean }) => {
       const current = editorRef.current
       const caret = current?.state.selection.from ?? 1
       const scrollTop = scrollRef.current?.scrollTop ?? 0
+      const wasSourceViewOpen = sourceViewOpenRef.current
       // loadFromPath replaces the content; with the status parked the resulting update is not an edit
       statusRef.current = 'loading'
       try {
         loadFromPath(path, raw)
-        if (isSourceMode(textModeForPath(path))) sourceRef.current?.setDoc(readSourceText(raw).text)
+        if (isSourceMode(textModeForPath(path))) {
+          sourceRef.current?.setDoc(readSourceText(raw).text)
+        } else if (wasSourceViewOpen) {
+          setSourceViewOpen(true)
+          setSourceText(raw)
+        }
       } finally {
         statusRef.current = 'ready'
       }
@@ -830,6 +845,7 @@ export default function App() {
       setDirty(false)
       window.markdownApi.setDirty(false)
       setSaveState('idle')
+      if (opts?.showToast) setExternalReloadedAt(Date.now())
     },
     [loadFromPath],
   )
@@ -838,8 +854,9 @@ export default function App() {
     const path = filePathRef.current
     if (!path) return
     try {
-      window.markdownApi.ackFileChangedOnDisk()
-      reloadFromDisk(path, await window.markdownApi.readFile(path))
+      const raw = await window.markdownApi.readFile(path)
+      reloadFromDisk(path, raw, { showToast: true })
+      window.markdownApi.ackFileChangedOnDisk({ reloaded: true })
     } catch (err) {
       console.error('[markdown] reload from disk failed:', err)
     }
@@ -1117,10 +1134,14 @@ export default function App() {
         window.markdownApi.sendCloseSaveResult(ok)
       })()
     })
-    const offDisk = window.markdownApi.onFileChangedOnDisk((changedPath) => {
+    const offDisk = window.markdownApi.onFileChangedOnDisk((event) => {
+      const changedPath = typeof event === 'string' ? event : event.path
+      const hosted = typeof event === 'string' ? false : event.hostedByShell
+      setHostedByShell(hosted)
       // the watcher keeps refusing saves until the change is acknowledged; a
-      // change parked behind the bar stays unacknowledged until the user decides
+      // change parked behind the conflict bar stays unacknowledged until the user decides
       let awaitingUser = false
+      let didReload = false
       void (async () => {
         try {
           if (changedPath !== filePathRef.current || statusRef.current !== 'ready') return
@@ -1129,15 +1150,47 @@ export default function App() {
           const dirtyNow = dirtyRef.current || savingRef.current
           if (dirtyNow) {
             diskTextRef.current = raw
+            setExternalReloadedAt(null)
             setDiskNotice('changed')
+            window.markdownApi.reportExternalConflict?.(changedPath)
             awaitingUser = true
             return
           }
-          reloadFromDisk(changedPath, raw)
+          reloadFromDisk(changedPath, raw, { showToast: true })
+          didReload = true
         } catch (err) {
           console.error('[markdown] reload after external change failed:', err)
         } finally {
-          if (!awaitingUser) window.markdownApi.ackFileChangedOnDisk()
+          if (!awaitingUser) {
+            window.markdownApi.ackFileChangedOnDisk(didReload ? { reloaded: true } : undefined)
+          }
+        }
+      })()
+    })
+    const offExternalSync = window.markdownApi.onExternalSyncCommand?.((command) => {
+      void (async () => {
+        if (command.action === 'keepMine') {
+          overwriteRef.current = true
+          setDiskNotice(null)
+          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
+          return
+        }
+        const path = filePathRef.current
+        if (!path || statusRef.current !== 'ready') {
+          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
+          return
+        }
+        if (!command.force && (dirtyRef.current || savingRef.current)) {
+          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
+          return
+        }
+        try {
+          const raw = await window.markdownApi.readFile(path)
+          reloadFromDisk(path, raw, { showToast: true })
+          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
+        } catch (err) {
+          console.error('[markdown] forced reload from disk failed:', err)
+          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
         }
       })()
     })
@@ -1152,7 +1205,7 @@ export default function App() {
         return
       }
       if (action === 'block-dirty') {
-        showToast(t('renameNeedsSave'), 'error')
+        showToast(translate('renameNeedsSave'), 'error')
         return
       }
       void (async () => {
@@ -1208,6 +1261,7 @@ export default function App() {
       offReadText()
       offClose()
       offDisk()
+      offExternalSync?.()
       offRenamed()
       window.removeEventListener('keydown', onKeyDown, true)
     }
@@ -1221,7 +1275,6 @@ export default function App() {
     toggleSource,
     loadFromPath,
     reloadFromDisk,
-    t,
   ])
 
   // Chromium reports trackpad pinch as ctrl+wheel. Also support Cmd/Ctrl+scroll
@@ -1484,7 +1537,7 @@ export default function App() {
           <TagsPane onOpen={(path) => void window.markdownApi.openSourcePath(path)} />
         )}
         <div className="app-content">
-          {diskNotice && (
+          {diskNotice && !hostedByShell && (
             <div className="disk-notice" role="status">
               <span>{t(diskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}</span>
               <button type="button" onClick={() => void reloadNow()}>
@@ -1615,6 +1668,10 @@ export default function App() {
       )}
       <RedactMenu editor={editor} enabled={redactEnabled} />
       <ToastHost />
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={lang === 'zh' || lang === 'zh-TW' ? '已同步外部更新' : 'Synced external edit'}
+      />
       {graphOpen && (
         <GraphView
           current={filePath}

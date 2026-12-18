@@ -3685,6 +3685,10 @@ export interface DesktopApi {
   /// A positive crash signal — the main process raises it only for an actual
   /// process death, never for a session it closed or swapped on purpose.
   onSidecarCrashed(callback: () => void): () => void
+  onExternalFileChanged?(
+    callback: (payload: { path: string; force: boolean; requestId?: string }) => void,
+  ): () => void
+  reportExternalReloadResult?(result: { requestId?: string; ok: boolean; path: string }): void
   readWorkbookRange(request: WorkbookRangeRequest): Promise<WorkbookRangeResult>
   readWorkbookFormulas(request: WorkbookFormulaCellsRequest): Promise<WorkbookFormulaCellsResult>
   filterWorkbookRows(request: WorkbookFilterRequest): Promise<WorkbookFilterResult>

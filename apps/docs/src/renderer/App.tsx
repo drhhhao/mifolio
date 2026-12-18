@@ -58,6 +58,7 @@ import { NodeSelection, TextSelection, type EditorState, type Transaction } from
 import { CellSelection } from '@tiptap/pm/tables'
 import {
   Dropdown,
+  ExternalReloadToast,
   ImageViewer,
   aiPanelInitiallyOpen,
   rememberAiPanelOpen,
@@ -1415,6 +1416,7 @@ export function App() {
   const spellcheckActive = spellcheck && !largeDocSpellOff
   /** Increments on every open/new document: AiPanel remounts by key to reset the conversation and history (save path changes don't bump it, so the session continues) */
   const [aiPanelKey, setAiPanelKey] = useState(0)
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   const [ribbonTabRequest, setRibbonTabRequest] = useState<{
     tab: string
     nonce: number
@@ -3555,6 +3557,28 @@ export function App() {
       }),
     [],
   )
+
+  useEffect(() => {
+    if (!editor) return
+    return window.desktop.onExternalReload?.((payload) => {
+      void (async () => {
+        if (
+          !payload.force &&
+          (anyDirtyRef.current || dirtyRef.current || saveInFlightRef.current)
+        ) {
+          window.desktop.sendExternalReloadResult?.({ requestId: payload.requestId, ok: false })
+          return
+        }
+        const outcome = await loadFileImpl(fileCtxRef.current, payload.result, {
+          preserveViewport: true,
+          scrollContainer: scrollContainerRef.current,
+        })
+        const ok = outcome === 'ok'
+        if (ok) setExternalReloadedAt(Date.now())
+        window.desktop.sendExternalReloadResult?.({ requestId: payload.requestId, ok })
+      })()
+    })
+  }, [editor])
 
   useEffect(() => {
     if (!editor) return
@@ -8517,6 +8541,13 @@ export function App() {
   const anyDirtyRef = useRef(false)
   const hasUnsavedChanges = isDocDirty(fileCtxRef.current)
   anyDirtyRef.current = hasUnsavedChanges
+  const compositeDirty = !!doc && (hasUnsavedChanges || dirtyRef.current)
+  const lastReportedDirtyRef = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (lastReportedDirtyRef.current === compositeDirty) return
+    lastReportedDirtyRef.current = compositeDirty
+    window.desktop.setDirty?.(compositeDirty)
+  }, [compositeDirty])
 
   // close guard: the main process queries dirty state before closing a tab/window; choosing "Save" runs a full save and reports back
   useEffect(() => {
@@ -12247,6 +12278,10 @@ export function App() {
       data-comment-popup={commentPopup ?? undefined}
     >
       <ToastHost />
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={lang === 'zh' || lang === 'zh-TW' ? '已同步外部更新' : 'Synced external edit'}
+      />
       {docCss && <style data-doc-css="">{docCss}</style>}
       {doc && <style data-doc-css="">{mathDefaultsCss(mathPr)}</style>}
       {revisionAuthorStyle && <style data-rev-authors="">{revisionAuthorStyle}</style>}

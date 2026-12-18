@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
+  ExternalReloadToast,
   IS_MAC_PLATFORM,
   GensparkMark,
   aiPanelInitiallyOpen,
@@ -425,9 +426,12 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
   const { lang, t } = useI18n()
   const [board, setBoard] = useState(initial.board)
   const current = useRef(initial.board)
-  const [revisionOf] = useState(() => revisionCounter(initial.board))
+  const [revisionOf, setRevisionOf] = useState(() => revisionCounter(initial.board))
+  const revisionOfRef = useRef(revisionOf)
+  revisionOfRef.current = revisionOf
   const [savedRevision, setSavedRevision] = useState(initial.dirty ? -1 : 0)
   const [hasSaved, setHasSaved] = useState(Boolean(initial.path))
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   // the board's file, when it has one: what an export is named after
   const [filePath, setFilePath] = useState(initial.path)
   const dirty = revisionOf(board) !== savedRevision
@@ -566,7 +570,7 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
     if (next === current.current) return
     current.current = next
     setBoard(next)
-    api.update(next, revisionOf(next))
+    api.update(next, revisionOfRef.current(next))
   }
 
   function history(before: Board) {
@@ -762,10 +766,30 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
       setAutoSaveFailed(false)
     })
     const unregisterPath = api.onPath(setFilePath)
+    const unregisterReloaded = api.onReloaded(({ board: nextBoard, path: nextPath }) => {
+      const nextCounter = revisionCounter(nextBoard)
+      revisionOfRef.current = nextCounter
+      setRevisionOf(() => nextCounter)
+      current.current = nextBoard
+      setBoard(nextBoard)
+      setSavedRevision(0)
+      if (nextPath !== undefined) {
+        setFilePath(nextPath)
+        setHasSaved(true)
+      }
+      undo.current = []
+      redo.current = []
+      setSelection(new Set())
+      setEditing(undefined)
+      setPreview(null)
+      setAutoSaveFailed(false)
+      setExternalReloadedAt(Date.now())
+    })
     return () => {
       unregisterSave()
       unregisterSaved()
       unregisterPath()
+      unregisterReloaded()
     }
   }, [api, save])
 
@@ -1988,6 +2012,10 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
       ]
   return (
     <main className={`whiteboard${present ? ' presenting' : ''}`}>
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={lang.startsWith('zh') ? '已同步外部更新' : 'Synced external edit'}
+      />
       <header className="board-header">
         <div className="header-actions">
           <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>

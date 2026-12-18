@@ -627,6 +627,11 @@ const api: SlidesApi = {
     ipcRenderer.on('slides:opened', listener)
     return () => ipcRenderer.removeListener('slides:opened', listener)
   },
+  onExternalReloaded: (handler: (result: OpenResult) => void) => {
+    const listener = (_e: IpcRendererEvent, result: OpenResult) => handler(result)
+    ipcRenderer.on('slides:external-reloaded', listener)
+    return () => ipcRenderer.removeListener('slides:external-reloaded', listener)
+  },
   onRenamed: (handler: (newPath: string) => void) => {
     const listener = (_e: IpcRendererEvent, newPath: string) => handler(newPath)
     ipcRenderer.on('slides:renamed', listener)

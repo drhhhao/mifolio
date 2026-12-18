@@ -226,6 +226,7 @@ import { defaultNewSlideSize } from './slide-size'
 import { defaultNewGrid } from './use-grid-guides'
 import { CutoutDialog } from './components/CutoutDialog'
 import {
+  ExternalReloadToast,
   createWheelPager,
   createZoomWheelClassifier,
   useAutoSavePref,
@@ -1135,6 +1136,7 @@ export function App() {
 
   // counts the files opened here: a rename keeps it, a second untitled deck does not
   const [openedDeck, setOpenedDeck] = useState(0)
+  const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   const applyOpen = useCallback(
     (result: { path: string; slides: RenderSlide[]; defaultFont?: string } | null) => {
       if (!result) return
@@ -1585,6 +1587,30 @@ export function App() {
       window.slidesApi.onRenamed((p) => {
         setPath(p)
         void window.slidesApi.isDirty().then(setDirty)
+      }),
+    [],
+  )
+
+  useEffect(
+    () =>
+      window.slidesApi.onExternalReloaded?.((result) => {
+        const maxIdx = Math.max(0, result.slides.length - 1)
+        setSlides(result.slides)
+        setDefaultFont(result.defaultFont ?? null)
+        setPath(result.path)
+        setCurrent((prev) => Math.min(prev, maxIdx))
+        setSelectedSlides((prev) => {
+          const kept = prev.filter((i) => i <= maxIdx)
+          return kept.length > 0 ? kept : [0]
+        })
+        setSelectedIds([])
+        setEnteredGroupId(null)
+        setEditing(null)
+        setEditingCell(null)
+        setDirty(false)
+        setUngroupedSets([])
+        setExternalReloadedAt(Date.now())
+        void window.slidesApi.getLayouts().then((r) => setLayoutsResult(r))
       }),
     [],
   )
@@ -4666,6 +4692,10 @@ export function App() {
 
   const ui = (
     <div className="app">
+      <ExternalReloadToast
+        reloadedAt={externalReloadedAt}
+        label={lang.startsWith('zh') ? '已同步外部更新' : 'Synced external edit'}
+      />
       <ToastHost />
       <Ribbon
         readOnlyRecommended={readOnlyRecommended}

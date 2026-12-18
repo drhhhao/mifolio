@@ -736,12 +736,15 @@ function requestFontAliases(declared: readonly string[]): void {
 export async function loadFile(
   ctx: FileActionContext,
   result: OpenDocxResult,
+  opts?: { preserveViewport?: boolean; scrollContainer?: HTMLElement | null },
 ): Promise<LoadFileOutcome> {
   if (!result || !ctx.editor) return 'canceled'
   if ('needsPassword' in result) {
     ctx.promptDocxPassword({ path: result.path, name: result.name, template: result.template })
     return 'password'
   }
+  const preserveViewport = opts?.preserveViewport === true
+  const savedScrollTop = preserveViewport ? (opts?.scrollContainer?.scrollTop ?? 0) : 0
   const generation = ++openGeneration
   try {
     const fetched = await fetchDocBytes(result.dataUrl)
@@ -795,7 +798,17 @@ export async function loadFile(
       blocksToPmDoc(parsed.blocks, readSections(parsed), pmDocOptions(parsed)),
     )
     resetEditorHistory(ctx.editor, anchorEpochOf(parsed.blocks))
-    if (tier !== 'readOnly') focusDocumentStart(ctx.editor)
+    if (!preserveViewport && tier !== 'readOnly') focusDocumentStart(ctx.editor)
+    if (preserveViewport && opts?.scrollContainer) {
+      const container = opts.scrollContainer
+      void waitForFullContent().then(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (container.isConnected) container.scrollTop = savedScrollTop
+          })
+        })
+      })
+    }
     noteDocumentSwapped()
     ctx.setDoc({
       parsed,
@@ -809,7 +822,7 @@ export async function loadFile(
     // Done here, not in the main process's loadDocx — Review > Compare also
     // opens files without replacing the current document.
     discardStalePasswordIntents()
-    ctx.setAiPanelKey((k) => k + 1)
+    if (!preserveViewport) ctx.setAiPanelKey((k) => k + 1)
     ctx.setDocCss(docStyleCss(parsed))
     ctx.setSection(readSectionSettings(parsed))
     ctx.setSections(readSections(parsed))

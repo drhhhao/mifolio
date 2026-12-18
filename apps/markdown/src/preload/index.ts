@@ -12,6 +12,8 @@ import type {
   DocTheme,
   ExportFormat,
   MarkdownApi,
+  MarkdownDiskChangeEvent,
+  MarkdownExternalSyncCommand,
   SaveMode,
   UiTheme,
 } from '../shared/ipc'
@@ -60,11 +62,22 @@ const api: MarkdownApi = {
     return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.fileRenamed, listener)
   },
   onFileChangedOnDisk: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, path: string) => handler(path)
+    const listener = (_e: Electron.IpcRendererEvent, event: MarkdownDiskChangeEvent) =>
+      handler(event)
     ipcRenderer.on(MARKDOWN_CHANNELS.fileChangedOnDisk, listener)
     return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.fileChangedOnDisk, listener)
   },
-  ackFileChangedOnDisk: () => ipcRenderer.send(MARKDOWN_CHANNELS.ackFileChangedOnDisk),
+  ackFileChangedOnDisk: (opts) => ipcRenderer.send(MARKDOWN_CHANNELS.ackFileChangedOnDisk, opts),
+  reportExternalConflict: (path) =>
+    ipcRenderer.send(MARKDOWN_CHANNELS.reportExternalConflict, path),
+  onExternalSyncCommand: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, command: MarkdownExternalSyncCommand) =>
+      handler(command)
+    ipcRenderer.on(MARKDOWN_CHANNELS.externalSyncCommand, listener)
+    return () => ipcRenderer.removeListener(MARKDOWN_CHANNELS.externalSyncCommand, listener)
+  },
+  sendExternalSyncResult: (result) =>
+    ipcRenderer.send(MARKDOWN_CHANNELS.externalSyncResult, result),
   pickImage: () => ipcRenderer.invoke(MARKDOWN_CHANNELS.pickImage),
   saveImage: (data) => ipcRenderer.invoke(MARKDOWN_CHANNELS.saveImage, data),
   readImage: (src) => ipcRenderer.invoke(MARKDOWN_CHANNELS.readImage, src),

@@ -5,7 +5,15 @@ import type { AiStreamChunk } from '@genoffice/ai-provider'
 import type { ProjectApi } from '@genoffice/project-store'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 import { AI_CHANNELS, HTML_CHANNELS } from '../shared/ipc'
-import type { AutoSaveDefault, ExportFormat, HtmlApi, SaveMode, UiTheme } from '../shared/ipc'
+import type {
+  AutoSaveDefault,
+  ExportFormat,
+  HtmlApi,
+  HtmlDiskChangeEvent,
+  HtmlExternalSyncCommand,
+  SaveMode,
+  UiTheme,
+} from '../shared/ipc'
 
 const api: HtmlApi = {
   consumePending: () => ipcRenderer.invoke(HTML_CHANNELS.consumePending),
@@ -45,11 +53,19 @@ const api: HtmlApi = {
     return () => ipcRenderer.removeListener(HTML_CHANNELS.fileRenamed, listener)
   },
   onFileChangedOnDisk: (handler) => {
-    const listener = (_e: Electron.IpcRendererEvent, path: string) => handler(path)
+    const listener = (_e: Electron.IpcRendererEvent, event: HtmlDiskChangeEvent) => handler(event)
     ipcRenderer.on(HTML_CHANNELS.fileChangedOnDisk, listener)
     return () => ipcRenderer.removeListener(HTML_CHANNELS.fileChangedOnDisk, listener)
   },
-  ackFileChangedOnDisk: () => ipcRenderer.send(HTML_CHANNELS.ackFileChangedOnDisk),
+  ackFileChangedOnDisk: (opts) => ipcRenderer.send(HTML_CHANNELS.ackFileChangedOnDisk, opts),
+  reportExternalConflict: (path) => ipcRenderer.send(HTML_CHANNELS.reportExternalConflict, path),
+  onExternalSyncCommand: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, command: HtmlExternalSyncCommand) =>
+      handler(command)
+    ipcRenderer.on(HTML_CHANNELS.externalSyncCommand, listener)
+    return () => ipcRenderer.removeListener(HTML_CHANNELS.externalSyncCommand, listener)
+  },
+  sendExternalSyncResult: (result) => ipcRenderer.send(HTML_CHANNELS.externalSyncResult, result),
   setProvisionalTitle: (title) => ipcRenderer.send(HTML_CHANNELS.provisionalTitle, title),
   pickImage: () => ipcRenderer.invoke(HTML_CHANNELS.pickImage),
   saveImage: (data) => ipcRenderer.invoke(HTML_CHANNELS.saveImage, data),

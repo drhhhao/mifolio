@@ -84,6 +84,16 @@ import {
   writeLegacyImportSkip,
   tileWindows,
 } from '@genoffice/electron-utils'
+import {
+  createDocumentDiskWatcher,
+  retryOnTransientReadError,
+  type DocumentDiskWatcher,
+} from '@genoffice/electron-utils/disk-watch'
+import {
+  emitDocumentDirtyChanged,
+  emitExternalSyncEvent,
+  registerExternalSyncHandlers,
+} from '@genoffice/electron-utils/external-sync-bus'
 import { isOpenableLinkSource } from '@genoffice/electron-utils/program-files'
 import {
   configureMetricsCache,
@@ -7511,6 +7521,9 @@ function canReadAttachment(wcId: number, filePath: string): boolean {
 
 function rememberOpenDoc(wcId: number, filePath: string): void {
   openDocByWc.set(wcId, filePath)
+  if (!isHeadlessMode() && !isHiddenExportPath(filePath)) {
+    ensureDocsDiskWatcher(wcId, filePath)
+  }
 }
 
 function docsMediaRoots(wcId: number): string[] {
@@ -7580,6 +7593,7 @@ function releaseSpellIgnores(wcId: number): void {
 }
 
 function dropDocWriter(wcId: number): void {
+  disposeDocsExternalSync(wcId)
   releaseSpellIgnores(wcId)
   docWritablePaths.delete(wcId)
   pendingDecryptByWc.delete(wcId)
@@ -7598,9 +7612,246 @@ function dropDocWriter(wcId: number): void {
   tornDownWcIds.add(wcId)
 }
 
-// ── External-modification detection: remember the disk state at every read/write
-// so docs:save can refuse to clobber edits made by Word/another window ──
+// ── External-modification detection & live hot-reload ──
+// Remember the disk state at every read/write so docs:save can refuse to
+// clobber edits made by another program, and watch the open file for live reload.
 const docDiskStates = new Map<number, Map<string, DiskFileState>>()
+const docsDirtyByWc = new Set<number>()
+const docsDiskWatcherByWc = new Map<number, DocumentDiskWatcher>()
+const docsConflictByWc = new Set<number>()
+const docsUnregisterSyncByWc = new Map<number, () => void>()
+let nextDocsExternalReloadReqId = 1
+const docsExternalReloadWaiters = new Map<
+  number,
+  { wcId: number; resolve: (ok: boolean) => void }
+>()
+
+function setDocsDirtyFlag(wcId: number, dirty: boolean): void {
+  const prev = docsDirtyByWc.has(wcId)
+  if (dirty) docsDirtyByWc.add(wcId)
+  else docsDirtyByWc.delete(wcId)
+  if (prev !== dirty) emitDocumentDirtyChanged(wcId, dirty)
+}
+
+function disposeDocsExternalSync(wcId: number): void {
+  docsUnregisterSyncByWc.get(wcId)?.()
+  docsUnregisterSyncByWc.delete(wcId)
+  docsDiskWatcherByWc.get(wcId)?.dispose()
+  docsDiskWatcherByWc.delete(wcId)
+  setDocsDirtyFlag(wcId, false)
+  docsConflictByWc.delete(wcId)
+  for (const [reqId, waiter] of docsExternalReloadWaiters) {
+    if (waiter.wcId === wcId) {
+      docsExternalReloadWaiters.delete(reqId)
+      waiter.resolve(false)
+    }
+  }
+}
+
+function dispatchDocsExternalReload(
+  wc: WebContents,
+  result: Exclude<OpenDocxResult, null>,
+  force: boolean,
+): Promise<boolean> {
+  if (wc.isDestroyed() || tornDownWcIds.has(wc.id)) return Promise.resolve(false)
+  const wcId = wc.id
+  const requestId = nextDocsExternalReloadReqId++
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      docsExternalReloadWaiters.delete(requestId)
+      resolve(false)
+    }, 20_000)
+    docsExternalReloadWaiters.set(requestId, {
+      wcId,
+      resolve: (ok) => {
+        clearTimeout(timer)
+        resolve(ok)
+      },
+    })
+    wc.send('docs:external-reload', { requestId, result, force })
+  })
+}
+
+async function loadDocxForHotReload(filePath: string, wcId: number): Promise<OpenDocxResult> {
+  if (typeof filePath !== 'string' || !/\.docx$/i.test(filePath)) return null
+  if (!existsSync(filePath)) return null
+  const loaded = await retryOnTransientReadError(async () => {
+    const s = await stat(filePath)
+    const lazy = await openLazyDocx(filePath, wcId)
+    if ((lazy?.bytes.length ?? s.size) > MAX_OPEN_BYTES) {
+      return { tooLarge: true as const }
+    }
+    const original = lazy?.bytes ?? (await readFile(filePath))
+    const encrypted = isEncryptedDocx(original)
+    let plainBytes: Buffer = original
+    if (encrypted) {
+      const pwd = docPasswordFor(wcId, filePath)
+      if (!pwd) return { needsPassword: true as const }
+      plainBytes = await decryptDocx(original, pwd)
+    }
+    return {
+      tooLarge: false as const,
+      needsPassword: false as const,
+      original,
+      plainBytes,
+      encrypted,
+      hash: lazy?.hash ?? sha256Hex(original),
+    }
+  })
+  if (loaded.tooLarge || loaded.needsPassword) return null
+  markDiskEncrypted(wcId, filePath, loaded.encrypted)
+  await rememberDiskState(wcId, filePath, loaded.hash)
+  return {
+    path: filePath,
+    name: basename(filePath),
+    dataUrl: handOffBytes(loaded.plainBytes),
+    hash: loaded.hash,
+    encrypted: loaded.encrypted,
+  }
+}
+
+async function handleDocsExternalDiskChange(wcId: number, changedPath: string): Promise<void> {
+  if (tornDownWcIds.has(wcId)) return
+  const wc = webContents.fromId(wcId)
+  if (!wc || wc.isDestroyed()) return
+  if (openDocByWc.get(wcId) !== changedPath) return
+  let diskHash: string
+  try {
+    diskHash = sha256Hex(await retryOnTransientReadError(() => readFile(changedPath)))
+  } catch {
+    return
+  }
+  if (tornDownWcIds.has(wcId) || openDocByWc.get(wcId) !== changedPath) return
+  const recordedHash = docDiskStates.get(wcId)?.get(changedPath)?.hash
+  if (recordedHash && recordedHash === diskHash) {
+    await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+    return
+  }
+  let dirty = docsDirtyByWc.has(wcId)
+  if (!dirty) {
+    dirty = await docsQueryDirty(wc)
+    if (dirty) setDocsDirtyFlag(wcId, true)
+  }
+  if (tornDownWcIds.has(wcId) || wc.isDestroyed() || openDocByWc.get(wcId) !== changedPath) return
+  if (dirty) {
+    docsConflictByWc.add(wcId)
+    emitExternalSyncEvent({
+      wcId,
+      filePath: changedPath,
+      kind: 'conflict',
+      timestamp: Date.now(),
+    })
+    return
+  }
+  let result: OpenDocxResult
+  try {
+    result = await loadDocxForHotReload(changedPath, wcId)
+  } catch (err) {
+    console.warn('[docs] external hot-reload read failed:', err)
+    return
+  }
+  if (!result || 'needsPassword' in result) return
+  if (tornDownWcIds.has(wcId) || wc.isDestroyed() || openDocByWc.get(wcId) !== changedPath) return
+  if (docsDirtyByWc.has(wcId)) {
+    docsConflictByWc.add(wcId)
+    emitExternalSyncEvent({
+      wcId,
+      filePath: changedPath,
+      kind: 'conflict',
+      timestamp: Date.now(),
+    })
+    return
+  }
+  const ok = await dispatchDocsExternalReload(wc, result, false)
+  if (tornDownWcIds.has(wcId)) return
+  if (ok) {
+    await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+    setDocsDirtyFlag(wcId, false)
+    docsConflictByWc.delete(wcId)
+    emitExternalSyncEvent({
+      wcId,
+      filePath: changedPath,
+      kind: 'reloaded',
+      timestamp: Date.now(),
+    })
+  } else {
+    docsConflictByWc.add(wcId)
+    emitExternalSyncEvent({
+      wcId,
+      filePath: changedPath,
+      kind: 'conflict',
+      timestamp: Date.now(),
+    })
+  }
+}
+
+function ensureDocsDiskWatcher(wcId: number, filePath: string): void {
+  if (tornDownWcIds.has(wcId)) return
+  const wc = webContents.fromId(wcId)
+  if (!wc || wc.isDestroyed()) return
+  let watcher = docsDiskWatcherByWc.get(wcId)
+  if (!watcher) {
+    watcher = createDocumentDiskWatcher((changedPath) => {
+      void handleDocsExternalDiskChange(wcId, changedPath)
+    })
+    docsDiskWatcherByWc.set(wcId, watcher)
+  }
+  if (!docsUnregisterSyncByWc.has(wcId)) {
+    const unregister = registerExternalSyncHandlers(wcId, {
+      reloadFromDisk: async (opts) => {
+        if (tornDownWcIds.has(wcId)) return false
+        const targetWc = webContents.fromId(wcId)
+        const currentPath = openDocByWc.get(wcId)
+        if (!targetWc || targetWc.isDestroyed() || !currentPath) return false
+        if (!opts?.force) {
+          const isDirty = docsDirtyByWc.has(wcId) || (await docsQueryDirty(targetWc))
+          if (isDirty) return false
+        }
+        let result: OpenDocxResult
+        try {
+          result = await loadDocxForHotReload(currentPath, wcId)
+        } catch (err) {
+          console.warn('[docs] external sync reload failed:', err)
+          return false
+        }
+        if (!result || 'needsPassword' in result) return false
+        if (opts?.force) clearRecoveryCopy(currentPath)
+        const ok = await dispatchDocsExternalReload(targetWc, result, opts?.force === true)
+        if (!ok) return false
+        await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+        setDocsDirtyFlag(wcId, false)
+        docsConflictByWc.delete(wcId)
+        const now = Date.now()
+        emitExternalSyncEvent({ wcId, filePath: currentPath, kind: 'resolved', timestamp: now })
+        emitExternalSyncEvent({ wcId, filePath: currentPath, kind: 'reloaded', timestamp: now })
+        return true
+      },
+      keepMine: async () => {
+        const currentPath = openDocByWc.get(wcId)
+        if (currentPath) {
+          try {
+            const bytes = await retryOnTransientReadError(() => readFile(currentPath))
+            await rememberDiskState(wcId, currentPath, sha256Hex(bytes))
+          } catch {
+            /* missing or unreadable: next save will proceed or prompt */
+          }
+        }
+        await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+        docsConflictByWc.delete(wcId)
+        if (currentPath) {
+          emitExternalSyncEvent({
+            wcId,
+            filePath: currentPath,
+            kind: 'resolved',
+            timestamp: Date.now(),
+          })
+        }
+      },
+    })
+    docsUnregisterSyncByWc.set(wcId, unregister)
+  }
+  void watcher.watch(filePath)
+}
 
 const sha256Hex = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 
@@ -7635,6 +7886,7 @@ async function diskChangedExternally(wcId: number, filePath: string): Promise<bo
  * workaround), so the orphan must lose write access and stop its timers — otherwise
  * its 30s recovery loop resurrects content the user already discarded. */
 export function teardownDocsRenderer(contents: WebContents): void {
+  disposeDocsExternalSync(contents.id)
   teardownZoteroIpc(contents)
   tornDownWcIds.add(contents.id)
   releaseSpellIgnores(contents.id)
@@ -8976,7 +9228,13 @@ export function registerDocsIpc(): void {
         const passwordState = snapshotDocPassword(event.sender.id, filePath)
         const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
         const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(filePath, bytes)
+        const watcher = docsDiskWatcherByWc.get(event.sender.id)
+        watcher?.beginOwnWrite()
+        try {
+          await atomicWriteFile(filePath, bytes)
+        } finally {
+          await watcher?.endOwnWrite(filePath)
+        }
         // Teardown may have cleared all in-memory secrets while the atomic
         // write was pending. Never resurrect state for an orphaned renderer.
         if (tornDownWcIds.has(event.sender.id)) {
@@ -8985,6 +9243,15 @@ export function registerDocsIpc(): void {
         await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
         if (tornDownWcIds.has(event.sender.id)) {
           return { ok: false, error: 'save target is not an opened document' }
+        }
+        setDocsDirtyFlag(event.sender.id, false)
+        if (docsConflictByWc.delete(event.sender.id)) {
+          emitExternalSyncEvent({
+            wcId: event.sender.id,
+            filePath,
+            kind: 'resolved',
+            timestamp: Date.now(),
+          })
         }
         pointLazyMediaAt(
           hashes,
@@ -9158,11 +9425,26 @@ export function registerDocsIpc(): void {
         )
         const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
         const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(result.filePath, bytes)
+        const watcher = docsDiskWatcherByWc.get(event.sender.id)
+        watcher?.beginOwnWrite()
+        try {
+          await atomicWriteFile(result.filePath, bytes)
+        } finally {
+          await watcher?.endOwnWrite(result.filePath)
+        }
         if (tornDownWcIds.has(event.sender.id)) return { ok: false }
         allowDocWrite(event.sender.id, result.filePath)
         rememberOpenDoc(event.sender.id, result.filePath)
         await rememberDiskState(event.sender.id, result.filePath, sha256Hex(bytes))
+        setDocsDirtyFlag(event.sender.id, false)
+        if (docsConflictByWc.delete(event.sender.id)) {
+          emitExternalSyncEvent({
+            wcId: event.sender.id,
+            filePath: result.filePath,
+            kind: 'resolved',
+            timestamp: Date.now(),
+          })
+        }
         pointLazyMediaAt(
           hashes,
           result.filePath,
@@ -9200,7 +9482,13 @@ export function registerDocsIpc(): void {
       const passwordState = snapshotDocPassword(event.sender.id, null)
       const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
       const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-      await atomicWriteFile(filePath, bytes)
+      const watcher = docsDiskWatcherByWc.get(event.sender.id)
+      watcher?.beginOwnWrite()
+      try {
+        await atomicWriteFile(filePath, bytes)
+      } finally {
+        await watcher?.endOwnWrite(filePath)
+      }
       // teardown may have happened while the write was in flight — the path is
       // freshly created, so rolling it back is safe (mirrors docs:write-recovery)
       if (tornDownWcIds.has(event.sender.id)) {
@@ -9210,6 +9498,7 @@ export function registerDocsIpc(): void {
       allowDocWrite(event.sender.id, filePath)
       rememberOpenDoc(event.sender.id, filePath)
       await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
+      setDocsDirtyFlag(event.sender.id, false)
       pointLazyMediaAt(
         hashes,
         filePath,
@@ -9270,7 +9559,13 @@ export function registerDocsIpc(): void {
         const passwordState = snapshotDocPassword(event.sender.id, null)
         const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
         const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        await atomicWriteFile(filePath, bytes)
+        const watcher = docsDiskWatcherByWc.get(event.sender.id)
+        watcher?.beginOwnWrite()
+        try {
+          await atomicWriteFile(filePath, bytes)
+        } finally {
+          await watcher?.endOwnWrite(filePath)
+        }
         // teardown may have happened while the write was in flight — only a file
         // this handler created is safe to roll back; an overwritten one stays
         const rollback = async (): Promise<{ ok: false }> => {
@@ -9279,6 +9574,15 @@ export function registerDocsIpc(): void {
         }
         if (tornDownWcIds.has(event.sender.id)) return rollback()
         await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
+        setDocsDirtyFlag(event.sender.id, false)
+        if (docsConflictByWc.delete(event.sender.id)) {
+          emitExternalSyncEvent({
+            wcId: event.sender.id,
+            filePath,
+            kind: 'resolved',
+            timestamp: Date.now(),
+          })
+        }
         pointLazyMediaAt(
           hashes,
           filePath,
@@ -9468,7 +9772,17 @@ export function registerDocsIpc(): void {
         }
         const bytes = Buffer.from(data)
         if (!looksLikeZip(bytes)) return { ok: false, error: 'not a document' }
-        await atomicWriteFile(filePath, bytes)
+        const isCurrentDoc = openDocByWc.get(event.sender.id) === filePath
+        const watcher = isCurrentDoc ? docsDiskWatcherByWc.get(event.sender.id) : undefined
+        watcher?.beginOwnWrite()
+        try {
+          await atomicWriteFile(filePath, bytes)
+        } finally {
+          if (watcher) await watcher.endOwnWrite(filePath)
+        }
+        if (isCurrentDoc) {
+          await rememberDiskState(event.sender.id, filePath, sha256Hex(bytes))
+        }
         return { ok: true }
       } catch (err) {
         return { ok: false, error: String(err) }
@@ -11071,6 +11385,39 @@ ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
   if (!waiter) return
   closeSaveWaiters.delete(event.sender.id)
   waiter(ok === true)
+})
+
+ipcMain.on('docs:dirty-changed', (event, dirty: unknown) => {
+  if (tornDownWcIds.has(event.sender.id)) return
+  setDocsDirtyFlag(event.sender.id, dirty === true)
+})
+
+ipcMain.on('docs:external-reload-result', (event, payload: unknown) => {
+  const msg = payload as { requestId?: unknown; ok?: unknown } | null
+  const requestId = typeof msg?.requestId === 'number' ? msg.requestId : 0
+  const waiter = docsExternalReloadWaiters.get(requestId)
+  if (!waiter || waiter.wcId !== event.sender.id) return
+  docsExternalReloadWaiters.delete(requestId)
+  waiter.resolve(msg?.ok === true)
+})
+
+ipcMain.handle('docs:reload-from-disk', async (event): Promise<OpenDocxResult> => {
+  const wcId = event.sender.id
+  if (tornDownWcIds.has(wcId)) return null
+  const filePath = openDocByWc.get(wcId)
+  if (!filePath) return null
+  try {
+    const result = await loadDocxForHotReload(filePath, wcId)
+    if (!result || 'needsPassword' in result) return null
+    await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+    setDocsDirtyFlag(wcId, false)
+    docsConflictByWc.delete(wcId)
+    emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+    return result
+  } catch (err) {
+    console.warn('[docs] docs:reload-from-disk failed:', err)
+    return null
+  }
 })
 
 export async function docsQueryDirty(contents: WebContents): Promise<boolean> {

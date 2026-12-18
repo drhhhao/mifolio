@@ -30,6 +30,12 @@ import {
   registerRendererScheme,
   rendererUrl,
 } from '@genoffice/electron-utils'
+import {
+  emitDocumentDirtyChanged,
+  emitExternalSyncEvent,
+  hasExternalSyncHost,
+  registerExternalSyncHandlers,
+} from '@genoffice/electron-utils/external-sync-bus'
 import { createI18n, getUiLang } from '@genoffice/i18n'
 import { generateImageTool, documentMediaRoots } from '@genoffice/ai-search'
 import { ImageExportSessions } from './image-export'
@@ -37,6 +43,7 @@ import { printMarkdownPdf } from './print-pdf'
 import { atomicWriteFile } from './atomic-write'
 import {
   createDocumentDiskWatcher,
+  retryOnTransientReadError,
   type DocumentDiskWatcher,
 } from '@genoffice/electron-utils/disk-watch'
 import {
@@ -453,6 +460,11 @@ const savePathByWc = new Map<number, string>()
 const diskWatcherByWc = new Map<number, DocumentDiskWatcher>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
+/** Views currently holding an unresolved external-change conflict */
+const conflictByWc = new Set<number>()
+const unregisterSyncByWc = new Map<number, () => void>()
+let nextExternalSyncReqId = 1
+const externalSyncWaiters = new Map<number, { wcId: number; resolve: (ok: boolean) => void }>()
 const closeSaveWaiters = new Map<number, (ok: boolean) => void>()
 /** Resolvers for menu-triggered saves, resolved when the renderer's save invoke completes */
 const saveWaiters = new Map<number, (ok: boolean) => void>()
@@ -869,15 +881,41 @@ function registerMarkdownIpc(): void {
     })
   })
 
-  ipcMain.on(MARKDOWN_CHANNELS.ackFileChangedOnDisk, (e) => {
-    void diskWatcherByWc.get(e.sender.id)?.acknowledge()
+  ipcMain.on(MARKDOWN_CHANNELS.ackFileChangedOnDisk, (e, opts?: { reloaded?: unknown }) => {
+    const wcId = e.sender.id
+    void diskWatcherByWc.get(wcId)?.acknowledge()
+    if (opts?.reloaded === true) {
+      conflictByWc.delete(wcId)
+      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+      if (filePath) {
+        emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+      }
+    }
+  })
+
+  ipcMain.on(MARKDOWN_CHANNELS.reportExternalConflict, (e, path: unknown) => {
+    const wcId = e.sender.id
+    const filePath =
+      typeof path === 'string' && path ? path : (savePathByWc.get(wcId) ?? openPathByWc.get(wcId))
+    if (!filePath) return
+    conflictByWc.add(wcId)
+    emitExternalSyncEvent({ wcId, filePath, kind: 'conflict', timestamp: Date.now() })
+  })
+
+  ipcMain.on(MARKDOWN_CHANNELS.externalSyncResult, (e, result: unknown) => {
+    const payload = result as { requestId?: unknown; ok?: unknown } | null
+    const requestId = typeof payload?.requestId === 'number' ? payload.requestId : 0
+    const waiter = externalSyncWaiters.get(requestId)
+    if (!waiter || waiter.wcId !== e.sender.id) return
+    externalSyncWaiters.delete(requestId)
+    waiter.resolve(payload?.ok === true)
   })
 
   ipcMain.handle(MARKDOWN_CHANNELS.readFile, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('markdown: path not granted to this view')
     }
-    return await readFile(path, 'utf8')
+    return await retryOnTransientReadError(() => readFile(path, 'utf8'))
   })
 
   ipcMain.handle(
@@ -1000,7 +1038,19 @@ function registerMarkdownIpc(): void {
         const watcher = diskWatcherByWc.get(e.sender.id)
         if (watcher && !isNewPath && request.overwrite !== true && !(await watcher.isCurrent())) {
           if (prepared) await rollbackPreparedSaveAsAssets(prepared).catch(() => {})
-          return done({ ok: false, error: 'markdown: file changed on disk', conflict: true })
+          conflictByWc.add(e.sender.id)
+          emitExternalSyncEvent({
+            wcId: e.sender.id,
+            filePath: target,
+            kind: 'conflict',
+            timestamp: Date.now(),
+          })
+          return done({
+            ok: false,
+            error: 'markdown: file changed on disk',
+            conflict: true,
+            hostedByShell: hasExternalSyncHost(),
+          })
         }
         watcher?.beginOwnWrite()
         try {
@@ -1018,7 +1068,16 @@ function registerMarkdownIpc(): void {
         const allowed = allowedByWc.get(e.sender.id) ?? new Set<string>()
         allowed.add(target)
         allowedByWc.set(e.sender.id, allowed)
-        dirtyByWc.delete(e.sender.id)
+        const wasDirty = dirtyByWc.delete(e.sender.id)
+        if (wasDirty) emitDocumentDirtyChanged(e.sender.id, false)
+        if (conflictByWc.delete(e.sender.id)) {
+          emitExternalSyncEvent({
+            wcId: e.sender.id,
+            filePath: target,
+            kind: 'resolved',
+            timestamp: Date.now(),
+          })
+        }
         const pendingNames = prepared
           ? prepared.created.map((record) => record.name)
           : currentPath && resolve(currentPath) === resolve(target)
@@ -1375,8 +1434,11 @@ function registerMarkdownIpc(): void {
   )
 
   ipcMain.on(MARKDOWN_CHANNELS.dirtyChanged, (e, dirty: unknown) => {
-    if (dirty === true) dirtyByWc.add(e.sender.id)
+    const next = dirty === true
+    const prev = dirtyByWc.has(e.sender.id)
+    if (next) dirtyByWc.add(e.sender.id)
     else dirtyByWc.delete(e.sender.id)
+    if (next !== prev) emitDocumentDirtyChanged(e.sender.id, next)
   })
 
   ipcMain.on(MARKDOWN_CHANNELS.closeSaveResult, (e, ok: unknown) => {
@@ -1409,12 +1471,67 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(MARKDOWN_CHANNELS.getLanguage, () => getUiLang())
 }
 
+function dispatchExternalSyncCommand(
+  wc: WebContents,
+  command: { action: 'reload'; force?: boolean } | { action: 'keepMine' },
+): Promise<boolean> {
+  if (wc.isDestroyed()) return Promise.resolve(false)
+  const wcId = wc.id
+  const requestId = nextExternalSyncReqId++
+  return new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      externalSyncWaiters.delete(requestId)
+      resolve(false)
+    }, 15_000)
+    externalSyncWaiters.set(requestId, {
+      wcId,
+      resolve: (ok) => {
+        clearTimeout(timer)
+        resolve(ok)
+      },
+    })
+    wc.send(MARKDOWN_CHANNELS.externalSyncCommand, { ...command, requestId })
+  })
+}
+
 function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   const wcId = wc.id
   const watcher = createDocumentDiskWatcher((path) => {
-    if (!wc.isDestroyed()) wc.send(MARKDOWN_CHANNELS.fileChangedOnDisk, path)
+    if (!wc.isDestroyed()) {
+      wc.send(MARKDOWN_CHANNELS.fileChangedOnDisk, {
+        path,
+        hostedByShell: hasExternalSyncHost(),
+      })
+    }
   })
   diskWatcherByWc.set(wcId, watcher)
+  const unregisterSync = registerExternalSyncHandlers(wcId, {
+    reloadFromDisk: async (opts) => {
+      const ok = await dispatchExternalSyncCommand(wc, { action: 'reload', force: opts?.force })
+      if (!ok) return false
+      await watcher.acknowledge()
+      const wasDirty = dirtyByWc.delete(wcId)
+      if (wasDirty) emitDocumentDirtyChanged(wcId, false)
+      conflictByWc.delete(wcId)
+      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+      if (filePath) {
+        const now = Date.now()
+        emitExternalSyncEvent({ wcId, filePath, kind: 'resolved', timestamp: now })
+        emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: now })
+      }
+      return true
+    },
+    keepMine: async () => {
+      await dispatchExternalSyncCommand(wc, { action: 'keepMine' })
+      await watcher.acknowledge()
+      conflictByWc.delete(wcId)
+      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+      if (filePath) {
+        emitExternalSyncEvent({ wcId, filePath, kind: 'resolved', timestamp: Date.now() })
+      }
+    },
+  })
+  unregisterSyncByWc.set(wcId, unregisterSync)
   if (openPath && existsSync(openPath)) {
     openPathByWc.set(wcId, openPath)
     savePathByWc.set(wcId, openPath)
@@ -1430,12 +1547,21 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     void imageExports
       .dispose(wcId)
       .catch((err) => console.warn('[markdown] image export cleanup:', err))
+    unregisterSyncByWc.get(wcId)?.()
+    unregisterSyncByWc.delete(wcId)
+    for (const [reqId, waiter] of externalSyncWaiters) {
+      if (waiter.wcId === wcId) {
+        externalSyncWaiters.delete(reqId)
+        waiter.resolve(false)
+      }
+    }
     diskWatcherByWc.get(wcId)?.dispose()
     diskWatcherByWc.delete(wcId)
     openPathByWc.delete(wcId)
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
-    dirtyByWc.delete(wcId)
+    if (dirtyByWc.delete(wcId)) emitDocumentDirtyChanged(wcId, false)
+    conflictByWc.delete(wcId)
     closeSaveWaiters.get(wcId)?.(false)
     closeSaveWaiters.delete(wcId)
     saveWaiters.get(wcId)?.(false)

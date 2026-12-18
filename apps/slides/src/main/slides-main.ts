@@ -477,6 +477,7 @@ import {
   buildAllRenderSlides,
   buildSlideUpdate,
   carryHistoryForReplacement,
+  clearSlidesDirtyState,
   dialogParent,
   endHistoryBatch,
   getFontMetrics,
@@ -492,6 +493,7 @@ import {
   registerAiSnapshot,
   restoreAiSnapshot,
   restoreSnapshot,
+  sessionDirty,
   settleStaleHistoryBatch,
   runtime,
   scheduleDeckBroadcast,
@@ -499,11 +501,21 @@ import {
   setActiveSlidesWebContents,
   sessions,
   showChrome,
+  syncSlidesDirtyState,
   takeSnapshot,
   windowRefs,
   type OpLogEntry,
   type Session,
 } from './session-state'
+import {
+  createDocumentDiskWatcher,
+  retryOnTransientReadError,
+  type DocumentDiskWatcher,
+} from '@genoffice/electron-utils/disk-watch'
+import {
+  emitExternalSyncEvent,
+  registerExternalSyncHandlers,
+} from '@genoffice/electron-utils/external-sync-bus'
 import { registerAiIpc, registerSlidesOnlyAiIpc } from './ai-ipc'
 import { engineChartKind, isHorizontalBarKind } from '../shared/chart-kinds'
 import { listPrivateFontFaces, getPrivateFontData, registerEmbeddedFonts } from './fonts'
@@ -659,6 +671,10 @@ function trackSlidesWebContents(wc: WebContents): void {
     if (s && !sessionDirty(s)) dropUntitledRecovery(wc.id)
     else untitledRecovery.delete(wc.id)
     sessions.delete(wc.id)
+    disposeSessionWatcherIfOrphaned(s)
+    syncHandlerDisposers.get(wc.id)?.()
+    syncHandlerDisposers.delete(wc.id)
+    clearSlidesDirtyState(wc.id)
     linkedDecks.delete(wc.id)
     pendingLinkedDecks.delete(wc.id)
     pendingByWc.delete(wc.id)
@@ -715,6 +731,164 @@ function syncAttachedPaths(session: Session, path: string): void {
   }
 }
 
+const syncHandlerDisposers = new Map<number, () => void>()
+
+function ensureSessionWatcher(session: Session): DocumentDiskWatcher {
+  if (session.watcher) return session.watcher
+  const watcher = createDocumentDiskWatcher(
+    (changedPath) => {
+      void handleSessionExternalChange(session, changedPath)
+    },
+    { intervalMs: 500 },
+  )
+  session.watcher = watcher
+  return watcher
+}
+
+function disposeSessionWatcherIfOrphaned(session: Session | undefined): void {
+  if (!session) return
+  if (attachedIds(session).length === 0) {
+    session.watcher?.dispose()
+    session.watcher = undefined
+  }
+}
+
+function emitSessionExternalSync(
+  session: Session,
+  kind: 'reloaded' | 'conflict' | 'resolved',
+  filePath = session.path,
+  timestamp = Date.now(),
+): void {
+  if (!filePath) return
+  for (const id of editorAttachedIds(session)) {
+    emitExternalSyncEvent({ wcId: id, filePath, kind, timestamp })
+  }
+}
+
+function attachSessionToWc(wcId: number, session: Session): void {
+  const prev = sessions.get(wcId)
+  sessions.set(wcId, session)
+  if (prev && prev !== session) disposeSessionWatcherIfOrphaned(prev)
+  const watcher = ensureSessionWatcher(session)
+  void watcher.watch(session.path || null)
+  syncHandlerDisposers.get(wcId)?.()
+  const dispose = registerExternalSyncHandlers(wcId, {
+    reloadFromDisk: (opts) => {
+      const current = sessions.get(wcId)
+      return current ? reloadSessionFromDisk(current, opts?.force === true) : Promise.resolve(false)
+    },
+    keepMine: async () => {
+      const current = sessions.get(wcId)
+      if (current) await keepMineSession(current)
+    },
+  })
+  syncHandlerDisposers.set(wcId, dispose)
+  syncSlidesDirtyState(session)
+}
+
+async function runSessionOwnWrite<T>(
+  session: Session,
+  targetPath: string,
+  writeFn: () => Promise<T>,
+): Promise<T> {
+  const prevPath = session.path || null
+  const watcher = ensureSessionWatcher(session)
+  watcher.beginOwnWrite()
+  let wrote = false
+  try {
+    const result = await writeFn()
+    wrote = true
+    return result
+  } finally {
+    if (wrote) {
+      await watcher.endOwnWrite(targetPath)
+    } else if (prevPath) {
+      await watcher.endOwnWrite(prevPath)
+    } else {
+      await watcher.endOwnWrite('')
+      await watcher.watch(null)
+    }
+  }
+}
+
+async function handleSessionExternalChange(session: Session, changedPath: string): Promise<void> {
+  if (!session.path || session.path !== changedPath) return
+  if (editorAttachedIds(session).length === 0) return
+  if (sessionDirty(session) || session.masterEdit) {
+    emitSessionExternalSync(session, 'conflict', session.path)
+    return
+  }
+  await reloadSessionFromDisk(session, false)
+}
+
+async function reloadSessionFromDisk(session: Session, force: boolean): Promise<boolean> {
+  if (session.externalReloading) return session.externalReloading
+  const run = (async (): Promise<boolean> => {
+    const targetPath = session.path
+    if (!targetPath) return false
+    if (!force && (sessionDirty(session) || session.masterEdit)) {
+      emitSessionExternalSync(session, 'conflict', targetPath)
+      return false
+    }
+    try {
+      const opened = await retryOnTransientReadError(async () => {
+        const raw = await readFile(targetPath)
+        const bytes = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+        return openPptx(bytes)
+      })
+      const allIds = attachedIds(session)
+      if (allIds.length === 0 || session.path !== targetPath) return false
+      if (!force && (sessionDirty(session) || session.masterEdit)) {
+        emitSessionExternalSync(session, 'conflict', targetPath)
+        return false
+      }
+      adoptEmbeddedFonts(opened)
+      session.opened = opened
+      session.metaDirty = false
+      session.masterEdit = null
+      session.undoStack = []
+      session.redoStack = []
+      session.historyBatch = undefined
+      session.transformPreview = false
+      session.previewRedo = undefined
+      if (force) {
+        void rm(autosavePathFor(targetPath), { force: true }).catch(() => {})
+      }
+      const slides = buildAllRenderSlides(opened, session.fitWidthPx)
+      const result: OpenResult = {
+        path: targetPath,
+        slides,
+        size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
+        defaultFont: deckDefaultFont(opened),
+      }
+      await session.watcher?.acknowledge()
+      syncSlidesDirtyState(session)
+      scheduleHistoryNotify(session)
+      for (const id of allIds) {
+        const wc = webContents.fromId(id)
+        if (wc && !wc.isDestroyed()) wc.send('slides:external-reloaded', result)
+      }
+      const now = Date.now()
+      if (force) emitSessionExternalSync(session, 'resolved', targetPath, now)
+      emitSessionExternalSync(session, 'reloaded', targetPath, now)
+      return true
+    } catch (err) {
+      console.warn('[slides] external reload failed:', err)
+      return false
+    }
+  })().finally(() => {
+    session.externalReloading = undefined
+  })
+  session.externalReloading = run
+  return run
+}
+
+async function keepMineSession(session: Session): Promise<void> {
+  if (!session.path) return
+  await session.watcher?.acknowledge()
+  emitSessionExternalSync(session, 'resolved', session.path)
+}
+
 /**
  * savePptxToFile streams into whatever path it is given and truncates it
  * first, so the deck goes out through a sibling temp that is renamed over
@@ -736,7 +910,9 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   // yet (the dialog-driven paths always land in an existing folder)
   await mkdir(dirname(filePath), { recursive: true })
   const metaRevAtSave = session.metaRev ?? 0
-  await writeDeckFile(session.opened, filePath)
+  await runSessionOwnWrite(session, filePath, async () => {
+    await writeDeckFile(session.opened, filePath)
+  })
   session.path = filePath
   autosaveBackoff.delete(filePath)
   // mirror slides:save-as: a saved deck is no longer an unsaved untitled draft
@@ -745,6 +921,8 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   syncAttachedPaths(session, filePath)
   commitSaved(session.opened)
   if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+  syncSlidesDirtyState(session)
+  emitSessionExternalSync(session, 'resolved', filePath)
 }
 
 const RECENT_PATH = () => join(app.getPath('userData'), 'slides-recent.json')
@@ -809,7 +987,10 @@ export async function replaceSlidesRecentFile(oldPath: string, newPath: string):
  *  saves write the new file) and push to the renderer to update the editor title bar. */
 export function slidesFileRenamed(wc: WebContents, oldPath: string, newPath: string): void {
   const session = sessions.get(wc.id)
-  if (session && session.path === oldPath) session.path = newPath
+  if (session && session.path === oldPath) {
+    session.path = newPath
+    void ensureSessionWatcher(session).watch(newPath)
+  }
   wc.send('slides:renamed', newPath)
 }
 
@@ -817,15 +998,6 @@ export function slidesFileRenamed(wc: WebContents, oldPath: string, newPath: str
 const autosaveDir = () => join(app.getPath('userData'), 'slides-autosave')
 const autosavePathFor = (filePath: string) =>
   join(autosaveDir(), `${createHash('sha1').update(filePath).digest('hex').slice(0, 16)}.pptx`)
-
-function sessionDirty(session: Session): boolean {
-  return (
-    !!session.metaDirty ||
-    session.opened.deck.slides.some(
-      (s) => s.structureDirty || s.elements.some((el) => el.dirty || el.dirtyTransform),
-    )
-  )
-}
 
 /**
  * Ticks to skip after a failed recovery copy, per deck. Retrying every 30s just
@@ -1170,7 +1342,7 @@ async function openAndBuild(
   const wanted = resolve(path)
   for (const [id, existing] of sessions) {
     if (id === wc.id || !existing.path || resolve(existing.path) !== wanted) continue
-    sessions.set(wc.id, existing)
+    attachSessionToWc(wc.id, existing)
     scheduleHistoryNotify(existing)
     await pushRecent(path)
     slidesOpenedHook?.(wc, path)
@@ -1191,15 +1363,16 @@ async function openAndBuild(
   await shapedMetricsReady() // Lay out only after complex-script shaped metrics are ready, avoiding an init race falling back to estimation
   const opened = await openPptx(bytes)
   adoptEmbeddedFonts(opened)
-  sessions.set(wc.id, {
+  const newSession: Session = {
     path,
     opened,
     fitWidthPx,
     undoStack: [],
     redoStack: [],
     ...(recovered ? { metaDirty: true } : {}),
-  })
-  scheduleHistoryNotify(sessions.get(wc.id)!)
+  }
+  attachSessionToWc(wc.id, newSession)
+  scheduleHistoryNotify(newSession)
   await pushRecent(path)
   slidesOpenedHook?.(wc, path)
   let slides = buildAllRenderSlides(opened, fitWidthPx)
@@ -1281,7 +1454,7 @@ async function saveDraftAfterGenerate(
       draftPath = pickDraftPath(draftsDir, deckName)
     }
 
-    await writeFile(draftPath, Buffer.from(bytes))
+    await runSessionOwnWrite(session, draftPath, () => writeFile(draftPath, Buffer.from(bytes)))
     session.path = draftPath
     await pushRecent(draftPath)
     slidesOpenedHook?.(wc, draftPath)
@@ -2570,6 +2743,7 @@ export function registerSlidesIpc(): void {
           if (existing.path) {
             existing.opened = await openPptx(bytes)
             existing.metaDirty = false
+            syncSlidesDirtyState(existing)
           }
           return {
             path: existing.path,
@@ -2619,6 +2793,7 @@ export function registerSlidesIpc(): void {
           if (existing.path) {
             existing.opened = await openPptx(bytes)
             existing.metaDirty = false
+            syncSlidesDirtyState(existing)
           }
           return {
             path: existing.path,
@@ -2665,6 +2840,7 @@ export function registerSlidesIpc(): void {
           if (existing.path) {
             existing.opened = await openPptx(bytes)
             existing.metaDirty = false
+            syncSlidesDirtyState(existing)
           }
           return {
             path: existing.path,
@@ -2686,10 +2862,13 @@ export function registerSlidesIpc(): void {
           redoStack: [],
         }
         const old = sessions.get(e.sender.id)
+        const oldAttached = old ? attachedIds(old) : []
         carryHistoryForReplacement(old, replaceSession)
-        sessions.set(e.sender.id, replaceSession)
+        attachSessionToWc(e.sender.id, replaceSession)
         // Re-point windows that shared the old session, or they diverge onto a dead deck
-        if (old) for (const id of attachedIds(old)) sessions.set(id, replaceSession)
+        for (const id of oldAttached) {
+          if (id !== e.sender.id) attachSessionToWc(id, replaceSession)
+        }
         // Save the draft: await completion so the real path is returned; on failure degrade silently (session.path stays '')
         await saveDraftAfterGenerate(e.sender, replaceSession, bytes, 'replace', deckName)
         scheduleDeckBroadcast(replaceSession)
@@ -2719,8 +2898,9 @@ export function registerSlidesIpc(): void {
       if (g && typeof g.snapToGrid === 'boolean' && typeof g.gridSpacingEmu === 'number') {
         setViewSettings(opened, { snapToGrid: g.snapToGrid, gridSpacing: g.gridSpacingEmu })
       }
-      sessions.set(e.sender.id, { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] })
-      scheduleHistoryNotify(sessions.get(e.sender.id)!)
+      const blankSession: Session = { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] }
+      attachSessionToWc(e.sender.id, blankSession)
+      scheduleHistoryNotify(blankSession)
       return {
         path: '',
         slides: buildAllRenderSlides(opened, fitWidthPx),
@@ -6150,7 +6330,17 @@ export function registerSlidesIpc(): void {
         if (!now || !ops.length) throw new Error(`${linked.path}: ${tm('errUnreadable')}`)
         if (!runTxn(now.opened, { ops }).applied) return 'cancel'
         linked.opened = now.opened
-        await writeDeckFile(linked.opened, linked.path!)
+        const resolvedLinked = resolve(linked.path!)
+        const matchingSession = [...sessions.values()].find(
+          (s) => s.path && resolve(s.path) === resolvedLinked,
+        )
+        if (matchingSession) {
+          await runSessionOwnWrite(matchingSession, linked.path!, () =>
+            writeDeckFile(linked.opened, linked.path!),
+          )
+        } else {
+          await writeDeckFile(linked.opened, linked.path!)
+        }
         return 'kept'
       } catch (err) {
         // the ink went onto a copy: the show keeps the deck it plays, and stays up with its ink
@@ -6804,8 +6994,15 @@ export function registerSlidesIpc(): void {
       }
       const opened = await openPptx(await readFile(filePath))
       setPackageKind(opened.archive, 'presentation')
-      sessions.set(e.sender.id, { path: '', opened, fitWidthPx, undoStack: [], redoStack: [] })
-      scheduleHistoryNotify(sessions.get(e.sender.id)!)
+      const templateSession: Session = {
+        path: '',
+        opened,
+        fitWidthPx,
+        undoStack: [],
+        redoStack: [],
+      }
+      attachSessionToWc(e.sender.id, templateSession)
+      scheduleHistoryNotify(templateSession)
       return {
         path: '',
         slides: buildAllRenderSlides(opened, fitWidthPx),
@@ -6902,6 +7099,7 @@ export function registerSlidesIpc(): void {
     const recovery = autosavePathFor(from)
     if (existsSync(recovery)) await moveFile(recovery, autosavePathFor(to)).catch(() => {})
     session.path = to
+    void ensureSessionWatcher(session).watch(to)
     if (slidesFileMovedHook) slidesFileMovedHook(from, to)
     else await replaceSlidesRecentFile(from, to)
     syncAttachedPaths(session, to)
@@ -7560,17 +7758,33 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:save', async (e) => {
     const session = sessions.get(e.sender.id)
     if (!session) return { ok: false, error: 'no file open' }
+    const hadExistingPath = Boolean(session.path)
+    // Check for unacknowledged external disk modifications before overwriting
+    if (hadExistingPath && session.watcher && !(await session.watcher.isCurrent())) {
+      emitSessionExternalSync(session, 'conflict', session.path)
+      return {
+        ok: false,
+        error:
+          'The file was modified on disk by another process. Reload or keep your version before saving.',
+      }
+    }
     // Untitled (new blank file): the first save lands silently in the drafts folder (Save As keeps its dialog)
-    if (!session.path) {
+    let targetPath = session.path
+    if (!targetPath) {
       const draftsDir = getDraftsDir()
       if (!existsSync(draftsDir)) mkdirSync(draftsDir, { recursive: true })
-      session.path = pickDraftPath(draftsDir, tm('untitledDeck'))
-      await pushRecent(session.path)
-      slidesOpenedHook?.(e.sender, session.path)
+      targetPath = pickDraftPath(draftsDir, tm('untitledDeck'))
     }
     try {
       const metaRevAtSave = session.metaRev ?? 0
-      await writeDeckFile(session.opened, session.path)
+      await runSessionOwnWrite(session, targetPath, async () => {
+        await writeDeckFile(session.opened, targetPath)
+      })
+      if (!hadExistingPath) {
+        session.path = targetPath
+        await pushRecent(session.path)
+        slidesOpenedHook?.(e.sender, session.path)
+      }
       autosaveBackoff.delete(session.path)
       void rm(autosavePathFor(session.path), { force: true }).catch(() => {})
       dropUntitledRecovery(e.sender.id)
@@ -7580,6 +7794,8 @@ export function registerSlidesIpc(): void {
       // but the renderer still expects the render tree in the response.
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      syncSlidesDirtyState(session)
+      emitSessionExternalSync(session, 'resolved', session.path)
       return {
         ok: true,
         path: session.path,
@@ -7602,7 +7818,9 @@ export function registerSlidesIpc(): void {
     if (r.canceled || !r.filePath) return { ok: false }
     try {
       const metaRevAtSave = session.metaRev ?? 0
-      await writeDeckFile(session.opened, r.filePath)
+      await runSessionOwnWrite(session, r.filePath, async () => {
+        await writeDeckFile(session.opened, r.filePath!)
+      })
       session.path = r.filePath
       autosaveBackoff.delete(r.filePath)
       dropUntitledRecovery(e.sender.id)
@@ -7610,6 +7828,8 @@ export function registerSlidesIpc(): void {
       syncAttachedPaths(session, r.filePath)
       commitSaved(session.opened)
       if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+      syncSlidesDirtyState(session)
+      emitSessionExternalSync(session, 'resolved', r.filePath)
       return {
         ok: true,
         path: r.filePath,
