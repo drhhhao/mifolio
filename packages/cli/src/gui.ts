@@ -44,6 +44,8 @@ export function genofficeUserDataDirs(env: NodeJS.ProcessEnv): string[] {
 export interface GuiOpenDocuments {
   pid: number
   paths: string[]
+  hotReloadSupported?: boolean
+  dirtyPaths?: string[]
 }
 
 /**
@@ -63,10 +65,17 @@ export function guiOpenDocuments(
       const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<GuiOpenDocuments>
       if (typeof raw.pid !== 'number' || !Array.isArray(raw.paths)) continue
       if (!processAlive(raw.pid)) continue
-      live.push({
+      const entry: GuiOpenDocuments = {
         pid: raw.pid,
         paths: raw.paths.filter((p): p is string => typeof p === 'string'),
-      })
+      }
+      if (raw.hotReloadSupported === true) {
+        entry.hotReloadSupported = true
+      }
+      if (Array.isArray(raw.dirtyPaths)) {
+        entry.dirtyPaths = raw.dirtyPaths.filter((p): p is string => typeof p === 'string')
+      }
+      live.push(entry)
     } catch {
       continue
     }
@@ -87,15 +96,22 @@ function processAlive(pid: number): boolean {
 export function assertNotOpenInGui(abs: string, env: NodeJS.ProcessEnv): void {
   const target = realizedPath(abs)
   for (const open of guiOpenDocuments(env)) {
-    if (!open.paths.some((p) => realizedPath(p) === target)) continue
+    const supportsHotReload = open.hotReloadSupported === true && Array.isArray(open.dirtyPaths)
+    const blockingPaths = supportsHotReload ? open.dirtyPaths! : open.paths
+    if (!blockingPaths.some((p) => realizedPath(p) === target)) continue
+    const message = supportsHotReload
+      ? `GenOffice has unsaved edits in this file: ${abs}`
+      : `GenOffice has this file open: ${abs}`
+    const suggestion = supportsHotReload
+      ? 'save or close the tab in GenOffice first, or pass --force to write anyway (GenOffice will show a conflict banner so you can reload or keep local edits)'
+      : 'close the tab in GenOffice first, or pass --force to write anyway (the editor may overwrite your change on its next save)'
     throw new CliError(
       EXIT.file,
-      `GenOffice has this file open: ${abs}`,
+      message,
       { gui_pid: open.pid },
       {
         reason: 'file_open_in_gui',
-        suggestion:
-          'close the tab in GenOffice first, or pass --force to write anyway (the editor may overwrite your change on its next save)',
+        suggestion,
       },
     )
   }

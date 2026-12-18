@@ -137,6 +137,29 @@
   --ai-shimmer-hi: #d9d9d9;
   /* the running work-session header sweeps from a lighter gray than the thinking label */
   --ai-shimmer-quiet: #888888;
+
+  /* Persistent workspace sidebar & external AI hot-reload chrome */
+  --ribbon-rail-bg: #f0f2f5;
+  --sidebar-panel-bg: #f6f7f9;
+  --indent-guide: rgb(0 0 0 / 7%);
+  --sidebar-accent: #0f7fff;
+  --sidebar-accent-soft: #eaf0fd;
+  --ai-chip-bg: #e5f0ff;
+  --ai-chip-text: #0a5ec2;
+  --ai-pulse-bg: rgb(15 127 255 / 8%);
+  --conflict-bg: #fff9eb;
+  --conflict-border: #f3d796;
+  --conflict-text: #78350f;
+  --conflict-badge-bg: #fef3c7;
+  --conflict-badge-text: #b45309;
+  --conflict-primary-bg: #b45309;
+  --conflict-primary-hover: #92400e;
+  --conflict-primary-text: #ffffff;
+  --conflict-secondary-bg: #ffffff;
+  --conflict-secondary-hover: #fef3c7;
+  --sync-toast-bg: #ffffff;
+  --sync-toast-border: #c2e5cf;
+  --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 10%);
 }
 
 [data-theme='dark'] {
@@ -222,6 +245,29 @@
   --ai-shimmer-base: #8a8a8a;
   --ai-shimmer-hi: #d0d0d0;
   --ai-shimmer-quiet: #8a8a8a;
+
+  /* Persistent workspace sidebar & external AI hot-reload chrome */
+  --ribbon-rail-bg: #1a1a1a;
+  --sidebar-panel-bg: #252525;
+  --indent-guide: rgb(255 255 255 / 7%);
+  --sidebar-accent: #3f99ff;
+  --sidebar-accent-soft: #24354d;
+  --ai-chip-bg: #1f3450;
+  --ai-chip-text: #7cc0ff;
+  --ai-pulse-bg: rgb(63 153 255 / 13%);
+  --conflict-bg: #312514;
+  --conflict-border: #66491f;
+  --conflict-text: #fde68a;
+  --conflict-badge-bg: #473215;
+  --conflict-badge-text: #fbbf24;
+  --conflict-primary-bg: #e59a1a;
+  --conflict-primary-hover: #f5a623;
+  --conflict-primary-text: #1c1306;
+  --conflict-secondary-bg: #3d2f1a;
+  --conflict-secondary-hover: #4d3b20;
+  --sync-toast-bg: #262928;
+  --sync-toast-border: #2f543e;
+  --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 40%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -308,5 +354,28 @@
     --ai-shimmer-base: #8a8a8a;
     --ai-shimmer-hi: #d0d0d0;
     --ai-shimmer-quiet: #8a8a8a;
+
+    /* Persistent workspace sidebar & external AI hot-reload chrome */
+    --ribbon-rail-bg: #1a1a1a;
+    --sidebar-panel-bg: #252525;
+    --indent-guide: rgb(255 255 255 / 7%);
+    --sidebar-accent: #3f99ff;
+    --sidebar-accent-soft: #24354d;
+    --ai-chip-bg: #1f3450;
+    --ai-chip-text: #7cc0ff;
+    --ai-pulse-bg: rgb(63 153 255 / 13%);
+    --conflict-bg: #312514;
+    --conflict-border: #66491f;
+    --conflict-text: #fde68a;
+    --conflict-badge-bg: #473215;
+    --conflict-badge-text: #fbbf24;
+    --conflict-primary-bg: #e59a1a;
+    --conflict-primary-hover: #f5a623;
+    --conflict-primary-text: #1c1306;
+    --conflict-secondary-bg: #3d2f1a;
+    --conflict-secondary-hover: #4d3b20;
+    --sync-toast-bg: #262928;
+    --sync-toast-border: #2f543e;
+    --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 40%);
   }
 }

@@ -100,4 +100,53 @@ describe('GUI-open documents', () => {
     expect((await run(['convert', csv, '--to', 'xlsx', '--json'], { env })).code).toBe(2)
     expect((await run(['convert', csv, '--to', 'xlsx', '--force', '--json'], { env })).code).toBe(0)
   })
+
+  it('allows editing clean open files when GUI reports hotReloadSupported, and still blocks dirty files', async () => {
+    const dir = tempDir()
+    const xlsx = await workbook(dir)
+    const ops = join(dir, 'ops.json')
+    writeFileSync(ops, JSON.stringify([{ op: 'set_range', range: 'A1', values: [['z']] }]))
+    const userData = join(dir, 'userData')
+    mkdirSync(userData, { recursive: true })
+    const env = { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_USER_DATA: userData }
+
+    // Clean open file with hot-reload support: allowed in place without --force
+    writeFileSync(
+      join(userData, 'open-documents.json'),
+      JSON.stringify({
+        pid: process.pid,
+        updatedAt: new Date().toISOString(),
+        paths: [xlsx],
+        hotReloadSupported: true,
+        dirtyPaths: [],
+      }),
+    )
+    expect(guiOpenDocuments({ GENOFFICE_USER_DATA: userData })).toEqual([
+      { pid: process.pid, paths: [xlsx], hotReloadSupported: true, dirtyPaths: [] },
+    ])
+    const cleanAllowed = await run(['sheet', 'apply', xlsx, '--ops', ops, '--json'], { env })
+    expect(cleanAllowed.code).toBe(0)
+
+    // Dirty open file with hot-reload support: blocked unless --force
+    writeFileSync(
+      join(userData, 'open-documents.json'),
+      JSON.stringify({
+        pid: process.pid,
+        updatedAt: new Date().toISOString(),
+        paths: [xlsx],
+        hotReloadSupported: true,
+        dirtyPaths: [xlsx],
+      }),
+    )
+    const dirtyBlocked = await run(['sheet', 'apply', xlsx, '--ops', ops, '--json'], { env })
+    expect(dirtyBlocked.code).toBe(2)
+    expect(dirtyBlocked.json().message).toContain('unsaved edits')
+    expect(dirtyBlocked.json().error).toBe('file_open_in_gui')
+    expect(dirtyBlocked.json().detail).toMatchObject({ gui_pid: process.pid })
+
+    const dirtyForced = await run(['sheet', 'apply', xlsx, '--ops', ops, '--force', '--json'], {
+      env,
+    })
+    expect(dirtyForced.code).toBe(0)
+  })
 })

@@ -31,7 +31,8 @@
     "./genspark-panel.css": "./src/genspark-panel.css",
     "./ai-composer.css": "./src/ai-composer.css",
     "./ai-model-picker.css": "./src/ai-model-picker.css",
-    "./ai-skills.css": "./src/ai-skills.css"
+    "./ai-skills.css": "./src/ai-skills.css",
+    "./external-reload-toast.css": "./src/external-reload-toast.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

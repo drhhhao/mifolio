@@ -227,3 +227,25 @@ export {
   type ScreenSource,
   type ScreenSourcesList,
 } from './screen-capture'
+export {
+  createDocumentDiskWatcher,
+  nodeDiskWatchFs,
+  retryOnTransientReadError,
+  type DiskStamp,
+  type DiskWatchFs,
+  type DocumentDiskWatcher,
+} from './disk-watch'
+export {
+  emitDocumentDirtyChanged,
+  emitExternalSyncEvent,
+  hasExternalSyncHandlers,
+  hasExternalSyncHost,
+  invokeExternalSyncKeepMine,
+  invokeExternalSyncReload,
+  onDocumentDirtyChanged,
+  onExternalSyncEvent,
+  registerExternalSyncHandlers,
+  type ExternalSyncEvent,
+  type ExternalSyncEventKind,
+  type ExternalSyncHostHandlers,
+} from './external-sync-bus'
