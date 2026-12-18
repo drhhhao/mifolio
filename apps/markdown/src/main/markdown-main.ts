@@ -452,6 +452,10 @@ function openExportedPdf(path: string): void {
 /** Open path per view, queued at tab creation; the renderer consumes it after mount.
  * Kept until the view is destroyed so a reload (View > Reload) consumes it again. */
 const openPathByWc = new Map<number, string>()
+/** Eager main-process file reads started in parallel with renderer boot (or spare-view adoption) */
+const prefetchedTextByWc = new Map<number, { path: string; promise: Promise<string | null> }>()
+/** Views whose renderer has already called consumePending* (ready to accept openPrepared pushes) */
+const pendingConsumedByWc = new Set<number>()
 /** File paths granted to each view — readFile/save only allow these */
 const allowedByWc = new Map<number, Set<string>>()
 /** Current save target per view; absent = untitled document */
@@ -504,6 +508,36 @@ export function sendMarkdownExportRequest(contents: WebContents, format: ExportF
 /** Shell menu Print: ask the renderer to build the print HTML and open the system dialog */
 export function sendMarkdownPrintRequest(contents: WebContents): void {
   if (!contents.isDestroyed()) contents.send(MARKDOWN_CHANNELS.printRequest)
+}
+
+function startPrefetch(wcId: number, openPath: string): Promise<string | null> {
+  const promise = retryOnTransientReadError(() => readFile(openPath, 'utf8')).catch(() => null)
+  prefetchedTextByWc.set(wcId, { path: openPath, promise })
+  return promise
+}
+
+/** Adopt a pre-warmed spare markdown view for `openPath` without recreating the renderer. */
+export function openPathInMarkdownView(wc: WebContents, openPath: string): void {
+  if (wc.isDestroyed() || !openPath || !existsSync(openPath)) return
+  const wcId = wc.id
+  const alreadyMounted = pendingConsumedByWc.has(wcId)
+  openPathByWc.set(wcId, openPath)
+  savePathByWc.set(wcId, openPath)
+  const allowed = allowedByWc.get(wcId) ?? new Set<string>()
+  allowed.add(openPath)
+  allowedByWc.set(wcId, allowed)
+  void diskWatcherByWc.get(wcId)?.watch(openPath)
+  warmWikiIndex(configuredDefaultSaveDir(app))
+  const readPromise = startPrefetch(wcId, openPath)
+  if (!alreadyMounted) return
+  void readPromise.then((text) => {
+    if (wc.isDestroyed() || openPathByWc.get(wcId) !== openPath) return
+    const cached = prefetchedTextByWc.get(wcId)
+    if (cached && cached.path === openPath && cached.promise === readPromise) {
+      prefetchedTextByWc.delete(wcId)
+    }
+    wc.send(MARKDOWN_CHANNELS.openPrepared, { path: openPath, text })
+  })
 }
 
 export function markdownIsDirty(webContentsId: number): boolean {
@@ -854,11 +888,28 @@ function registerMarkdownIpc(): void {
   registerImageProtocol()
 
   ipcMain.handle(MARKDOWN_CHANNELS.consumePending, (e) => {
+    pendingConsumedByWc.add(e.sender.id)
     const pending = openPathByWc.get(e.sender.id) ?? null
     // the vault root is known from here on: start the index so the backlinks
     // panel and the graph usually find it already built
     if (pending) warmWikiIndex(configuredDefaultSaveDir(app))
     return pending
+  })
+
+  ipcMain.handle(MARKDOWN_CHANNELS.consumePendingWithText, async (e) => {
+    const wcId = e.sender.id
+    pendingConsumedByWc.add(wcId)
+    const pending = openPathByWc.get(wcId) ?? null
+    if (!pending) return null
+    warmWikiIndex(configuredDefaultSaveDir(app))
+    const prefetched = prefetchedTextByWc.get(wcId)
+    if (prefetched && prefetched.path === pending) {
+      prefetchedTextByWc.delete(wcId)
+      const text = await prefetched.promise
+      return { path: pending, text }
+    }
+    const text = await retryOnTransientReadError(() => readFile(pending, 'utf8')).catch(() => null)
+    return { path: pending, text }
   })
 
   // ---- headless export mode (--headless-export) ----
@@ -913,6 +964,12 @@ function registerMarkdownIpc(): void {
   ipcMain.handle(MARKDOWN_CHANNELS.readFile, async (e, path: unknown) => {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('markdown: path not granted to this view')
+    }
+    const prefetched = prefetchedTextByWc.get(e.sender.id)
+    if (prefetched && prefetched.path === path) {
+      prefetchedTextByWc.delete(e.sender.id)
+      const text = await prefetched.promise
+      if (text !== null) return text
     }
     return await retryOnTransientReadError(() => readFile(path, 'utf8'))
   })
@@ -1519,6 +1576,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     savePathByWc.set(wcId, openPath)
     allowedByWc.set(wcId, new Set([openPath]))
     void watcher.watch(openPath)
+    startPrefetch(wcId, openPath)
   }
   wc.setWindowOpenHandler(({ url }) => {
     const target = safeExternalUrl(url, { allowedProtocols: ['http:', 'https:', 'mailto:'] })
@@ -1540,6 +1598,8 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     diskWatcherByWc.get(wcId)?.dispose()
     diskWatcherByWc.delete(wcId)
     openPathByWc.delete(wcId)
+    prefetchedTextByWc.delete(wcId)
+    pendingConsumedByWc.delete(wcId)
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
     if (dirtyByWc.delete(wcId)) emitDocumentDirtyChanged(wcId, false)

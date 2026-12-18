@@ -1,3 +1,5 @@
+import { officeZoomStepPct } from '@genoffice/ui'
+
 /**
  * Excel's zoom range, in the percent the user sees. Univer's facade
  * (`worksheet.zoom()`) and its own pinch clamp the ratio to 0.1-4, which is
@@ -40,5 +42,5 @@ export function percentFromRatio(ratio: number, base = SHEET_ZOOM_BASE): number 
 }
 
 export function stepZoomPercent(percent: number, direction: 1 | -1): number {
-  return clampZoomPercent(percent + direction * ZOOM_STEP)
+  return officeZoomStepPct(percent, direction, SHEET_ZOOM_MIN, SHEET_ZOOM_MAX)
 }

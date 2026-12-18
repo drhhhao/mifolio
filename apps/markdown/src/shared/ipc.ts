@@ -12,6 +12,8 @@ export const MAX_PASTED_IMAGE_BYTES = 50 * 1024 * 1024
 
 export const MARKDOWN_CHANNELS = {
   consumePending: 'markdown:consume-pending',
+  consumePendingWithText: 'markdown:consume-pending-with-text',
+  openPrepared: 'markdown:open-prepared',
   readFile: 'markdown:read-file',
   resolveWikiLinks: 'markdown:resolve-wiki-links',
   /** remember the `#fragment` of a wiki link, so the note opens on its heading */
@@ -368,6 +370,10 @@ import type { MarkdownPageSize } from './markdown-page'
 export interface MarkdownApi {
   /** Take the md path pending for this view (queued at tab creation); null = new untitled document */
   consumePending(): Promise<string | null>
+  /** Take the pending md path along with its prefetched UTF-8 text in one IPC roundtrip */
+  consumePendingWithText?(): Promise<{ path: string; text: string | null } | null>
+  /** Pre-warmed spare view adopted for a file: main pushes the path and prefetched text directly */
+  onOpenPrepared?(handler: (payload: { path: string; text: string | null }) => void): () => void
   /**
    * open any shell-routed document path (an AI answer's filenav citation);
    * answers why when nothing opened: no such file, or one this view may not open

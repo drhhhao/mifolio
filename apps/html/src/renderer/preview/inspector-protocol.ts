@@ -118,8 +118,14 @@ export type FromInspectorBody =
         | 'moveUp'
         | 'moveDown'
     }
-  /** ctrl/meta + wheel inside the frame (trackpad pinch); the host owns the zoom level */
-  | { type: 'gx:zoom'; delta: number }
+  /** ctrl/meta + wheel inside the frame (trackpad pinch or mouse wheel); the host owns the zoom level */
+  | {
+      type: 'gx:zoom'
+      delta: number
+      deltaMode?: number
+      ctrlKey?: boolean
+      metaKey?: boolean
+    }
   | { type: 'gx:navigateBlocked'; href: string }
   | { type: 'gx:markClick'; sid: number }
   /** a resize handle or a sideways image slide was released: the frame already shows these inline styles */

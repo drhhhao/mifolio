@@ -11,6 +11,8 @@ import {
 import {
   ExternalReloadToast,
   IS_MAC_PLATFORM,
+  createZoomWheelClassifier,
+  officeZoomStep,
   useAutoSavePref,
   useDismissablePopover,
 } from '@genoffice/ui'
@@ -30,6 +32,8 @@ import {
 import { revisionCounter } from '../shared/revision'
 import type { InsertTarget, Snapshot, WhiteboardApi } from '../shared/api'
 import {
+  MAX_ZOOM,
+  MIN_ZOOM,
   bounds,
   boxBetween,
   extent,
@@ -802,9 +806,9 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
     return () => window.clearInterval(interval)
   }, [timerEnd])
 
-  function zoom(factor: number) {
+  function stepZoom(dir: 1 | -1) {
     const point = center()
-    setCamera((last) => zoomAt(last, point, last.zoom * factor))
+    setCamera((last) => zoomAt(last, point, officeZoomStep(last.zoom, dir, MIN_ZOOM, MAX_ZOOM)))
   }
 
   function fit(items = current.current.shapes) {
@@ -817,13 +821,23 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
     if (initial.board.shapes.length) fit(initial.board.shapes)
     const svg = surface.current
     if (!svg) return
+    const classifier = createZoomWheelClassifier()
     const wheel = (event: WheelEvent) => {
       event.preventDefault()
       if (event.shiftKey && !event.ctrlKey && !event.metaKey) {
         setCamera((last) => ({ ...last, x: last.x - (event.deltaX || event.deltaY) }))
       } else {
         const point = screenPoint(event.clientX, event.clientY)
-        setCamera((last) => zoomAt(last, point, last.zoom * Math.exp(-event.deltaY * 0.0015)))
+        const intent = classifier.feed(event, event.timeStamp || performance.now())
+        if (intent === 'pinch') {
+          setCamera((last) => zoomAt(last, point, last.zoom * Math.exp(-event.deltaY * 0.0015)))
+        } else if (intent === 'zoom-in') {
+          setCamera((last) => zoomAt(last, point, officeZoomStep(last.zoom, 1, MIN_ZOOM, MAX_ZOOM)))
+        } else if (intent === 'zoom-out') {
+          setCamera((last) =>
+            zoomAt(last, point, officeZoomStep(last.zoom, -1, MIN_ZOOM, MAX_ZOOM)),
+          )
+        }
       }
     }
     const release = () => setSpace(false)
@@ -1193,11 +1207,11 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
         return
       }
       if (key === '+' || key === '=') {
-        zoom(1.2)
+        stepZoom(1)
         return
       }
       if (key === '-') {
-        zoom(1 / 1.2)
+        stepZoom(-1)
         return
       }
       if (key === '0') {
@@ -2338,15 +2352,16 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
             <div className="zoom-tools" role="toolbar" aria-label={t('zoom')}>
               <Button icon="fit" label={t('fitScreen')} action={() => fit()} />
               <span className="divider" />
-              <Button icon="minus" label={t('zoomOut')} action={() => zoom(1 / 1.2)} />
+              <Button icon="minus" label={t('zoomOut')} action={() => stepZoom(-1)} />
               <button
+                type="button"
                 className="zoom-label"
                 data-tip={t('resetZoom')}
                 onClick={() => setCamera((last) => zoomAt(last, center(), 1))}
               >
                 {Math.round(camera.zoom * 100)}%
               </button>
-              <Button icon="plus" label={t('zoomIn')} action={() => zoom(1.2)} />
+              <Button icon="plus" label={t('zoomIn')} action={() => stepZoom(1)} />
               <span className="divider" />
               <Button
                 icon="help"

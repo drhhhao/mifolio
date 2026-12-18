@@ -8,6 +8,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ExternalReloadToast,
   ImageViewer,
+  clampZoom,
+  createZoomWheelClassifier,
+  officeZoomStepPct,
   useAutoSavePref,
   IS_MAC_PLATFORM,
   isCommandKey,
@@ -76,8 +79,7 @@ type LoadStatus = 'loading' | 'ready' | 'error'
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
 
 const MIN_ZOOM = 50
-const MAX_ZOOM = 200
-const ZOOM_STEP = 10
+const MAX_ZOOM = 400
 const SOURCE_APPLY_DEBOUNCE_MS = 150
 const LINK_UNFOLLOWED_KEY = {
   unsaved: 'linkNeedsSave',
@@ -254,11 +256,11 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const zoomOut = useCallback(
-    () => setZoom((value) => Math.max(MIN_ZOOM, Math.round(value) - ZOOM_STEP)),
+    () => setZoom((value) => officeZoomStepPct(value, -1, MIN_ZOOM, MAX_ZOOM)),
     [],
   )
   const zoomIn = useCallback(
-    () => setZoom((value) => Math.min(MAX_ZOOM, Math.round(value) + ZOOM_STEP)),
+    () => setZoom((value) => officeZoomStepPct(value, 1, MIN_ZOOM, MAX_ZOOM)),
     [],
   )
 
@@ -457,6 +459,7 @@ export default function App() {
       editor
         ?.chain()
         .setMeta('addToHistory', false)
+        .setMeta('uiOnly', true)
         .setContent(body, { contentType: 'markdown' })
         .setTextSelection(1)
         .run()
@@ -477,17 +480,58 @@ export default function App() {
   useEffect(() => {
     if (!editor) return
     let cancelled = false
+    const applyPrepared = async (path: string, prefetchedText: string | null) => {
+      try {
+        const raw = prefetchedText ?? (await window.markdownApi.readFile(path))
+        if (cancelled) return
+        statusRef.current = 'loading'
+        try {
+          loadFromPath(path, raw)
+        } finally {
+          statusRef.current = 'ready'
+        }
+        dirtyRef.current = false
+        setDirty(false)
+        window.markdownApi.setDirty(false)
+        setSaveState('idle')
+        setStatus('ready')
+        if (scrollRef.current) scrollRef.current.scrollTop = 0
+        jumpToWikiFragment(path)
+      } catch (err) {
+        console.error('[markdown] prepared load failed:', err)
+        if (!cancelled) {
+          statusRef.current = 'error'
+          setStatus('error')
+        }
+      }
+    }
+    const offOpenPrepared = window.markdownApi.onOpenPrepared?.((payload) => {
+      void applyPrepared(payload.path, payload.text)
+    })
     void (async () => {
       try {
-        const path = await window.markdownApi.consumePending()
-        if (cancelled) return
-        if (path) {
-          const raw = await window.markdownApi.readFile(path)
+        if (window.markdownApi.consumePendingWithText) {
+          const pending = await window.markdownApi.consumePendingWithText()
           if (cancelled) return
-          loadFromPath(path, raw)
-          jumpToWikiFragment(path)
+          if (pending) {
+            const raw = pending.text ?? (await window.markdownApi.readFile(pending.path))
+            if (cancelled) return
+            loadFromPath(pending.path, raw)
+            jumpToWikiFragment(pending.path)
+          } else {
+            envelopeRef.current = { ...EMPTY_ENVELOPE }
+          }
         } else {
-          envelopeRef.current = { ...EMPTY_ENVELOPE }
+          const path = await window.markdownApi.consumePending()
+          if (cancelled) return
+          if (path) {
+            const raw = await window.markdownApi.readFile(path)
+            if (cancelled) return
+            loadFromPath(path, raw)
+            jumpToWikiFragment(path)
+          } else {
+            envelopeRef.current = { ...EMPTY_ENVELOPE }
+          }
         }
         statusRef.current = 'ready'
         setStatus('ready')
@@ -501,6 +545,7 @@ export default function App() {
     })()
     return () => {
       cancelled = true
+      offOpenPrepared?.()
     }
   }, [editor, roundTripEnabled, loadFromPath, jumpToWikiFragment])
 
@@ -1238,11 +1283,19 @@ export default function App() {
   // Chromium reports trackpad pinch as ctrl+wheel. Also support Cmd/Ctrl+scroll
   // while the pointer is over the document canvas.
   useEffect(() => {
+    const classifier = createZoomWheelClassifier()
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return
       if (!(event.target as HTMLElement | null)?.closest?.('.editor-scroll')) return
       event.preventDefault()
-      setZoom((value) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value - event.deltaY * 0.6)))
+      const intent = classifier.feed(event, event.timeStamp || performance.now())
+      if (intent === 'pinch') {
+        setZoom((value) => clampZoom(Math.round(value - event.deltaY * 0.6), MIN_ZOOM, MAX_ZOOM))
+      } else if (intent === 'zoom-in') {
+        setZoom((value) => officeZoomStepPct(value, 1, MIN_ZOOM, MAX_ZOOM))
+      } else if (intent === 'zoom-out') {
+        setZoom((value) => officeZoomStepPct(value, -1, MIN_ZOOM, MAX_ZOOM))
+      }
     }
     window.addEventListener('wheel', onWheel, { passive: false })
     return () => window.removeEventListener('wheel', onWheel)
@@ -1450,35 +1503,63 @@ export default function App() {
               {statusText && (
                 <span className={`status-save status-${saveState}`}>{statusText}</span>
               )}
-              <button
-                type="button"
-                className="zoom-btn"
-                aria-label={t('zoomOut')}
-                onClick={zoomOut}
-                disabled={zoom <= MIN_ZOOM}
-              >
-                −
-              </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
-                step={ZOOM_STEP}
-                value={Math.round(zoom)}
-                aria-label={t('zoom')}
-                onChange={(event) => setZoom(Number(event.target.value))}
-              />
-              <button
-                type="button"
-                className="zoom-btn"
-                aria-label={t('zoomIn')}
-                onClick={zoomIn}
-                disabled={zoom >= MAX_ZOOM}
-              >
-                +
-              </button>
-              <span className="zoom-value">{Math.round(zoom)}%</span>
+              <div className="status-zoom">
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label={t('zoomOut')}
+                  data-tip={t('zoomOut')}
+                  onClick={zoomOut}
+                  disabled={zoom <= MIN_ZOOM}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path
+                      d="M2.5 6h7"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <div className="zoom-slider-wrap">
+                  <input
+                    className="zoom-slider"
+                    type="range"
+                    min={MIN_ZOOM}
+                    max={MAX_ZOOM}
+                    step={1}
+                    value={Math.round(zoom)}
+                    aria-label={t('zoom')}
+                    onChange={(event) => setZoom(Number(event.target.value))}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label={t('zoomIn')}
+                  data-tip={t('zoomIn')}
+                  onClick={zoomIn}
+                  disabled={zoom >= MAX_ZOOM}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path
+                      d="M6 2.5v7M2.5 6h7"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="zoom-value"
+                  aria-label="100%"
+                  data-tip="100%"
+                  onClick={() => setZoom(100)}
+                >
+                  {Math.round(zoom)}%
+                </button>
+              </div>
             </div>
           </footer>
         </div>

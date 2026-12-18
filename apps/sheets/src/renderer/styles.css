@@ -7933,26 +7933,34 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   pointer-events: none;
 }
 
-/* ================= Pages-flavoured chrome =================
- * The same pass the Docs ribbon got: a flat band instead of the raised card,
- * grey glyphs with small grey captions, one 1.15px line on every glyph, and
- * quiet rules. Colours come from the shared --toolbar-* tokens; sizes are set
- * INSIDE each glyph's old box, so ribbon-fit's width ladder only sees the
- * smaller captions. stroke-width is in viewBox units: 1.15px x 24 / size. */
+/* ================= Office 365 Fluent ribbon & status chrome =================
+ * Raised floating card band over the chrome frame, crisp 3-tier Office icon
+ * scale, and unified 28px status bar. Every colour reads from shared tokens. */
 
 .excel-header {
+  background: var(--ribbon-frame-bg);
   border-bottom-color: var(--toolbar-hairline);
   /* every ribbon plate (hover, pressed) reads the shared translucent tints */
   --ribbon-hover: var(--toolbar-hover);
   --ribbon-active: var(--toolbar-pressed);
 }
 
+.excel-header .ribbon-tabs {
+  height: 38px;
+  min-height: 38px;
+}
+
 .excel-header .ribbon {
-  margin: 0 8px 2px;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  margin: 2px 10px 7px;
+  border-radius: 8px;
+  background: var(--chrome-bg);
+  box-shadow: var(--ribbon-card-shadow);
   color: var(--toolbar-label);
+}
+
+.excel-header:not(.ribbon-compact) .ribbon {
+  height: 84px;
+  min-height: 84px;
 }
 
 /* ---- tab row ---- */
@@ -7998,11 +8006,20 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   border-radius: 5px;
 }
 
-/* The quick-access glyphs on the tab row (save, undo, redo) drew a 1px line
-   in full text ink beside the band's 1.15px grey glyphs: 16px on a 24 grid,
-   1.15 x 24 / 16. The AI-naming mark is a solid badge and keeps its ink. */
+/* Quick-access glyphs on the tab row: 30x30 targets with 18px glyphs and
+   crisp 1.55 stroke weight on 24-grid. The AI-naming mark keeps its ink. */
+.ribbon-tabs .qa-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.ribbon-tabs .qa-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
 .ribbon-tabs .qa-btn:not(.qa-name-with-ai) svg:is([viewBox='0 0 24 24'], [viewBox='0 0 24 24'] *) {
-  stroke-width: 1.725;
+  stroke-width: 1.55;
 }
 
 .ribbon-tabs .qa-btn:not(.qa-name-with-ai):not(:disabled) {
@@ -8049,48 +8066,48 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   background: var(--toolbar-divider);
 }
 
-/* ---- fields: one flat rounded field, hairline border only ---- */
+/* ---- fields: rounded 28px fields with subtle hairline border ---- */
 .excel-header .select-like.font-name,
 .excel-header .select-like.font-size,
 .excel-header .number-format,
 .excel-header .menu-select > .menu-select-edit {
-  height: 26px;
+  height: 28px;
   border-color: var(--toolbar-field-border);
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: none;
 }
 
-/* ---- glyph sizes and the one 1.15px line ---- */
+/* ---- Office 365 3-tier glyph scale ---- */
 
-/* big buttons: 28px -> 22px, inside the same 28px box */
+/* big buttons -> 26px glyphs */
 .excel-header .ribbon-tool.large .tool-symbol svg {
-  width: 22px;
-  height: 22px;
-  stroke-width: 1.255;
+  width: 26px;
+  height: 26px;
+  stroke-width: 1.55;
 }
 
 .excel-header .ribbon-tool.large .tool-symbol {
-  font-size: 18px;
+  font-size: 20px;
 }
 
-/* the AI feature glyphs fill their 24-unit grid edge to edge: 19px sits level
-   with the padded 22px glyphs beside them */
+/* AI feature glyphs fill their 24-unit grid edge to edge: 22px sits level
+   with the padded 26px glyphs beside them */
 .excel-header .ribbon-tool.ai-entry .ai-feature-icon svg {
-  width: 19px;
-  height: 19px;
-  stroke-width: 1.45;
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.55;
 }
 
-/* inline rows: 20px -> 18px */
+/* inline medium rows -> 20px glyphs */
 .excel-header .inline-tools .tool-symbol svg {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.53;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.5;
 }
 
-/* stacked mini rows and icon-beside-label rows: 14px -> 16px */
+/* stacked small rows and icon-beside-label rows -> 16px glyphs */
 .excel-header .tool-symbol svg {
-  stroke-width: 1.725;
+  stroke-width: 1.8;
 }
 
 .excel-header .tool-stack .tool-symbol svg,
@@ -8098,21 +8115,21 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .excel-header .ribbon-tool:not(.large) > .tool-symbol svg {
   width: 16px;
   height: 16px;
-  stroke-width: 1.725;
+  stroke-width: 1.8;
 }
 
 .excel-header .chart-grid .tool-symbol svg {
   stroke-width: 2.12; /* 13px */
 }
 
-/* dropdown chevrons: 10px -> 8px on a 1px line */
+/* dropdown chevrons -> 10px */
 .excel-header .chev {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 .excel-header .chev path {
-  stroke-width: 3;
+  stroke-width: 2.6;
 }
 
 /* a child that pins its own stroke escapes the size-based weight above */
@@ -8120,11 +8137,11 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   stroke-width: inherit;
 }
 
-/* letterform glyphs (B I U $ %) sit with the 18px line glyphs; a drop-down
-   opened from the row keeps its own menu metrics */
+/* inline medium button plates (28px, letterform glyphs 14.5px) */
 .excel-header .inline-tools :is(span, button):not(.menu-select-drop *) {
-  height: 26px;
-  font-size: 14px;
+  height: 28px;
+  min-width: 28px;
+  font-size: 14.5px;
   font-weight: 400;
 }
 
@@ -8133,9 +8150,10 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
  * the glyph and caption spans INSIDE a button. They are not controls: with the
  * translucent toolbar tints a span that painted its own hover drew a second,
  * darker plate inside the button's. Inner spans keep the type but take no
- * 26px box and no plate. */
+ * 28px box and no plate. */
 .excel-header .inline-tools :is(button, label) span:not(.menu-select-drop *) {
   height: auto;
+  min-width: 0;
 }
 
 .excel-header .inline-tools :is(button, label) span:hover {
@@ -8272,62 +8290,62 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   background: var(--toolbar-pressed);
 }
 
-/* ---- captions: 11px ---- */
+/* ---- captions: 11.5px medium ---- */
 .excel-header .ribbon-tool.as-button.large,
 .excel-header .ribbon-tool.large strong,
 .excel-header .ribbon-tool strong,
 .excel-header .styles-row,
 .excel-header .ribbon .styles-row.as-button,
 .excel-header .inline-tools button.labeled {
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
-/* ---- big buttons sit on the Docs ribbon's two lines ----
- * 3px pad, a 28px glyph plate, 5px, then a two-line caption block of 13px
- * lines: 65px in all, centred on the band. The plate used to grow with the
- * button (34px) and the caption rode on a default line box. */
+/* ---- big buttons sit on the Office ribbon's two lines ----
+ * 3px pad, a 32px glyph plate, 4px gap, then a two-line caption block. */
 .excel-header:not(.ribbon-compact) .ribbon-group {
   padding-top: 1.5px;
   padding-bottom: 1.5px;
 }
 
 .excel-header:not(.ribbon-compact) .ribbon-tool.large {
-  gap: 5px;
+  gap: 4px;
   padding: 3px 7px;
 }
 
 .excel-header:not(.ribbon-compact) .ribbon-tool.large .tool-icon-row {
   flex: 0 0 auto;
-  height: 28px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 4px;
 }
 
 .excel-header:not(.ribbon-compact) .ribbon-tool.large > span:not(.tool-icon-row) {
   min-height: 26px;
   line-height: 13px;
+  color: var(--toolbar-label);
 }
 
-/* the Genspark mark is a solid square: at the line glyphs' size it outweighs
-   their ~14px of ink, so it is drawn a size down */
+/* the Genspark mark is a solid square: sized proportionally with 26px line glyphs */
 .excel-header .ribbon-tool.ai-entry .tool-icon-row > svg {
-  width: 18px;
-  height: 18px;
+  width: 21px;
+  height: 21px;
 }
 
-/* field text keeps full-strength ink at the Docs fields' 12px */
+/* field text keeps full-strength ink at 12.5px */
 .excel-header .select-like.font-name,
 .excel-header .select-like.font-size,
 .excel-header .number-format,
 .excel-header .menu-select-edit input {
   color: var(--text);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 /* ---- fields, check rows ---- */
 .excel-header .select-like {
-  height: 26px;
+  height: 28px;
   border-color: var(--toolbar-field-border);
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
 /* a trigger that shows a value (font, number format, scale) is a field; one
@@ -8335,11 +8353,11 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .excel-header .menu-select > .select-like:not(:has(.tool-symbol)),
 .excel-header .select-like:not(:has(.tool-symbol)) .menu-select-value {
   color: var(--text);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .excel-header .select-like:has(.tool-symbol) .menu-select-value {
-  font-size: 11px;
+  font-size: 11.5px;
 }
 
 .excel-header .zoom-box input {
@@ -8362,17 +8380,15 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 /* an AI feature glyph that sits in a plain glyph slot (Review ▸ Translate):
-   brand ink, and the edge-to-edge 24-unit grid's 19px like the AI entries */
+   brand ink, and the edge-to-edge 24-unit grid's 22px like the AI entries */
 .excel-header .ribbon-tool.large .tool-symbol svg.ai-glyph {
-  width: 19px;
-  height: 19px;
+  width: 22px;
+  height: 22px;
   color: var(--color-brand-secondary);
-  stroke-width: 1.45;
+  stroke-width: 1.55;
 }
 
-/* ---- AI pane and status bar, as on the Docs chrome ----
- * The pane is a white reading surface ruled off with the chrome's hairlines;
- * the status bar is a quiet 11px line on the frame grey. */
+/* ---- AI pane and unified 28px status bar ---- */
 .copilot {
   border-left-color: var(--toolbar-hairline);
   border-right-color: var(--toolbar-hairline);
@@ -8384,21 +8400,93 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 .status-bar {
-  font-size: 11px;
+  height: 28px;
+  font-size: 11.5px;
   color: var(--toolbar-label);
   background: var(--ribbon-frame-bg);
   border-top-color: var(--toolbar-hairline);
 }
 
-/* ---- every stack sits on the ribbon's shared row grid ----
- * The Docs band has three sets of lines and nothing else: a big button's
- * glyph line and caption line (centres 24.5px and 50px below the band top),
- * two rows of icon buttons (25px / 55px), and three 20px rows (20 / 40 / 60).
- * Sheets' stacks each kept their own pitch (17, 18 or 19px rows, 1-2px gaps),
- * so side by side their rows landed 1-10px off those lines and off each
- * other. Compact density lays stacks out as single rows and is left alone. */
+.status-bar .zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--toolbar-ink);
+}
 
-/* three rows: 20px each, no gap */
+.status-bar .zoom-btn:hover {
+  background: var(--toolbar-hover);
+}
+
+.status-bar .zoom-slider-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 112px;
+  height: 22px;
+}
+
+.status-bar .zoom-slider-wrap::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  background: var(--toolbar-field-border);
+  pointer-events: none;
+}
+
+.status-bar .zoom-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  width: 112px;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.status-bar .zoom-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--toolbar-field-border);
+}
+
+.status-bar .zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--toolbar-ink);
+  border: 2px solid var(--chrome-bg);
+  box-shadow: 0 0 0 1px var(--toolbar-field-border);
+}
+
+.status-bar .zoom-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.status-bar .zoom-value:hover {
+  background: var(--toolbar-hover);
+}
+
+/* ---- every stack sits on the ribbon's shared row grid ---- */
+
+/* three rows: 22px each, no gap, inside the 84px raised Office card */
 .excel-header:not(.ribbon-compact) :is(.row-stack, .styles-stack, .check-column) {
   gap: 0;
   align-content: center;
@@ -8406,8 +8494,8 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 
 .excel-header:not(.ribbon-compact) :is(.row-stack, .styles-stack, .check-column) > * {
   box-sizing: border-box;
-  height: 20px;
-  min-height: 20px;
+  height: 22px;
+  min-height: 22px;
   padding-top: 0;
   padding-bottom: 0;
 }

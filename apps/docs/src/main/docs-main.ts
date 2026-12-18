@@ -7100,6 +7100,33 @@ let rendererReady = false
 let pendingOpenPath = findOpenableDocPath(process.argv)
 /** documents queued for windows/tabs spawned via New Tab, keyed by webContents id */
 const pendingWindowOpens = new Map<number, string>()
+/** eager main-process open promises kicked off while a docs view is booting or adopted */
+const prefetchedOpenByWc = new Map<number, Promise<OpenDocxResult>>()
+
+function startPrefetchOpen(wc: WebContents, openPath: string): void {
+  const wcId = wc.id
+  const promise = (async (): Promise<OpenDocxResult> => {
+    try {
+      const prepared = await prepareDocumentForOpen(openPath, hostWindowFor(wc))
+      if (!prepared) return null
+      if (tornDownWcIds.has(wcId) || wc.isDestroyed()) return null
+      return await loadDocx(prepared, wcId)
+    } catch {
+      return null
+    }
+  })()
+  prefetchedOpenByWc.set(wcId, promise)
+}
+
+/** Queue and eagerly prefetch a file into a docs view (used by Shell's pre-warmed spare view pool). */
+export function openPathInDocsView(wc: WebContents, openPath: string): void {
+  if (!openPath || wc.isDestroyed()) return
+  pendingWindowOpens.set(wc.id, openPath)
+  startPrefetchOpen(wc, openPath)
+  if (!wc.isDestroyed() && !wc.isLoadingMainFrame()) {
+    wc.send('docs:open-prepared-path', openPath)
+  }
+}
 /** what a link in a document may hand to the system: web pages and the mail program */
 const LINK_PROTOCOLS = ['http:', 'https:', 'mailto:']
 /** webContents ids that should open as a new blank doc instead of the start screen */
@@ -7831,6 +7858,8 @@ async function diskChangedExternally(wcId: number, filePath: string): Promise<bo
  * workaround), so the orphan must lose write access and stop its timers — otherwise
  * its 30s recovery loop resurrects content the user already discarded. */
 export function teardownDocsRenderer(contents: WebContents): void {
+  pendingWindowOpens.delete(contents.id)
+  prefetchedOpenByWc.delete(contents.id)
   disposeDocsExternalSync(contents.id)
   teardownZoteroIpc(contents)
   tornDownWcIds.add(contents.id)
@@ -8582,6 +8611,13 @@ export function registerDocsIpc(): void {
         template: true,
         unsaved: true,
       }
+    }
+    // an eager prefetch kicked off in createDocsView / openPathInDocsView is already in flight
+    const prefetched = prefetchedOpenByWc.get(event.sender.id)
+    if (prefetched) {
+      prefetchedOpenByWc.delete(event.sender.id)
+      pendingWindowOpens.delete(event.sender.id)
+      return prefetched
     }
     // a tab spawned via New Tab loads the document queued for it specifically
     const queued = pendingWindowOpens.get(event.sender.id)
@@ -10684,7 +10720,10 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
   }
   // captured up front: webContents is already destroyed inside the 'closed' handler
   const webContentsId = win.webContents.id
-  if (openPath) pendingWindowOpens.set(webContentsId, openPath)
+  if (openPath) {
+    pendingWindowOpens.set(webContentsId, openPath)
+    startPrefetchOpen(win.webContents, openPath)
+  }
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     const target = safeExternalUrl(url, { allowedProtocols: LINK_PROTOCOLS })
@@ -10707,6 +10746,7 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
   })
   win.on('closed', () => {
     pendingWindowOpens.delete(webContentsId)
+    prefetchedOpenByWc.delete(webContentsId)
     dropDocWriter(webContentsId)
     // release any close-guard waiter still keyed on the gone webContents
     closeState.answer(webContentsId, { dirty: false, autoSave: false })
@@ -10966,7 +11006,10 @@ export function createDocsView(openPath?: string): WebContentsView {
     },
   })
 
-  if (openPath) pendingWindowOpens.set(view.webContents.id, openPath)
+  if (openPath) {
+    pendingWindowOpens.set(view.webContents.id, openPath)
+    startPrefetchOpen(view.webContents, openPath)
+  }
 
   view.webContents.setWindowOpenHandler(({ url }) => {
     const target = safeExternalUrl(url, { allowedProtocols: LINK_PROTOCOLS })
@@ -10981,6 +11024,7 @@ export function createDocsView(openPath?: string): WebContentsView {
   const wcId = view.webContents.id
   view.webContents.once('destroyed', () => {
     pendingWindowOpens.delete(wcId)
+    prefetchedOpenByWc.delete(wcId)
     dropDocWriter(wcId)
     closeState.answer(wcId, { dirty: false, autoSave: false })
     closeSaveWaiters.get(wcId)?.(false)

@@ -216,6 +216,8 @@ import {
   Dropdown,
   ExternalReloadToast,
   RibbonEdgeScroll,
+  createZoomWheelClassifier,
+  officeZoomStep,
   useDismissablePopover,
   useRibbonCollapse,
   isCommandKey,
@@ -249,7 +251,6 @@ import type {
   TextInsertInput,
 } from '../shared/ipc'
 import {
-  ZOOM_STEPS,
   MIN_SCALE,
   MAX_SCALE,
   PAGE_GAP,
@@ -470,6 +471,7 @@ export default function App() {
     compact: t('ribbonCompact'),
     expandFull: t('ribbonExpand'),
   })
+  const zoomWheelRef = useRef<ReturnType<typeof createZoomWheelClassifier> | null>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [filePath, setFilePath] = useState('')
   const [status, setStatus] = useState<'loading' | 'error' | 'empty' | 'password' | 'ready'>(
@@ -2352,9 +2354,8 @@ export default function App() {
     setScale(clamped)
   }
 
-  const zoomIn = () => applyScale(ZOOM_STEPS.find((s) => s > scale + 0.001) ?? MAX_SCALE, null)
-  const zoomOut = () =>
-    applyScale([...ZOOM_STEPS].reverse().find((s) => s < scale - 0.001) ?? MIN_SCALE, null)
+  const zoomIn = () => applyScale(officeZoomStep(scale, 1, MIN_SCALE, MAX_SCALE), null)
+  const zoomOut = () => applyScale(officeZoomStep(scale, -1, MIN_SCALE, MAX_SCALE), null)
 
   const commitPageInput = () => {
     const n = Number.parseInt(pageInput, 10)
@@ -7733,14 +7734,20 @@ export default function App() {
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
+    const zoomWheel = (zoomWheelRef.current ??= createZoomWheelClassifier())
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
       if (e.deltaY === 0) return
-      // Accumulate against the queued scale so a fast pinch loses no ticks between renders
+      const intent = zoomWheel.feed(e, e.timeStamp)
+      if (!intent) return
+      // Accumulate against the queued scale so a fast pinch or wheel burst loses no ticks between renders
       const committed = layoutRef.current.scale
       const current = queuedScaleRef.current ?? committed
-      const next = clampScale(current - e.deltaY * 0.006)
+      const next =
+        intent === 'pinch'
+          ? clampScale(current * Math.exp(-e.deltaY * 0.01))
+          : officeZoomStep(current, intent === 'zoom-in' ? 1 : -1, MIN_SCALE, MAX_SCALE)
       if (next === current) return
       if (next === committed) {
         // nets out to no change: the queue must still be overridden, else an intermediate
@@ -12104,31 +12111,66 @@ export default function App() {
             </div>
             <div className="status-right">
               <button
+                type="button"
                 className="zoom-btn"
                 data-tip={t('zoomOut')}
                 aria-label={t('zoomOut')}
                 onClick={zoomOut}
               >
-                −
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path
+                    d="M2.5 6h7"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={MIN_SCALE * 100}
-                max={MAX_SCALE * 100}
-                step={5}
-                value={Math.round(scale * 100)}
-                onChange={(e) => applyScale(Number(e.target.value) / 100, null)}
-              />
+              <div
+                className="zoom-slider-wrap"
+                style={
+                  {
+                    '--zoom-pct': `${((Math.round(scale * 100) - MIN_SCALE * 100) / ((MAX_SCALE - MIN_SCALE) * 100)) * 100}%`,
+                    '--zoom-100-ratio': `${(100 - MIN_SCALE * 100) / ((MAX_SCALE - MIN_SCALE) * 100)}`,
+                  } as CSSProperties
+                }
+              >
+                <span className="zoom-slider-tick" aria-hidden="true" />
+                <input
+                  className="zoom-slider"
+                  type="range"
+                  min={MIN_SCALE * 100}
+                  max={MAX_SCALE * 100}
+                  step={1}
+                  value={Math.round(scale * 100)}
+                  onChange={(e) => applyScale(Number(e.target.value) / 100, null)}
+                />
+              </div>
               <button
+                type="button"
                 className="zoom-btn"
                 data-tip={t('zoomIn')}
                 aria-label={t('zoomIn')}
                 onClick={zoomIn}
               >
-                +
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path
+                    d="M6 2.5v7M2.5 6h7"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
-              <span className="zoom-value">{Math.round(scale * 100)}%</span>
+              <button
+                type="button"
+                className="zoom-value"
+                data-tip="100%"
+                aria-label={`${Math.round(scale * 100)}%`}
+                onClick={() => applyScale(1, null)}
+              >
+                {Math.round(scale * 100)}%
+              </button>
             </div>
           </footer>
         </div>

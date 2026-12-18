@@ -552,6 +552,8 @@ export interface DesktopApi {
   createDocument(request: CreateDocumentRequest): Promise<CreateDocumentResult>
   /** receive documents opened from Finder/Explorer while the app is running */
   onOpenDocx(handler: (result: Exclude<OpenDocxResult, null>) => void): () => void
+  /** receive a path queued onto an already-warmed spare view; consume via consumePendingOpenDocx */
+  onOpenPreparedPath?(handler: (path: string) => void): () => void
   /** File was renamed externally (renamed in the shell Home list) — pushes old and new paths; renderer syncs its save path and title bar */
   onRenamedDocx(handler: (paths: { oldPath: string; newPath: string }) => void): () => void
   /** Mirror composite dirty state to the main process so Shell open-documents stays accurate */

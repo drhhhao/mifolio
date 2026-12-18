@@ -574,6 +574,28 @@ const gradientFillTo = (
 let pendingOpenPath: string | null = null
 /** tab mode: each view queues its own path; the renderer consumes it after mounting */
 const pendingByWc = new Map<number, string>()
+/** Eager open prefetch started in parallel with renderer boot in createSlidesView */
+interface PrefetchedOpen {
+  sourcePath: string
+  promise: Promise<{ prepared: string | null; raw?: Buffer }>
+}
+const prefetchedOpenByWc = new Map<number, PrefetchedOpen>()
+
+function startPrefetchOpen(wcId: number, openPath: string): void {
+  const promise = (async (): Promise<{ prepared: string | null; raw?: Buffer }> => {
+    try {
+      const prepared = await preparePresentationForOpen(openPath)
+      if (!prepared) return { prepared: null }
+      const raw = await readFile(prepared).catch(() => undefined)
+      return { prepared, raw }
+    } catch {
+      return { prepared: openPath }
+    }
+  })()
+  // Avoid unhandled rejections if the view is destroyed before consume-pending-open runs
+  void promise.catch(() => {})
+  prefetchedOpenByWc.set(wcId, { sourcePath: openPath, promise })
+}
 /**
  * Renderer freeze watchdog: the freeze is sporadic and has never
  * reproduced under instrumentation, so when it does happen, capture the
@@ -675,6 +697,7 @@ function trackSlidesWebContents(wc: WebContents): void {
     linkedDecks.delete(wc.id)
     pendingLinkedDecks.delete(wc.id)
     pendingByWc.delete(wc.id)
+    prefetchedOpenByWc.delete(wc.id)
     lastSlidePaste.delete(wc.id)
     closeSaveWaiters.get(wc.id)?.(false)
     closeSaveWaiters.delete(wc.id)
@@ -1331,6 +1354,7 @@ async function openAndBuild(
   wc: WebContents,
   path: string,
   fitWidthPx: number,
+  prefetchedRaw?: Buffer,
 ): Promise<OpenResult> {
   // Same file already open in another window: attach to that session instead of
   // opening an independent copy (which would silently lose the loser's edits on
@@ -1350,7 +1374,7 @@ async function openAndBuild(
       defaultFont: deckDefaultFont(existing.opened),
     }
   }
-  const raw = await readFile(path)
+  const raw = prefetchedRaw ?? (await readFile(path))
   // a 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
   // under the file's own path so Save writes back to it
   const { bytes, recovered } = await maybeRecoverBytes(
@@ -2080,13 +2104,19 @@ export function registerSlidesIpc(): void {
       }
       // A CFB file (legacy .ppt / encrypted, possibly misnamed .pptx) can never
       // parse: tell the user and drop it, or every relaunch restores a blank tab
-      const prepared = await preparePresentationForOpen(queued)
+      const prefetched = prefetchedOpenByWc.get(e.sender.id)
+      const matchedPrefetch = prefetched && prefetched.sourcePath === queued ? prefetched : null
+      if (matchedPrefetch) prefetchedOpenByWc.delete(e.sender.id)
+      const prefetchedData = matchedPrefetch ? await matchedPrefetch.promise : null
+      const prepared = prefetchedData
+        ? prefetchedData.prepared
+        : await preparePresentationForOpen(queued)
       if (!prepared || (await rejectLegacyPpt(prepared))) {
         dropQueued()
         return null
       }
       // Clear the queue only after a successful open: keep it on parse failure or a mid-flight renderer reload, so a remount can retry
-      const result = await openAndBuild(e.sender, prepared, fitWidthPx)
+      const result = await openAndBuild(e.sender, prepared, fitWidthPx, prefetchedData?.raw)
       dropQueued()
       return result
     }
@@ -8339,7 +8369,10 @@ export function createSlidesView(openPath?: string | null): WebContentsView {
   trackSlidesWebContents(view.webContents)
   armVibrancy(view)
   // The renderer calls consumePendingOpen on mount; use that to avoid a did-finish-load timing race
-  if (openPath && existsSync(openPath)) pendingByWc.set(view.webContents.id, openPath)
+  if (openPath && existsSync(openPath)) {
+    pendingByWc.set(view.webContents.id, openPath)
+    startPrefetchOpen(view.webContents.id, openPath)
+  }
   // mode=tab: the shell's tab strip owns the traffic lights / caption buttons,
   // so the ribbon must not reserve space for them
   void view.webContents.loadURL(rendererUrl(runtime.rendererDevUrl, 'slides', { mode: 'tab' }))

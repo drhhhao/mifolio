@@ -1342,6 +1342,7 @@ export function App() {
   const bootPendingRef = useRef<Promise<[OpenDocxResult, boolean, AiDocContent | null]> | null>(
     null,
   )
+  const bootDoneRef = useRef<Promise<void>>(Promise.resolve())
   const bootHandledRef = useRef(false)
   /** password prompt for an ECMA-376 encrypted docx; submit retries via openDocxDecrypt */
   const [docPwdPrompt, setDocPwdPrompt] = useState<{
@@ -3503,7 +3504,7 @@ export function App() {
       window.desktop.consumeNewBlankDoc(),
       window.desktop.consumeAiDocContent(),
     ])
-    void bootPendingRef.current
+    const bootCompletion = bootPendingRef.current
       .then(async ([pending, , aiContent]) => {
         if (bootHandledRef.current) return
         bootHandledRef.current = true
@@ -3527,7 +3528,21 @@ export function App() {
         bootHandledRef.current = true
         void resetFile().catch(() => {})
       })
-    return unsubscribe
+    bootDoneRef.current = bootCompletion
+    const unsubscribePrepared = window.desktop.onOpenPreparedPath?.(() => {
+      void (async () => {
+        // Wait for mount boot consumption to finish so resetFile() cannot overwrite this open
+        await bootDoneRef.current
+        const pending = await window.desktop.consumePendingOpenDocx()
+        if (!pending) return
+        const outcome = await loadFile(pending)
+        if (outcome === 'canceled') await resetFile()
+      })()
+    })
+    return () => {
+      unsubscribe()
+      unsubscribePrepared?.()
+    }
   }, [commitOpenedFile, editor, loadFile, resetFile])
 
   const openFile = useCallback(
@@ -12545,26 +12560,62 @@ export function App() {
                   </button>
                 </div>
               )}
-              <button className="zoom-btn" onClick={() => setZoom((z) => stepDocsZoom(z, -1))}>
-                −
+              <button
+                className="zoom-btn"
+                data-tip={t('ribbonZoomOut')}
+                aria-label={t('ribbonZoomOut')}
+                onClick={() => setZoom((z) => stepDocsZoom(z, -1))}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                </svg>
               </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={DOCS_ZOOM_MIN}
-                max={DOCS_ZOOM_MAX}
-                step={10}
-                value={Math.round(zoom)}
-                onChange={(e) => setZoom(Number(e.target.value))}
-              />
-              <button className="zoom-btn" onClick={() => setZoom((z) => stepDocsZoom(z, 1))}>
-                +
+              <span className="zoom-slider-wrap">
+                <input
+                  className="zoom-slider"
+                  type="range"
+                  min={DOCS_ZOOM_MIN}
+                  max={DOCS_ZOOM_MAX}
+                  step={1}
+                  value={Math.round(zoom)}
+                  onChange={(e) => setZoom(Number(e.target.value))}
+                />
+              </span>
+              <button
+                className="zoom-btn"
+                data-tip={t('ribbonZoomIn')}
+                aria-label={t('ribbonZoomIn')}
+                onClick={() => setZoom((z) => stepDocsZoom(z, 1))}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="6" y1="2.5" x2="6" y2="9.5" />
+                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                </svg>
               </button>
               <button
                 className="zoom-value"
-                data-tip={t('ribbonZoomDialog')}
+                data-tip={t('ribbonZoom100Tip')}
                 disabled={!doc}
-                onClick={() => setShowZoomDialog(true)}
+                onClick={() => setZoom(100)}
+                onDoubleClick={() => setShowZoomDialog(true)}
               >
                 {Math.round(zoom)}%
               </button>

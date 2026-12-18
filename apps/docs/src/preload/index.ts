@@ -126,6 +126,11 @@ const api: DesktopApi = {
     ipcRenderer.on('docs:opened', listener)
     return () => ipcRenderer.removeListener('docs:opened', listener)
   },
+  onOpenPreparedPath: (handler) => {
+    const listener = (_event: IpcRendererEvent, path: string) => handler(path)
+    ipcRenderer.on('docs:open-prepared-path', listener)
+    return () => ipcRenderer.removeListener('docs:open-prepared-path', listener)
+  },
   onRenamedDocx: (handler) => {
     const listener = (_event: IpcRendererEvent, paths: Parameters<typeof handler>[0]) =>
       handler(paths)

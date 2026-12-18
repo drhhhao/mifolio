@@ -1775,7 +1775,7 @@ body.vib .slide-list {
   justify-content: space-between;
   align-items: center;
   padding: 0 12px;
-  height: 24px;
+  height: 28px;
   font-size: 11.5px;
   color: var(--text-dim);
   background: var(--slides-statusbar-bg);
@@ -1804,56 +1804,101 @@ body.vib .slide-list {
 .status-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
 }
 
 .zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   background: none;
   color: inherit;
-  font-size: 14px;
   cursor: pointer;
-  width: 20px;
-  height: 20px;
-  border-radius: 3px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
   line-height: 1;
 }
 
 .zoom-btn:hover {
   background: var(--slides-statusbar-hover);
+  color: var(--text-primary);
 }
 
-/* Same self-drawn treatment as the format-pane sliders (.fp-slider): quiet
- * two-tone track, white knob with the shared contact-ring shadow. The thumb
- * stays at the native 16px so only its color/shadow changes. */
+.zoom-slider-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 112px;
+  height: 18px;
+}
+
+.zoom-slider-tick {
+  position: absolute;
+  top: 50%;
+  left: calc(6px + (100% - 12px) * var(--zoom-100-ratio, 0.5));
+  width: 1px;
+  height: 8px;
+  transform: translate(-0.5px, -50%);
+  background: var(--toolbar-divider);
+  pointer-events: none;
+}
+
 .zoom-slider {
+  position: relative;
+  z-index: 1;
   appearance: none;
-  width: 110px;
+  width: 112px;
   height: 3px;
+  margin: 0;
   padding: 0;
   border: none;
   border-radius: 2px;
   background: linear-gradient(
     to right,
-    var(--slides-ctl-border) var(--zoom-pct, 0%),
-    var(--slides-swatch-ring) var(--zoom-pct, 0%)
+    var(--toolbar-label) var(--zoom-pct, 0%),
+    var(--toolbar-hairline) var(--zoom-pct, 0%)
   );
+  cursor: pointer;
 }
 
 .zoom-slider::-webkit-slider-thumb {
   appearance: none;
-  width: 16px;
-  height: 16px;
-  border: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--toolbar-label);
   border-radius: 50%;
   background: var(--surface);
-  box-shadow: var(--slides-thumb-shadow);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.zoom-slider::-webkit-slider-thumb:hover {
+  border-color: var(--accent);
 }
 
 .zoom-value {
-  min-width: 38px;
-  text-align: right;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 42px;
+  height: 22px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.zoom-value:hover {
+  background: var(--slides-statusbar-hover);
+  color: var(--text-primary);
 }
 
 /* Status-bar quick toggle button for notes */
@@ -11154,6 +11199,7 @@ body.show-curtain::after {
  * panels (galleries reuse the class for their cells). */
 
 .ribbon {
+  background: var(--ribbon-frame-bg);
   border-bottom-color: var(--toolbar-hairline);
   /* macOS' native smoothing, as on the Docs and Sheets ribbons: the app-wide
      grayscale `antialiased` drew tab and button captions visibly thinner */
@@ -11161,14 +11207,25 @@ body.show-curtain::after {
 }
 
 .ribbon-body {
-  margin: 0 8px 2px;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  margin: 2px 10px 7px;
+  border-radius: 8px;
+  background: var(--chrome-bg);
+  box-shadow: var(--ribbon-card-shadow);
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body {
+  height: 84px;
+  min-height: 84px;
 }
 
 /* ---- tab row ---- */
+.ribbon-tabs {
+  height: 38px;
+  min-height: 38px;
+}
+
 .ribbon-tab:not(.ribbon-tab-file) {
+  font-size: 13px;
   font-weight: 500;
   color: var(--toolbar-label);
 }
@@ -11182,14 +11239,17 @@ body.show-curtain::after {
   font-weight: 600;
 }
 
-/* the quick-access glyphs (save, undo, redo) drew a 1px line in full text ink
-   beside the band's 1.15px grey glyphs: 16px on a 24 grid, 1.15 x 24 / 16 */
+/* Quick Access buttons: 30x30 plate with 18px crisp 1.55px-stroke glyphs */
 .ribbon-tabs .qa-btn {
+  width: 30px;
+  height: 30px;
   border-radius: 5px;
 }
 
 .ribbon-tabs .qa-btn svg:is([viewBox='0 0 24 24'], [viewBox='0 0 24 24'] *) {
-  stroke-width: 1.725;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.55;
 }
 
 .ribbon-tabs .qa-btn:not(:disabled) {
@@ -11301,67 +11361,72 @@ body.show-curtain::after {
   background: var(--toolbar-divider);
 }
 
-/* ---- glyph sizes and the one 1.15px line ---- */
+/* ---- 3-tier Office Fluent icon scale ---- */
 
-/* big buttons: 28px -> 22px, inside the same 28px box */
-.ribbon-body
+/* Big buttons: 26px crisp icons inside a 32px plate (full band); compact keeps 20px */
+.ribbon:not(.ribbon-compact)
+  .ribbon-body
   .rb-big:not(.rb-drop *, [data-rbfit~='rows'] [data-fit-row])
   .rb-big-icon
   svg[width='28'],
-.ribbon-body .ink-pen-glyph > svg[width='28'] {
-  width: 22px;
-  height: 22px;
-  margin: 0 3px;
-  stroke-width: 1.255;
+.ribbon:not(.ribbon-compact) .ribbon-body .ink-pen-glyph > svg[width='28'] {
+  width: 26px;
+  height: 26px;
+  margin: 0 2px;
+  stroke-width: 1.55;
 }
 
-/* the AI feature glyphs fill their 24-unit grid edge to edge: 19px sits level
-   with the padded 22px glyphs beside them */
+.ribbon-compact
+  .ribbon-body
+  .rb-big:not(.rb-drop *, [data-rbfit~='rows'] [data-fit-row])
+  .rb-big-icon
+  svg[width='28'],
+.ribbon-compact .ribbon-body .ink-pen-glyph > svg[width='28'] {
+  width: 20px;
+  height: 20px;
+  margin: 0 2px;
+  stroke-width: 1.55;
+}
+
 .ribbon-body .rb-big-icon .ai-feature-icon {
   height: auto;
 }
 
 .ribbon-body .rb-big-icon .ai-feature-icon svg {
-  width: 19px;
-  height: 19px;
-  stroke-width: 1.45;
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.55;
 }
 
-/* the Genspark mark is a solid square: at the line glyphs' size it outweighs
-   their ~14px of ink, so it is drawn a size down (box width unchanged) */
 .ribbon-body .rb-big-icon > svg.genspark-mark {
-  width: 18px;
-  height: 18px;
-  margin: 0 4px;
+  width: 22px;
+  height: 22px;
+  margin: 0 3px;
 }
 
-/* inline icon buttons: 18px on the 1.15px line; the odd 20px one joins them */
+/* Inline medium icon buttons: 28x28 plate with 20px icons on 1.5px stroke */
 .ribbon-body .rb-icon svg:not(.rb-caret) {
-  stroke-width: 1.533;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.5;
 }
 
-.ribbon-body .rb-icon svg[width='20']:not(.rb-caret) {
-  width: 18px;
-  height: 18px;
-  margin: 0 1px;
-}
-
-/* stacked rows and the clipboard column: 14px -> 16px */
+/* 3-row stacked small buttons and clipboard column: 16px icons */
 .ribbon-body .rb-small svg:not(.rb-caret),
 .ribbon-body .rb-clip-col .rb-icon svg:not(.rb-caret) {
   width: 16px;
   height: 16px;
-  stroke-width: 1.725;
+  stroke-width: 1.55;
 }
 
-/* dropdown chevrons: 10px -> 8px on a 1px line */
+/* Dropdown chevrons: crisp 10px carets */
 .ribbon-body .rb-caret:not(.rb-drop:not(.rb-para-drop) *) {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 .ribbon-body .rb-caret:not(.rb-drop:not(.rb-para-drop) *) path {
-  stroke-width: 3;
+  stroke-width: 2.2;
 }
 
 .ribbon-body .rb-big-icon .rb-caret {
@@ -11369,14 +11434,15 @@ body.show-curtain::after {
   margin-left: 4px;
 }
 
-/* letterform glyphs (B I U ab) sit with the 18px line glyphs */
 .ribbon-body .rb-icon {
-  height: 26px;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 5px;
   font-size: 14px;
   font-weight: 400;
 }
 
-/* the bold glyph: 600 beside the 1.15px line glyphs, 700 read as a blot */
+/* the bold glyph: 600 beside the 1.5px line glyphs */
 .ribbon-body .rb-icon b {
   font-weight: 600;
 }
@@ -11387,21 +11453,22 @@ body.show-curtain::after {
   font-family: inherit;
 }
 
-/* ---- captions: 11px ---- */
+/* ---- captions: 11.5px medium ---- */
 .ribbon-body .rb-big:not(.rb-drop *),
 .ribbon-body .rb-small,
 .ribbon-body .rb-check,
 .ribbon-body .rb-anim-timing {
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
-/* ---- fields: one flat rounded field, hairline border only ---- */
+/* ---- fields & dropdowns: 28px Office height, 6px radius ---- */
 .ribbon-body .rb-font-btn {
-  height: 26px;
+  height: 28px;
   border-color: var(--toolbar-field-border);
-  border-radius: 5px;
+  border-radius: 6px;
   box-shadow: none;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 /* a value field keeps its surface on hover, as the Docs font fields do */
@@ -11414,20 +11481,16 @@ body.show-curtain::after {
 .ribbon-body .rb-anim-timing input,
 .ribbon-body .rb-anim-timing .gs-dd-btn {
   border-color: var(--toolbar-field-border);
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text);
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
-/* ---- big buttons sit on the Docs ribbon's two lines ----
- * 3px pad, a 28px glyph plate, 5px, then a caption block of two 13px lines:
- * 65px in all, centred on the band. The plate used to grow with the button
- * (34px) and the caption rode on a default line box. Compact density has its
- * own icon-only geometry and is left alone. */
+/* ---- big buttons: 32px glyph plate + 11.5px caption inside the 84px card ---- */
 .ribbon:not(.ribbon-compact)
   .ribbon-body
   .rb-big:not(.rb-drop *, [data-rbfit~='rows'] [data-fit-row]) {
-  gap: 5px;
+  gap: 3px;
   padding: 3px 7px;
 }
 
@@ -11436,8 +11499,8 @@ body.show-curtain::after {
   .rb-big:not(.rb-drop *, [data-rbfit~='rows'] [data-fit-row])
   .rb-big-icon {
   flex: none;
-  height: 28px;
-  min-height: 28px;
+  height: 32px;
+  min-height: 32px;
   padding-top: 0;
   padding-bottom: 0;
 }
@@ -11448,6 +11511,9 @@ body.show-curtain::after {
   > span:not(.rb-big-icon) {
   min-height: 26px;
   margin-top: 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--toolbar-label);
   line-height: 13px;
 }
 
@@ -11492,35 +11558,39 @@ body.show-curtain::after {
  * two rows of icon buttons (25px / 55px), and three 20px rows (20 / 40 / 60).
  * Compact density lays stacks out as single rows and is left alone. */
 
-/* three rows: 20px each, no gap */
+/* three rows: 22px each inside the 84px Office card */
 .ribbon:not(.ribbon-compact) .ribbon-body .rb-stack3 {
   justify-content: center;
   gap: 0;
 }
 
+.ribbon:not(.ribbon-compact) .ribbon-body .rb-stack3 .rb-small {
+  height: 22px;
+}
+
 .ribbon:not(.ribbon-compact) .ribbon-body .rb-clip-col .rb-icon {
-  height: 20px;
+  height: 22px;
 }
 
 .ribbon:not(.ribbon-compact) .ribbon-body .rb-check-grid {
-  grid-template-rows: repeat(3, 20px);
+  grid-template-rows: repeat(3, 22px);
   row-gap: 0;
 }
 
 .ribbon:not(.ribbon-compact) .ribbon-body .rb-check-grid .rb-check {
-  height: 20px;
+  height: 22px;
   padding-top: 0;
   padding-bottom: 0;
 }
 
 /* ribbon-fit's `rows` step: the tall buttons it turns into rows take the same
-   three 20px rows, the 16px glyph and the 11px caption of a small row */
+   three 22px rows, the 16px glyph and the 11.5px caption of a small row */
 .ribbon:not(.ribbon-compact) .ribbon-group[data-rbfit~='rows'] > .ribbon-group-items {
-  grid-template-rows: repeat(3, 20px);
+  grid-template-rows: repeat(3, 22px);
 }
 
 .ribbon:not(.ribbon-compact) .ribbon-group[data-rbfit~='rows'] .rb-big[data-fit-row] {
-  height: 20px;
+  height: 22px;
   padding: 0 8px;
   border-radius: 5px;
 }
@@ -11529,7 +11599,7 @@ body.show-curtain::after {
   width: 16px;
   height: 16px;
   margin: 0;
-  stroke-width: 1.725;
+  stroke-width: 1.55;
 }
 
 .ribbon-body .ribbon-group[data-rbfit~='rows'] .rb-big[data-fit-row] .ai-feature-icon {
@@ -11620,14 +11690,14 @@ body.show-curtain::after {
   padding-bottom: 0;
 }
 
-/* Design ▸ Variants: two 26px rows on the icon rows' lines */
+/* Design ▸ Variants: two 28px rows on the icon rows' lines */
 .ribbon:not(.ribbon-compact) .ribbon-body .variant-gallery {
   padding-top: 0;
   padding-bottom: 0;
 }
 
 .ribbon:not(.ribbon-compact) .ribbon-body .variant-card {
-  height: 26px;
+  height: 28px;
 }
 
 /* Draw ▸ pens: the slot hung a 28px glyph off its bottom edge, below its
@@ -11661,7 +11731,7 @@ body.show-curtain::after {
   > .rb-drop-wrap
   > .rb-small {
   box-sizing: border-box;
-  height: 20px;
+  height: 22px;
   padding-top: 0;
   padding-bottom: 0;
 }
@@ -11813,13 +11883,13 @@ body.show-curtain::after {
  * stands as tall as the icon rows and the group rules, and takes the plate
  * of every other control. */
 .ribbon:not(.ribbon-compact) .ribbon-body .rb-gallery-more {
-  height: 56px;
+  height: 60px;
 }
 
-/* the chevron of the band's field drop-downs: 8px, like every other one */
+/* the chevron of the band's field drop-downs: 10px, like every other one */
 .ribbon-body :is(.rb-anim-timing, .rb-table-border-row) .gs-dd-caret svg {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
 .ribbon-body .rb-gallery-more {
@@ -11884,13 +11954,13 @@ body.show-curtain::after {
 .ribbon:not(.ribbon-compact) .ribbon-body .ink-pen-slot.active.armed,
 .ribbon:not(.ribbon-compact) .ribbon-body .ink-pen-slot.active.armed:hover:not(:disabled) {
   display: inline-grid;
-  grid-template-columns: 21px 15px;
-  grid-template-rows: 28px 3px;
-  gap: 8.5px 0;
+  grid-template-columns: 24px 15px;
+  grid-template-rows: 32px 3px;
+  gap: 8px 0;
   place-content: start;
   justify-items: start;
   width: 44px;
-  height: 59px;
+  height: 62px;
   padding: 0;
   border: 0;
   background: none;
@@ -11901,15 +11971,13 @@ body.show-curtain::after {
   box-sizing: border-box;
   align-items: center;
   justify-content: flex-start;
-  width: 28px;
-  height: 28px;
-  /* the 8px glyph sits 7px inside its 22px box: 10px of plate before it */
+  width: 32px;
+  height: 32px;
   padding-left: 3px;
   border-radius: 5px;
 }
 
 .ribbon:not(.ribbon-compact) .ribbon-body .ink-pen-glyph > svg[width='28'] {
-  /* keeps its 22px in the armed half, which is narrower than the box */
   flex: none;
   margin: 0;
 }
@@ -11921,7 +11989,7 @@ body.show-curtain::after {
   align-items: center;
   justify-content: flex-start;
   width: 15px;
-  height: 28px;
+  height: 32px;
   padding-left: 3px;
   border-radius: 0 5px 5px 0;
   color: var(--toolbar-label);

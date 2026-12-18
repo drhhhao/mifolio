@@ -880,6 +880,8 @@ function openExportedPdf(path: string): void {
 /** Open path per view, queued at tab creation; the renderer consumes it after mount.
  * Kept until the view is destroyed so a reload (View > Reload) consumes it again. */
 const openPathByWc = new Map<number, string>()
+/** Eager main-process file reads started in parallel with renderer boot */
+const prefetchedTextByWc = new Map<number, { path: string; promise: Promise<string | null> }>()
 /** File paths granted to each view — readFile/save only allow these */
 const allowedByWc = new Map<number, Set<string>>()
 /** Current save target per view; absent = untitled document */
@@ -1500,6 +1502,12 @@ function registerHtmlIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('html: path not granted to this view')
     }
+    const prefetched = prefetchedTextByWc.get(e.sender.id)
+    if (prefetched && prefetched.path === path) {
+      prefetchedTextByWc.delete(e.sender.id)
+      const text = await prefetched.promise
+      if (text !== null) return text
+    }
     return await retryOnTransientReadError(() => readFile(path, 'utf8'))
   })
 
@@ -2046,6 +2054,8 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     savePathByWc.set(wcId, openPath)
     allowedByWc.set(wcId, new Set([openPath]))
     void watcher.watch(openPath)
+    const promise = retryOnTransientReadError(() => readFile(openPath, 'utf8')).catch(() => null)
+    prefetchedTextByWc.set(wcId, { path: openPath, promise })
   }
   installExternalLinkOpener(wc)
   wc.once('destroyed', () => {
@@ -2061,6 +2071,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     diskWatcherByWc.get(wcId)?.dispose()
     diskWatcherByWc.delete(wcId)
     openPathByWc.delete(wcId)
+    prefetchedTextByWc.delete(wcId)
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
     if (dirtyByWc.delete(wcId)) emitDocumentDirtyChanged(wcId, false)

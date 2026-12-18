@@ -6545,33 +6545,76 @@ function ZoomControls({
     setLive((v) => Math.round(notchStep(v / 100, dir) * 100))
     onPreview((z) => notchStep(z, dir))
   }
+  const resetZoom = () => {
+    setLive(100)
+    onPreview(1)
+  }
+  const zoomMinPct = ZOOM_MIN * 100
+  const zoomMaxPct = ZOOM_MAX * 100
+  const zoomPct = ((live - zoomMinPct) / (zoomMaxPct - zoomMinPct)) * 100
+  const tick100Ratio = (100 - zoomMinPct) / (zoomMaxPct - zoomMinPct)
   return (
     <>
-      <button className="zoom-btn" onClick={() => step(-1)}>
-        −
+      <button
+        type="button"
+        className="zoom-btn"
+        aria-label={t('ribbonZoomOut')}
+        data-tip={t('ribbonZoomOut')}
+        onClick={() => step(-1)}
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path d="M2.5 6h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
       </button>
-      <input
-        className="zoom-slider"
-        type="range"
-        min={ZOOM_MIN * 100}
-        max={ZOOM_MAX * 100}
-        step={5}
+      <div
+        className="zoom-slider-wrap"
         style={
           {
-            '--zoom-pct': `${((live - ZOOM_MIN * 100) / ((ZOOM_MAX - ZOOM_MIN) * 100)) * 100}%`,
+            '--zoom-pct': `${zoomPct}%`,
+            '--zoom-100-ratio': `${tick100Ratio}`,
           } as React.CSSProperties
         }
-        value={live}
-        onChange={(e) => {
-          const v = Number(e.target.value)
-          setLive(v)
-          onPreview(v / 100)
-        }}
-      />
-      <button className="zoom-btn" onClick={() => step(1)}>
-        +
+      >
+        <span className="zoom-slider-tick" aria-hidden="true" />
+        <input
+          className="zoom-slider"
+          type="range"
+          min={zoomMinPct}
+          max={zoomMaxPct}
+          step={1}
+          value={live}
+          onChange={(e) => {
+            const v = Number(e.target.value)
+            setLive(v)
+            onPreview(v / 100)
+          }}
+        />
+      </div>
+      <button
+        type="button"
+        className="zoom-btn"
+        aria-label={t('ribbonZoomIn')}
+        data-tip={t('ribbonZoomIn')}
+        onClick={() => step(1)}
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+          <path
+            d="M6 2.5v7M2.5 6h7"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
       </button>
-      <span className="zoom-value">{live}%</span>
+      <button
+        type="button"
+        className="zoom-value"
+        data-tip="100%"
+        aria-label={`${live}%`}
+        onClick={resetZoom}
+      >
+        {live}%
+      </button>
     </>
   )
 }

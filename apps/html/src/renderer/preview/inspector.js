@@ -1196,7 +1196,13 @@
     (e) => {
       if (mode !== 'inspect' || (!e.ctrlKey && !e.metaKey)) return
       e.preventDefault()
-      post({ type: 'gx:zoom', delta: e.deltaY })
+      post({
+        type: 'gx:zoom',
+        delta: e.deltaY,
+        deltaMode: e.deltaMode,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+      })
     },
     { passive: false, capture: true },
   )

@@ -82,8 +82,11 @@ export function worldPoint(screen: Point, camera: Camera): Point {
   return { x: (screen.x - camera.x) / camera.zoom, y: (screen.y - camera.y) / camera.zoom }
 }
 
+export const MIN_ZOOM = 0.1
+export const MAX_ZOOM = 4
+
 export function zoomAt(camera: Camera, screen: Point, requested: number): Camera {
-  const zoom = Math.min(4, Math.max(0.1, requested))
+  const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, requested))
   const world = worldPoint(screen, camera)
   return { x: screen.x - world.x * zoom, y: screen.y - world.y * zoom, zoom }
 }

@@ -15,8 +15,9 @@ describe('nextDocsZoom', () => {
     expect(nextDocsZoom(60, 'zoom-out', 100)).toBe(50)
   })
 
-  it('snaps a pinch-landed fraction to whole percents and clamps to 10-500', () => {
-    expect(nextDocsZoom(64.37, 'zoom-in', -100)).toBe(74)
+  it('snaps a pinch-landed fraction to the next 10% boundary and clamps to 10-500', () => {
+    expect(nextDocsZoom(64.37, 'zoom-in', -100)).toBe(70)
+    expect(nextDocsZoom(64.37, 'zoom-out', 100)).toBe(60)
     expect(nextDocsZoom(DOCS_ZOOM_MIN, 'zoom-out', 100)).toBe(DOCS_ZOOM_MIN)
     expect(nextDocsZoom(495, 'zoom-in', -100)).toBe(DOCS_ZOOM_MAX)
     expect(nextDocsZoom(15, 'zoom-out', 100)).toBe(DOCS_ZOOM_MIN)
@@ -30,9 +31,10 @@ describe('nextDocsZoom', () => {
 })
 
 describe('stepDocsZoom', () => {
-  it('moves ten whole points and stops at the Word range ends', () => {
+  it('snaps to progressive 10% boundaries and stops at the Word range ends', () => {
     expect(stepDocsZoom(100, 1)).toBe(110)
-    expect(stepDocsZoom(104.6, -1)).toBe(95)
+    expect(stepDocsZoom(103, 1)).toBe(110)
+    expect(stepDocsZoom(104.6, -1)).toBe(100)
     expect(stepDocsZoom(495, 1)).toBe(DOCS_ZOOM_MAX)
     expect(stepDocsZoom(15, -1)).toBe(DOCS_ZOOM_MIN)
   })

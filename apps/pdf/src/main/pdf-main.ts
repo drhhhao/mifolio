@@ -796,6 +796,28 @@ const allowedByWc = new Map<number, Set<string>>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
 const diskWatcherByWc = new Map<number, DocumentDiskWatcher>()
+/** One-shot initial chunk prefetch started in parallel with loadURL in createPdfView */
+interface PrefetchedPdfChunk {
+  path: string
+  promise: Promise<{ data: Uint8Array; fileSize: number; mtimeMs: number } | null>
+}
+const prefetchedChunkByWc = new Map<number, PrefetchedPdfChunk>()
+
+function startPdfInitialChunkPrefetch(wcId: number, filePath: string): void {
+  const promise = retryOnTransientReadError(async () => {
+    const handle = await open(filePath, 'r')
+    try {
+      const { size: fileSize, mtimeMs } = await handle.stat()
+      const length = Math.min(fileSize, PDF_READ_CHUNK_BYTES)
+      const buf = Buffer.alloc(length)
+      const { bytesRead } = length > 0 ? await handle.read(buf, 0, length, 0) : { bytesRead: 0 }
+      return { data: new Uint8Array(buf.subarray(0, bytesRead)), fileSize, mtimeMs }
+    } finally {
+      await handle.close()
+    }
+  }).catch(() => null)
+  prefetchedChunkByWc.set(wcId, { path: filePath, promise })
+}
 const conflictByWc = new Set<number>()
 const unregisterSyncByWc = new Map<number, () => void>()
 let nextExternalSyncReqId = 1
@@ -814,6 +836,7 @@ async function withOwnPdfWrite<T>(
   fn: () => Promise<T>,
   switchWatchedPath = false,
 ): Promise<T> {
+  prefetchedChunkByWc.delete(wcId)
   const watched = openPathByWc.get(wcId)
   const watcher = diskWatcherByWc.get(wcId)
   if (!watcher || (!switchWatchedPath && watched !== targetPath)) {
@@ -1480,6 +1503,27 @@ function registerPdfIpc(): void {
       const to = typeof end === 'number' && Number.isInteger(end) && end >= from ? end : -1
       if (from < 0 || to < 0 || to - from > PDF_READ_CHUNK_BYTES) {
         throw new Error('pdf: invalid chunk range')
+      }
+      const prefetched = prefetchedChunkByWc.get(e.sender.id)
+      if (prefetched && prefetched.path === path && from === 0) {
+        const cached = await prefetched.promise
+        if (cached && prefetchedChunkByWc.get(e.sender.id) === prefetched) {
+          if (to === 0) {
+            // Zero-length stat probe (loadPdfForView): keep the prefetched bytes for the first data read.
+            return { data: new Uint8Array(0), fileSize: cached.fileSize, mtimeMs: cached.mtimeMs }
+          }
+          if (to <= cached.data.length || cached.data.length === cached.fileSize) {
+            prefetchedChunkByWc.delete(e.sender.id)
+            return {
+              data: cached.data.slice(0, Math.min(to, cached.data.length)),
+              fileSize: cached.fileSize,
+              mtimeMs: cached.mtimeMs,
+            }
+          }
+        }
+        if (prefetchedChunkByWc.get(e.sender.id) === prefetched) {
+          prefetchedChunkByWc.delete(e.sender.id)
+        }
       }
       return retryOnTransientReadError(async () => {
         const handle = await open(path, 'r')
@@ -2709,6 +2753,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   allowedByWc.set(wcId, allowedPaths)
   const watcher = createDocumentDiskWatcher((changedPath) => {
     if (wc.isDestroyed() || openPathByWc.get(wcId) !== changedPath) return
+    prefetchedChunkByWc.delete(wcId)
     if (dirtyByWc.has(wcId)) {
       conflictByWc.add(wcId)
       emitExternalSyncEvent({
@@ -2725,6 +2770,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   const unregisterSync = registerExternalSyncHandlers(wcId, {
     reloadFromDisk: async (opts) => {
       if (wc.isDestroyed()) return false
+      prefetchedChunkByWc.delete(wcId)
       const filePath = openPathByWc.get(wcId)
       if (!filePath) return false
       if (!opts?.force && dirtyByWc.has(wcId)) return false
@@ -2770,6 +2816,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     }
     diskWatcherByWc.get(wcId)?.dispose()
     diskWatcherByWc.delete(wcId)
+    prefetchedChunkByWc.delete(wcId)
     openPathByWc.delete(wcId)
     redactionPathByWc.delete(wcId)
     redactionFlows.delete(wcId)
@@ -2803,6 +2850,9 @@ export function createPdfView(openPath?: string | null): WebContentsView {
     },
   })
   grantAndTrack(view.webContents, openPath)
+  if (openPath && existsSync(openPath)) {
+    startPdfInitialChunkPrefetch(view.webContents.id, openPath)
+  }
   void view.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'pdf'))
   return view
 }

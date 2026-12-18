@@ -69,6 +69,12 @@ describe('createWheelZoomStepper', () => {
     const hi = harness(3.95)
     hi.wheel(-100, 0)
     expect(hi.set).toEqual([SHEET_ZOOM_MAX])
+    const mid = harness(1.03)
+    mid.wheel(-100, 0)
+    expect(mid.set).toEqual([1.1])
+    const midDown = harness(1.03)
+    midDown.wheel(100, 0)
+    expect(midDown.set).toEqual([1.0])
   })
 
   it('lets a trackpad pinch through to Univer while no cell is edited', () => {

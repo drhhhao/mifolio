@@ -107,7 +107,7 @@ it('keeps fractional pinch continuous and line-mode notches discrete', () => {
   h.wheel(-7.25, 8)
   expect(h.zoom()).toBeCloseTo(106.39, 8)
   h.wheel(-3, 16, { deltaMode: 1 })
-  expect(h.zoom()).toBe(116)
+  expect(h.zoom()).toBe(110)
 })
 it('ignores ordinary scrolling, events outside the document and zero delta', () => {
   const h = harness()

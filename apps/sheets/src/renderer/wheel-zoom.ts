@@ -1,4 +1,4 @@
-import { createZoomWheelClassifier, notchStep } from '@genoffice/ui'
+import { createZoomWheelClassifier, officeZoomStep } from '@genoffice/ui'
 import { getNextWheelZoomRatio } from '@univerjs/engine-render'
 
 import { SHEET_ZOOM_MAX as MAX_PERCENT, SHEET_ZOOM_MIN as MIN_PERCENT } from './zoom-range'
@@ -56,7 +56,7 @@ export function createWheelZoomStepper(target: WheelZoomTarget): (event: WheelLi
   const step = (direction: 1 | -1) => {
     const zoom = target.getZoom()
     if (zoom === undefined) return
-    const next = notchStep(zoom, direction, SHEET_ZOOM_MIN, SHEET_ZOOM_MAX)
+    const next = officeZoomStep(zoom, direction, SHEET_ZOOM_MIN, SHEET_ZOOM_MAX)
     if (next !== zoom) target.setZoom(next)
   }
 

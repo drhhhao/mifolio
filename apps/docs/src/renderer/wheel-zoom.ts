@@ -1,4 +1,4 @@
-import { clampZoom, notchStep, type ZoomWheelIntent } from '@genoffice/ui'
+import { clampZoom, officeZoomStepPct, type ZoomWheelIntent } from '@genoffice/ui'
 
 export const DOCS_ZOOM_MIN = 10
 export const DOCS_ZOOM_MAX = 500
@@ -7,12 +7,12 @@ export function clampDocsZoom(zoom: number): number {
   return clampZoom(zoom, DOCS_ZOOM_MIN, DOCS_ZOOM_MAX)
 }
 
-/** Word's Zoom In / Zoom Out buttons and shortcuts: ten whole points per press. */
+/** Word's Zoom In / Zoom Out buttons and shortcuts: progressive 10% boundaries. */
 export function stepDocsZoom(zoom: number, dir: 1 | -1): number {
-  return clampDocsZoom(Math.round(zoom) + dir * 10)
+  return officeZoomStepPct(zoom, dir, DOCS_ZOOM_MIN, DOCS_ZOOM_MAX)
 }
 
-/** Word steps 10 percentage points per wheel notch; a pinch stays continuous. */
+/** Word steps cleanly to the next 10% boundary per wheel notch; a pinch stays continuous. */
 export function nextDocsZoom(
   zoom: number,
   intent: Exclude<ZoomWheelIntent, null>,
@@ -20,7 +20,7 @@ export function nextDocsZoom(
 ): number {
   if (intent === 'pinch') return clampDocsZoom(zoom - deltaY * 0.6)
   const dir = intent === 'zoom-in' ? 1 : -1
-  return Math.round(notchStep(zoom / 100, dir, DOCS_ZOOM_MIN / 100, DOCS_ZOOM_MAX / 100) * 100)
+  return officeZoomStepPct(zoom, dir, DOCS_ZOOM_MIN, DOCS_ZOOM_MAX)
 }
 
 export type ZoomFitMode = 'width' | 'text' | 'page' | 'multi'

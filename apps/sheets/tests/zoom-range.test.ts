@@ -45,8 +45,10 @@ describe('zoom range', () => {
     expect(ratioFromPercent(500, 0.75)).toBe(3)
   })
 
-  it('steps by 10 and stops at the bounds', () => {
+  it('steps cleanly to progressive 10% boundaries and stops at the bounds', () => {
     expect(stepZoomPercent(100, 1)).toBe(110)
+    expect(stepZoomPercent(103, 1)).toBe(110)
+    expect(stepZoomPercent(103, -1)).toBe(100)
     expect(stepZoomPercent(15, -1)).toBe(10)
     expect(stepZoomPercent(395, 1)).toBe(400)
   })

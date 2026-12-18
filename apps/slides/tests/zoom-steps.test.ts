@@ -1,63 +1,63 @@
-// Zoom stepping mirrors PowerPoint: +/- walk the preset ladder and a Ctrl+wheel
-// notch moves ten percentage points within the 10-400% range.
+// Office progressive zoom stepping: menu/keyboard shortcuts, Ctrl+wheel notches,
+// and status-bar +/- buttons all step cleanly by 10 percentage points within 10-400%.
 import { describe, expect, it } from 'vitest'
 import {
   ZOOM_MAX,
   ZOOM_MIN,
-  ZOOM_PRESETS,
   clampZoom,
   nextPreset,
   notchStep,
   prevPreset,
 } from '../src/renderer/zoom-steps'
 
-describe('zoom presets', () => {
-  it('lists the PowerPoint ladder from 10% to 400%', () => {
-    expect(ZOOM_PRESETS.map((p) => Math.round(p * 100))).toEqual([
-      10, 25, 33, 50, 66, 75, 100, 150, 200, 300, 400,
-    ])
+describe('office progressive zoom steps', () => {
+  it('uses the 10% to 400% bounds', () => {
     expect(ZOOM_MIN).toBe(0.1)
     expect(ZOOM_MAX).toBe(4)
   })
 
-  it('steps from a preset to its neighbours', () => {
-    expect(nextPreset(1)).toBe(1.5)
-    expect(prevPreset(1)).toBe(0.75)
-    expect(nextPreset(0.5)).toBe(0.66)
-    expect(prevPreset(0.66)).toBe(0.5)
-  })
-
-  it('steps from an in-between value to the next/previous preset', () => {
-    expect(nextPreset(0.6)).toBe(0.66)
+  it('steps smoothly by 10 percentage points from clean multiples', () => {
+    expect(nextPreset(1)).toBe(1.1)
+    expect(prevPreset(1)).toBe(0.9)
+    expect(nextPreset(0.5)).toBe(0.6)
     expect(prevPreset(0.6)).toBe(0.5)
-    expect(nextPreset(1.234)).toBe(1.5)
-    expect(prevPreset(1.234)).toBe(1)
+    expect(nextPreset(1.5)).toBe(1.6)
+    expect(prevPreset(2)).toBe(1.9)
   })
 
-  it('treats float noise around a preset as that preset', () => {
-    expect(nextPreset(0.66 + 1e-9)).toBe(0.75)
-    expect(prevPreset(0.66 - 1e-9)).toBe(0.5)
+  it('snaps intermediate 1% slider values cleanly to the next/previous 10% boundary', () => {
+    expect(nextPreset(1.03)).toBe(1.1)
+    expect(prevPreset(1.03)).toBe(1)
+    expect(nextPreset(0.66)).toBe(0.7)
+    expect(prevPreset(0.66)).toBe(0.6)
+    expect(nextPreset(1.234)).toBe(1.3)
+    expect(prevPreset(1.234)).toBe(1.2)
   })
 
-  it('stays put at the ends of the ladder', () => {
+  it('treats float noise around a 10% multiple as that multiple', () => {
+    expect(nextPreset(0.6 + 1e-9)).toBe(0.7)
+    expect(prevPreset(0.6 - 1e-9)).toBe(0.5)
+  })
+
+  it('clamps at the ends of the range', () => {
     expect(nextPreset(4)).toBe(4)
-    expect(nextPreset(3.9)).toBe(4)
+    expect(nextPreset(3.95)).toBe(4)
     expect(prevPreset(0.1)).toBe(0.1)
     expect(prevPreset(0.12)).toBe(0.1)
   })
 })
 
 describe('notchStep', () => {
-  it('moves exactly ten percentage points per notch: 50% + one notch is 60%, not 300%', () => {
+  it('moves cleanly to the next/previous 10% step: 50% + one notch is 60%, not 300%', () => {
     expect(notchStep(0.5, 1)).toBeCloseTo(0.6, 10)
     expect(notchStep(0.6, 1)).toBeCloseTo(0.7, 10)
     expect(notchStep(0.5, -1)).toBeCloseTo(0.4, 10)
   })
 
-  it('rounds to whole percents so repeated notches do not drift', () => {
+  it('snaps to whole 10% steps so repeated notches never drift', () => {
     let z = 0.6437
     for (let i = 0; i < 5; i++) z = notchStep(z, 1)
-    expect(z).toBe(1.14)
+    expect(z).toBe(1.1)
   })
 
   it('clamps to the 10-400% range', () => {

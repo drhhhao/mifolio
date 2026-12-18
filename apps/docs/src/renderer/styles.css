@@ -542,6 +542,7 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .ribbon-tab-file:hover,
 .ribbon-tab-file.open {
+  color: var(--docs-on-accent);
   background: var(--word-blue-dark);
 }
 
@@ -20736,28 +20737,38 @@ span[data-ea-brackets='curly']::after {
   cursor: crosshair;
 }
 
-/* ================= Pages-flavoured chrome =================
- * A flat toolbar instead of the raised Office card, grey glyphs with small
- * grey captions, and a grey inspector-style AI pane that holds white fields.
- * Values measured off Pages; every colour is a token or a --docs-pg-* var. */
+/* ================= Office 365 Fluent ribbon & status chrome =================
+ * Raised floating card band over the chrome frame, crisp 3-tier Office icon
+ * scale, and unified 28px status bar. Every colour reads from shared tokens. */
 
 .ribbon {
+  background: var(--ribbon-frame-bg);
   border-bottom-color: var(--docs-pg-hairline);
 }
 
-.ribbon-body {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-  margin: 0 8px 2px;
+.ribbon-tabs {
+  height: 38px;
+  min-height: 38px;
 }
 
-.ribbon-tab {
+.ribbon-body {
+  background: var(--chrome-bg);
+  box-shadow: var(--ribbon-card-shadow);
+  border-radius: 8px;
+  margin: 2px 10px 7px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body {
+  height: 84px;
+  min-height: 84px;
+}
+
+.ribbon-tab:not(.ribbon-tab-file) {
   font-weight: 500;
   color: var(--docs-pg-label);
 }
 
-.ribbon-tab:hover {
+.ribbon-tab:not(.ribbon-tab-file):hover {
   color: var(--text-primary);
 }
 
@@ -20832,10 +20843,88 @@ span[data-ea-brackets='curly']::after {
 }
 
 .status-bar {
-  font-size: 11px;
-  color: var(--docs-pg-label);
+  height: 28px;
+  font-size: 11.5px;
+  color: var(--toolbar-label);
   background: var(--ribbon-frame-bg);
-  border-top-color: var(--docs-pg-hairline);
+  border-top-color: var(--toolbar-hairline);
+}
+
+.status-bar .zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--toolbar-ink);
+}
+
+.status-bar .zoom-btn:hover {
+  background: var(--toolbar-hover);
+}
+
+.status-bar .zoom-slider-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 112px;
+  height: 22px;
+}
+
+.status-bar .zoom-slider-wrap::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  background: var(--toolbar-field-border);
+  pointer-events: none;
+}
+
+.status-bar .zoom-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  width: 112px;
+  height: 22px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.status-bar .zoom-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--toolbar-field-border);
+}
+
+.status-bar .zoom-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--toolbar-ink);
+  border: 2px solid var(--chrome-bg);
+  box-shadow: 0 0 0 1px var(--toolbar-field-border);
+}
+
+.status-bar .zoom-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 40px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+}
+
+.status-bar .zoom-value:hover:not(:disabled) {
+  background: var(--toolbar-hover);
 }
 
 /* Pages-style rounding: 5px plates for hover/press */
@@ -20864,120 +20953,119 @@ span[data-ea-brackets='curly']::after {
    (border widths unchanged, so the controls keep their size) */
 .rb-select,
 .rb-caret.rb-combo-caret {
-  border-color: var(--docs-pg-field-border);
+  border-color: var(--toolbar-field-border);
   box-shadow: none;
 }
 
 .rb-font-size,
 .rb-font-family {
-  border-radius: 5px 0 0 5px;
+  border-radius: 6px 0 0 6px;
 }
 
 .rb-caret.rb-combo-caret {
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 6px 6px 0;
 }
 
-/* ---- Apple-grade glyphs and rhythm ----
- * Measured off Pages/Keynote: 11px captions, toolbar glyph ink ~14.5x11.5px
- * drawn with a ~1.1px line. Our 16-unit glyphs fill ~65% of their box, so a
- * 22px box paints ~14px of ink. Each glyph is sized INSIDE its old box (the
- * margins hand back / take the width it changed), so only the caption size
- * moves ribbon-fit's thresholds. Stroke widths are viewBox units: painted
- * line ~1.1px at each size. */
+/* ---- Office 365 3-tier glyph scale and rhythm ----
+ * Big buttons: 26px glyphs in a 32px plate (~1.55px painted line, 0.95 on
+ * 16-grid); inline medium buttons: 28px plate with 20px glyphs (~1.5px line,
+ * 1.2 on 16-grid); 3-row stacked small buttons: 22px rows with 16px glyphs. */
 
-/* big buttons -> 22px glyphs */
+/* big buttons -> 26px glyphs */
 .ribbon-body .rb-big-icon > svg[width='28']:not(.rb-caret-svg) {
-  width: 22px;
-  height: 22px;
-  margin: 0 3px;
-  stroke-width: 0.8;
+  width: 26px;
+  height: 26px;
+  margin: 0 1px;
+  stroke-width: 0.95;
 }
 
 .ribbon-body .rb-big-icon > svg[width='22']:not(.rb-caret-svg) {
-  stroke-width: 0.8;
+  width: 26px;
+  height: 26px;
+  stroke-width: 0.95;
 }
 
 .ribbon-body .rb-big-icon > svg[width='20']:not(.rb-caret-svg) {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   margin: 0 -1px;
-  stroke-width: 0.8;
+  stroke-width: 0.95;
 }
 
 .ribbon-body .rb-big-icon > svg[width='26'] {
-  width: 22px;
-  height: 22px;
-  margin: 0 2px;
+  width: 26px;
+  height: 26px;
+  margin: 0;
 }
 
-/* AI feature glyphs: 24-unit grid, inside their 28px-wide wrapper */
+/* AI feature glyphs: 24-unit grid, inside their wrapper */
 .ribbon-body .rb-big-icon > .ai-feature-icon > svg {
   width: 22px;
   height: 22px;
-  stroke-width: 1.2;
+  stroke-width: 1.55;
 }
 
 /* wide stacks (small buttons laid out as big ones) wear the big glyph and
  * the big button's vertical metrics, so glyphs and captions line up with
- * their big neighbours: 3px pad + 4px + 22px glyph + 4px, then a 5px gap */
+ * their big neighbours */
 .ribbon-body .rb-col-wide .rb-small > svg:first-child,
 .ribbon-body .rb-col-wide .rb-small > .rb-small-glyph:first-child {
-  width: 22px;
-  height: 22px;
-  margin: 2.7px 0 4px;
-  stroke-width: 0.8;
+  width: 26px;
+  height: 26px;
+  margin: 2px 0 3px;
+  stroke-width: 0.95;
 }
 
 .ribbon-body .rb-col-wide .rb-small > .rb-small-glyph:first-child {
-  font-size: 18px;
-  line-height: 22px;
+  font-size: 20px;
+  line-height: 26px;
 }
 
 .ribbon-body .rb-col-wide .rb-small {
-  row-gap: 3.8px;
+  row-gap: 3.5px;
 }
 
-/* small icon buttons: 20px -> 18px */
+/* inline medium icon buttons -> 20px glyphs */
 .ribbon-body .rb-icon svg[width='20']:not(.rb-caret-svg) {
-  width: 18px;
-  height: 18px;
-  margin: 0 1px;
-  stroke-width: 1;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  stroke-width: 1.2;
 }
 
-/* two-row stacks: 14px painted only ~9px of ink, a size under the 18px icon
-   buttons beside them; 16px paints ~10.5px, on the ~1.1px line */
+/* stacked small buttons -> 16px glyphs */
 .ribbon-body .rb-small:not(.rb-col-wide .rb-small) > svg[width='14']:not(.rb-caret-svg) {
   width: 16px;
   height: 16px;
-  stroke-width: 1.1;
+  stroke-width: 1.35;
 }
 
-/* the few 16px icon buttons join the 18px ones */
+/* 16px inline icon buttons join the 20px medium tier */
 .ribbon-body .rb-icon svg[width='16']:not(.rb-caret-svg) {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.2;
 }
 
-/* dropdown chevrons: 10px -> 8px, same 1px line */
+/* dropdown chevrons -> 10px */
 .ribbon-body .rb-caret-svg {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   margin-left: 1px;
   margin-right: 1px;
-  stroke-width: 3;
+  stroke-width: 2.6;
 }
 
 .rb-big-icon .rb-caret-svg {
   margin-left: 4px;
 }
 
-/* letterform glyphs (I U ab Aa) sized and weighted to sit with the 18px
-   line glyphs; the 28px min-width still sets these buttons' width */
+/* inline medium button plates (28px, letterform glyphs 14.5px) */
 .ribbon-body .rb-icon {
-  height: 26px;
-  font-size: 14px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 5px;
+  font-size: 14.5px;
   font-weight: 400;
 }
 
@@ -20985,35 +21073,34 @@ span[data-ea-brackets='curly']::after {
   font-weight: 600;
 }
 
-/* captions: Pages/Keynote 11px, ~7px under the glyph */
+/* captions: 11.5px medium */
 .rb-big {
-  gap: 5px;
+  gap: 4px;
 }
 
 .rb-big > span:not(.rb-big-icon) {
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--toolbar-label);
   word-break: keep-all;
 }
 .rb-big-split-caret,
 .rb-small,
 .style-card-label {
-  font-size: 11px;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 .style-card-label {
-  color: var(--docs-pg-label);
+  color: var(--toolbar-label);
 }
 
-/* fixed glyph row (22px glyph + 3px plate padding each side), so a smaller
-   glyph (Genspark, Styles) centres on the same line and never lifts its
-   caption */
+/* fixed glyph plate (26px glyph + 3px plate padding each side = 32px) */
 .ribbon-body .rb-big-icon {
-  min-height: 28px;
+  min-height: 32px;
 }
 
-/* separators are quiet hairlines spanning the content block: icon-row top
- * (hover plates, style cards) to the two-line bottom, so they are as tall as
- * the groups they divide and stop well short of the band's edges */
+/* separators are quiet hairlines spanning the content block */
 .ribbon-sep {
   margin-top: 4px;
   margin-bottom: 4px;
@@ -21021,7 +21108,8 @@ span[data-ea-brackets='curly']::after {
 
 .rb-select,
 .rb-caret.rb-combo-caret {
-  height: 26px;
+  height: 28px;
+  font-size: 12.5px;
 }
 
 /* ---- alignment: every big button puts its glyph and caption on the same
@@ -21102,7 +21190,7 @@ span[data-ea-brackets='curly']::after {
 }
 
 .ribbon-body:has(.rb-group-tight, .rb-big-tight) .rb-big-split-caret {
-  height: 28px;
+  height: 32px;
   margin: 3px 0 0;
   padding: 0;
 }
@@ -21130,10 +21218,10 @@ span[data-ea-brackets='curly']::after {
 }
 
 .ribbon-body .ink-pen-glyph > svg[width='28'] {
-  width: 22px;
-  height: 22px;
-  margin: 0 3px;
-  stroke-width: 0.8;
+  width: 26px;
+  height: 26px;
+  margin: 0 1px;
+  stroke-width: 0.95;
 }
 
 /* Pen slots: a glyph plate, and a split pill once the pen is armed.
@@ -21293,20 +21381,19 @@ span[data-ea-brackets='curly']::after {
   stroke: currentColor;
 }
 
-/* Genspark's mark is a solid square: at 22px it outweighs the ~14px line
-   glyphs around it. 18px reads at the same weight (width unchanged). */
+/* Genspark's mark is a solid square: sized proportionally with the 26px line glyphs. */
 .ribbon-body .rb-big-icon > svg[width='26'] {
-  width: 18px;
-  height: 18px;
-  margin: 0 4px;
+  width: 21px;
+  height: 21px;
+  margin: 0 2.5px;
 }
 
 /* the Styles glyph fills its box more than the others: one size down */
 .ribbon-body .rb-styles-gallery-icon > svg:not(.rb-caret-svg) {
-  width: 19px;
-  height: 19px;
-  margin: 0 1.5px;
-  stroke-width: 0.9;
+  width: 22px;
+  height: 22px;
+  margin: 0 1px;
+  stroke-width: 1.1;
 }
 
 /* 20px glyphs in two-row stacks (Format Painter) join the 16px stack size */
@@ -21314,7 +21401,7 @@ span[data-ea-brackets='curly']::after {
   width: 16px;
   height: 16px;
   margin: 0 2px;
-  stroke-width: 1.1;
+  stroke-width: 1.35;
 }
 
 /* Mailings: a row of 24px number boxes was taller than its partner row and
@@ -21360,12 +21447,12 @@ span[data-ea-brackets='curly']::after {
   padding-right: 4px;
 }
 
-/* level with the glyph plate: 3px down (the button's top padding), 28px tall */
+/* level with the glyph plate: 3px down (the button's top padding), 32px tall */
 .rb-big-split > .rb-big-split-caret {
   flex: none;
   align-self: flex-start;
   width: 14px;
-  height: 28px;
+  height: 32px;
   margin: 3px 0 0;
   padding: 0;
 }
@@ -21404,7 +21491,7 @@ span[data-ea-brackets='curly']::after {
 }
 
 .rb-split-wrap:has(> .rb-icon + .rb-caret) > .rb-caret {
-  height: 26px;
+  height: 28px;
   border-radius: 0 5px 5px 0;
 }
 
@@ -21455,10 +21542,19 @@ span[data-ea-brackets='curly']::after {
 }
 
 /* ---- tab row, left: the quick-access glyphs (save, undo, redo) ----
- * They drew a 1px line in full text ink beside the band's 1.15px grey glyphs:
- * 16px on a 24 grid, 1.15 x 24 / 16. */
+ * 30x30 targets with 18px glyphs and crisp 1.55 stroke weight on 24-grid. */
+.ribbon-tabs .qa-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.ribbon-tabs .qa-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
 .ribbon-tabs .qa-btn svg:is([viewBox='0 0 24 24'], [viewBox='0 0 24 24'] *) {
-  stroke-width: 1.725;
+  stroke-width: 1.55;
 }
 
 .ribbon-tabs .qa-btn:not(:disabled) {
@@ -21587,7 +21683,7 @@ span[data-ea-brackets='curly']::after {
   grid-column: 1 / -1;
   align-self: start;
   justify-self: stretch;
-  height: 28px;
+  height: 32px;
   margin: -0.3px -4px 0;
   border-radius: 5px;
 }
@@ -21626,11 +21722,10 @@ span[data-ea-brackets='curly']::after {
  * wide column's 22px they painted a 0.73px line and ~18px of ink. An 18px box
  * on the ribbon's 1.15px line matches the 22px glyphs' optical size. */
 .ribbon-body .rb-col-wide .rb-small > svg[viewBox='0 0 24 24']:first-child {
-  width: 18px;
-  height: 18px;
-  /* +2px each side keeps the 28.7px glyph row, so captions stay level */
-  margin: 4.7px 0 6px;
-  stroke-width: 1.53;
+  width: 22px;
+  height: 22px;
+  margin: 4px 0 5px;
+  stroke-width: 1.55;
 }
 
 /* ---- the AI entry buttons hover like every other big button ----
@@ -21650,55 +21745,48 @@ span[data-ea-brackets='curly']::after {
 }
 
 /* ---- three-row stacks share their neighbours' envelope ----
- * Clipboard, Field/Date/Object, Show (ruler/gridlines/nav) and the zoom
- * trio stacked 22px rows 2px apart, centred at 16/40/64 on the 80px band:
- * edge to edge, 5.5px above the big buttons' plates and 5.5px below their
- * captions, with 8px of air between the 16px clipboard glyphs. 20px rows,
- * no gap: centres 20/40/60, top row level with the big plates' top, bottom
- * row level with the captions' bottom. */
+ * Three 22px rows sit cleanly inside the 84px raised Office card band. */
 .ribbon-body .rb-col:not(.rb-pair, .rb-col-wide):has(> * + * + *) {
   gap: 0;
   justify-content: center;
 }
 
 .ribbon-body .rb-col:not(.rb-pair, .rb-col-wide):has(> * + * + *) > * {
-  height: 20px;
-  min-height: 20px;
+  height: 22px;
+  min-height: 22px;
 }
 
-/* ---- one ribbon line: 1.15px ----
- * Pages' toolbar strokes measure ~1.18px (cross-section of its glyph lines
- * on the same screenshot as ours). One painted weight on every glyph, with
- * the lighter ink above. stroke-width is in viewBox units: px x canvas / size. */
+/* ---- Office Fluent stroke weights across the 3 icon tiers ----
+ * stroke-width is in viewBox units: ~1.55px painted on big buttons (0.95 on
+ * 16-grid), ~1.5px on inline medium buttons (1.2 on 16-grid), crisp on 16px. */
 .ribbon-body .rb-big-icon > svg[width='28']:not(.rb-caret-svg),
 .ribbon-body .rb-big-icon > svg[width='22']:not(.rb-caret-svg),
 .ribbon-body .rb-big-icon > svg[width='20']:not(.rb-caret-svg),
 .ribbon-body .rb-col-wide .rb-small > svg:first-child,
 .ribbon-body .ink-pen-glyph > svg[width='28'] {
-  stroke-width: 0.84; /* 22px, 16-canvas */
+  stroke-width: 0.95; /* 26px, 16-canvas */
 }
 
-/* the AI feature glyphs fill their 24-unit grid edge to edge: at 22px they
-   read ~15-20% larger (convex-hull area) than the 16-canvas glyphs beside
-   them. 19px brings them level; 1.45 units = 1.15px at 19px. */
+/* AI feature glyphs fill their 24-unit grid edge to edge: 22px matches the
+   26px padded 16-canvas glyphs beside them at 1.55px stroke weight. */
 .ribbon-body .rb-big-icon > .ai-feature-icon > svg {
-  width: 19px;
-  height: 19px;
-  stroke-width: 1.45;
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.55;
 }
 
 .ribbon-body .rb-icon svg[width='20']:not(.rb-caret-svg),
 .ribbon-body .rb-icon svg[width='16']:not(.rb-caret-svg) {
-  stroke-width: 1.02; /* 18px */
+  stroke-width: 1.2; /* 20px, 16-canvas */
 }
 
 .ribbon-body .rb-small:not(.rb-col-wide .rb-small) > svg[width='14']:not(.rb-caret-svg),
 .ribbon-body .rb-small:not(.rb-col-wide .rb-small) > svg[width='20']:not(.rb-caret-svg) {
-  stroke-width: 1.15; /* 16px */
+  stroke-width: 1.35; /* 16px, 16-canvas */
 }
 
 .ribbon-body .rb-styles-gallery-icon > svg:not(.rb-caret-svg) {
-  stroke-width: 0.97; /* 19px */
+  stroke-width: 1.1; /* 22px */
 }
 
 /* ---- the tab row stays on one line (ribbon-tab-fit.ts) ----
@@ -21972,8 +22060,8 @@ span[data-ea-brackets='curly']::after {
   > .rb-split-wrap
   > .rb-small {
   box-sizing: border-box;
-  height: 20px;
-  min-height: 20px;
+  height: 22px;
+  min-height: 22px;
 }
 
 /* Table Layout ▸ Formula: the "fx" glyph is text on a 28px line inside the

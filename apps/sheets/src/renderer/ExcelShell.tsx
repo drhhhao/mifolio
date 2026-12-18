@@ -1027,29 +1027,56 @@ export function ExcelShell({
                 aria-label={t('appZoomOut')}
                 onClick={() => onCommand('zoom-out')}
               >
-                −
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                </svg>
               </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={SHEET_ZOOM_MIN}
-                max={SHEET_ZOOM_MAX}
-                value={clampZoomPercent(zoomPercent)}
-                onChange={(event) => onCommand(`zoom:${event.target.value}`)}
-              />
+              <span className="zoom-slider-wrap">
+                <input
+                  className="zoom-slider"
+                  type="range"
+                  min={SHEET_ZOOM_MIN}
+                  max={SHEET_ZOOM_MAX}
+                  step={1}
+                  value={clampZoomPercent(zoomPercent)}
+                  onChange={(event) => onCommand(`zoom:${event.target.value}`)}
+                />
+              </span>
               <button
                 className="zoom-btn"
                 data-tip={t('appZoomIn')}
                 aria-label={t('appZoomIn')}
                 onClick={() => onCommand('zoom-in')}
               >
-                +
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <line x1="6" y1="2.5" x2="6" y2="9.5" />
+                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                </svg>
               </button>
               <button
                 className="zoom-value"
                 data-tip={t('appZoomLevel')}
                 aria-label={t('appZoomLevel')}
-                onClick={() => setShowZoomDialog(true)}
+                onClick={() => onCommand('zoom-reset')}
+                onDoubleClick={() => setShowZoomDialog(true)}
               >
                 {zoomPercent}%
               </button>

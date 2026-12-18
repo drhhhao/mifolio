@@ -4,6 +4,9 @@ import {
   ExternalReloadToast,
   FindPanel,
   type FindFocusRequest,
+  clampZoom,
+  createZoomWheelClassifier,
+  officeZoomStepPct,
   useAutoSavePref,
   type FindPanelStrings,
   type FindTarget,
@@ -68,9 +71,7 @@ interface TextSel {
 }
 
 const MIN_ZOOM = 50
-const MAX_ZOOM = 200
-const ZOOM_STEP = 10
-const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z))
+const MAX_ZOOM = 400
 const inTextField = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   !!target.closest('.cm-editor, input, textarea, [contenteditable=""], [contenteditable="true"]')
@@ -122,6 +123,21 @@ export default function App() {
   /** Present → Fullscreen: the presenting view also takes the whole screen */
   const [presentFull, setPresentFull] = useState(false)
   const [zoom, setZoom] = useState(100)
+  const zoomWheelClassifierRef = useRef<ReturnType<typeof createZoomWheelClassifier> | null>(null)
+  const applyWheelZoom = useCallback(
+    (ev: Pick<WheelEvent, 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey'>, now: number) => {
+      zoomWheelClassifierRef.current ??= createZoomWheelClassifier()
+      const intent = zoomWheelClassifierRef.current.feed(ev, now)
+      if (intent === 'pinch') {
+        setZoom((z) => clampZoom(Math.round(z - ev.deltaY * 0.6), MIN_ZOOM, MAX_ZOOM))
+      } else if (intent === 'zoom-in') {
+        setZoom((z) => officeZoomStepPct(z, 1, MIN_ZOOM, MAX_ZOOM))
+      } else if (intent === 'zoom-out') {
+        setZoom((z) => officeZoomStepPct(z, -1, MIN_ZOOM, MAX_ZOOM))
+      }
+    },
+    [],
+  )
   const [autoSave, setAutoSave] = useAutoSavePref('htmlapp.autoSave', window.htmlApi)
   const [findTarget, setFindTarget] = useState<FindTarget | null>(null)
   const [findFocus, setFindFocus] = useState<FindFocusRequest>({ field: 'find', nonce: 0 })
@@ -670,7 +686,17 @@ export default function App() {
         case 'gx:textEditCancel':
           return
         case 'gx:zoom':
-          if (canvasModeRef.current !== 'present') setZoom((z) => clampZoom(z - msg.delta * 0.6))
+          if (canvasModeRef.current !== 'present') {
+            applyWheelZoom(
+              {
+                deltaY: msg.delta,
+                deltaMode: msg.deltaMode ?? 0,
+                ctrlKey: msg.ctrlKey ?? true,
+                metaKey: msg.metaKey ?? false,
+              },
+              performance.now(),
+            )
+          }
           return
         case 'gx:keyCommand': {
           if (canvasModeRef.current === 'present') {
@@ -683,7 +709,7 @@ export default function App() {
           }
           if (msg.command === 'zoomIn' || msg.command === 'zoomOut') {
             const dir = msg.command === 'zoomIn' ? 1 : -1
-            setZoom((z) => clampZoom(Math.round(z) + dir * ZOOM_STEP))
+            setZoom((z) => officeZoomStepPct(z, dir, MIN_ZOOM, MAX_ZOOM))
             return
           }
           if (msg.command === 'zoomReset') {
@@ -734,7 +760,7 @@ export default function App() {
           return
       }
     },
-    [getMap, runManual, selectSid, t, flushPending],
+    [getMap, runManual, selectSid, t, flushPending, applyWheelZoom],
   )
 
   // the source cursor picks the covering element (no reveal: the user is already there)
@@ -1152,8 +1178,11 @@ export default function App() {
     void doSave('save')
   }, [doSave])
 
-  const zoomIn = useCallback(() => setZoom((z) => clampZoom(Math.round(z) + ZOOM_STEP)), [])
-  const zoomOut = useCallback(() => setZoom((z) => clampZoom(Math.round(z) - ZOOM_STEP)), [])
+  const zoomIn = useCallback(() => setZoom((z) => officeZoomStepPct(z, 1, MIN_ZOOM, MAX_ZOOM)), [])
+  const zoomOut = useCallback(
+    () => setZoom((z) => officeZoomStepPct(z, -1, MIN_ZOOM, MAX_ZOOM)),
+    [],
+  )
   const cycleView = useCallback(
     () => setView((v) => VIEW_MODES[(VIEW_MODES.indexOf(v) + 1) % VIEW_MODES.length]!),
     [],
@@ -1442,11 +1471,11 @@ export default function App() {
       if (canvasModeRef.current === 'present') return
       if (!(event.target as HTMLElement | null)?.closest?.('.preview-stage')) return
       event.preventDefault()
-      setZoom((z) => clampZoom(z - event.deltaY * 0.6))
+      applyWheelZoom(event, event.timeStamp || performance.now())
     }
     window.addEventListener('wheel', onWheel, { passive: false })
     return () => window.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [applyWheelZoom])
 
   // autosave: every 30s and on window blur; untitled documents wait for an explicit first save
   useEffect(() => {
@@ -1710,35 +1739,63 @@ export default function App() {
                 }))}
                 onPick={setDevice}
               />
-              <button
-                type="button"
-                className="zoom-btn"
-                aria-label={t('zoomOut')}
-                onClick={zoomOut}
-                disabled={zoom <= MIN_ZOOM}
-              >
-                −
-              </button>
-              <input
-                className="zoom-slider"
-                type="range"
-                min={MIN_ZOOM}
-                max={MAX_ZOOM}
-                step={ZOOM_STEP}
-                value={Math.round(zoom)}
-                aria-label={t('zoom')}
-                onChange={(event) => setZoom(Number(event.target.value))}
-              />
-              <button
-                type="button"
-                className="zoom-btn"
-                aria-label={t('zoomIn')}
-                onClick={zoomIn}
-                disabled={zoom >= MAX_ZOOM}
-              >
-                +
-              </button>
-              <span className="zoom-value">{Math.round(zoom)}%</span>
+              <div className="status-zoom">
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label={t('zoomOut')}
+                  data-tip={t('zoomOut')}
+                  onClick={zoomOut}
+                  disabled={zoom <= MIN_ZOOM}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path
+                      d="M2.5 6h7"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <div className="zoom-slider-wrap">
+                  <input
+                    className="zoom-slider"
+                    type="range"
+                    min={MIN_ZOOM}
+                    max={MAX_ZOOM}
+                    step={1}
+                    value={Math.round(zoom)}
+                    aria-label={t('zoom')}
+                    onChange={(event) => setZoom(Number(event.target.value))}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="zoom-btn"
+                  aria-label={t('zoomIn')}
+                  data-tip={t('zoomIn')}
+                  onClick={zoomIn}
+                  disabled={zoom >= MAX_ZOOM}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <path
+                      d="M6 2.5v7M2.5 6h7"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  className="zoom-value"
+                  aria-label="100%"
+                  data-tip="100%"
+                  onClick={() => setZoom(100)}
+                >
+                  {Math.round(zoom)}%
+                </button>
+              </div>
             </div>
           </footer>
         </div>
