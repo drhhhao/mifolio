@@ -4694,7 +4694,7 @@ export function App() {
     <div className="app">
       <ExternalReloadToast
         reloadedAt={externalReloadedAt}
-        label={lang.startsWith('zh') ? '已同步外部更新' : 'Synced external edit'}
+        label={lang.startsWith('zh') ? '已自动更新' : 'Auto-updated'}
       />
       <ToastHost />
       <Ribbon

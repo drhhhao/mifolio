@@ -6641,7 +6641,7 @@ export function App({
     <>
       <ExternalReloadToast
         reloadedAt={externalReloadedAt}
-        label={getLang().startsWith('zh') ? '已同步外部更新' : 'Synced external edit'}
+        label={getLang().startsWith('zh') ? '已自动更新' : 'Auto-updated'}
       />
       <ToastHost />
       {recoveryPrompt && (

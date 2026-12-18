@@ -63,6 +63,7 @@ export function ExternalSyncBanner({ banner, leftOffsetPx }: ExternalSyncBannerP
         <button
           type="button"
           className="ext-sync-btn-secondary"
+          title={t('extSyncKeepMineTip')}
           disabled={busy}
           onClick={() => void handleKeepMine()}
         >
@@ -72,6 +73,7 @@ export function ExternalSyncBanner({ banner, leftOffsetPx }: ExternalSyncBannerP
           <button
             type="button"
             className="ext-sync-btn-primary"
+            title={t('extSyncReloadTip')}
             disabled={busy}
             onClick={() => void handleReload()}
           >

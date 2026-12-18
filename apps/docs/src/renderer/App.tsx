@@ -12280,7 +12280,7 @@ export function App() {
       <ToastHost />
       <ExternalReloadToast
         reloadedAt={externalReloadedAt}
-        label={lang === 'zh' || lang === 'zh-TW' ? '已同步外部更新' : 'Synced external edit'}
+        label={lang === 'zh' || lang === 'zh-TW' ? '已自动更新' : 'Auto-updated'}
       />
       {docCss && <style data-doc-css="">{docCss}</style>}
       {doc && <style data-doc-css="">{mathDefaultsCss(mathPr)}</style>}

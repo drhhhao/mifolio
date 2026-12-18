@@ -2140,7 +2140,7 @@ export default function App() {
       )}
       <ExternalReloadToast
         reloadedAt={externalReloadedAt}
-        label={lang === 'zh' || lang === 'zh-TW' ? '已同步外部更新' : 'Synced external edit'}
+        label={lang === 'zh' || lang === 'zh-TW' ? '已自动更新' : 'Auto-updated'}
       />
     </div>
   )

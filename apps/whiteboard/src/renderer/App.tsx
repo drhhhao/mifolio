@@ -2014,7 +2014,7 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
     <main className={`whiteboard${present ? ' presenting' : ''}`}>
       <ExternalReloadToast
         reloadedAt={externalReloadedAt}
-        label={lang.startsWith('zh') ? '已同步外部更新' : 'Synced external edit'}
+        label={lang.startsWith('zh') ? '已自动更新' : 'Auto-updated'}
       />
       <header className="board-header">
         <div className="header-actions">
