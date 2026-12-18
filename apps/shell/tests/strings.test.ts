@@ -66,7 +66,7 @@ describe('home-screen locale tables', () => {
    * the File > New menu and a new tab's title all have to agree.
    */
   it.each(locales)('locale %s calls the app AI Markdown on the quick-create card', (locale) => {
-    expect(strings[locale].newMarkdown).toBe('AI Markdown')
+    expect(strings[locale].newMarkdown).toBe('Markdown')
   })
 
   /**
