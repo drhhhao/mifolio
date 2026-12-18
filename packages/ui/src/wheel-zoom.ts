@@ -179,3 +179,24 @@ export function clampZoom(z: number, min: number, max: number): number {
 export function notchStep(z: number, dir: 1 | -1, min: number, max: number): number {
   return clampZoom(Math.round(z * 100 + dir * 10) / 100, min, max)
 }
+
+/**
+ * Microsoft Office progressive 10% zoom step (in integer percent, e.g. 100 -> 110).
+ * Snaps cleanly to the next 10% boundary when starting from an intermediate 1% slider
+ * value (e.g. 103% + zoom-in -> 110%; 103% + zoom-out -> 100%), avoiding giant jumps.
+ */
+export function officeZoomStepPct(
+  pct: number,
+  dir: 1 | -1,
+  minPct: number,
+  maxPct: number,
+): number {
+  const rounded = Math.round(pct)
+  const next = dir > 0 ? Math.floor(rounded / 10) * 10 + 10 : Math.ceil(rounded / 10) * 10 - 10
+  return Math.min(maxPct, Math.max(minPct, next))
+}
+
+/** Fractional (1.0 = 100%) companion to officeZoomStepPct. */
+export function officeZoomStep(z: number, dir: 1 | -1, min: number, max: number): number {
+  return officeZoomStepPct(z * 100, dir, Math.round(min * 100), Math.round(max * 100)) / 100
+}

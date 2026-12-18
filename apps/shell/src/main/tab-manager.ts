@@ -13,6 +13,7 @@ import {
   createDocsView,
   docsQueryDirty,
   markDocsNewBlank,
+  openPathInDocsView,
   queueDocsAiContent,
   queueDocsResultDoc,
   type ResultDoc,
@@ -24,6 +25,7 @@ import type { AiDocContent } from '../../../docs/src/shared/ipc'
 import {
   createMarkdownView,
   markdownIsDirty,
+  openPathInMarkdownView,
   requestMarkdownClose,
 } from '../../../markdown/src/main/markdown-main'
 import {
@@ -95,6 +97,19 @@ interface TabRecord {
 
 const HOME_ID = 'home'
 
+type SpareKind = 'markdown' | 'docs' | 'sheets'
+
+interface SpareSlot {
+  view: WebContentsView
+  attached: boolean
+}
+
+const MAX_SPARE_VIEWS = 3
+const SPARE_WARM_MARKDOWN_MS = 800
+const SPARE_WARM_DOCS_MS = 1800
+const SPARE_REPLENISH_MS = 1500
+const SPARE_SHEETS_WARM_MS = 3000
+
 /**
  * Owns every open tab (Home + docs + sheets) inside the shell's single
  * BrowserWindow. Docs/sheets tabs are WebContentsView children of that
@@ -119,12 +134,9 @@ export class TabManager {
   /** views whose HTML-fullscreen listeners are installed: a view that leaves
    *  for a detached window and docks back must not get a second pair */
   private readonly fullScreenTracked = new WeakSet<WebContentsView>()
-  /** Sheets renderer mounted ahead of the next open: parsing its bundle and
-   *  booting Univer is the bulk of a workbook's open time, and the shell hands
-   *  the path over after mount anyway. */
-  private spareSheetsView: WebContentsView | null = null
-  private spareSheetsAttached = false
-  private spareSheetsTimer: ReturnType<typeof setTimeout> | null = null
+  /** Pre-warmed idle editor views keyed by kind so file opens skip cold Chromium boot. */
+  private readonly spareViews = new Map<SpareKind, SpareSlot>()
+  private readonly spareTimers = new Map<SpareKind, ReturnType<typeof setTimeout>>()
   private leftInsetPx: () => number = () => 0
   private topBannerPx: () => number = () => 0
   private inputFocusLocked = false
@@ -140,6 +152,8 @@ export class TabManager {
      * made from the View menu reaches the next layout without rebuilding this.
      */
     private readonly uiScale: () => number = () => 1,
+    /** Theme surface color applied to newly created views to avoid white flashes in dark mode. */
+    private readonly themeBg?: () => string,
   ) {
     // Layout once synchronously for macOS/Windows (bounds are already correct),
     // then once more on the next tick. On Linux/X11, `resize` fires before the
@@ -161,7 +175,7 @@ export class TabManager {
     })
     shellWindow.on('closed', () => {
       // Electron leaves child WebContentsView renderers alive after the window closes.
-      this.discardSpareSheetsView()
+      this.discardAllSpareViews()
       for (const tab of this.tabs) {
         const view = tab.view
         tab.view = null
@@ -170,60 +184,113 @@ export class TabManager {
     })
   }
 
-  private scheduleSpareSheetsView(delayMs: number): void {
-    if (process.env.GENOFFICE_NO_SPARE_VIEW || this.spareSheetsTimer || this.spareSheetsView) return
-    if (this.tabs.find((t) => t.id === this.activeId)?.kind !== 'sheets') return
-    this.spareSheetsTimer = setTimeout(() => {
-      this.spareSheetsTimer = null
-      if (this.spareSheetsView || this.shellWindow.isDestroyed()) return
-      const active = this.tabs.find((t) => t.id === this.activeId)
-      if (active?.kind !== 'sheets') return
-      const view = createSheetsView({ includeAiHandlers: false })
-      // registering the session made the spare the menu-action target
-      setActiveSheetsWebContents(active.view?.webContents ?? null)
+  /** Pre-warm idle editor views once the shell window has finished initial load. */
+  warmSpareViews(): void {
+    if (process.env.GENOFFICE_NO_SPARE_VIEW || this.shellWindow.isDestroyed()) return
+    this.scheduleSpareView('markdown', SPARE_WARM_MARKDOWN_MS)
+    this.scheduleSpareView('docs', SPARE_WARM_DOCS_MS)
+  }
+
+  private applyThemeBackground(view: WebContentsView): void {
+    if (!this.themeBg) return
+    if (typeof view.setBackgroundColor === 'function') {
+      view.setBackgroundColor(this.themeBg())
+    }
+  }
+
+  private createSpareView(kind: SpareKind): WebContentsView {
+    switch (kind) {
+      case 'markdown':
+        return createMarkdownView()
+      case 'docs':
+        return createDocsView()
+      case 'sheets':
+        return createSheetsView({ includeAiHandlers: false })
+    }
+  }
+
+  private scheduleSpareView(kind: SpareKind, delayMs: number): void {
+    if (
+      process.env.GENOFFICE_NO_SPARE_VIEW ||
+      this.spareTimers.has(kind) ||
+      this.spareViews.has(kind) ||
+      this.spareViews.size >= MAX_SPARE_VIEWS ||
+      this.shellWindow.isDestroyed()
+    ) {
+      return
+    }
+    const timer = setTimeout(() => {
+      this.spareTimers.delete(kind)
+      if (
+        this.spareViews.has(kind) ||
+        this.spareViews.size >= MAX_SPARE_VIEWS ||
+        this.shellWindow.isDestroyed()
+      ) {
+        return
+      }
+      const view = this.createSpareView(kind)
+      this.applyThemeBackground(view)
+      if (kind === 'sheets') {
+        const active = this.tabs.find((t) => t.id === this.activeId)
+        // Registering the session made the spare the menu-action target; restore the real active sheet.
+        setActiveSheetsWebContents(
+          active?.kind === 'sheets' ? (active.view?.webContents ?? null) : null,
+        )
+      }
+      const slot: SpareSlot = { view, attached: false }
+      this.spareViews.set(kind, slot)
       // A view attached while its first page is still loading takes the
-      // window's keyboard focus when that page commits, hidden or not: the
-      // spare cut off the IME composition being typed into the active sheet
-      // and swallowed the keys after it. Attach it once the page has loaded;
-      // a spare handed out before then is attached by openSheetsTab.
+      // window's keyboard focus when that page commits, hidden or not.
+      // Attach it once the page has loaded; a spare handed out before then
+      // is attached by the tab-opening method.
       view.webContents.once('did-finish-load', () => {
-        if (this.spareSheetsView !== view || this.shellWindow.isDestroyed()) return
+        if (this.spareViews.get(kind)?.view !== view || this.shellWindow.isDestroyed()) return
         this.shellWindow.contentView.addChildView(view)
         view.setVisible(false)
-        // the window may be minimized or mid-restore when the spare attaches; a
-        // degenerate rect would leave the spare zero-sized until its next layout
+        // The window may be minimized or mid-restore when the spare attaches; a
+        // degenerate rect would leave the spare zero-sized until its next layout.
         const bounds = this.contentBounds()
         if (isSettledRect(bounds)) view.setBounds(bounds)
-        this.spareSheetsAttached = true
+        slot.attached = true
       })
       view.webContents.once('render-process-gone', () => {
-        if (this.spareSheetsView !== view) return
-        this.spareSheetsView = null
-        this.spareSheetsAttached = false
-        view.webContents.close()
+        if (this.spareViews.get(kind)?.view !== view) return
+        this.spareViews.delete(kind)
+        if (slot.attached && !this.shellWindow.isDestroyed()) {
+          this.shellWindow.contentView.removeChildView(view)
+        }
+        destroyView(kind, view)
       })
-      this.spareSheetsView = view
     }, delayMs)
+    this.spareTimers.set(kind, timer)
   }
 
-  /** the spare, if any, and whether it is already a child of the window */
-  private takeSpareSheetsView(): { view: WebContentsView; attached: boolean } | null {
-    const view = this.spareSheetsView
-    const attached = this.spareSheetsAttached
-    this.spareSheetsView = null
-    this.spareSheetsAttached = false
-    return view && !view.webContents.isDestroyed() ? { view, attached } : null
-  }
-
-  private discardSpareSheetsView(): void {
-    if (this.spareSheetsTimer) clearTimeout(this.spareSheetsTimer)
-    this.spareSheetsTimer = null
-    const spare = this.takeSpareSheetsView()
-    if (!spare) return
-    if (spare.attached && !this.shellWindow.isDestroyed()) {
-      this.shellWindow.contentView.removeChildView(spare.view)
+  /** Take a pooled spare view if available (and loaded when requireAttached is true). */
+  private takeSpareView(kind: SpareKind, requireAttached: boolean): SpareSlot | null {
+    const slot = this.spareViews.get(kind)
+    if (!slot) return null
+    if (slot.view.webContents.isDestroyed()) {
+      this.spareViews.delete(kind)
+      return null
     }
-    destroyView('sheets', spare.view)
+    if (requireAttached && !slot.attached) return null
+    this.spareViews.delete(kind)
+    return slot
+  }
+
+  private discardAllSpareViews(): void {
+    for (const timer of this.spareTimers.values()) {
+      clearTimeout(timer)
+    }
+    this.spareTimers.clear()
+    for (const [kind, slot] of [...this.spareViews.entries()]) {
+      this.spareViews.delete(kind)
+      if (slot.view.webContents.isDestroyed()) continue
+      if (slot.attached && !this.shellWindow.isDestroyed()) {
+        this.shellWindow.contentView.removeChildView(slot.view)
+      }
+      destroyView(kind, slot.view)
+    }
   }
 
   private untitled(kind: TabKind, fallback: string): string {
@@ -463,6 +530,7 @@ export class TabManager {
       return existing.id
     }
     const view = createHelpView()
+    this.applyThemeBackground(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -486,13 +554,22 @@ export class TabManager {
       afterTabId?: string
     },
   ): string {
-    const view = createDocsView(openPath)
+    const canUseSpare =
+      Boolean(openPath) && !options?.newBlank && !options?.aiContent && !options?.resultDoc
+    const spare = canUseSpare ? this.takeSpareView('docs', true) : null
+    const view = spare?.view ?? createDocsView(openPath)
+    if (!spare) this.applyThemeBackground(view)
+    if (spare && openPath) {
+      openPathInDocsView(view.webContents, openPath)
+    }
     const id = `t${this.nextId++}`
     if (options?.newBlank) markDocsNewBlank(view.webContents.id)
     if (options?.aiContent) queueDocsAiContent(view.webContents.id, options.aiContent)
     if (options?.resultDoc) queueDocsResultDoc(view.webContents.id, options.resultDoc)
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
+    if (!spare?.attached) {
+      this.shellWindow.contentView.addChildView(view)
+      view.setVisible(false)
+    }
     this.trackHtmlFullScreen(view)
     const afterTabId = options?.afterTabId
     const targetIndex =
@@ -507,16 +584,18 @@ export class TabManager {
       title: openPath ? basename(openPath) : this.untitled('docs', 'GenOffice Docs'),
       filePath: openPath,
     })
+    if (spare) this.scheduleSpareView('docs', SPARE_REPLENISH_MS)
     this.activateTab(id)
     return id
   }
 
   openSheetsTab(openPath?: string, options?: { newBlank?: boolean }): string {
     if (options?.newBlank) setSheetsNewBlank()
-    const spare = this.takeSpareSheetsView()
+    const spare = this.takeSpareView('sheets', false)
     const view =
       spare?.view ??
       createSheetsView({ includeAiHandlers: false, openingWorkbook: Boolean(openPath) })
+    if (!spare) this.applyThemeBackground(view)
     // bind the path to this tab's webContents: a multi-select Open creates
     // several sheets tabs in one loop, so a single global path would be
     // overwritten before the earlier tabs consume it
@@ -538,12 +617,14 @@ export class TabManager {
       title: openPath ? basename(openPath) : this.untitled('sheets', 'Sheets'),
       filePath: openPath,
     })
+    if (spare) this.scheduleSpareView('sheets', SPARE_REPLENISH_MS)
     this.activateTab(id)
     return id
   }
 
   openSlidesTab(openPath?: string): string {
     const view = createSlidesView(openPath)
+    this.applyThemeBackground(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -562,6 +643,7 @@ export class TabManager {
 
   openPdfTab(openPath: string): string {
     const view = createPdfView(openPath)
+    this.applyThemeBackground(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -613,10 +695,17 @@ export class TabManager {
   }
 
   openMarkdownTab(openPath?: string): string {
-    const view = createMarkdownView(openPath)
+    const spare = openPath ? this.takeSpareView('markdown', true) : null
+    const view = spare?.view ?? createMarkdownView(openPath)
+    if (!spare) this.applyThemeBackground(view)
+    if (spare && openPath) {
+      openPathInMarkdownView(view.webContents, openPath)
+    }
     const id = `t${this.nextId++}`
-    this.shellWindow.contentView.addChildView(view)
-    view.setVisible(false)
+    if (!spare?.attached) {
+      this.shellWindow.contentView.addChildView(view)
+      view.setVisible(false)
+    }
     this.trackHtmlFullScreen(view)
     this.tabs.push({
       id,
@@ -626,12 +715,14 @@ export class TabManager {
       title: openPath ? basename(openPath) : this.untitled('markdown', 'Markdown'),
       filePath: openPath,
     })
+    if (spare) this.scheduleSpareView('markdown', SPARE_REPLENISH_MS)
     this.activateTab(id)
     return id
   }
 
   openWhiteboardTab(openPath?: string, folder?: string): string {
     const view = createWhiteboardView(openPath, folder)
+    this.applyThemeBackground(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -668,6 +759,7 @@ export class TabManager {
 
   openHtmlTab(openPath?: string): string {
     const view = createHtmlView(openPath)
+    this.applyThemeBackground(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -687,6 +779,7 @@ export class TabManager {
   /** Present → New tab: a chrome-free html tab showing the owner tab's live preview */
   openHtmlPresentTab(owner: WebContents, title: string): string {
     const view = createHtmlPresentView(owner, title)
+    this.applyThemeBackground(view)
     const id = `t${this.nextId++}`
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
@@ -717,8 +810,7 @@ export class TabManager {
     // zero-size the view being activated (same guard as layout())
     if (target.view && isSettledRect(bounds)) target.view.setBounds(bounds)
     this.activeId = id
-    if (target.kind === 'sheets') this.scheduleSpareSheetsView(3000)
-    else this.discardSpareSheetsView()
+    if (target.kind === 'sheets') this.scheduleSpareView('sheets', SPARE_SHEETS_WARM_MS)
     this.refreshActiveTargets()
     this.focusActiveView()
     this.onChanged()
@@ -1033,6 +1125,7 @@ export class TabManager {
   private reviveTab(tab: TabRecord): void {
     const view = createViewFor(tab.kind, tab.filePath)
     if (!view) return
+    this.applyThemeBackground(view)
     this.shellWindow.contentView.addChildView(view)
     view.setVisible(false)
     this.trackHtmlFullScreen(view)

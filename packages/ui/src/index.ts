@@ -209,6 +209,8 @@ export {
   createWheelPager,
   createZoomWheelClassifier,
   notchStep,
+  officeZoomStep,
+  officeZoomStepPct,
   type ZoomWheelIntent,
 } from './wheel-zoom'
 export { AiModelPicker, type AiModelPickerBridge } from './AiModelPicker'

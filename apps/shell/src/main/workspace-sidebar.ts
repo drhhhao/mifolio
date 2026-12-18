@@ -21,6 +21,7 @@ import {
   type SidebarSortMenuPayload,
   type SidebarSortMode,
   type SidebarState,
+  type SidebarVaultContextMenuPayload,
   type SidebarVaultMenuPayload,
 } from '../shared/sidebar-api'
 import { readAppSettings, writeAppSetting } from './app-settings'
@@ -121,6 +122,22 @@ function revealLabel(platform: NodeJS.Platform): string {
   return 'Show in File Manager'
 }
 
+function findRootByPath(
+  roots: readonly FolderRoot[],
+  targetPath: string | null | undefined,
+  platform: NodeJS.Platform,
+): FolderRoot | null {
+  if (!targetPath) return null
+  const exact = roots.find((r) => r.path === targetPath)
+  if (exact) return exact
+  if (platform === 'win32') {
+    const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+    const key = norm(targetPath)
+    return roots.find((r) => norm(r.path) === key) ?? null
+  }
+  return null
+}
+
 export function buildNewFileMenuTemplate(
   dir: string,
   emit: (action: SidebarMenuAction) => void,
@@ -204,6 +221,13 @@ export function buildEntryMenuTemplate(
     click: () => emit({ type: 'reveal', path: payload.path }),
   })
 
+  if (payload.isRoot) {
+    items.push({
+      label: 'Refresh Workspace',
+      click: () => emit({ type: 'refresh-root', rootPath: payload.path }),
+    })
+  }
+
   if (payload.removableRoot) {
     items.push(
       { type: 'separator' },
@@ -212,7 +236,15 @@ export function buildEntryMenuTemplate(
         click: () => emit({ type: 'remove-root', rootPath: payload.path }),
       },
     )
-  } else if (!payload.isRoot) {
+  } else if (payload.isRoot) {
+    items.push(
+      { type: 'separator' },
+      {
+        label: 'Change Default Folder...',
+        click: () => emit({ type: 'change-default-root' }),
+      },
+    )
+  } else {
     items.push(
       { type: 'separator' },
       {
@@ -229,6 +261,7 @@ export function buildVaultMenuTemplate(
   roots: readonly FolderRoot[],
   activeRootPath: string | null,
   emit: (action: SidebarMenuAction) => void,
+  platform: NodeJS.Platform = process.platform,
 ): MenuItemConstructorOptions[] {
   const items: MenuItemConstructorOptions[] = [
     {
@@ -251,6 +284,58 @@ export function buildVaultMenuTemplate(
     }
   }
 
+  const targetRoot =
+    findRootByPath(roots, activeRootPath, platform) ?? (roots.length === 1 ? roots[0] : null)
+
+  if (targetRoot) {
+    items.push(
+      { type: 'separator' },
+      {
+        label: revealLabel(platform),
+        click: () => emit({ type: 'reveal', path: targetRoot.path }),
+      },
+      {
+        label: 'Refresh Workspace',
+        click: () => emit({ type: 'refresh-root', rootPath: targetRoot.path }),
+      },
+    )
+    if (targetRoot.removable) {
+      items.push({
+        label: 'Remove Workspace',
+        click: () => emit({ type: 'remove-root', rootPath: targetRoot.path }),
+      })
+    } else {
+      items.push({
+        label: 'Change Default Folder...',
+        click: () => emit({ type: 'change-default-root' }),
+      })
+    }
+  } else if (roots.length > 0) {
+    items.push(
+      { type: 'separator' },
+      {
+        label: 'Refresh Workspace',
+        click: () => emit({ type: 'refresh-root', rootPath: null }),
+      },
+    )
+    const removableRoots = roots.filter((r) => r.removable)
+    if (removableRoots.length > 0) {
+      items.push({
+        label: 'Remove Workspace',
+        submenu: removableRoots.map((root) => ({
+          label: root.name || root.path,
+          click: () => emit({ type: 'remove-root', rootPath: root.path }),
+        })),
+      })
+    }
+    if (roots.some((r) => !r.removable)) {
+      items.push({
+        label: 'Change Default Folder...',
+        click: () => emit({ type: 'change-default-root' }),
+      })
+    }
+  }
+
   items.push(
     { type: 'separator' },
     {
@@ -259,6 +344,84 @@ export function buildVaultMenuTemplate(
     },
   )
 
+  return items
+}
+
+export function buildVaultContextMenuTemplate(
+  roots: readonly FolderRoot[],
+  requestedRootPath: string | null,
+  activeRootPath: string | null,
+  emit: (action: SidebarMenuAction) => void,
+  platform: NodeJS.Platform = process.platform,
+): MenuItemConstructorOptions[] {
+  const targetRoot =
+    findRootByPath(roots, requestedRootPath, platform) ??
+    findRootByPath(roots, activeRootPath, platform) ??
+    (roots.length === 1 ? roots[0] : null)
+
+  const items: MenuItemConstructorOptions[] = []
+
+  if (targetRoot) {
+    items.push(
+      {
+        label: revealLabel(platform),
+        click: () => emit({ type: 'reveal', path: targetRoot.path }),
+      },
+      {
+        label: 'Refresh Workspace',
+        click: () => emit({ type: 'refresh-root', rootPath: targetRoot.path }),
+      },
+      {
+        label: 'New Folder',
+        click: () => emit({ type: 'start-new-folder', dir: targetRoot.path }),
+      },
+      { type: 'separator' },
+      {
+        label: 'Add Local Folder...',
+        click: () => emit({ type: 'add-root' }),
+      },
+    )
+    if (targetRoot.removable) {
+      items.push({
+        label: 'Remove Workspace',
+        click: () => emit({ type: 'remove-root', rootPath: targetRoot.path }),
+      })
+    } else {
+      items.push({
+        label: 'Change Default Folder...',
+        click: () => emit({ type: 'change-default-root' }),
+      })
+    }
+    return items
+  }
+
+  items.push(
+    {
+      label: 'Refresh Workspace',
+      click: () => emit({ type: 'refresh-root', rootPath: null }),
+    },
+    { type: 'separator' },
+    {
+      label: 'Add Local Folder...',
+      click: () => emit({ type: 'add-root' }),
+    },
+  )
+  const removableRoots = roots.filter((r) => r.removable)
+  if (removableRoots.length > 0) {
+    items.push({
+      label: 'Remove Workspace',
+      submenu: removableRoots.map((root) => ({
+        label: root.name || root.path,
+        click: () => emit({ type: 'remove-root', rootPath: root.path }),
+      })),
+    })
+  }
+  if (roots.some((r) => !r.removable)) {
+    items.push({
+      label: 'Change Default Folder...',
+      click: () => emit({ type: 'change-default-root' }),
+    })
+  }
   return items
 }
 
@@ -417,6 +580,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     SIDEBAR_CHANNELS.openInNewWindow,
     SIDEBAR_CHANNELS.showEntryMenu,
     SIDEBAR_CHANNELS.showVaultMenu,
+    SIDEBAR_CHANNELS.showVaultContextMenu,
     SIDEBAR_CHANNELS.showNewFileMenu,
     SIDEBAR_CHANNELS.showSortMenu,
     SIDEBAR_CHANNELS.showBookmarkMenu,
@@ -465,7 +629,30 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
   ipcMain.handle(SIDEBAR_CHANNELS.showVaultMenu, (_event, raw: unknown) => {
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarVaultMenuPayload
-    const template = buildVaultMenuTemplate(getFolderRoots(), state.activeRootPath, emitMenuAction)
+    const template = buildVaultMenuTemplate(
+      getFolderRoots(),
+      state.activeRootPath,
+      emitMenuAction,
+      platform,
+    )
+    Menu.buildFromTemplate(template).popup({
+      window: shellWindow,
+      ...popupCoordinates(payload.x, payload.y),
+    })
+  })
+
+  ipcMain.handle(SIDEBAR_CHANNELS.showVaultContextMenu, (_event, raw: unknown) => {
+    if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
+    const payload = raw as SidebarVaultContextMenuPayload
+    const requestedRoot =
+      typeof payload.rootPath === 'string' && payload.rootPath ? payload.rootPath : null
+    const template = buildVaultContextMenuTemplate(
+      getFolderRoots(),
+      requestedRoot,
+      state.activeRootPath,
+      emitMenuAction,
+      platform,
+    )
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
       ...popupCoordinates(payload.x, payload.y),

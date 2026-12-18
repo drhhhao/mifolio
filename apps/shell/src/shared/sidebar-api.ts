@@ -105,6 +105,8 @@ export type SidebarMenuAction =
   | { type: 'select-root'; rootPath: string | null }
   | { type: 'add-root' }
   | { type: 'remove-root'; rootPath: string }
+  | { type: 'change-default-root' }
+  | { type: 'refresh-root'; rootPath: string | null }
   | { type: 'set-sort'; sortMode: SidebarSortMode }
   | { type: 'bookmark-move-group'; path: string; group: string | null }
 
@@ -120,6 +122,12 @@ export interface SidebarEntryMenuPayload {
 }
 
 export interface SidebarVaultMenuPayload {
+  x: number
+  y: number
+}
+
+export interface SidebarVaultContextMenuPayload {
+  rootPath: string | null
   x: number
   y: number
 }
@@ -153,6 +161,7 @@ export interface SidebarApi {
   onMenuAction(handler: (action: SidebarMenuAction) => void): () => void
   showEntryMenu(payload: SidebarEntryMenuPayload): Promise<void>
   showVaultMenu(payload: SidebarVaultMenuPayload): Promise<void>
+  showVaultContextMenu(payload: SidebarVaultContextMenuPayload): Promise<void>
   showNewFileMenu(payload: SidebarNewFileMenuPayload): Promise<void>
   showSortMenu(payload: SidebarSortMenuPayload): Promise<void>
   showBookmarkMenu(payload: SidebarBookmarkMenuPayload): Promise<void>
@@ -170,6 +179,7 @@ export const SIDEBAR_CHANNELS = {
   menuAction: 'sidebar:menu-action',
   showEntryMenu: 'sidebar:show-entry-menu',
   showVaultMenu: 'sidebar:show-vault-menu',
+  showVaultContextMenu: 'sidebar:show-vault-context-menu',
   showNewFileMenu: 'sidebar:show-new-file-menu',
   showSortMenu: 'sidebar:show-sort-menu',
   showBookmarkMenu: 'sidebar:show-bookmark-menu',

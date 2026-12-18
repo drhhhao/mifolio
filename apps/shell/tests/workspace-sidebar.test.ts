@@ -57,6 +57,7 @@ import {
   buildEntryMenuTemplate,
   buildNewFileMenuTemplate,
   buildSortMenuTemplate,
+  buildVaultContextMenuTemplate,
   buildVaultMenuTemplate,
   installWorkspaceSidebar,
   mergeSidebarState,
@@ -217,21 +218,110 @@ describe('workspace-sidebar pure helpers', () => {
       'darwin',
     )
     const rootLabels = rootMenu.map((i) => i.label).filter(Boolean)
+    expect(rootLabels).toContain('Refresh Workspace')
     expect(rootLabels).toContain('Remove Workspace')
     expect(rootLabels).toContain('Reveal in Finder')
+    expect(rootLabels).not.toContain('Change Default Folder...')
     expect(rootLabels).not.toContain('Delete')
     expect(rootLabels).not.toContain('Rename')
+    rootMenu
+      .find((i) => i.label === 'Refresh Workspace')
+      ?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(actions.at(-1)).toEqual({ type: 'refresh-root', rootPath: '/vault' })
 
-    const vaultMenu = buildVaultMenuTemplate(
-      [
-        { path: '/a', name: 'A', usable: true, readable: true, removable: false },
-        { path: '/b', name: 'B', usable: true, readable: true, removable: true },
-      ],
-      '/b',
+    const defaultRootMenu = buildEntryMenuTemplate(
+      {
+        path: '/default-vault',
+        name: 'Default',
+        isDir: true,
+        starred: false,
+        isRoot: true,
+        removableRoot: false,
+        x: 0,
+        y: 0,
+      },
       emit,
+      'win32',
     )
+    const defaultRootLabels = defaultRootMenu.map((i) => i.label).filter(Boolean)
+    expect(defaultRootLabels).toContain('Refresh Workspace')
+    expect(defaultRootLabels).toContain('Change Default Folder...')
+    expect(defaultRootLabels).not.toContain('Remove Workspace')
+    expect(defaultRootLabels).not.toContain('Delete')
+    defaultRootMenu
+      .find((i) => i.label === 'Change Default Folder...')
+      ?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(actions.at(-1)).toEqual({ type: 'change-default-root' })
+
+    const rootsList = [
+      { path: '/a', name: 'A', usable: true, readable: true, removable: false },
+      { path: '/b', name: 'B', usable: true, readable: true, removable: true },
+    ]
+    const vaultMenu = buildVaultMenuTemplate(rootsList, '/b', emit, 'win32')
     expect(vaultMenu.find((i) => i.label === 'B')?.checked).toBe(true)
     expect(vaultMenu.find((i) => i.label === 'All Workspaces')?.checked).toBe(false)
+    const vaultLabels = vaultMenu.map((i) => i.label).filter(Boolean)
+    expect(vaultLabels).toContain('Reveal in Explorer')
+    expect(vaultLabels).toContain('Refresh Workspace')
+    expect(vaultLabels).toContain('Remove Workspace')
+    expect(vaultLabels).toContain('Add Local Folder...')
+    vaultMenu
+      .find((i) => i.label === 'Remove Workspace')
+      ?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(actions.at(-1)).toEqual({ type: 'remove-root', rootPath: '/b' })
+
+    // Single default workspace view exposes Change Default Folder... directly
+    const singleVaultMenu = buildVaultMenuTemplate([rootsList[0]], null, emit, 'darwin')
+    const singleLabels = singleVaultMenu.map((i) => i.label).filter(Boolean)
+    expect(singleLabels).toContain('Reveal in Finder')
+    expect(singleLabels).toContain('Refresh Workspace')
+    expect(singleLabels).toContain('Change Default Folder...')
+    expect(singleLabels).not.toContain('Remove Workspace')
+
+    // All Workspaces with multiple roots exposes a Remove Workspace submenu for removable roots
+    const allVaultMenu = buildVaultMenuTemplate(rootsList, null, emit, 'win32')
+    const removeSub = allVaultMenu.find((i) => i.label === 'Remove Workspace')?.submenu as Array<{
+      label?: string
+      click?: (...args: unknown[]) => void
+    }>
+    expect(removeSub).toHaveLength(1)
+    expect(removeSub[0]?.label).toBe('B')
+    removeSub[0]?.click?.()
+    expect(actions.at(-1)).toEqual({ type: 'remove-root', rootPath: '/b' })
+
+    // Vault context menu for a removable workspace
+    const ctxRemovable = buildVaultContextMenuTemplate(rootsList, '/b', null, emit, 'win32')
+    const ctxRemovableLabels = ctxRemovable.map((i) => i.label).filter(Boolean)
+    expect(ctxRemovableLabels).toEqual([
+      'Reveal in Explorer',
+      'Refresh Workspace',
+      'New Folder',
+      'Add Local Folder...',
+      'Remove Workspace',
+    ])
+    ctxRemovable
+      .find((i) => i.label === 'New Folder')
+      ?.click?.(undefined as never, undefined as never, undefined as never)
+    expect(actions.at(-1)).toEqual({ type: 'start-new-folder', dir: '/b' })
+
+    // Vault context menu for default workspace
+    const ctxDefault = buildVaultContextMenuTemplate([rootsList[0]], null, null, emit, 'darwin')
+    const ctxDefaultLabels = ctxDefault.map((i) => i.label).filter(Boolean)
+    expect(ctxDefaultLabels).toEqual([
+      'Reveal in Finder',
+      'Refresh Workspace',
+      'New Folder',
+      'Add Local Folder...',
+      'Change Default Folder...',
+    ])
+
+    // Vault context menu in All Workspaces view
+    const ctxAll = buildVaultContextMenuTemplate(rootsList, null, null, emit, 'linux')
+    const ctxAllLabels = ctxAll.map((i) => i.label).filter(Boolean)
+    expect(ctxAllLabels).toContain('Refresh Workspace')
+    expect(ctxAllLabels).toContain('Add Local Folder...')
+    expect(ctxAllLabels).toContain('Remove Workspace')
+    expect(ctxAllLabels).toContain('Change Default Folder...')
 
     const newFileMenu = buildNewFileMenuTemplate('/vault', emit)
     expect(newFileMenu).toHaveLength(6)
@@ -354,6 +444,17 @@ describe('installWorkspaceSidebar controller', () => {
       window: shellWindow,
       x: 43,
       y: 18,
+    })
+
+    await ipcHandlers.get(SIDEBAR_CHANNELS.showVaultContextMenu)!(
+      {},
+      { rootPath: '/ws', x: 15.4, y: 28.9 },
+    )
+    expect(builtMenus).toHaveLength(2)
+    expect(builtMenus[1]!.popup).toHaveBeenCalledWith({
+      window: shellWindow,
+      x: 15,
+      y: 29,
     })
 
     // Transient 'quick' panel stays in live state but persists as 'files' on disk

@@ -26,7 +26,7 @@
   /* Office's ribbon on Mac: grey chrome around the command band, which sits on
      it as a raised card */
   --ribbon-frame-bg: #eeeff1;
-  --ribbon-card-shadow: 0 1px 3px rgb(0 0 0 / 10%), 0 0 0 1px rgb(0 0 0 / 5%);
+  --ribbon-card-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 0 0 1px rgb(0 0 0 / 6%);
   --canvas: #e6e6e6;
   --border: #e3e6ea;
   --border-subtle: #efefef;
@@ -99,13 +99,13 @@
      hover / pressed plates that work on any band colour, and quiet rules.
      The divider is band-tall, so it carries about two thirds of the edge
      hairline's contrast. */
-  --toolbar-ink: #5a5c5f;
-  --toolbar-label: #6c6f72;
-  --toolbar-hover: rgb(0 0 0 / 6%);
-  --toolbar-pressed: rgb(0 0 0 / 10%);
-  --toolbar-hairline: #d8d8d8;
-  --toolbar-divider: rgb(0 0 0 / 5%);
-  --toolbar-field-border: #dcdcdc;
+  --toolbar-ink: #2f3338;
+  --toolbar-label: #4a4f55;
+  --toolbar-hover: rgb(0 0 0 / 5.5%);
+  --toolbar-pressed: rgb(0 0 0 / 9.5%);
+  --toolbar-hairline: #dcdfe4;
+  --toolbar-divider: rgb(0 0 0 / 10%);
+  --toolbar-field-border: #cfd4dc;
   /* side panes (AI panel) sit in a grey well that holds white fields */
   --toolbar-well: #efefef;
 
@@ -167,7 +167,7 @@
   --surface-subtle: #2a2a2a;
   --chrome-bg: #252525;
   --ribbon-frame-bg: #1a1a1a;
-  --ribbon-card-shadow: 0 0 0 1px rgb(255 255 255 / 8%);
+  --ribbon-card-shadow: 0 0 0 1px rgb(255 255 255 / 9%);
   --canvas: #2b2b2b;
   --border: #3a3a3a;
   --border-subtle: #3a3a3a;
@@ -223,13 +223,13 @@
   --color-border-strong: #555;
   --color-border-brand: #4a9eff;
 
-  --toolbar-ink: #c2c2c2;
-  --toolbar-label: #a9a9a9;
+  --toolbar-ink: #e0e3e7;
+  --toolbar-label: #b2b7be;
   --toolbar-hover: rgb(255 255 255 / 8%);
   --toolbar-pressed: rgb(255 255 255 / 14%);
-  --toolbar-hairline: #3a3a3a;
-  --toolbar-divider: rgb(255 255 255 / 8%);
-  --toolbar-field-border: #4a4a4a;
+  --toolbar-hairline: #36383d;
+  --toolbar-divider: rgb(255 255 255 / 12%);
+  --toolbar-field-border: #4d5259;
   --toolbar-well: #232323;
 
   color-scheme: dark;
@@ -276,7 +276,7 @@
     --surface-subtle: #2a2a2a;
     --chrome-bg: #252525;
     --ribbon-frame-bg: #1a1a1a;
-    --ribbon-card-shadow: 0 0 0 1px rgb(255 255 255 / 8%);
+    --ribbon-card-shadow: 0 0 0 1px rgb(255 255 255 / 9%);
     --canvas: #2b2b2b;
     --border: #3a3a3a;
     --border-subtle: #3a3a3a;
@@ -332,13 +332,13 @@
     --color-border-strong: #555;
     --color-border-brand: #4a9eff;
 
-    --toolbar-ink: #c2c2c2;
-    --toolbar-label: #a9a9a9;
+    --toolbar-ink: #e0e3e7;
+    --toolbar-label: #b2b7be;
     --toolbar-hover: rgb(255 255 255 / 8%);
     --toolbar-pressed: rgb(255 255 255 / 14%);
-    --toolbar-hairline: #3a3a3a;
-    --toolbar-divider: rgb(255 255 255 / 8%);
-    --toolbar-field-border: #4a4a4a;
+    --toolbar-hairline: #36383d;
+    --toolbar-divider: rgb(255 255 255 / 12%);
+    --toolbar-field-border: #4d5259;
     --toolbar-well: #232323;
 
     color-scheme: dark;

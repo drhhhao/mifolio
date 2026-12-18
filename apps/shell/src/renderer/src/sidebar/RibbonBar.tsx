@@ -104,6 +104,14 @@ export function VaultHeader({ roots, activeRootPath, onOpenVaultMenu }: VaultHea
           const rect = event.currentTarget.getBoundingClientRect()
           onOpenVaultMenu(Math.round(rect.left), Math.round(rect.bottom + 2))
         }}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          void window.aiOfficeSidebar?.showVaultContextMenu({
+            rootPath: activeRoot?.path ?? activeRootPath,
+            x: Math.round(event.clientX),
+            y: Math.round(event.clientY),
+          })
+        }}
       >
         <span className="ws-vault-icon" aria-hidden="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
@@ -149,6 +157,7 @@ export function VaultHeader({ roots, activeRootPath, onOpenVaultMenu }: VaultHea
 interface RibbonBarProps {
   open: boolean
   activePanel: SidebarPanel
+  activeRootPath?: string | null
   hasUnseenFilesPulse: boolean
   onSelectPanel: (panel: SidebarPanel) => void
   onOpenVaultMenu: (x: number, y: number) => void
@@ -159,6 +168,7 @@ interface RibbonBarProps {
 export function RibbonBar({
   open,
   activePanel,
+  activeRootPath = null,
   hasUnseenFilesPulse,
   onSelectPanel,
   onOpenVaultMenu,
@@ -258,6 +268,14 @@ export function RibbonBar({
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
             onOpenVaultMenu(Math.round(rect.right + 4), Math.round(rect.top))
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            void window.aiOfficeSidebar?.showVaultContextMenu({
+              rootPath: activeRootPath,
+              x: Math.round(event.clientX),
+              y: Math.round(event.clientY),
+            })
           }}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">

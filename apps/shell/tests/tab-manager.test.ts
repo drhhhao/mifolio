@@ -41,6 +41,7 @@ interface FakeView {
   webContents: FakeWebContents
   setVisible: ReturnType<typeof vi.fn>
   setBounds: ReturnType<typeof vi.fn>
+  setBackgroundColor: ReturnType<typeof vi.fn>
 }
 
 let nextWebContentsId = 1
@@ -63,6 +64,7 @@ function makeFakeView(): FakeView {
     },
     setVisible: vi.fn(),
     setBounds: vi.fn(),
+    setBackgroundColor: vi.fn(),
   }
 }
 
@@ -88,12 +90,14 @@ vi.mock('electron', () => ({
     }
     setBounds = () => {}
     setVisible = () => {}
+    setBackgroundColor = () => {}
   },
 }))
 
 const createDocsView = vi.fn(() => makeFakeView())
 const docsQueryDirty = vi.fn(() => Promise.resolve(false))
 const markDocsNewBlank = vi.fn()
+const openPathInDocsView = vi.fn()
 const requestDocsClose = vi.fn(() => Promise.resolve(true))
 const setActiveDocsResolver = vi.fn()
 const teardownDocsRenderer = vi.fn()
@@ -102,6 +106,7 @@ vi.mock('../../docs/src/main/docs-main', () => ({
   createDocsView: (...args: unknown[]) => createDocsView(...(args as [])),
   docsQueryDirty: (...args: unknown[]) => docsQueryDirty(...(args as [])),
   markDocsNewBlank: (...args: unknown[]) => markDocsNewBlank(...args),
+  openPathInDocsView: (...args: unknown[]) => openPathInDocsView(...args),
   requestDocsClose: (...args: unknown[]) => requestDocsClose(...(args as [])),
   setActiveDocsResolver: (...args: unknown[]) => setActiveDocsResolver(...args),
   teardownDocsRenderer: (...args: unknown[]) => teardownDocsRenderer(...args),
@@ -151,11 +156,13 @@ vi.mock('../../slides/src/main/slides-main', () => ({
 
 const createMarkdownView = vi.fn(() => makeFakeView())
 const markdownIsDirty = vi.fn(() => false)
+const openPathInMarkdownView = vi.fn()
 const requestMarkdownClose = vi.fn(() => Promise.resolve(true))
 
 vi.mock('../../markdown/src/main/markdown-main', () => ({
   createMarkdownView: (...args: unknown[]) => createMarkdownView(...(args as [])),
   markdownIsDirty: (...args: unknown[]) => markdownIsDirty(...(args as [])),
+  openPathInMarkdownView: (...args: unknown[]) => openPathInMarkdownView(...args),
   requestMarkdownClose: (...args: unknown[]) => requestMarkdownClose(...(args as [])),
 }))
 
@@ -409,7 +416,7 @@ describe('spare sheets view', () => {
         active: true,
       })
 
-      vi.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(1500)
       expect(createSheetsView).toHaveBeenCalledTimes(3)
       expect(lastCreatedView(createSheetsView)).not.toBe(spare)
       expect(setActiveSheetsWebContents).toHaveBeenLastCalledWith(spare.webContents)
@@ -490,22 +497,117 @@ describe('spare sheets view', () => {
     }
   })
 
-  it('cancels a pending spare and closes an existing spare on leaving Sheets', () => {
+  it('retains spare views when switching to Home or another tab and closes them on window teardown', () => {
     vi.useFakeTimers()
     try {
       const sheetsId = manager.openSheetsTab()
-      manager.openDocsTab()
-      vi.advanceTimersByTime(3000)
-      expect(createSheetsView).toHaveBeenCalledTimes(1)
-
-      manager.activateTab(sheetsId)
       vi.advanceTimersByTime(3000)
       expect(createSheetsView).toHaveBeenCalledTimes(2)
       const spare = lastCreatedView(createSheetsView)
       finishLoading(spare)
+
       manager.activateTab('home')
-      expect(shellWindow.contentView.removeChildView).toHaveBeenCalledWith(spare)
-      expect(spare.webContents.close).toHaveBeenCalledTimes(1)
+      expect(shellWindow.contentView.removeChildView).not.toHaveBeenCalled()
+      expect(spare.webContents.close).not.toHaveBeenCalled()
+
+      manager.openDocsTab()
+      expect(spare.webContents.close).not.toHaveBeenCalled()
+
+      // Spare is still available for the next Sheets open
+      manager.activateTab(sheetsId)
+      manager.openSheetsTab('/tmp/next.xlsx')
+      expect(createSheetsView).toHaveBeenCalledTimes(2)
+      expect(queueWorkbookForView).toHaveBeenCalledWith(spare.webContents, '/tmp/next.xlsx')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('pre-warms markdown (800ms) and docs (1800ms) spares via warmSpareViews and reuses them on open', () => {
+    vi.useFakeTimers()
+    try {
+      manager.warmSpareViews()
+      vi.advanceTimersByTime(799)
+      expect(createMarkdownView).not.toHaveBeenCalled()
+      expect(createDocsView).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(1)
+      expect(createMarkdownView).toHaveBeenCalledTimes(1)
+      const mdSpare = lastCreatedView(createMarkdownView)
+      finishLoading(mdSpare)
+
+      vi.advanceTimersByTime(1000)
+      expect(createDocsView).toHaveBeenCalledTimes(1)
+      const docsSpare = lastCreatedView(createDocsView)
+      finishLoading(docsSpare)
+
+      // Consuming markdown spare skips cold view creation and replenishes after 1500ms
+      manager.openMarkdownTab('/tmp/notes.md')
+      expect(createMarkdownView).toHaveBeenCalledTimes(1)
+      expect(openPathInMarkdownView).toHaveBeenCalledWith(mdSpare.webContents, '/tmp/notes.md')
+      expect(mdSpare.setVisible).toHaveBeenLastCalledWith(true)
+
+      vi.advanceTimersByTime(1500)
+      expect(createMarkdownView).toHaveBeenCalledTimes(2)
+
+      // Consuming docs spare skips cold view creation and replenishes after 1500ms
+      manager.openDocsTab('/tmp/report.docx')
+      expect(createDocsView).toHaveBeenCalledTimes(1)
+      expect(openPathInDocsView).toHaveBeenCalledWith(docsSpare.webContents, '/tmp/report.docx')
+      expect(docsSpare.setVisible).toHaveBeenLastCalledWith(true)
+
+      vi.advanceTimersByTime(1500)
+      expect(createDocsView).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('falls back to cold creation if markdown/docs spare is still loading', () => {
+    vi.useFakeTimers()
+    try {
+      manager.warmSpareViews()
+      vi.advanceTimersByTime(1800)
+      expect(createMarkdownView).toHaveBeenCalledTimes(1)
+      expect(createDocsView).toHaveBeenCalledTimes(1)
+
+      // Neither spare fired did-finish-load yet, so cold views are created
+      manager.openMarkdownTab('/tmp/cold.md')
+      expect(createMarkdownView).toHaveBeenCalledTimes(2)
+      expect(openPathInMarkdownView).not.toHaveBeenCalled()
+
+      manager.openDocsTab('/tmp/cold.docx')
+      expect(createDocsView).toHaveBeenCalledTimes(2)
+      expect(openPathInDocsView).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('applies themeBg to cold and spare views to prevent white flash in dark mode', () => {
+    vi.useFakeTimers()
+    try {
+      let dark = true
+      const themed = new TabManager(
+        shellWindow as never,
+        () => onChanged(),
+        (kind) => applyMenuFor(kind),
+        undefined,
+        () => 1,
+        () => (dark ? '#1e1e1e' : '#ffffff'),
+      )
+
+      themed.openMarkdownTab('/tmp/dark.md')
+      expect(lastCreatedView(createMarkdownView).setBackgroundColor).toHaveBeenCalledWith('#1e1e1e')
+
+      dark = false
+      themed.openDocsTab('/tmp/light.docx')
+      expect(lastCreatedView(createDocsView).setBackgroundColor).toHaveBeenCalledWith('#ffffff')
+
+      dark = true
+      themed.warmSpareViews()
+      vi.advanceTimersByTime(800)
+      expect(lastCreatedView(createMarkdownView).setBackgroundColor).toHaveBeenCalledWith('#1e1e1e')
     } finally {
       vi.useRealTimers()
     }
@@ -515,9 +617,12 @@ describe('spare sheets view', () => {
     vi.stubEnv('GENOFFICE_NO_SPARE_VIEW', '1')
     vi.useFakeTimers()
     try {
+      manager.warmSpareViews()
       manager.openSheetsTab()
       vi.advanceTimersByTime(5000)
       expect(createSheetsView).toHaveBeenCalledTimes(1)
+      expect(createMarkdownView).not.toHaveBeenCalled()
+      expect(createDocsView).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
       vi.unstubAllEnvs()

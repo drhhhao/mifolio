@@ -15,7 +15,7 @@ import { useI18n } from '../locale'
 import { BookmarksPanel } from './BookmarksPanel'
 import { FilesPanel } from './FilesPanel'
 import { QuickSwitcherPanel } from './QuickSwitcherPanel'
-import { RibbonBar, getBaseName, getDirPath, normalizePathKey } from './RibbonBar'
+import { RibbonBar, getBaseName, getDirPath, isPathUnder, normalizePathKey } from './RibbonBar'
 import { SearchPanel } from './SearchPanel'
 import './sidebar.css'
 
@@ -116,45 +116,52 @@ export function WorkspaceSidebar({
     [loadDir],
   )
 
-  const refreshRoots = useCallback(() => {
-    void window.aiOffice.folderRoots().then((nextRoots) => {
-      setRoots(nextRoots)
-      const curState = stateRef.current
-      if (
-        curState.activeRootPath &&
-        !nextRoots.some(
-          (r) => normalizePathKey(r.path) === normalizePathKey(curState.activeRootPath!),
-        )
-      ) {
-        onUpdateStateRef.current({ activeRootPath: null })
-      }
-      // Ensure top-level visible root(s) are loaded immediately
-      const dirsToLoad: string[] = []
-      if (curState.activeRootPath) {
-        dirsToLoad.push(curState.activeRootPath)
-      } else if (nextRoots.length === 1) {
-        dirsToLoad.push(nextRoots[0].path)
-      } else if (nextRoots.length > 1) {
-        // Expand first root if nothing was persisted yet
-        if (expandedDirsRef.current.size === 0 && nextRoots[0]) {
-          const firstKey = normalizePathKey(nextRoots[0].path)
-          setExpandedDirs((prev) => {
-            if (prev.size > 0) return prev
-            const next = new Set([firstKey])
-            writePersistedExpandedDirs(next)
-            return next
-          })
-          dirsToLoad.push(nextRoots[0].path)
+  const refreshRoots = useCallback(
+    (overrideActiveRootPath?: string | null) => {
+      void window.aiOffice.folderRoots().then((nextRoots) => {
+        setRoots(nextRoots)
+        let effectiveActiveRootPath =
+          overrideActiveRootPath !== undefined
+            ? overrideActiveRootPath
+            : stateRef.current.activeRootPath
+        if (
+          effectiveActiveRootPath &&
+          !nextRoots.some(
+            (r) => normalizePathKey(r.path) === normalizePathKey(effectiveActiveRootPath!),
+          )
+        ) {
+          effectiveActiveRootPath = null
+          onUpdateStateRef.current({ activeRootPath: null })
         }
-        for (const r of nextRoots) {
-          if (expandedDirsRef.current.has(normalizePathKey(r.path))) {
-            dirsToLoad.push(r.path)
+        // Ensure top-level visible root(s) are loaded immediately
+        const dirsToLoad: string[] = []
+        if (effectiveActiveRootPath) {
+          dirsToLoad.push(effectiveActiveRootPath)
+        } else if (nextRoots.length === 1) {
+          dirsToLoad.push(nextRoots[0].path)
+        } else if (nextRoots.length > 1) {
+          // Expand first root if nothing was persisted yet
+          if (expandedDirsRef.current.size === 0 && nextRoots[0]) {
+            const firstKey = normalizePathKey(nextRoots[0].path)
+            setExpandedDirs((prev) => {
+              if (prev.size > 0) return prev
+              const next = new Set([firstKey])
+              writePersistedExpandedDirs(next)
+              return next
+            })
+            dirsToLoad.push(nextRoots[0].path)
+          }
+          for (const r of nextRoots) {
+            if (expandedDirsRef.current.has(normalizePathKey(r.path))) {
+              dirsToLoad.push(r.path)
+            }
           }
         }
-      }
-      loadDirs(dirsToLoad)
-    })
-  }, [loadDirs])
+        loadDirs(dirsToLoad)
+      })
+    },
+    [loadDirs],
+  )
 
   useEffect(() => {
     refreshRoots()
@@ -201,6 +208,10 @@ export function WorkspaceSidebar({
         }
       }
       if (toReload.length > 0) loadDirs(toReload)
+      const hasUnknownRoot = changedDirs.some(
+        (dir) => !rootsRef.current.some((r) => isPathUnder(r.path, dir)),
+      )
+      if (hasUnknownRoot) refreshRoots()
     })
     const offFiles = onFilesChanged(() => {
       const loadedDirs = Object.values(listingsRef.current).map((l) => l.dir)
@@ -211,7 +222,7 @@ export function WorkspaceSidebar({
       offFolder()
       offFiles()
     }
-  }, [loadDirs])
+  }, [loadDirs, refreshRoots])
 
   const openQuickSwitcher = useCallback(() => {
     const cur = stateRef.current
@@ -402,23 +413,70 @@ export function WorkspaceSidebar({
         case 'add-root':
           void window.aiOffice.addFolderRoot().then((added) => {
             if (added) {
-              refreshRoots()
-              loadDirs([added.path])
+              onUpdateStateRef.current({
+                activeRootPath: added.path,
+                open: true,
+                activePanel: 'files',
+              })
+              handleExpandDirs([added.path])
+              refreshRoots(added.path)
             }
           })
           break
         case 'remove-root':
           void window.aiOffice.removeFolderRoot(action.rootPath).then(() => {
             const cur = stateRef.current
-            if (
-              cur.activeRootPath &&
+            const removedWasActive =
+              cur.activeRootPath !== null &&
               normalizePathKey(cur.activeRootPath) === normalizePathKey(action.rootPath)
-            ) {
+            if (removedWasActive) {
               onUpdateStateRef.current({ activeRootPath: null })
             }
-            refreshRoots()
+            refreshRoots(removedWasActive ? null : undefined)
           })
           break
+        case 'change-default-root': {
+          const prevDefault = rootsRef.current.find((r) => !r.removable)?.path ?? null
+          void window.aiOffice.pickDefaultSaveDir().then((picked) => {
+            if (!picked) return
+            const cur = stateRef.current
+            const wasViewingDefault =
+              cur.activeRootPath !== null &&
+              prevDefault !== null &&
+              normalizePathKey(cur.activeRootPath) === normalizePathKey(prevDefault)
+            if (wasViewingDefault) {
+              onUpdateStateRef.current({ activeRootPath: picked })
+            }
+            handleExpandDirs([picked])
+            refreshRoots(wasViewingDefault ? picked : undefined)
+            notifyFilesChanged()
+          })
+          break
+        }
+        case 'refresh-root': {
+          const dirsToReload: string[] = []
+          if (action.rootPath) {
+            dirsToReload.push(action.rootPath)
+            for (const listing of Object.values(listingsRef.current)) {
+              if (
+                isPathUnder(action.rootPath, listing.dir) &&
+                expandedDirsRef.current.has(normalizePathKey(listing.dir))
+              ) {
+                dirsToReload.push(listing.dir)
+              }
+            }
+          } else {
+            for (const r of rootsRef.current) dirsToReload.push(r.path)
+            for (const listing of Object.values(listingsRef.current)) {
+              if (expandedDirsRef.current.has(normalizePathKey(listing.dir))) {
+                dirsToReload.push(listing.dir)
+              }
+            }
+          }
+          refreshRoots()
+          if (dirsToReload.length > 0) loadDirs(dirsToReload)
+          break
+        }
         case 'set-sort':
           onUpdateStateRef.current({ sortMode: action.sortMode })
           break
@@ -499,6 +557,7 @@ export function WorkspaceSidebar({
 
   const clearRenameRequest = useCallback(() => setRenameRequest(null), [])
   const clearNewFolderRequest = useCallback(() => setNewFolderRequest(null), [])
+  const handleRefreshRoots = useCallback(() => refreshRoots(), [refreshRoots])
   const handleSelectRoot = useCallback((rootPath: string | null) => {
     onUpdateStateRef.current({ activeRootPath: rootPath })
   }, [])
@@ -508,6 +567,7 @@ export function WorkspaceSidebar({
       <RibbonBar
         open={state.open}
         activePanel={state.activePanel}
+        activeRootPath={state.activeRootPath}
         hasUnseenFilesPulse={hasUnseenFilesPulse}
         onSelectPanel={handleSelectPanel}
         onOpenVaultMenu={handleOpenVaultMenu}
@@ -530,7 +590,7 @@ export function WorkspaceSidebar({
               onExpandDirs={handleExpandDirs}
               onCollapseAll={handleCollapseAll}
               onRefreshDirs={loadDirs}
-              onRefreshRoots={refreshRoots}
+              onRefreshRoots={handleRefreshRoots}
               onOpenFile={handleOpenFile}
               onOpenVaultMenu={handleOpenVaultMenu}
               onSelectRoot={handleSelectRoot}

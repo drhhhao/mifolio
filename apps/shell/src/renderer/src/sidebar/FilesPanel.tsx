@@ -626,7 +626,11 @@ export function FilesPanel({
             className="ws-empty-btn"
             onClick={() =>
               void window.aiOffice.addFolderRoot().then((added) => {
-                if (added) onRefreshRoots()
+                if (added) {
+                  onSelectRoot(added.path)
+                  onExpandDirs([added.path])
+                  onRefreshRoots()
+                }
               })
             }
           >

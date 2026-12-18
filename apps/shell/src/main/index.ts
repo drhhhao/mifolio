@@ -4232,7 +4232,8 @@ function insideAnyRoot(path: string): boolean {
 function isRevealablePath(path: string): boolean {
   if (insideAnyRoot(path)) return true
   const key = resolve(path)
-  return [...readRecentFiles(), ...readStarredFiles()].some((p) => resolve(p) === key)
+  if (readRecentFiles().some((p) => resolve(p) === key)) return true
+  return readStarredFiles().some((p) => resolve(p) === key)
 }
 
 /** Wiki links resolve beside the document that holds them, and a wiki note
@@ -4745,6 +4746,7 @@ function createShellWindow(): void {
                   : tm('untitledSheet'),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
+    () => shellWindowBackground(nativeTheme.shouldUseDarkColors),
   )
   tabManager = manager
   workspaceSidebar?.dispose()
@@ -5000,6 +5002,10 @@ function createShellWindow(): void {
       setDockHost(null)
       publishAllOpenDocuments()
     }
+  })
+
+  win.webContents.once('did-finish-load', () => {
+    manager.warmSpareViews()
   })
 
   if (process.env.ELECTRON_RENDERER_URL) {
@@ -5575,7 +5581,6 @@ function registerHomeIpc(): void {
       event.sender === shellWindow?.webContents &&
       tabManager?.homeIsActive() === true
     const opened = openDocumentPath(path, undefined, background)
-    fileIndexer?.refresh()
     if (opened) {
       if (requestedPage !== undefined && PDF_RE.test(path)) {
         const tab = tabManager?.findTabByPath(path) ?? findDetachedTabByPath(path)
@@ -6213,6 +6218,10 @@ function registerHomeIpc(): void {
     }
     writeAppSetting(APP_SETTINGS_PATH(), DEFAULT_SAVE_DIR_KEY, picked)
     ensureFolderWatchers()
+    fileIndexer?.refresh()
+    for (const wc of webContents.getAllWebContents()) {
+      if (!wc.isDestroyed()) wc.send(HOME_CHANNELS.folderChanged, [picked])
+    }
     return picked
   })
 

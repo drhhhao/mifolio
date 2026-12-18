@@ -992,6 +992,9 @@ const sidebarApi: SidebarApi = {
   async showVaultMenu(payload) {
     await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultMenu, payload)
   },
+  async showVaultContextMenu(payload) {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultContextMenu, payload)
+  },
   async showNewFileMenu(payload) {
     await ipcRenderer.invoke(SIDEBAR_CHANNELS.showNewFileMenu, payload)
   },
