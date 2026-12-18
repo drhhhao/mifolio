@@ -435,6 +435,8 @@ import { sanitizeFileBase } from './mcp/tools/document-tools'
 import { runHeadlessExport, type HeadlessExporters } from './headless-export'
 import { tabKeyAction } from './tab-keys'
 import { TabManager } from './tab-manager'
+import { installWorkspaceSidebar, type WorkspaceSidebarController } from './workspace-sidebar'
+import { installExternalSync, type ExternalSyncController } from './external-sync'
 import { tabMenuTemplate, type TabMenuActions, isProgramFile } from './tab-menu'
 import { runTabDocumentAction, type TabDocumentAction } from './tab-document-actions'
 import { duplicateDocumentFile } from './tab-duplicate'
@@ -682,13 +684,19 @@ const OPEN_DOCUMENTS_PATH = () => join(app.getPath('userData'), OPEN_DOCUMENTS_F
 /** only the instance holding the single-instance lock may write or remove the registry */
 let ownsOpenDocumentsRegistry = false
 let stopAuthWatch: (() => void) | null = null
-const publishOpenDocumentsIfOwner = (paths: readonly string[]) => {
-  if (ownsOpenDocumentsRegistry) publishOpenDocuments(OPEN_DOCUMENTS_PATH(), paths)
+let workspaceSidebar: WorkspaceSidebarController | null = null
+let externalSync: ExternalSyncController | null = null
+const publishOpenDocumentsIfOwner = (paths: readonly string[], dirtyPaths?: readonly string[]) => {
+  if (ownsOpenDocumentsRegistry) publishOpenDocuments(OPEN_DOCUMENTS_PATH(), paths, dirtyPaths)
 }
 
 /** every open file: the shell's tabs plus the detached editor windows */
 function publishAllOpenDocuments(): void {
-  publishOpenDocumentsIfOwner([...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()])
+  const dirty = tabManager?.openDirtyFilePathsSync(externalSync?.getDirtyWcIds()) ?? []
+  publishOpenDocumentsIfOwner(
+    [...(tabManager?.openFilePaths() ?? []), ...detachedFilePaths()],
+    dirty,
+  )
 }
 setDetachedChangedListener(() => {
   publishAllOpenDocuments()
@@ -4793,7 +4801,8 @@ function createShellWindow(): void {
     win,
     () => {
       win.webContents.send(TABS_CHANNELS.changed, manager.list())
-      publishOpenDocumentsIfOwner([...manager.openFilePaths(), ...detachedFilePaths()])
+      externalSync?.onTabActivated()
+      publishAllOpenDocuments()
     },
     applyMenuFor,
     // no extension: these tabs have no file on disk yet; the title becomes the
@@ -4816,9 +4825,39 @@ function createShellWindow(): void {
     () => currentUiScale,
   )
   tabManager = manager
+  workspaceSidebar?.dispose()
+  externalSync?.dispose()
+  workspaceSidebar = installWorkspaceSidebar({
+    shellWindow: win,
+    tabManager: manager,
+    settingsPath: APP_SETTINGS_PATH,
+    uiScale: () => currentUiScale,
+    getFolderRoots: () => [
+      describeRoot(defaultSaveDir()),
+      ...extraFolderRoots().map(describeExtraRoot),
+    ],
+    openSettings: openSettingsView,
+    openHome: () => manager.openHomeTab(),
+    openInNewWindow: (filePath) => {
+      if (focusDetachedByPath(filePath) || !openDocumentPath(filePath)) return
+      const tab = manager.findTabByPath(filePath)
+      if (tab && manager.canDetachTab(tab.id)) detachTabToWindow(tab.id)
+    },
+  })
+  externalSync = installExternalSync({
+    shellWindow: win,
+    tabManager: manager,
+    uiScale: () => currentUiScale,
+    republishOpenDocuments: publishAllOpenDocuments,
+  })
+  manager.setLayoutInsets(workspaceSidebar.getLeftInsetPx, externalSync.getTopBannerHeightPx)
   manager.setClosedListener((closed) => recentlyClosed.push(closed))
   const stopSleepSweeper = manager.startSleepSweeper(tabSleepEnabled)
-  win.once('closed', stopSleepSweeper)
+  win.once('closed', () => {
+    stopSleepSweeper()
+    workspaceSidebar = (workspaceSidebar?.dispose(), null)
+    externalSync = (externalSync?.dispose(), null)
+  })
 
   // Docking: a detached window dragged over this window's tab strip hands its
   // document back. The strip reports the insertion slot for each preview

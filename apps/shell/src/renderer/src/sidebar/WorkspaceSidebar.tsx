@@ -1,0 +1,590 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { ExternalSyncSnapshot } from '../../../shared/external-sync-api'
+import type { FolderListing, FolderRoot } from '../../../shared/home-api'
+import { clampSidebarWidth } from '../../../shared/sidebar-api'
+import type {
+  SidebarMenuAction,
+  SidebarPanel,
+  SidebarShortcutCommand,
+  SidebarState,
+} from '../../../shared/sidebar-api'
+import type { TabSummary } from '../../../shared/tabs-api'
+import { notifyFilesChanged, onFilesChanged } from '../file-events'
+import { useI18n } from '../locale'
+import { BookmarksPanel } from './BookmarksPanel'
+import { FilesPanel } from './FilesPanel'
+import { QuickSwitcherPanel } from './QuickSwitcherPanel'
+import { RibbonBar, getBaseName, getDirPath, normalizePathKey } from './RibbonBar'
+import { SearchPanel } from './SearchPanel'
+import './sidebar.css'
+
+const EXPANDED_DIRS_STORAGE_KEY = 'workspaceSidebar.expandedDirs'
+
+function readPersistedExpandedDirs(): Set<string> {
+  try {
+    const raw = localStorage.getItem(EXPANDED_DIRS_STORAGE_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((v): v is string => typeof v === 'string'))
+  } catch {
+    return new Set()
+  }
+}
+
+function writePersistedExpandedDirs(dirs: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(EXPANDED_DIRS_STORAGE_KEY, JSON.stringify([...dirs]))
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+interface WorkspaceSidebarProps {
+  state: SidebarState
+  onUpdateState: (patch: Partial<SidebarState>) => void
+  tabs: readonly TabSummary[]
+  activeFilePath?: string
+  externalSync: ExternalSyncSnapshot
+}
+
+export function WorkspaceSidebar({
+  state,
+  onUpdateState,
+  tabs,
+  activeFilePath,
+  externalSync,
+}: WorkspaceSidebarProps) {
+  const { t } = useI18n()
+  const tRef = useRef(t)
+  tRef.current = t
+
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const onUpdateStateRef = useRef(onUpdateState)
+  onUpdateStateRef.current = onUpdateState
+
+  const [roots, setRoots] = useState<FolderRoot[]>([])
+  const rootsRef = useRef(roots)
+  rootsRef.current = roots
+
+  const [expandedDirs, setExpandedDirs] = useState<Set<string>>(readPersistedExpandedDirs)
+  const expandedDirsRef = useRef(expandedDirs)
+  expandedDirsRef.current = expandedDirs
+
+  const [listings, setListings] = useState<Record<string, FolderListing>>({})
+  const listingsRef = useRef(listings)
+  listingsRef.current = listings
+
+  const [resizing, setResizing] = useState(false)
+  const [searchFocusNonce, setSearchFocusNonce] = useState(0)
+  const [quickFocusNonce, setQuickFocusNonce] = useState(0)
+  const [bookmarksRefreshNonce, setBookmarksRefreshNonce] = useState(0)
+  const [renameRequest, setRenameRequest] = useState<{
+    path: string
+    isDir: boolean
+    nonce: number
+  } | null>(null)
+  const [newFolderRequest, setNewFolderRequest] = useState<{
+    dir: string
+    nonce: number
+  } | null>(null)
+
+  const prevBeforeQuickRef = useRef<{ open: boolean; activePanel: SidebarPanel } | null>(null)
+  const nonceRef = useRef(1)
+
+  const loadDir = useCallback((dir: string) => {
+    if (!dir) return
+    void window.aiOffice.listFolder(dir).then((listing) => {
+      const key = normalizePathKey(dir)
+      setListings((prev) => ({ ...prev, [key]: listing }))
+    })
+  }, [])
+
+  const loadDirs = useCallback(
+    (dirs: readonly string[]) => {
+      const seen = new Set<string>()
+      for (const dir of dirs) {
+        if (!dir) continue
+        const key = normalizePathKey(dir)
+        if (seen.has(key)) continue
+        seen.add(key)
+        loadDir(dir)
+      }
+    },
+    [loadDir],
+  )
+
+  const refreshRoots = useCallback(() => {
+    void window.aiOffice.folderRoots().then((nextRoots) => {
+      setRoots(nextRoots)
+      const curState = stateRef.current
+      if (
+        curState.activeRootPath &&
+        !nextRoots.some(
+          (r) => normalizePathKey(r.path) === normalizePathKey(curState.activeRootPath!),
+        )
+      ) {
+        onUpdateStateRef.current({ activeRootPath: null })
+      }
+      // Ensure top-level visible root(s) are loaded immediately
+      const dirsToLoad: string[] = []
+      if (curState.activeRootPath) {
+        dirsToLoad.push(curState.activeRootPath)
+      } else if (nextRoots.length === 1) {
+        dirsToLoad.push(nextRoots[0].path)
+      } else if (nextRoots.length > 1) {
+        // Expand first root if nothing was persisted yet
+        if (expandedDirsRef.current.size === 0 && nextRoots[0]) {
+          const firstKey = normalizePathKey(nextRoots[0].path)
+          setExpandedDirs((prev) => {
+            if (prev.size > 0) return prev
+            const next = new Set([firstKey])
+            writePersistedExpandedDirs(next)
+            return next
+          })
+          dirsToLoad.push(nextRoots[0].path)
+        }
+        for (const r of nextRoots) {
+          if (expandedDirsRef.current.has(normalizePathKey(r.path))) {
+            dirsToLoad.push(r.path)
+          }
+        }
+      }
+      loadDirs(dirsToLoad)
+    })
+  }, [loadDirs])
+
+  useEffect(() => {
+    refreshRoots()
+  }, [refreshRoots])
+
+  // Load directory contents whenever activeRootPath or expandedDirs changes
+  useEffect(() => {
+    const dirsToEnsure: string[] = []
+    if (state.activeRootPath) {
+      dirsToEnsure.push(state.activeRootPath)
+    } else if (roots.length === 1) {
+      dirsToEnsure.push(roots[0].path)
+    }
+    // Check currently expanded dirs whose original paths are known from listings or roots
+    const knownPaths = new Map<string, string>()
+    for (const r of roots) knownPaths.set(normalizePathKey(r.path), r.path)
+    for (const listing of Object.values(listingsRef.current)) {
+      knownPaths.set(normalizePathKey(listing.dir), listing.dir)
+      for (const f of listing.folders) {
+        knownPaths.set(normalizePathKey(f.path), f.path)
+      }
+    }
+    for (const key of expandedDirs) {
+      if (!listingsRef.current[key]) {
+        const orig = knownPaths.get(key)
+        if (orig) dirsToEnsure.push(orig)
+      }
+    }
+    for (const dir of dirsToEnsure) {
+      if (!listingsRef.current[normalizePathKey(dir)]) {
+        loadDir(dir)
+      }
+    }
+  }, [state.activeRootPath, roots, expandedDirs, loadDir])
+
+  // Live refresh when files/folders change on disk or via Home/TabBar
+  useEffect(() => {
+    const offFolder = window.aiOffice.onFolderChanged((changedDirs) => {
+      const changedKeys = new Set(changedDirs.map(normalizePathKey))
+      const toReload: string[] = []
+      for (const [key, listing] of Object.entries(listingsRef.current)) {
+        if (changedKeys.has(key)) {
+          toReload.push(listing.dir)
+        }
+      }
+      if (toReload.length > 0) loadDirs(toReload)
+    })
+    const offFiles = onFilesChanged(() => {
+      const loadedDirs = Object.values(listingsRef.current).map((l) => l.dir)
+      if (loadedDirs.length > 0) loadDirs(loadedDirs)
+      setBookmarksRefreshNonce((n) => n + 1)
+    })
+    return () => {
+      offFolder()
+      offFiles()
+    }
+  }, [loadDirs])
+
+  const openQuickSwitcher = useCallback(() => {
+    const cur = stateRef.current
+    if (cur.activePanel !== 'quick') {
+      prevBeforeQuickRef.current = { open: cur.open, activePanel: cur.activePanel }
+    }
+    onUpdateStateRef.current({ open: true, activePanel: 'quick' })
+    setQuickFocusNonce((n) => n + 1)
+  }, [])
+
+  const closeQuickSwitcher = useCallback(() => {
+    window.aiOfficeSidebar?.setInputFocusLock(false)
+    const prev = prevBeforeQuickRef.current
+    prevBeforeQuickRef.current = null
+    if (prev) {
+      onUpdateStateRef.current({
+        open: prev.open,
+        activePanel: prev.activePanel === 'quick' ? 'files' : prev.activePanel,
+      })
+    } else {
+      onUpdateStateRef.current({ activePanel: 'files' })
+    }
+  }, [])
+
+  const handleSelectPanel = useCallback(
+    (panel: SidebarPanel) => {
+      const cur = stateRef.current
+      if (panel === 'quick') {
+        if (cur.open && cur.activePanel === 'quick') {
+          closeQuickSwitcher()
+        } else {
+          openQuickSwitcher()
+        }
+        return
+      }
+      prevBeforeQuickRef.current = null
+      if (cur.open && cur.activePanel === panel) {
+        onUpdateStateRef.current({ open: false })
+        return
+      }
+      onUpdateStateRef.current({ open: true, activePanel: panel })
+      if (panel === 'search') {
+        setSearchFocusNonce((n) => n + 1)
+      }
+    },
+    [closeQuickSwitcher, openQuickSwitcher],
+  )
+
+  const handleOpenFile = useCallback((filePath: string) => {
+    void window.aiOffice.openPath(filePath)
+    void window.aiOfficeExternalSync?.acknowledgeFilePulse(filePath)
+  }, [])
+
+  const handleExpandDirs = useCallback(
+    (dirs: string[]) => {
+      if (dirs.length === 0) return
+      setExpandedDirs((prev) => {
+        const next = new Set(prev)
+        let changed = false
+        for (const d of dirs) {
+          const key = normalizePathKey(d)
+          if (!next.has(key)) {
+            next.add(key)
+            changed = true
+          }
+        }
+        if (changed) writePersistedExpandedDirs(next)
+        return changed ? next : prev
+      })
+      loadDirs(dirs)
+    },
+    [loadDirs],
+  )
+
+  const handleToggleDir = useCallback(
+    (dir: string) => {
+      const key = normalizePathKey(dir)
+      setExpandedDirs((prev) => {
+        const next = new Set(prev)
+        if (next.has(key)) {
+          next.delete(key)
+        } else {
+          next.add(key)
+          loadDir(dir)
+        }
+        writePersistedExpandedDirs(next)
+        return next
+      })
+    },
+    [loadDir],
+  )
+
+  const handleCollapseAll = useCallback(() => {
+    setExpandedDirs((prev) => {
+      if (prev.size === 0) return prev
+      const next = new Set<string>()
+      writePersistedExpandedDirs(next)
+      return next
+    })
+  }, [])
+
+  // Subscribe to main-process keyboard shortcuts
+  useEffect(() => {
+    const handleShortcut = (cmd: SidebarShortcutCommand) => {
+      const cur = stateRef.current
+      if (cmd === 'toggle-sidebar') {
+        onUpdateStateRef.current({ open: !cur.open })
+      } else if (cmd === 'focus-search') {
+        prevBeforeQuickRef.current = null
+        onUpdateStateRef.current({ open: true, activePanel: 'search' })
+        setSearchFocusNonce((n) => n + 1)
+      } else if (cmd === 'open-quick-switcher') {
+        openQuickSwitcher()
+      }
+    }
+    return window.aiOfficeSidebar?.onShortcut(handleShortcut)
+  }, [openQuickSwitcher])
+
+  // Subscribe to native menu actions routed back from main
+  useEffect(() => {
+    const handleMenuAction = (action: SidebarMenuAction) => {
+      switch (action.type) {
+        case 'open':
+          handleOpenFile(action.path)
+          break
+        case 'open-new-window':
+          void window.aiOfficeSidebar?.openInNewWindow(action.path)
+          break
+        case 'toggle-star':
+          void window.aiOffice.toggleStar(action.path).then(() => {
+            setBookmarksRefreshNonce((n) => n + 1)
+            loadDirs([getDirPath(action.path)])
+            notifyFilesChanged()
+          })
+          break
+        case 'start-rename':
+          onUpdateStateRef.current({ open: true, activePanel: 'files' })
+          setRenameRequest({
+            path: action.path,
+            isDir: action.isDir,
+            nonce: ++nonceRef.current,
+          })
+          break
+        case 'start-new-folder':
+          onUpdateStateRef.current({ open: true, activePanel: 'files' })
+          handleExpandDirs([action.dir])
+          setNewFolderRequest({ dir: action.dir, nonce: ++nonceRef.current })
+          break
+        case 'new-file': {
+          const opts = { dir: action.dir }
+          if (action.kind === 'markdown') void window.aiOffice.newMarkdown(opts)
+          else if (action.kind === 'docs') void window.aiOffice.newDoc(opts)
+          else if (action.kind === 'sheets') void window.aiOffice.newSheet(opts)
+          else if (action.kind === 'slides') void window.aiOffice.newSlide(opts)
+          else if (action.kind === 'html') void window.aiOffice.newHtml(opts)
+          else if (action.kind === 'whiteboard') void window.aiOffice.newWhiteboard(opts)
+          break
+        }
+        case 'duplicate':
+          void window.aiOffice.duplicateFile(action.path).then(() => {
+            loadDirs([getDirPath(action.path)])
+            notifyFilesChanged()
+          })
+          break
+        case 'reveal':
+          void window.aiOffice.revealPath(action.path)
+          break
+        case 'delete': {
+          const confirmed = window.confirm(
+            tRef.current('deleteConfirmOne', { name: getBaseName(action.path) }),
+          )
+          if (!confirmed) break
+          const parent = getDirPath(action.path)
+          const op = action.isDir
+            ? window.aiOffice.deleteFolder(action.path)
+            : window.aiOffice.deleteFiles([action.path])
+          void op.then(() => {
+            loadDirs([parent])
+            setBookmarksRefreshNonce((n) => n + 1)
+            notifyFilesChanged()
+          })
+          break
+        }
+        case 'select-root':
+          onUpdateStateRef.current({ activeRootPath: action.rootPath })
+          if (action.rootPath) loadDirs([action.rootPath])
+          break
+        case 'add-root':
+          void window.aiOffice.addFolderRoot().then((added) => {
+            if (added) {
+              refreshRoots()
+              loadDirs([added.path])
+            }
+          })
+          break
+        case 'remove-root':
+          void window.aiOffice.removeFolderRoot(action.rootPath).then(() => {
+            const cur = stateRef.current
+            if (
+              cur.activeRootPath &&
+              normalizePathKey(cur.activeRootPath) === normalizePathKey(action.rootPath)
+            ) {
+              onUpdateStateRef.current({ activeRootPath: null })
+            }
+            refreshRoots()
+          })
+          break
+        case 'set-sort':
+          onUpdateStateRef.current({ sortMode: action.sortMode })
+          break
+        case 'bookmark-move-group':
+          void window.aiOffice.setStarredGroup([action.path], action.group).then(() => {
+            setBookmarksRefreshNonce((n) => n + 1)
+            notifyFilesChanged()
+          })
+          break
+      }
+    }
+    return window.aiOfficeSidebar?.onMenuAction(handleMenuAction)
+  }, [handleOpenFile, handleExpandDirs, loadDirs, refreshRoots])
+
+  const handleOpenVaultMenu = useCallback((x: number, y: number) => {
+    void window.aiOfficeSidebar?.showVaultMenu({ x, y })
+  }, [])
+
+  const handleOpenHome = useCallback(() => {
+    void window.aiOfficeSidebar?.openHome()
+  }, [])
+
+  const handleOpenSettings = useCallback(() => {
+    void window.aiOfficeSidebar?.openSettings()
+  }, [])
+
+  // Drag resizer clamped to 200..480px, throttled with requestAnimationFrame
+  const handleResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const el = event.currentTarget
+    el.setPointerCapture(event.pointerId)
+    setResizing(true)
+
+    const startX = event.clientX
+    const startWidth = stateRef.current.width
+    let pendingWidth: number | null = null
+    let rafId = 0
+
+    const flushWidth = () => {
+      rafId = 0
+      if (pendingWidth !== null) {
+        onUpdateStateRef.current({ width: pendingWidth })
+        pendingWidth = null
+      }
+    }
+
+    const onMove = (e: PointerEvent) => {
+      const next = clampSidebarWidth(startWidth + (e.clientX - startX))
+      pendingWidth = next
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(flushWidth)
+      }
+    }
+
+    const onEnd = () => {
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerup', onEnd)
+      el.removeEventListener('pointercancel', onEnd)
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      if (pendingWidth !== null) {
+        onUpdateStateRef.current({ width: pendingWidth })
+        pendingWidth = null
+      }
+      setResizing(false)
+    }
+
+    el.addEventListener('pointermove', onMove)
+    el.addEventListener('pointerup', onEnd)
+    el.addEventListener('pointercancel', onEnd)
+  }
+
+  const hasUnseenFilesPulse =
+    externalSync.pulses.length > 0 && (!state.open || state.activePanel !== 'files')
+
+  const clearRenameRequest = useCallback(() => setRenameRequest(null), [])
+  const clearNewFolderRequest = useCallback(() => setNewFolderRequest(null), [])
+  const handleSelectRoot = useCallback((rootPath: string | null) => {
+    onUpdateStateRef.current({ activeRootPath: rootPath })
+  }, [])
+
+  return (
+    <aside className="ws-sidebar" aria-label={t('wsFiles')}>
+      <RibbonBar
+        open={state.open}
+        activePanel={state.activePanel}
+        hasUnseenFilesPulse={hasUnseenFilesPulse}
+        onSelectPanel={handleSelectPanel}
+        onOpenVaultMenu={handleOpenVaultMenu}
+        onOpenHome={handleOpenHome}
+        onOpenSettings={handleOpenSettings}
+      />
+
+      {state.open && (
+        <div className="ws-panel" style={{ width: `${clampSidebarWidth(state.width)}px` }}>
+          {state.activePanel === 'files' && (
+            <FilesPanel
+              roots={roots}
+              activeRootPath={state.activeRootPath}
+              sortMode={state.sortMode}
+              activeFilePath={activeFilePath}
+              pulses={externalSync.pulses}
+              listings={listings}
+              expandedDirs={expandedDirs}
+              onToggleDir={handleToggleDir}
+              onExpandDirs={handleExpandDirs}
+              onCollapseAll={handleCollapseAll}
+              onRefreshDirs={loadDirs}
+              onRefreshRoots={refreshRoots}
+              onOpenFile={handleOpenFile}
+              onOpenVaultMenu={handleOpenVaultMenu}
+              onSelectRoot={handleSelectRoot}
+              renameRequest={renameRequest}
+              onClearRenameRequest={clearRenameRequest}
+              newFolderRequest={newFolderRequest}
+              onClearNewFolderRequest={clearNewFolderRequest}
+            />
+          )}
+
+          {state.activePanel === 'search' && (
+            <SearchPanel
+              roots={roots}
+              activeRootPath={state.activeRootPath}
+              focusNonce={searchFocusNonce}
+              onOpenFile={handleOpenFile}
+              onOpenVaultMenu={handleOpenVaultMenu}
+            />
+          )}
+
+          {state.activePanel === 'bookmarks' && (
+            <BookmarksPanel
+              roots={roots}
+              activeRootPath={state.activeRootPath}
+              activeFilePath={activeFilePath}
+              pulses={externalSync.pulses}
+              refreshNonce={bookmarksRefreshNonce}
+              onOpenFile={handleOpenFile}
+              onOpenVaultMenu={handleOpenVaultMenu}
+            />
+          )}
+
+          {state.activePanel === 'quick' && (
+            <QuickSwitcherPanel
+              roots={roots}
+              activeRootPath={state.activeRootPath}
+              tabs={tabs}
+              listings={listings}
+              focusNonce={quickFocusNonce}
+              onOpenFile={handleOpenFile}
+              onActivateTab={(tabId) => void window.aiOfficeTabs.activate(tabId)}
+              onClose={closeQuickSwitcher}
+              onOpenVaultMenu={handleOpenVaultMenu}
+            />
+          )}
+
+          <div
+            className={`ws-resizer${resizing ? ' is-dragging' : ''}`}
+            role="separator"
+            aria-orientation="vertical"
+            onPointerDown={handleResizePointerDown}
+          />
+        </div>
+      )}
+    </aside>
+  )
+}

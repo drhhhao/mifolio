@@ -95,6 +95,25 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   margin-right: 2px;
 }
 
+.tab-sidebar-toggle-btn {
+  margin-right: 2px;
+}
+
+.tab-sync-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.tab-sync-dot-conflict {
+  background: var(--conflict-primary-bg);
+}
+
+.tab-sync-dot-reloaded {
+  background: var(--sidebar-accent);
+}
+
 /* a full strip scrolls instead of leaving blank space, so this band is the
    one place that always drags the window */
 .tab-bar-drag-gutter {
@@ -357,7 +376,8 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .tab-new-btn,
 .tab-overflow-btn,
-.tab-app-menu-btn {
+.tab-app-menu-btn,
+.tab-sidebar-toggle-btn {
   -webkit-app-region: no-drag;
   position: relative;
   flex-shrink: 0;
@@ -376,7 +396,8 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .tab-new-btn:hover,
 .tab-overflow-btn:hover,
-.tab-app-menu-btn:hover {
+.tab-app-menu-btn:hover,
+.tab-sidebar-toggle-btn:hover {
   background: var(--tab-btn-hover);
   color: var(--tabstrip-text-active);
 }

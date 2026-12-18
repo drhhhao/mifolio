@@ -168,7 +168,19 @@ export function renamedFileName(currentPath: string, typedName: string): string 
   return ext ? `${typedName}.${ext}` : typedName
 }
 
-export function TabBar() {
+interface TabBarProps {
+  sidebarOpen?: boolean
+  onToggleSidebar?: () => void
+  conflictTabIds?: readonly string[]
+  recentlyReloadedTabIds?: readonly string[]
+}
+
+export function TabBar({
+  sidebarOpen = true,
+  onToggleSidebar,
+  conflictTabIds,
+  recentlyReloadedTabIds,
+}: TabBarProps = {}) {
   const { t } = useI18n()
   const [tabs, setTabs] = useState<TabSummary[]>([])
   const stripRef = useRef<HTMLDivElement>(null)
@@ -485,6 +497,25 @@ export function TabBar() {
           </svg>
         </button>
       )}
+      <button
+        type="button"
+        className={`tab-sidebar-toggle-btn${sidebarOpen ? ' is-open' : ''}`}
+        title={t('wsToggleSidebar')}
+        aria-label={t('wsToggleSidebar')}
+        aria-pressed={sidebarOpen}
+        onClick={() => {
+          if (onToggleSidebar) onToggleSidebar()
+          else void window.aiOfficeSidebar?.updateState({ open: !sidebarOpen })
+        }}
+      >
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="1.5" />
+          <path d="M9 4v16" stroke="currentColor" strokeWidth="1.5" />
+          {sidebarOpen && (
+            <rect x="4.5" y="5.5" width="3" height="13" rx="1" fill="currentColor" opacity="0.28" />
+          )}
+        </svg>
+      </button>
       <div
         className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dockX !== null ? 'dock-target' : ''}`}
         ref={stripRef}
@@ -614,6 +645,14 @@ export function TabBar() {
               ) : (
                 <span className="tab-title">{tab.title}</span>
               )}
+              {tab.kind !== 'home' && conflictTabIds?.includes(tab.id) && (
+                <span className="tab-sync-dot tab-sync-dot-conflict" aria-hidden="true" />
+              )}
+              {tab.kind !== 'home' &&
+                !conflictTabIds?.includes(tab.id) &&
+                recentlyReloadedTabIds?.includes(tab.id) && (
+                  <span className="tab-sync-dot tab-sync-dot-reloaded" aria-hidden="true" />
+                )}
               {tab.closable && (
                 <button
                   className="tab-close"

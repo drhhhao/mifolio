@@ -45,6 +45,10 @@ import type {
 import type { FoundSkill, RecommendedSkill } from '../shared/found-skill'
 import type { TabsApi, TabSummary } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
+import { SIDEBAR_CHANNELS, sanitizeSidebarState } from '../shared/sidebar-api'
+import type { SidebarApi, SidebarMenuAction, SidebarShortcutCommand } from '../shared/sidebar-api'
+import { EXTERNAL_SYNC_CHANNELS } from '../shared/external-sync-api'
+import type { ExternalSyncApi, ExternalSyncSnapshot } from '../shared/external-sync-api'
 
 const UI_LANGUAGES: readonly UiLanguage[] = [
   'zh',
@@ -932,6 +936,129 @@ const tabsApi: TabsApi = {
 }
 
 contextBridge.exposeInMainWorld('aiOfficeTabs', tabsApi)
+
+const EMPTY_SYNC_SNAPSHOT: ExternalSyncSnapshot = {
+  activeBanner: null,
+  pulses: [],
+  conflictTabIds: [],
+  recentlyReloadedTabIds: [],
+}
+
+function asExternalSyncSnapshot(result: unknown): ExternalSyncSnapshot {
+  if (
+    result &&
+    typeof result === 'object' &&
+    Array.isArray((result as ExternalSyncSnapshot).pulses)
+  ) {
+    return result as ExternalSyncSnapshot
+  }
+  return EMPTY_SYNC_SNAPSHOT
+}
+
+function normalizeLiveSidebarState(raw: unknown): ReturnType<typeof sanitizeSidebarState> {
+  const sanitized = sanitizeSidebarState(raw)
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    (raw as { activePanel?: unknown }).activePanel === 'quick'
+  ) {
+    sanitized.activePanel = 'quick'
+  }
+  return sanitized
+}
+
+const sidebarApi: SidebarApi = {
+  async getState() {
+    return normalizeLiveSidebarState(await ipcRenderer.invoke(SIDEBAR_CHANNELS.getState))
+  },
+  async updateState(patch) {
+    return normalizeLiveSidebarState(await ipcRenderer.invoke(SIDEBAR_CHANNELS.updateState, patch))
+  },
+  onStateChanged(handler) {
+    const listener = (_event: IpcRendererEvent, state: unknown) =>
+      handler(normalizeLiveSidebarState(state))
+    ipcRenderer.on(SIDEBAR_CHANNELS.stateChanged, listener)
+    return () => ipcRenderer.removeListener(SIDEBAR_CHANNELS.stateChanged, listener)
+  },
+  onShortcut(handler) {
+    const listener = (_event: IpcRendererEvent, cmd: unknown) => {
+      if (cmd === 'toggle-sidebar' || cmd === 'focus-search' || cmd === 'open-quick-switcher') {
+        handler(cmd as SidebarShortcutCommand)
+      }
+    }
+    ipcRenderer.on(SIDEBAR_CHANNELS.shortcut, listener)
+    return () => ipcRenderer.removeListener(SIDEBAR_CHANNELS.shortcut, listener)
+  },
+  onMenuAction(handler) {
+    const listener = (_event: IpcRendererEvent, action: unknown) => {
+      if (
+        action &&
+        typeof action === 'object' &&
+        typeof (action as { type?: unknown }).type === 'string'
+      ) {
+        handler(action as SidebarMenuAction)
+      }
+    }
+    ipcRenderer.on(SIDEBAR_CHANNELS.menuAction, listener)
+    return () => ipcRenderer.removeListener(SIDEBAR_CHANNELS.menuAction, listener)
+  },
+  async showEntryMenu(payload) {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showEntryMenu, payload)
+  },
+  async showVaultMenu(payload) {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultMenu, payload)
+  },
+  async showNewFileMenu(payload) {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showNewFileMenu, payload)
+  },
+  async showSortMenu(payload) {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showSortMenu, payload)
+  },
+  async showBookmarkMenu(payload) {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showBookmarkMenu, payload)
+  },
+  async openSettings() {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.openSettings)
+  },
+  async openHome() {
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.openHome)
+  },
+  async openInNewWindow(filePath) {
+    if (typeof filePath !== 'string' || !filePath) throw new Error('Invalid path.')
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.openInNewWindow, filePath)
+  },
+  setInputFocusLock(locked) {
+    ipcRenderer.send(SIDEBAR_CHANNELS.setInputFocusLock, Boolean(locked))
+  },
+}
+
+contextBridge.exposeInMainWorld('aiOfficeSidebar', sidebarApi)
+
+const externalSyncApi: ExternalSyncApi = {
+  async getSnapshot() {
+    return asExternalSyncSnapshot(await ipcRenderer.invoke(EXTERNAL_SYNC_CHANNELS.getSnapshot))
+  },
+  onSnapshotChanged(handler) {
+    const listener = (_event: IpcRendererEvent, snapshot: unknown) =>
+      handler(asExternalSyncSnapshot(snapshot))
+    ipcRenderer.on(EXTERNAL_SYNC_CHANNELS.snapshotChanged, listener)
+    return () => ipcRenderer.removeListener(EXTERNAL_SYNC_CHANNELS.snapshotChanged, listener)
+  },
+  async reloadTabFromDisk(tabId) {
+    if (typeof tabId !== 'string' || !tabId) return false
+    return (await ipcRenderer.invoke(EXTERNAL_SYNC_CHANNELS.reloadTab, tabId)) === true
+  },
+  async keepTabMine(tabId) {
+    if (typeof tabId !== 'string' || !tabId) return
+    await ipcRenderer.invoke(EXTERNAL_SYNC_CHANNELS.keepMine, tabId)
+  },
+  async acknowledgeFilePulse(filePath) {
+    if (typeof filePath !== 'string' || !filePath) return
+    await ipcRenderer.invoke(EXTERNAL_SYNC_CHANNELS.ackPulse, filePath)
+  },
+}
+
+contextBridge.exposeInMainWorld('aiOfficeExternalSync', externalSyncApi)
 
 // open documents dragged from the OS anywhere over Home or the tab strip
 installDropOpenBridge((target) => {

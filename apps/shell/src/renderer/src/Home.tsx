@@ -776,11 +776,14 @@ function AccountEntry({
   onStatusChange,
   onFileSearchSettingsChange,
   openRequest,
+  headless = false,
 }: {
   onStatusChange?: (status: AccountStatus | null) => void
   onFileSearchSettingsChange?: () => void
   /** a fresh object per request: the home list asks to open the modal on a given block */
   openRequest?: SettingsTarget | null
+  /** omit the bottom-left account button when rendered without Home's sidebar */
+  headless?: boolean
 }) {
   const { t } = useI18n()
   const [status, setStatus] = useState<AccountStatus | null>(null)
@@ -939,7 +942,7 @@ function AccountEntry({
   }, [openRequest, openSettings])
 
   return (
-    <div className="account-entry">
+    <div className={headless ? 'account-entry-headless' : 'account-entry'}>
       {settingsOpen && (
         <SettingsModal
           status={status}
@@ -976,7 +979,7 @@ function AccountEntry({
           }}
         />
       )}
-      {!settingsOpen && waiting && authUrl && (
+      {!headless && !settingsOpen && waiting && authUrl && (
         <div className="login-hint" role="status">
           <button className="login-hint-open" onClick={openLoginUrl}>
             {t('loginOpenShort')}
@@ -1022,83 +1025,85 @@ function AccountEntry({
           </button>
         </div>
       )}
-      <button
-        className="account-btn"
-        onClick={handleClick}
-        aria-haspopup="dialog"
-        aria-expanded={settingsOpen}
-        data-tip={
-          loggedIn
-            ? email || t('loggedInGenspark')
-            : waiting
-              ? t('waitingLogin')
-              : (errorText ?? t('loginGenspark'))
-        }
-        aria-label={t('settings')}
-      >
-        <span
-          className={`account-avatar${loggedIn ? ' logged-in' : ''}${waiting ? ' waiting' : ''}`}
-        >
-          {waiting ? (
-            <svg
-              className="account-spinner"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-            >
-              <circle
-                cx="8"
-                cy="8"
-                r="6"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                fill="none"
-                strokeDasharray="26"
-                strokeDashoffset="18"
-                strokeLinecap="round"
-              />
-            </svg>
-          ) : loggedIn ? (
-            initial
-          ) : (
-            <PersonIcon className="account-avatar-person" />
-          )}
-          {skillUpdate && (
-            <span className="account-badge" role="img" aria-label={t('intgUpdateDue')} />
-          )}
-        </span>
-        <span className="account-text">
-          <span className="account-name">
-            {loggedIn
-              ? email
-                ? email.split('@')[0]
-                : t('loggedIn')
+      {!headless && (
+        <button
+          className="account-btn"
+          onClick={handleClick}
+          aria-haspopup="dialog"
+          aria-expanded={settingsOpen}
+          data-tip={
+            loggedIn
+              ? email || t('loggedInGenspark')
               : waiting
-                ? t('waitingShort')
-                : t('login')}
-          </span>
-          {!loggedIn && !waiting && errorText && (
-            <span className="account-sub error">{errorText}</span>
-          )}
-        </span>
-        <svg
-          className="account-chevron"
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
+                ? t('waitingLogin')
+                : (errorText ?? t('loginGenspark'))
+          }
+          aria-label={t('settings')}
         >
-          <path
-            d="M5 6.2 8 3.4l3 2.8M5 9.8l3 2.8 3-2.8"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+          <span
+            className={`account-avatar${loggedIn ? ' logged-in' : ''}${waiting ? ' waiting' : ''}`}
+          >
+            {waiting ? (
+              <svg
+                className="account-spinner"
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+              >
+                <circle
+                  cx="8"
+                  cy="8"
+                  r="6"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  fill="none"
+                  strokeDasharray="26"
+                  strokeDashoffset="18"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : loggedIn ? (
+              initial
+            ) : (
+              <PersonIcon className="account-avatar-person" />
+            )}
+            {skillUpdate && (
+              <span className="account-badge" role="img" aria-label={t('intgUpdateDue')} />
+            )}
+          </span>
+          <span className="account-text">
+            <span className="account-name">
+              {loggedIn
+                ? email
+                  ? email.split('@')[0]
+                  : t('loggedIn')
+                : waiting
+                  ? t('waitingShort')
+                  : t('login')}
+            </span>
+            {!loggedIn && !waiting && errorText && (
+              <span className="account-sub error">{errorText}</span>
+            )}
+          </span>
+          <svg
+            className="account-chevron"
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M5 6.2 8 3.4l3 2.8M5 9.8l3 2.8 3-2.8"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      )}
     </div>
   )
 }
@@ -1492,7 +1497,7 @@ function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
-export function Home() {
+export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean } = {}) {
   const i18n = useI18n()
   const { t, lang } = i18n
   // ── Paged list state (rows loaded for the current view + filter) ──
@@ -3459,127 +3464,189 @@ export function Home() {
   }
 
   return (
-    <div className="home">
-      <aside
-        className="sidebar"
-        ref={sidebarRef}
-        style={sidebarWidth === null ? undefined : { width: sidebarWidth }}
-      >
-        <div className="sidebar-logo">
-          <img className="logo-lockup" src={logoLockup} alt="GenOffice" />
-        </div>
-        <nav className="sidebar-nav">
-          <button
-            className={`nav-item${activeNav === 'recent' ? ' active' : ''}`}
-            aria-current={activeNav === 'recent' ? 'page' : undefined}
-            onClick={() => changeView('recent')}
+    <div className={`home${hasGlobalSidebar ? ' home-with-global-sidebar' : ''}`}>
+      {!hasGlobalSidebar ? (
+        <>
+          <aside
+            className="sidebar"
+            ref={sidebarRef}
+            style={sidebarWidth === null ? undefined : { width: sidebarWidth }}
           >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.17" />
-              <path
-                d="M8 4.8V8l2.2 1.6"
-                stroke="currentColor"
-                strokeWidth="1.17"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="nav-label">{t('navRecent')}</span>
-            <span className="nav-count">{navCounts.recent}</span>
-          </button>
-          <button
-            className={`nav-item${activeNav === 'starred' ? ' active' : ''}`}
-            aria-current={activeNav === 'starred' ? 'page' : undefined}
-            onClick={() => changeView('starred')}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M8 1.9l1.9 3.85 4.25.62-3.07 3 .72 4.23L8 11.6l-3.8 2 .72-4.23-3.07-3 4.25-.62z"
-                stroke="currentColor"
-                strokeWidth="1.17"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="nav-label">{t('navStarred')}</span>
-            <span className="nav-count">{navCounts.starred}</span>
-          </button>
-          <button
-            className={`nav-item${activeNav === 'ask' ? ' active' : ''}`}
-            aria-current={activeNav === 'ask' ? 'page' : undefined}
-            onClick={() => {
-              setAskMode(true)
-              setSelectedFolder(null)
-              setCloudMode(false)
-              setSelected(new Set())
-              setRowMenu(null)
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M14 10.5c0 .9-.7 1.6-1.6 1.6H5.4L2 14.5V3.6C2 2.7 2.7 2 3.6 2h8.8c.9 0 1.6.7 1.6 1.6z"
-                stroke="currentColor"
-                strokeWidth="1.17"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M5 6.2h6M5 8.6h4"
-                stroke="currentColor"
-                strokeWidth="1.17"
-                strokeLinecap="round"
-              />
-            </svg>
-            <span className="nav-label">{t('navAsk')}</span>
-          </button>
-          {loggedIn && (
+            <div className="sidebar-logo">
+              <img className="logo-lockup" src={logoLockup} alt="GenOffice" />
+            </div>
+            <nav className="sidebar-nav">
+              <button
+                className={`nav-item${activeNav === 'recent' ? ' active' : ''}`}
+                aria-current={activeNav === 'recent' ? 'page' : undefined}
+                onClick={() => changeView('recent')}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.17" />
+                  <path
+                    d="M8 4.8V8l2.2 1.6"
+                    stroke="currentColor"
+                    strokeWidth="1.17"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="nav-label">{t('navRecent')}</span>
+                <span className="nav-count">{navCounts.recent}</span>
+              </button>
+              <button
+                className={`nav-item${activeNav === 'starred' ? ' active' : ''}`}
+                aria-current={activeNav === 'starred' ? 'page' : undefined}
+                onClick={() => changeView('starred')}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 1.9l1.9 3.85 4.25.62-3.07 3 .72 4.23L8 11.6l-3.8 2 .72-4.23-3.07-3 4.25-.62z"
+                    stroke="currentColor"
+                    strokeWidth="1.17"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="nav-label">{t('navStarred')}</span>
+                <span className="nav-count">{navCounts.starred}</span>
+              </button>
+              <button
+                className={`nav-item${activeNav === 'ask' ? ' active' : ''}`}
+                aria-current={activeNav === 'ask' ? 'page' : undefined}
+                onClick={() => {
+                  setAskMode(true)
+                  setSelectedFolder(null)
+                  setCloudMode(false)
+                  setSelected(new Set())
+                  setRowMenu(null)
+                }}
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M14 10.5c0 .9-.7 1.6-1.6 1.6H5.4L2 14.5V3.6C2 2.7 2.7 2 3.6 2h8.8c.9 0 1.6.7 1.6 1.6z"
+                    stroke="currentColor"
+                    strokeWidth="1.17"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M5 6.2h6M5 8.6h4"
+                    stroke="currentColor"
+                    strokeWidth="1.17"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="nav-label">{t('navAsk')}</span>
+              </button>
+              {loggedIn && (
+                <button
+                  className={`nav-item${cloudMode && !selectedFolder ? ' active' : ''}`}
+                  onClick={() => {
+                    setCloudMode(true)
+                    setAskMode(false)
+                    setSelectedFolder(null)
+                    setSelected(new Set())
+                    setRowMenu(null)
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path
+                      d="M8 1.8l1.55 4.65L14.2 8l-4.65 1.55L8 14.2 6.45 9.55 1.8 8l4.65-1.55z"
+                      stroke="currentColor"
+                      strokeWidth="1.17"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="nav-label">{t('navCloud')}</span>
+                  {/* sidebar trailing icons share one spec: 14px box, 24 canvas,
+                      2u stroke (~1.17px), muted ink; ink optically matched
+                      (box/plus 17u = 9.9px, folder 18x15u) */}
+                  <svg
+                    className="nav-external"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M11 3.5H6.5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-5" />
+                    <path d="M14.5 3.5h6v6" />
+                    <path d="m20.5 3.5-8.5 8.5" />
+                  </svg>
+                </button>
+              )}
+            </nav>
+            <div className="sidebar-divider" />
+            {renderFolderPanel()}
+            <AccountEntry
+              onStatusChange={handleAccountStatus}
+              onFileSearchSettingsChange={() => setRerankSettingsTick((n) => n + 1)}
+              openRequest={settingsRequest}
+            />
+          </aside>
+          <div className="sidebar-resizer" onPointerDown={onSidebarResizeStart} />
+        </>
+      ) : (
+        <>
+          <AccountEntry
+            headless
+            onStatusChange={handleAccountStatus}
+            onFileSearchSettingsChange={() => setRerankSettingsTick((n) => n + 1)}
+            openRequest={settingsRequest}
+          />
+          <nav className="home-global-nav" aria-label={t('wsHome')}>
             <button
-              className={`nav-item${cloudMode && !selectedFolder ? ' active' : ''}`}
+              type="button"
+              className={`home-global-nav-pill${activeNav === 'recent' ? ' active' : ''}`}
+              aria-current={activeNav === 'recent' ? 'page' : undefined}
+              onClick={() => changeView('recent')}
+            >
+              <span>{t('navRecent')}</span>
+              <span className="home-global-nav-count">{navCounts.recent}</span>
+            </button>
+            <button
+              type="button"
+              className={`home-global-nav-pill${activeNav === 'starred' ? ' active' : ''}`}
+              aria-current={activeNav === 'starred' ? 'page' : undefined}
+              onClick={() => changeView('starred')}
+            >
+              <span>{t('navStarred')}</span>
+              <span className="home-global-nav-count">{navCounts.starred}</span>
+            </button>
+            <button
+              type="button"
+              className={`home-global-nav-pill${activeNav === 'ask' ? ' active' : ''}`}
+              aria-current={activeNav === 'ask' ? 'page' : undefined}
               onClick={() => {
-                setCloudMode(true)
-                setAskMode(false)
+                setAskMode(true)
                 setSelectedFolder(null)
+                setCloudMode(false)
                 setSelected(new Set())
                 setRowMenu(null)
               }}
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path
-                  d="M8 1.8l1.55 4.65L14.2 8l-4.65 1.55L8 14.2 6.45 9.55 1.8 8l4.65-1.55z"
-                  stroke="currentColor"
-                  strokeWidth="1.17"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className="nav-label">{t('navCloud')}</span>
-              {/* sidebar trailing icons share one spec: 14px box, 24 canvas,
-                  2u stroke (~1.17px), muted ink; ink optically matched
-                  (box/plus 17u = 9.9px, folder 18x15u) */}
-              <svg
-                className="nav-external"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M11 3.5H6.5a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3h11a3 3 0 0 0 3-3v-5" />
-                <path d="M14.5 3.5h6v6" />
-                <path d="m20.5 3.5-8.5 8.5" />
-              </svg>
+              <span>{t('navAsk')}</span>
             </button>
-          )}
-        </nav>
-        <div className="sidebar-divider" />
-        {renderFolderPanel()}
-        <AccountEntry
-          onStatusChange={handleAccountStatus}
-          onFileSearchSettingsChange={() => setRerankSettingsTick((n) => n + 1)}
-          openRequest={settingsRequest}
-        />
-      </aside>
-      <div className="sidebar-resizer" onPointerDown={onSidebarResizeStart} />
+            {loggedIn && (
+              <button
+                type="button"
+                className={`home-global-nav-pill${cloudMode && !selectedFolder ? ' active' : ''}`}
+                onClick={() => {
+                  setCloudMode(true)
+                  setAskMode(false)
+                  setSelectedFolder(null)
+                  setSelected(new Set())
+                  setRowMenu(null)
+                }}
+              >
+                <span>{t('navCloud')}</span>
+              </button>
+            )}
+          </nav>
+        </>
+      )}
       {selectedFolder && rootOf(selectedFolder, roots)?.readable ? (
         renderFolderContent()
       ) : askMode ? (

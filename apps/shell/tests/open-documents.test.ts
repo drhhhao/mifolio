@@ -9,10 +9,21 @@ describe('open-documents registry', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'open-docs-')), 'open-documents.json')
     publishOpenDocuments(path, ['/b.docx', '/a.xlsx', '/b.docx'])
     const registry = JSON.parse(readFileSync(path, 'utf8'))
-    expect(registry).toMatchObject({ pid: process.pid, paths: ['/a.xlsx', '/b.docx'] })
+    expect(registry).toMatchObject({
+      pid: process.pid,
+      paths: ['/a.xlsx', '/b.docx'],
+      hotReloadSupported: true,
+      dirtyPaths: [],
+    })
     expect(typeof registry.updatedAt).toBe('string')
+    publishOpenDocuments(path, ['/b.docx', '/a.xlsx'], ['/b.docx', '/a.xlsx', '/b.docx'])
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({
+      paths: ['/a.xlsx', '/b.docx'],
+      hotReloadSupported: true,
+      dirtyPaths: ['/a.xlsx', '/b.docx'],
+    })
     publishOpenDocuments(path, [])
-    expect(JSON.parse(readFileSync(path, 'utf8')).paths).toEqual([])
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ paths: [], dirtyPaths: [] })
     clearOpenDocuments(path)
     expect(existsSync(path)).toBe(false)
     clearOpenDocuments(path)

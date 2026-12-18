@@ -106,6 +106,60 @@ body.vib .home {
   height: calc(100vh - 40px);
 }
 
+.home.home-with-global-sidebar {
+  flex-direction: column;
+}
+
+.account-entry-headless {
+  display: contents;
+}
+
+.home-global-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 36px 0;
+  background: var(--bg-content);
+  flex-shrink: 0;
+}
+
+.home-global-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.home-global-nav-pill:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.home-global-nav-pill.active {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.home-global-nav-count {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .sidebar {
   display: flex;
   flex-direction: column;

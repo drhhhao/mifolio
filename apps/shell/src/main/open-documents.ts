@@ -15,15 +15,23 @@ export interface OpenDocumentsRegistry {
   pid: number
   updatedAt: string
   paths: string[]
+  hotReloadSupported?: boolean
+  dirtyPaths?: string[]
 }
 
 const reportedWriteErrors = new Set<string>()
 
-export function publishOpenDocuments(path: string, paths: readonly string[]): boolean {
+export function publishOpenDocuments(
+  path: string,
+  paths: readonly string[],
+  dirtyPaths: readonly string[] = [],
+): boolean {
   const registry: OpenDocumentsRegistry = {
     pid: process.pid,
     updatedAt: new Date().toISOString(),
     paths: [...new Set(paths)].sort(),
+    hotReloadSupported: true,
+    dirtyPaths: [...new Set(dirtyPaths)].sort(),
   }
   const tempPath = `${path}.${process.pid}.${randomUUID()}.tmp`
   try {

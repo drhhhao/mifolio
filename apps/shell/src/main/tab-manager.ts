@@ -125,6 +125,9 @@ export class TabManager {
   private spareSheetsView: WebContentsView | null = null
   private spareSheetsAttached = false
   private spareSheetsTimer: ReturnType<typeof setTimeout> | null = null
+  private leftInsetPx: () => number = () => 0
+  private topBannerPx: () => number = () => 0
+  private inputFocusLocked = false
 
   constructor(
     private readonly shellWindow: BrowserWindow,
@@ -227,6 +230,16 @@ export class TabManager {
     return this.untitledTitleFor?.(kind) ?? fallback
   }
 
+  setLayoutInsets(leftInsetPx: () => number, topBannerPx: () => number): void {
+    this.leftInsetPx = leftInsetPx
+    this.topBannerPx = topBannerPx
+    this.layout()
+  }
+
+  setInputFocusLocked(locked: boolean): void {
+    this.inputFocusLocked = locked
+  }
+
   private contentBounds(): Rectangle {
     const { width, height } = this.shellWindow.getContentBounds()
     if (this.htmlFullScreenId !== null && this.htmlFullScreenId === this.activeId) {
@@ -240,7 +253,15 @@ export class TabManager {
     // grows with it — positioning the view at the unscaled constant would paint
     // the document underneath a taller tab strip.
     const strip = tabStripHeight(this.uiScale())
-    return { x: 0, y: strip, width, height: Math.max(0, height - strip) }
+    const left = Math.max(0, Math.min(this.leftInsetPx(), Math.max(0, width - 240)))
+    const banner = Math.max(0, this.topBannerPx())
+    const top = strip + banner
+    return {
+      x: left,
+      y: top,
+      width: Math.max(0, width - left),
+      height: Math.max(0, height - top),
+    }
   }
 
   /** Grow/restore a tab view over the tab strip on request (slides show fullscreen) */
@@ -300,6 +321,67 @@ export class TabManager {
   /** files open in any tab, for the open-documents registry */
   openFilePaths(): string[] {
     return this.tabs.flatMap((t) => (t.filePath ? [t.filePath] : []))
+  }
+
+  /** canonical paths of currently dirty open tabs (sync sources + tracked docs wcIds) */
+  openDirtyFilePathsSync(extraDirtyWcIds?: ReadonlySet<number>): string[] {
+    const out = new Set<string>()
+    for (const tab of this.tabs) {
+      if (!tab.filePath || tab.present) continue
+      const wc = tab.view?.webContents
+      if (!wc || wc.isDestroyed()) continue
+      let dirty = extraDirtyWcIds?.has(wc.id) ?? false
+      if (!dirty) {
+        switch (tab.kind) {
+          case 'sheets':
+            dirty = sheetsPendingEditCount(wc.id) > 0
+            break
+          case 'pdf':
+            dirty = pdfIsDirty(wc.id)
+            break
+          case 'markdown':
+            dirty = markdownIsDirty(wc.id)
+            break
+          case 'html':
+            dirty = htmlIsDirty(wc.id)
+            break
+          case 'whiteboard':
+            dirty = whiteboardIsDirty(wc.id)
+            break
+          case 'slides':
+            dirty = slidesIsDirty(wc.id)
+            break
+        }
+      }
+      if (dirty) out.add(canonicalPath(tab.filePath) ?? tab.filePath)
+    }
+    return [...out]
+  }
+
+  getActiveTab():
+    { id: string; kind: TabKind; filePath?: string; webContentsId?: number } | undefined {
+    const tab = this.tabs.find((t) => t.id === this.activeId)
+    if (!tab) return undefined
+    const wc = tab.view?.webContents
+    return {
+      id: tab.id,
+      kind: tab.kind,
+      ...(tab.filePath ? { filePath: tab.filePath } : {}),
+      ...(wc && !wc.isDestroyed() ? { webContentsId: wc.id } : {}),
+    }
+  }
+
+  findTabByWebContentsId(
+    wcId: number,
+  ): { id: string; kind: TabKind; filePath?: string; webContents?: WebContents } | undefined {
+    const tab = this.tabs.find((t) => t.view?.webContents.id === wcId)
+    if (!tab) return undefined
+    return {
+      id: tab.id,
+      kind: tab.kind,
+      ...(tab.filePath ? { filePath: tab.filePath } : {}),
+      ...(tab.view ? { webContents: tab.view.webContents } : {}),
+    }
   }
 
   list(): TabSummary[] {
@@ -659,6 +741,7 @@ export class TabManager {
    *  (background opens must not steal OS focus); the window's `focus`
    *  handler re-runs it. */
   focusActiveView(): void {
+    if (this.inputFocusLocked) return
     if (this.shellWindow.isDestroyed() || !this.shellWindow.isFocused()) return
     const target = this.tabs.find((t) => t.id === this.activeId)
     if (!target) return
