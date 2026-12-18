@@ -13,11 +13,7 @@ import {
   isLargeDoc,
   refreshBase64Decorations,
 } from '../src/renderer/source/cm-perf'
-import {
-  SourceEditor,
-  type SourceEditorHandle,
-  type SourceRange,
-} from '../src/renderer/source/SourceEditor'
+import { SourceEditor, type SourceEditorHandle } from '../src/renderer/source/SourceEditor'
 import { LocaleProvider, t } from '../src/renderer/i18n/locale'
 import { zh } from '../src/renderer/i18n/app/zh'
 import { en } from '../src/renderer/i18n/app/en'
@@ -275,9 +271,8 @@ describe('HTML source editor performance and correctness', () => {
     expect(foldedRanges(view.state).size).toBe(1)
   })
 
-  it('withholds the text that was selected when the menu opened, even if the document moved', () => {
+  it('leaves the native context menu alone on right-click over a selection', () => {
     const ref = { current: null as SourceEditorHandle | null }
-    const redacted: SourceRange[] = []
     const doc = '<p>secret-token</p>'
     const { container } = mount(
       createElement(SourceEditor, {
@@ -286,20 +281,22 @@ describe('HTML source editor performance and correctness', () => {
         initialText: doc,
         onChange: () => {},
         onCursor: () => {},
-        onRedact: (range: SourceRange) => redacted.push(range),
       }),
     )
     const from = doc.indexOf('secret')
     const to = from + 'secret-token'.length
     act(() => ref.current?.revealRange(from, to, false))
     const host = container.querySelector('.source-editor') as HTMLElement
-    act(() => {
-      host.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 }))
+    const event = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 10,
+      clientY: 10,
     })
     act(() => {
-      ref.current?.applyPatches([{ from: 0, to: 0, text: '<h1>x</h1>' }], false)
+      host.dispatchEvent(event)
     })
-    act(() => (container.querySelector('.source-ctx-item') as HTMLElement).click())
-    expect(redacted).toEqual([{ from, to, text: 'secret-token' }])
+    expect(event.defaultPrevented).toBe(false)
+    expect(container.querySelector('.source-ctx-item')).toBeNull()
   })
 })

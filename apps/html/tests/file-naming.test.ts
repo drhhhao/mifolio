@@ -200,13 +200,14 @@ describe('the save path never asks the model', () => {
     // The region is the save path: it has to be, or the assertions below are
     // about nothing.
     expect(savePath).toContain('window.htmlApi.save(')
-    expect(savePath).toContain('localFileName(')
+    expect(savePath).toContain('derivePageTitleName(')
+    expect(savePath).toContain('deriveAutoFileName(')
     expect(savePath).not.toMatch(/modelSaveAsName|suggestFileName|aiNamingApi/)
   })
 
-  it('reaches the model through one call site, the one the reader triggers', () => {
+  it('never reaches the model from App.tsx when built-in AI is offloaded', () => {
     const src = appSource()
-    expect(src.match(/modelSaveAsName\(/g) ?? []).toHaveLength(1)
+    expect(src.match(/modelSaveAsName\(/g) ?? []).toHaveLength(0)
     expect(src).not.toContain('suggestFileName')
     expect(src).not.toContain('aiNamingApi')
   })

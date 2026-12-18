@@ -1,3 +1,4 @@
+import { BUILTIN_AI_ENABLED } from '@genoffice/electron-utils'
 import { isPlanned, type CommandId } from './commands'
 
 /**
@@ -39,18 +40,35 @@ export interface MenuTop<K extends string = string> {
   readonly items: readonly MenuNode<K>[]
 }
 
-/** drops the commands that are not built yet, and the separators left with nothing between them */
+/** built-in AI menu commands and slots omitted when BUILTIN_AI_ENABLED is false */
+const BUILTIN_AI_COMMANDS = new Set<CommandId>([
+  'toggle-ai',
+  'ai-proofread',
+  'tools-hide-grammar',
+  'tools-thesaurus',
+  'tools-translate-selection',
+  'tools-translate-document',
+  'tools-translation-language',
+])
+const BUILTIN_AI_SLOTS = new Set<MenuSlot>(['name-with-ai'])
+
+const isHiddenCommand = (id: CommandId): boolean =>
+  isPlanned(id) || (!BUILTIN_AI_ENABLED && BUILTIN_AI_COMMANDS.has(id))
+
+/** drops commands that are not built yet (or disabled built-in AI items), and the separators left with nothing between them */
 function withoutPlanned<K extends string>(nodes: readonly MenuNode<K>[]): MenuNode<K>[] {
   const kept: MenuNode<K>[] = []
   for (const node of nodes) {
     if (node === '---') {
       if (kept.length > 0 && kept.at(-1) !== '---') kept.push(node)
     } else if (typeof node === 'string') {
-      if (!isPlanned(node)) kept.push(node)
+      if (!isHiddenCommand(node)) kept.push(node)
     } else if ('submenu' in node) {
       const items = withoutPlanned(node.items)
       if (items.length > 0) kept.push({ ...node, items })
-    } else if (!('cmd' in node) || !isPlanned(node.cmd)) {
+    } else if ('slot' in node) {
+      if (BUILTIN_AI_ENABLED || !BUILTIN_AI_SLOTS.has(node.slot)) kept.push(node)
+    } else if (!('cmd' in node) || !isHiddenCommand(node.cmd)) {
       kept.push(node)
     }
   }

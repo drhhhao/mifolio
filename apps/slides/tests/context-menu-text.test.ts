@@ -78,7 +78,6 @@ describe('text edit context menu', () => {
       t('appCtxFormatTyped', { type: t('paneFormatShape') }),
       '|',
       t('appCtxHyperlink'),
-      t('redactMenuLabel'),
       '|',
       t('ribbonNewComment'),
     ])

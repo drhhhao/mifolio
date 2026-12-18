@@ -1,3 +1,4 @@
+import { BUILTIN_AI_ENABLED } from '@genoffice/electron-utils/builtin-ai'
 import type { CommandId } from './commands'
 
 /**
@@ -47,7 +48,7 @@ export const MENU_LAYOUT = [
       'save',
       'save-as',
       'save-as-template',
-      'name-with-ai',
+      ...(BUILTIN_AI_ENABLED ? (['name-with-ai'] as const) : []),
       {
         submenu: 'menuExport',
         items: ['export-pdf', 'export-images', 'export-images-jpg', 'export-video'],

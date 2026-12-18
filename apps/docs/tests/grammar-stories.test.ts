@@ -294,23 +294,23 @@ describe('the marks of a text box', () => {
   })
 })
 
-describe('Spelling and Grammar with Check grammar on', () => {
-  it('goes from the body to a closed header and a text box, and changes each where it is', async () => {
+describe('Spelling dialog across stories (built-in AI grammar offloaded)', () => {
+  it('walks local misspellings across body, header and text box without calling AI chat', async () => {
     Element.prototype.scrollIntoView = () => {}
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const aiChat = vi.fn()
     Object.assign(window, {
       desktop: {
         onLanguageChanged: () => () => undefined,
-        spellIsMisspelled: () => false,
-        spellSuggestions: () => [],
+        spellIsMisspelled: (w: string) => w === 'helo' || w === 'wrld',
+        spellSuggestions: (w: string) => (w === 'helo' ? ['hello'] : ['world']),
         getAiSettings: async () => ({}),
-        aiChat: ({ system, user }: { system: string; user: string }) => chat(system, user),
+        aiChat,
       },
     })
-    localStorage.setItem(CHECK_GRAMMAR_KEY, '1')
-    const main = body('They is here.')
-    const side = box('So It are.')
-    let value = header('Report: They is late.')
+    const main = body('Say helo here.')
+    const side = box('Box wrld.')
+    let value = header('Report: helo late.')
     let open: HfEditorHandle | null = null
     const log: string[] = []
     const live = () => (open && !open.editor.isDestroyed ? open.editor : null)
@@ -328,12 +328,6 @@ describe('Spelling and Grammar with Check grammar on', () => {
           open?.exit()
         },
         dismissed: () => false,
-        grammar: () =>
-          live()
-            ? grammarState(live()!.state)!.findings
-            : keptStoryGrammar('h1', hfStoryDoc(value)),
-        setGrammar: (found) => setKeptStoryGrammar('h1', found),
-        grammarIgnored: () => keptGrammarIgnored('h1'),
       },
       {
         doc: () => side.state.doc,
@@ -348,9 +342,6 @@ describe('Spelling and Grammar with Check grammar on', () => {
           side.setEditable(false, false)
         },
         dismissed: () => false,
-        grammar: () => grammarState(side.state)!.findings,
-        setGrammar: (found) => setGrammarFindings(side, found),
-        grammarIgnored: () => grammarState(side.state)!.ignored,
       },
     ]
     const container = document.createElement('div')
@@ -374,28 +365,24 @@ describe('Spelling and Grammar with Check grammar on', () => {
       const button = [...container.querySelectorAll('button')].find((b) => b.textContent === label)!
       await act(async () => button.click())
     }
-    await vi.waitFor(() => expect(shown()).toBe('They is'))
-    expect(marks()).toEqual(['They is'])
+    await vi.waitFor(() => expect(shown()).toBe('helo'))
     await press('Change')
-    expect(main.getText()).toBe('They are here.')
+    expect(main.getText()).toBe('Say hello here.')
 
-    await vi.waitFor(() => expect(shown()).toBe('They is'))
+    await vi.waitFor(() => expect(shown()).toBe('helo'))
     expect(log).toEqual(['open header'])
-    expect(marks()).toEqual(['They is'])
-    expect(container.querySelector('.spelling-problem')?.textContent).toBe('agreement')
     await press('Change')
 
-    await vi.waitFor(() => expect(shown()).toBe('It are'))
+    await vi.waitFor(() => expect(shown()).toBe('wrld'))
     expect(log).toEqual(['open header', 'close header', 'enter box'])
-    expect(value.paras?.[0].runs.map((r) => r.text).join('')).toBe('Report: They are late.')
-    expect(marks()).toEqual(['It are'])
+    expect(value.paras?.[0].runs.map((r) => r.text).join('')).toBe('Report: hello late.')
     await press('Ignore Once')
-    expect(side.getText()).toBe('So It are.')
-    expect([...grammarState(side.state)!.ignored]).toHaveLength(1)
+    expect(side.getText()).toBe('Box wrld.')
 
     await vi.waitFor(() => expect(container.querySelector('.spelling-done')).not.toBeNull())
     expect(log).toEqual(['open header', 'close header', 'enter box', 'leave box'])
-    expect(marks()).toEqual([])
+    expect(aiChat).not.toHaveBeenCalled()
+    expect(container.querySelector('input[name="checkGrammar"]')).toBeNull()
     act(() => root.unmount())
   })
 })

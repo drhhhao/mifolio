@@ -60,14 +60,11 @@ import {
   Dropdown,
   ExternalReloadToast,
   ImageViewer,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
   createZoomWheelClassifier,
   useAutoSavePref,
-  useAiSidebarEnabled,
   isCommandKey,
 } from '@genoffice/ui'
-import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
+import { commentAnchors, commentIdsAt } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
   PAGE_FIELD_INSTR,
@@ -114,8 +111,6 @@ import {
 } from './editor/paste-options'
 import { PasteOptionsChip } from './components/PasteOptionsChip'
 import {
-  BLANK_BULLET_NUM_ID,
-  BLANK_ORDERED_NUM_ID,
   DEFAULT_SECTION,
   applyPageNumType,
   customLevelFromNumberingLevel,
@@ -134,7 +129,6 @@ import {
   type PropertyChanges,
   type WriteProtection,
   mergeFieldName,
-  nextNoteId,
   placeholderText,
   type HeaderFooter,
   type HfPictureEdit,
@@ -148,7 +142,6 @@ import {
   type SectionSettings,
   type CitationStyleId,
   type SourceInfo,
-  pendingHeadingLevel,
   pictureWatermarkPreviewImage,
   textWatermarkPreviewImage,
   previewFontSettings,
@@ -179,14 +172,7 @@ import {
   type KinsokuCustom,
   type DrawingGrid,
 } from '@genoffice/docx-engine'
-import type {
-  AiDocContent,
-  AiSettings,
-  MergeDataSource,
-  MergeOutputMode,
-  OpenDocxResult,
-} from '../shared/ipc'
-import { AI_PROVIDERS } from '../shared/ipc'
+import type { AiDocContent, MergeDataSource, MergeOutputMode, OpenDocxResult } from '../shared/ipc'
 import {
   buildMailMergeFiles,
   type MailMergeRequest,
@@ -199,9 +185,6 @@ import {
   saveZoteroAutoRefresh,
   shouldAutoRefresh,
 } from './zotero/auto-refresh'
-import { AiPanel, aiRevisionAuthor } from './ai/AiPanel'
-import type { AiCommentsAccess, AiDocExtras, AiHeaderFooterAccess } from './ai/tools'
-import type { AiStyleInfo } from './ai/style-ops'
 import {
   applyResolvedPageSetup,
   describeSection,
@@ -216,13 +199,8 @@ import {
   rewritePendingSectPrs,
   sectionIndexAtBlock,
 } from './ai/pending-sections'
-import {
-  noteBlockSections,
-  protectedNoteMarkBlock,
-  renumber,
-  type AiNotesAccess,
-} from './ai/note-ops'
-import { applyHfText, hfBlankPara, hfEditText } from './editor/hf-text'
+import { noteBlockSections, renumber } from './ai/note-ops'
+import { hfBlankPara } from './editor/hf-text'
 import {
   insertHfField,
   liveHfFieldOf,
@@ -256,9 +234,6 @@ import { hfVariantHeightsPx, sectionHfHeights } from './hf-heights'
 import { makeGapNotesEl, measureNoteHeightDom, noteRowMetrics } from './editor/note-dom'
 import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteLines } from './note-columns'
 import type { NoteColumnsStats } from './pagination-note-columns'
-import { AiAskPopover } from './components/AiAskPopover'
-import { EDIT_QUEUE_MAX, selectionForAnchor, type DocsEditQueueItem } from './ai/edit-queue'
-import { addQueueAnchor, clearQueueAnchors, removeQueueAnchors } from './editor/ai-queue-anchors'
 import {
   asianCharCount,
   countWords,
@@ -720,9 +695,7 @@ import {
   findRecipient,
   type RecipientQuery,
 } from './mail-merge/recipients'
-import { ribbonLangKey } from './components/translate-langs'
 import { setTranslationLanguage, translationLanguage } from './translate-lang'
-import { redactTextBetween, type RedactableNode } from './ai/redact-view'
 import { parseTabStops, tabStopsAttr } from './components/tab-stops'
 import { MailMergePanel } from './components/MailMergePanel'
 import { MERGE_RANGE_ALL, type MergeRange } from './mail-merge/range'
@@ -795,7 +768,6 @@ import {
 import { ToastHost } from './components/toast'
 import {
   imageSizeOf,
-  AI_REWRITE_ACK_KEY,
   ChartInsertModal,
   LinkInsertModal,
   TableInsertModal,
@@ -820,7 +792,6 @@ import {
   ParagraphDialog,
   type ContextMenuState,
 } from './components/ContextMenu'
-import { RedactDialog } from './editor/RedactDialog'
 import {
   CellMarginsDialog,
   DeleteCellsDialog,
@@ -1041,7 +1012,6 @@ import {
   newFile as newFileImpl,
   printDoc as printDocImpl,
   save as saveImpl,
-  suggestedSaveAsName,
   writeRecoveryCopy as writeRecoveryCopyImpl,
   type FileActionContext,
   type PendingPdfExport,
@@ -1114,7 +1084,6 @@ import {
 } from './numbering-actions'
 import {
   addInk as addInkImpl,
-  addCommentAt as addCommentAtImpl,
   cancelNewComment as cancelNewCommentImpl,
   clearInks as clearInksImpl,
   commentThreadAtCaret as commentThreadAtCaretImpl,
@@ -1298,17 +1267,6 @@ function blockNoteScanRuns(b: Block): NonNullable<Block['runs']> {
   return out
 }
 
-const DEFAULT_SETTINGS: AiSettings = {
-  provider: 'anthropic',
-  providers: Object.fromEntries(
-    AI_PROVIDERS.map((p) => [
-      p.id,
-      { apiKey: '', model: p.defaultModel, baseUrl: p.needsBaseUrl ? '' : undefined },
-    ]),
-  ) as AiSettings['providers'],
-}
-
-/** heading level after a define_style patch: null outlineLevel drops heading status, a number sets it, absent keeps the current */
 /** An encrypted file is not a document yet: the replace guard waits until the
  *  password prompt has decrypted one (submitDocPwd), so a cancelled or wrong
  *  password never saves or discards the document that is still open. */
@@ -1403,19 +1361,10 @@ export function App() {
     errorKey: '' | 'appDocPwdWrong'
   } | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
-  const [settings, setSettings] = useState<AiSettings>(DEFAULT_SETTINGS)
-  const [showAi, setShowAi] = useState(() => aiPanelInitiallyOpen('aidocs.showAi'))
-  // Settings › "show the AI sidebar" off hides the panel and its rail the way Word
-  // treats the Copilot pane: an explicit Ask-AI action (ribbon, context menu,
-  // shortcut, preset) still opens the panel for this document, and closing it
-  // returns to hidden. The dock stays mounted either way, so panel state and
-  // in-flight runs survive; the hook closes it when the switch itself goes off.
-  const aiSidebarEnabled = useAiSidebarEnabled(setShowAi)
+  const showAi = false
   const [spellcheck, setSpellcheck] = useState(spellcheckEnabled)
   const [largeDocSpellOff, setLargeDocSpellOff] = useState(false)
   const spellcheckActive = spellcheck && !largeDocSpellOff
-  /** Increments on every open/new document: AiPanel remounts by key to reset the conversation and history (save path changes don't bump it, so the session continues) */
-  const [aiPanelKey, setAiPanelKey] = useState(0)
   const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   const [ribbonTabRequest, setRibbonTabRequest] = useState<{
     tab: string
@@ -1507,7 +1456,6 @@ export function App() {
   /** a Manual… run is going through the document: the page shows where words would break */
   const [manualHyphenation, setManualHyphenation] = useState(false)
   const [showSpelling, setShowSpelling] = useState(false)
-  const [spellingGrammarAt, setSpellingGrammarAt] = useState<string | null>(null)
   const [hideGrammar, setHideGrammar] = useState(grammarHidden)
   const [hideGrammarDirty, setHideGrammarDirty] = useState(false)
   const manualHyphenationRef = useRef(false)
@@ -1654,15 +1602,6 @@ export function App() {
   const headerAreaView = areaView('header')
   const footerAreaView = areaView('footer')
 
-  /** the AI header/footer tool edits the strip the matching edge area shows */
-  const commitHf = (kind: 'header' | 'footer', next: HeaderFooter, viewOverride?: HfView) => {
-    commitHfAt(
-      kind === 'header' ? 0 : lastSectionIdx,
-      kind,
-      viewOverride ?? (kind === 'header' ? headerAreaView : footerAreaView),
-      next,
-    )
-  }
   /** "Different first page" toggle (ribbon checkbox); page 1's header/footer become the first-page variant, as in Word */
   const toggleTitlePg = (on: boolean) => {
     hfEditorRef.current?.exit()
@@ -2029,21 +1968,6 @@ export function App() {
   const [autoSave, setAutoSave] = useAutoSavePref('aidocs.autoSave', window.desktop)
   // tab closed but this renderer kept alive (shell freeze workaround): go inert
   const [tornDown, setTornDown] = useState(false)
-  const [aiPreset, setAiPreset] = useState<{
-    text: string
-    nonce: number
-    autoRun?: boolean
-  } | null>(null)
-  // selection-scoped AI edit queue (anchors live as editor decorations)
-  const [editQueue, setEditQueue] = useState<DocsEditQueueItem[]>([])
-  const editQueueRef = useRef(editQueue)
-  editQueueRef.current = editQueue
-  const queueSeqRef = useRef(0)
-  // opening/creating a document drops every anchor with setContent; the queue
-  // must not leak the previous file's items (they would sit orphaned at the cap)
-  useEffect(() => {
-    setEditQueue([])
-  }, [aiPanelKey])
   const [docCss, setDocCss] = useState('')
   // Live CJK-ness of the body while editing; overrides docCss's --doc-line-factor
   const [liveDocCjk, setLiveDocCjk] = useState<boolean | null>(null)
@@ -2200,12 +2124,6 @@ export function App() {
   const saveImageAs = useCallback((src: string) => void window.desktop.saveImageAs(src), [])
   const [showFontDialog, setShowFontDialog] = useState(false)
   const [showParaDialog, setShowParaDialog] = useState(false)
-  /** label the reader gives a span they are withholding from the model */
-  const [redactTarget, setRedactTarget] = useState<{
-    from: number
-    to: number
-    seed: string
-  } | null>(null)
   /** Word's table dialogs, shared by the ribbon, the right-click menu and the Table menu */
   const [tableDialog, setTableDialog] = useState<TableDialogKind | null>(null)
   const [tableGridlines, setTableGridlines] = useState(
@@ -2865,24 +2783,16 @@ export function App() {
 
   useEffect(() => {
     void window.desktop.getRecentFiles().then(setRecent)
-    const loadSettings = () => void window.desktop.getAiSettings().then(setSettings)
-    loadSettings()
-    return window.desktop.onAiSettingsChanged?.(loadSettings)
   }, [])
-
-  useEffect(() => {
-    rememberAiPanelOpen('aidocs.showAi', showAi)
-  }, [showAi])
 
   useEffect(() => {
     saveLeftPane(leftPane)
   }, [leftPane])
 
-  // Ignore Once is remembered for the document it was said in
   useEffect(() => {
     if (editor) resetIgnoredGrammar(editor)
     forgetStoryGrammar()
-  }, [editor, aiPanelKey])
+  }, [editor, docVersion])
   useEffect(() => {
     if (editor) setGrammarHiddenEverywhere(hideGrammar)
   }, [editor, hideGrammar])
@@ -3325,9 +3235,7 @@ export function App() {
     setShowPrintDialog,
     setStatus,
     setRecent,
-    setShowAi,
     setDoc,
-    setAiPanelKey,
     setDocCss,
     setDocLoading,
     setReadMode,
@@ -3917,19 +3825,6 @@ export function App() {
     },
     [],
   )
-
-  /**
-   * The reader asked the model for a name on a document that already has one.
-   *
-   * The stem is a proposal for the Save As dialog, never a rename: the dialog
-   * is where the reader confirms, and moving a file that may be open elsewhere
-   * or synced is not ours to do quietly.
-   */
-  const nameWithAi = useCallback(async () => {
-    const proposed = await suggestedSaveAsName(fileCtxRef.current)
-    if (!proposed) return
-    await saveImpl(fileCtxRef.current, true, false, proposed)
-  }, [])
 
   // inserting a section break needs one save for the new section to take effect; the
   // flag is consumed in the render after state commit, guaranteeing the save closure
@@ -5071,36 +4966,6 @@ export function App() {
 
   const cancelNewComment = useCallback(() => cancelNewCommentImpl(reviewCtxRef.current), [])
   const startNewComment = useCallback(() => startNewCommentImpl(reviewCtxRef.current), [])
-  /**
-   * Capture the range now, while the menu still knows what was selected: the
-   * dialog takes seconds to answer and a click elsewhere would otherwise move
-   * the span the reader asked to withhold.
-   */
-  const startRedaction = useCallback(() => {
-    if (!editor) return
-    const { from, to } = editor.state.selection
-    if (from === to) return
-    setRedactTarget({
-      from,
-      to,
-      seed: editor.state.doc.textBetween(from, to, ' ').trim().slice(0, 24),
-    })
-  }, [editor])
-
-  /**
-   * Stop withholding whatever the selection carries.
-   *
-   * The command reads the selection itself and clears the mark across it, so
-   * the same selection the menu decided on is the one that gets cleaned: the
-   * menu closes before this runs, but closing a menu does not move a caret.
-   * No dialog, because there is nothing to ask — the words were never replaced,
-   * so there is no label to revise and nothing to confirm.
-   */
-  const clearRedaction = useCallback(() => {
-    if (!editor) return
-    editor.commands.unsetRedaction()
-  }, [editor])
-
   const submitNewComment = useCallback(
     (text: string, image?: CommentImage) => submitNewCommentImpl(reviewCtxRef.current, text, image),
     [],
@@ -8417,16 +8282,6 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [reviewEntries, selectionHead, activeStoryId],
   )
-  // the AI panel list counts every pending change, untouched by the Show Markup filters
-  const allReviewEntries = useMemo(
-    () => (editor ? buildReviewEntries(editor.state.doc, allRevisions, reviewAuthors) : []),
-    [editor, allRevisions, reviewAuthors],
-  )
-  const activeAllReviewIndex = useMemo(
-    () => allReviewEntries.findIndex(isActiveEntry),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allReviewEntries, selectionHead, activeStoryId],
-  )
   useEffect(() => {
     if (!editor) return
     const refreshSelection = () => {
@@ -8522,19 +8377,6 @@ export function App() {
     // a note's lines are not laid out where they can be measured: one per paragraph
     setStats({ body, notes: { ...notes, pages: 0, lines: notes.paragraphs } })
   }, [documentStats, footnotes, endnotes])
-
-  // Review > Editor, the Tools menu and Word's F7 all run the same AI proofread
-  // behind the one-time whole-document-rewrite acknowledgement
-  const runAiProofread = useCallback(() => {
-    if (
-      localStorage.getItem(AI_REWRITE_ACK_KEY) !== '1' &&
-      !window.confirm(t('ribbonAiRewriteConfirm'))
-    )
-      return
-    localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
-    setShowAi(true)
-    setAiPreset({ text: t('ribbonEditorPrompt'), nonce: Date.now(), autoRun: true })
-  }, [])
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value
@@ -8890,11 +8732,6 @@ export function App() {
           runCommand('insert-field', instr)
         }
       }
-      // Proofread F7; on the Mac F7 is Spelling and Grammar, as in Word
-      if (!IS_MAC && e.key === 'F7' && !e.shiftKey && doc) {
-        e.preventDefault()
-        runCommand('ai-proofread')
-      }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -8975,17 +8812,6 @@ export function App() {
     setMathLimits(next)
     refreshLimitDefaults(editor)
   }
-  /** the selected text; `orCaretWord` lets a bare caret stand for the word it is in, as Word's Thesaurus reads it */
-  const selectedProjection = (orCaretWord = false): string => {
-    const target = getActiveSubEditor() ?? editor
-    const range = !target?.state.selection.empty
-      ? target?.state.selection
-      : orCaretWord
-        ? wordRangeAtCaret(target)
-        : null
-    if (!target || !range) return ''
-    return redactTextBetween(target.getJSON() as RedactableNode, range.from, range.to, ' ').trim()
-  }
   commandHostRef.current = {
     editor,
     hasDoc: Boolean(doc),
@@ -8998,7 +8824,7 @@ export function App() {
     save: (saveAs) => void save(saveAs),
     newFromTemplate: () => setShowTemplateGallery(true),
     saveAsTemplate: () => void saveAsTemplateImpl(fileCtxRef.current),
-    nameWithAi: () => void nameWithAi(),
+    nameWithAi: () => {},
     exportPdf: () => void exportPdf(),
     exportHtml: () => void exportHtml(),
     exportMarkdown: () => void exportMarkdown(),
@@ -9007,7 +8833,7 @@ export function App() {
     stepZoom: (dir) => setZoom((z) => stepDocsZoom(z, dir)),
     setZoom: (pct) => setZoom(clampDocsZoom(pct)),
     zoomFit,
-    toggleAi: () => setShowAi((v) => !v),
+    toggleAi: () => {},
     toggleDark: () => updateDarkPage(!darkPageRef.current),
     toggleMarks: () => setShowMarks((v) => !v),
     toggleStylesPane: () => setShowStylesPane((v) => !v),
@@ -9097,53 +8923,15 @@ export function App() {
       if (editor && info)
         applyGalleryStyle(editor, getActiveSubEditor(), info, styles, formatState.charStyleId)
     },
-    aiPreset: (text) => {
-      setShowAi(true)
-      setAiPreset({ text, nonce: Date.now(), autoRun: true })
-    },
+    aiPreset: () => {},
     applyHeadingLevel: (level) => {
       if (editor) applyParagraphStyle(editor, level ? `h${level}` : 'p', ribbonStylesRef.current)
     },
-    checkSpelling: (grammarAt) => {
-      setSpellingGrammarAt(grammarAt ?? null)
+    checkSpelling: () => {
       setShowSpelling(true)
     },
-    thesaurus: () => {
-      // a word or a short phrase, as on the right-click menu; the model reads the projection
-      const text = selectedProjection(true)
-      if (!text || text.length > 20) return setStatus(t('appThesaurusSelect'))
-      setShowAi(true)
-      setAiPreset({ text: t('appSynonymsPrompt', { text }), nonce: Date.now(), autoRun: true })
-    },
-    translate: (scope) => {
-      const langName = t(ribbonLangKey(translationLanguage(lang)))
-      if (scope === 'selection') {
-        // the passage goes in the request, as on the right-click menu, so a text box's is found;
-        // a bare caret stands for the word it is in there too
-        const text = selectedProjection(true)
-        if (!text) return setStatus(t('appTranslateSelect'))
-        setShowAi(true)
-        setAiPreset({
-          text: t('appTranslateSelectionPrompt', { lang: langName, text }),
-          nonce: Date.now(),
-          autoRun: true,
-        })
-        return
-      }
-      // a whole-document rewrite asks once, as the ribbon's Translate does
-      if (
-        localStorage.getItem(AI_REWRITE_ACK_KEY) !== '1' &&
-        !window.confirm(t('ribbonAiRewriteConfirm'))
-      )
-        return
-      localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
-      setShowAi(true)
-      setAiPreset({
-        text: t('ribbonTranslatePrompt', { lang: langName }),
-        nonce: Date.now(),
-        autoRun: true,
-      })
-    },
+    thesaurus: () => {},
+    translate: () => {},
     pickMergeDataSource: () => void pickMergeDataSource(),
     toggleMergePreview: () => setMergePreviewOn((on) => !on),
     hasMergeSource: Boolean(mergeSource),
@@ -9641,7 +9429,7 @@ export function App() {
       startNewComment()
     },
     wordCount: openStats,
-    aiProofread: runAiProofread,
+    aiProofread: () => {},
     toggleTableGridlines,
     tableSectionWidthPx,
     notInTable: () => showToast(t('ribbonNotInTable'), 'error'),
@@ -10522,166 +10310,7 @@ export function App() {
   }, [ribbonStyles, liveDocDefaults, gridBasePt])
 
   /** every function prop of the memoized Ribbon, with stable identities (dispatches into the latest render's closures) */
-  // ---- selection-scoped AI edit queue ----
-  const getQueueItem = useCallback(
-    (qid: string) => editQueueRef.current.find((item) => item.qid === qid),
-    [],
-  )
-  const queueAdd = (instruction: string): void => {
-    const { from, to, empty } = editor.state.selection
-    if (empty || editQueueRef.current.length >= EDIT_QUEUE_MAX) return
-    const qid = `q${++queueSeqRef.current}`
-    addQueueAnchor(editor, qid, from, to)
-    const capturedText = editor.state.doc
-      .textBetween(from, to, ' ', ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 80)
-    setEditQueue((queue) => [...queue, { qid, instruction, capturedText }])
-  }
-  const queueUpdate = (qid: string, instruction: string): void =>
-    setEditQueue((queue) => queue.map((i) => (i.qid === qid ? { ...i, instruction } : i)))
-  const queueRemove = (qid: string): void => {
-    removeQueueAnchors(editor, [qid])
-    setEditQueue((queue) => queue.filter((i) => i.qid !== qid))
-  }
-  const queueClear = (): void => {
-    clearQueueAnchors(editor)
-    setEditQueue([])
-  }
-  /** a submission hands its items to the run and drops them from the queue */
-  const queueConsume = (qids: string[]): void => {
-    removeQueueAnchors(editor, qids)
-    setEditQueue((queue) => queue.filter((i) => !qids.includes(i.qid)))
-  }
-  const queueFocus = (qid: string): void => {
-    const selection = selectionForAnchor(editor, qid)
-    if (!selection) return
-    editor.view.dispatch(editor.state.tr.setSelection(selection).scrollIntoView())
-    editor.view.focus()
-  }
-  const askSendNow = (text: string): void => {
-    setShowAi(true)
-    setAiPreset({ text, nonce: Date.now(), autoRun: true })
-  }
-
-  // AI comment tools run the same review-actions code paths as the comments pane
-  const aiCommentsAccess = useMemo<AiCommentsAccess>(
-    () => ({
-      list: () => reviewCtxRef.current.comments,
-      reply: (parentId, text) =>
-        replyToCommentImpl(reviewCtxRef.current, parentId, text, aiRevisionAuthor()),
-      resolve: (id) => {
-        const ctx = reviewCtxRef.current
-        if (!ctx.comments.some((c) => c.id === id)) return false
-        resolveCommentImpl(ctx, id, true)
-        return true
-      },
-      add: (range, text, meta) =>
-        addCommentAtImpl(
-          reviewCtxRef.current,
-          range,
-          text,
-          meta.author ?? aiRevisionAuthor(),
-          meta.initials,
-        ),
-      remove: (id) => {
-        const ctx = reviewCtxRef.current
-        if (!ctx.comments.some((c) => c.id === id)) return false
-        deleteCommentImpl(ctx, id)
-        return true
-      },
-    }),
-    [],
-  )
-
-  // AI note tools: the lists mirror this render's writes so two inserts in one
-  // agent batch mint distinct ids before React state catches up
-  const aiNotesMirror = useRef<Record<'footnote' | 'endnote', NoteInfo[] | null>>({
-    footnote: null,
-    endnote: null,
-  })
-  useEffect(() => {
-    aiNotesMirror.current = { footnote: null, endnote: null }
-  }, [footnotes, endnotes])
-  const aiNotesAccess = useMemo<AiNotesAccess>(() => {
-    const list = (kind: 'footnote' | 'endnote') =>
-      aiNotesMirror.current[kind] ??
-      (kind === 'footnote' ? reviewCtxRef.current.footnotes : reviewCtxRef.current.endnotes)
-    const commit = (kind: 'footnote' | 'endnote', next: NoteInfo[]) => {
-      aiNotesMirror.current[kind] = next
-      ;(kind === 'footnote' ? reviewCtxRef.current.setFootnotes : reviewCtxRef.current.setEndnotes)(
-        next,
-      )
-      reviewCtxRef.current.setNotesDirty(true)
-    }
-    return {
-      list,
-      add: (kind, text) => {
-        const id = nextNoteId(list(kind))
-        commit(kind, [...list(kind), { id, text, created: true }])
-        return id
-      },
-      remove: (kind, id) => {
-        const current = list(kind)
-        if (!current.some((n) => n.id === id)) return false
-        commit(
-          kind,
-          current.filter((n) => n.id !== id),
-        )
-        return true
-      },
-      replace: (kind, id, next) => {
-        const current = list(kind)
-        if (!current.some((n) => n.id === id)) return false
-        commit(
-          kind,
-          current.map((n) => (n.id === id ? next : n)),
-        )
-        return true
-      },
-      protectedMarkBlock: (kind, id) => {
-        const { editor, doc } = reviewCtxRef.current
-        if (!editor || !doc) return null
-        return protectedNoteMarkBlock(
-          editor.state.doc,
-          (block) =>
-            typeof block.attrs.genXml === 'string'
-              ? block.attrs.genXml
-              : typeof block.attrs.docxIndex === 'number'
-                ? (doc.parsed.blocks[block.attrs.docxIndex]?.originalXml ?? '')
-                : '',
-          kind,
-          id,
-        )
-      },
-    }
-  }, [])
-
-  // AI header/footer tool: reads the live HF state and writes through the same
-  // commit path as on-canvas editing (variant routing, per-section edits, dirty flags).
-  // The overlay mirrors this render's AI writes: an agent batch runs several tools
-  // between renders, so a read right after a set must not see the pre-write state
-  // (same pitfall as the comments id-minting ref mirror). Recreated per render,
-  // by which time React state has caught up.
-  const aiHfCtx = {
-    overlay: new Map<string, HeaderFooter>(),
-    valueOf(kind: 'header' | 'footer', view: HfView): HeaderFooter | null {
-      const pending = this.overlay.get(`${kind}:${view}`)
-      if (pending) return pending
-      return hfValueAt(kind === 'header' ? 0 : lastSectionIdx, kind, view)
-    },
-    commit: commitHf,
-    titlePg,
-    evenOddHf,
-    multiHf,
-    locked: isProtected || readMode,
-  }
-  const aiHfCtxRef = useRef(aiHfCtx)
-  aiHfCtxRef.current = aiHfCtx
-  // AI style / watermark tools read and write the same pending stores the save path drains.
-  // The upserts ref mirrors the state synchronously: an agent turn runs several style tools
-  // between renders, so a define_style followed by applyStyle must see the pending entry.
+  // style / watermark state mirrored in a ref for synchronous style upserts
   const aiStyleUpsertsRef = useRef(styleUpserts)
   aiStyleUpsertsRef.current = styleUpserts
   /** queue a style definition for the next save; shared by the AI tools and the Styles pane */
@@ -10943,109 +10572,6 @@ export function App() {
         : null,
     [doc, styleUpserts, defaultFonts, themeEdit, customSets],
   )
-  const aiDocExtras = useMemo<AiDocExtras>(
-    () => ({
-      styles: {
-        list: () => {
-          const ctx = fileCtxRef.current
-          const out = new Map<string, AiStyleInfo>()
-          for (const s of ctx.doc?.parsed.styles.values() ?? []) {
-            if (s.linkedCharShell) continue
-            out.set(s.styleId, {
-              styleId: s.styleId,
-              name: s.name,
-              type: s.type,
-              ...(s.basedOn ? { basedOn: s.basedOn } : {}),
-              ...(s.headingLevel ? { headingLevel: s.headingLevel } : {}),
-            })
-          }
-          const upserts = aiStyleUpsertsRef.current
-          const parsed = (id: string) => ctx.doc?.parsed.styles.get(id)
-          for (const up of Object.values(upserts)) {
-            if (up.remove) {
-              out.delete(up.styleId)
-              continue
-            }
-            const cur = out.get(up.styleId)
-            const headingLevel = pendingHeadingLevel(up.styleId, (id) => upserts[id], parsed)
-            out.set(up.styleId, {
-              styleId: up.styleId,
-              name: up.name ?? cur?.name ?? up.styleId,
-              type: cur?.type ?? up.type ?? 'paragraph',
-              ...(up.basedOn === undefined
-                ? cur?.basedOn
-                  ? { basedOn: cur.basedOn }
-                  : {}
-                : up.basedOn
-                  ? { basedOn: up.basedOn }
-                  : {}),
-              ...(headingLevel ? { headingLevel } : {}),
-              pending: true,
-            })
-          }
-          return [...out.values()]
-        },
-        upsert: upsertStyleDef,
-      },
-      watermark: {
-        current: () => fileCtxRef.current.watermark,
-        set: (spec) => {
-          if (!fileCtxRef.current.doc) return 'no document is open'
-          applyWatermark(spec)
-          return null
-        },
-      },
-      revisionsLocked: isProtected || trackChangesForced,
-      storyRevisions: {
-        list: () => storyRevisionsRef.current,
-        apply: (targets, mode, all) => applyStoryRevisionsRef.current(targets, mode, all),
-      },
-    }),
-    [upsertStyleDef, applyWatermark, isProtected, trackChangesForced],
-  )
-
-  const aiHfAccess = useMemo<AiHeaderFooterAccess>(
-    () => ({
-      read: () => {
-        const ctx = aiHfCtxRef.current
-        const textOf = (kind: 'header' | 'footer', view: HfView) => {
-          const value = ctx.valueOf(kind, view)
-          return value ? hfEditText(value) : ''
-        }
-        return {
-          header: textOf('header', 'default'),
-          footer: textOf('footer', 'default'),
-          headerFirst: ctx.titlePg ? textOf('header', 'first') : null,
-          footerFirst: ctx.titlePg ? textOf('footer', 'first') : null,
-          headerEven: ctx.evenOddHf ? textOf('header', 'even') : null,
-          footerEven: ctx.evenOddHf ? textOf('footer', 'even') : null,
-          titlePg: ctx.titlePg,
-          evenOddHf: ctx.evenOddHf,
-          multiSection: ctx.multiHf,
-        }
-      },
-      set: (kind, view, text) => {
-        const ctx = aiHfCtxRef.current
-        if (ctx.locked) return 'the document is read-only; headers/footers cannot be edited'
-        if (view === 'first' && !ctx.titlePg) {
-          setTitlePg(true)
-          setTitlePgDirty(true)
-          ctx.titlePg = true
-        }
-        if (view === 'even' && !ctx.evenOddHf) {
-          setEvenOddHf(true)
-          setEvenOddHfDirty(true)
-          ctx.evenOddHf = true
-        }
-        const next = applyHfText(ctx.valueOf(kind, view), text)
-        ctx.commit(kind, next, view)
-        ctx.overlay.set(`${kind}:${view}`, next)
-        return null
-      },
-    }),
-    [],
-  )
-
   // AI page-setup tool: reads the live section list (block ranges in PM
   // indexes) and writes through the Layout tab's paths. The mirror lets a
   // batch of tool calls between renders see its own writes: `sections` as they
@@ -11364,7 +10890,6 @@ export function App() {
     onOpen: () => void openFile(),
     onSave: () => void save(false),
     onSaveAs: () => void save(true),
-    onNameWithAi: () => void nameWithAi(),
     onSection: (next: SectionSettings) => {
       armPageSetupUndo()
       // layout applies to the cursor's section; the final section's sectPr goes through SaveOptions.section (also drives canvas geometry)
@@ -12430,55 +11955,6 @@ export function App() {
       />
 
       <div className="app-main">
-        {doc && (
-          <div
-            className={`ai-dock${showAi ? '' : ' collapsed'}${
-              !aiSidebarEnabled && !showAi ? ' ai-dock-off' : ''
-            }`}
-          >
-            {/* always mounted: collapse must not drop state or in-flight runs */}
-            <AiPanel
-              key={aiPanelKey}
-              editor={editor}
-              blocks={doc.parsed.blocks}
-              settings={settings}
-              docEmpty={wordCount === 0}
-              numIdFallback={
-                doc.isBlank ? { bullet: BLANK_BULLET_NUM_ID, ordered: BLANK_ORDERED_NUM_ID } : null
-              }
-              preset={aiPreset}
-              open={showAi}
-              hideRail={!aiSidebarEnabled}
-              onExpand={() => setShowAi(true)}
-              onCollapse={() => setShowAi(false)}
-              filePath={doc?.filePath ?? null}
-              editQueue={editQueue}
-              onQueueEditInstruction={queueUpdate}
-              onQueueRemove={queueRemove}
-              onQueueClear={queueClear}
-              onQueueFocus={queueFocus}
-              onQueueConsume={queueConsume}
-              commentsAccess={aiCommentsAccess}
-              hfAccess={aiHfAccess}
-              pageSetupAccess={aiPageSetupAccess}
-              docExtras={aiDocExtras}
-              notesAccess={aiNotesAccess}
-              trackChanges={trackChanges}
-              trackChangesLocked={isProtected || trackChangesForced}
-              onTrackChangesToggle={() => setTrackChanges((v) => !v)}
-              revisionCount={revisionCount}
-              onRevisions={(action) => {
-                if (!isProtected && !trackChangesForced) handleRevision(action, 'all')
-              }}
-              reviewEntries={allReviewEntries}
-              activeReviewIndex={activeAllReviewIndex}
-              onRevisionSelect={showRevision}
-              onRevisionRange={(action, rev) => {
-                if (!isProtected && !trackChangesForced) handleRevisionRange(action, rev)
-              }}
-            />
-          </div>
-        )}
         <div className="app-content">
           <div className={workspaceClass}>
             {doc && showFind && (
@@ -12510,17 +11986,6 @@ export function App() {
                 tabRequest={navTabRequest}
                 onTabRequestDone={clearNavTabRequest}
                 onTabChange={setNavTab}
-              />
-            )}
-            {doc && (
-              <AiAskPopover
-                editor={editor}
-                queueFull={editQueue.length >= EDIT_QUEUE_MAX}
-                getItem={getQueueItem}
-                onSendNow={askSendNow}
-                onQueueAdd={queueAdd}
-                onQueueUpdate={queueUpdate}
-                onQueueRemove={queueRemove}
               />
             )}
             {doc && <PasteOptionsChip editor={editor} />}
@@ -13986,8 +13451,6 @@ export function App() {
           menu={ctxMenu}
           onClose={() => setCtxMenu(null)}
           onCommand={runCommand}
-          onRedact={startRedaction}
-          onUnredact={clearRedaction}
           onViewImage={setViewImage}
           onSaveImageAs={saveImageAs}
           onRestartNumbering={restartNumbering}
@@ -14077,23 +13540,6 @@ export function App() {
               pPr,
             })
             setStatus(t('appParaDefaultDone'))
-          }}
-        />
-      )}
-      {doc && redactTarget && (
-        <RedactDialog
-          seed={redactTarget.seed}
-          onCancel={() => setRedactTarget(null)}
-          onSubmit={(label) => {
-            // re-assert the captured range: the command marks the selection,
-            // and the reader may have clicked somewhere while deciding
-            if (editor)
-              editor
-                .chain()
-                .setTextSelection({ from: redactTarget.from, to: redactTarget.to })
-                .setRedaction(label)
-                .run()
-            setRedactTarget(null)
           }}
         />
       )}
@@ -14407,7 +13853,6 @@ export function App() {
         <SpellingDialog
           editor={editor}
           stories={proofStories}
-          grammarAt={spellingGrammarAt}
           onClose={() => setShowSpelling(false)}
         />
       )}

@@ -138,23 +138,20 @@ describe('saving never asks the model', () => {
   })
 })
 
-describe('the reader asks for a name, and the answer goes to the Save As dialog', () => {
-  it('asks the model once and prefills the dialog', async () => {
+describe('nameWithAi is a no-op when built-in AI is offloaded', () => {
+  it('does not call the model or open Save As', async () => {
     await nameWithAi(() => ctxWith({ path: '/tmp/deck.pptx' }))
 
-    expect(suggestFileName).toHaveBeenCalledTimes(1)
-    // the answer goes into the Save As dialog, not onto the file behind the
-    // reader's back
-    expect(slidesApi.saveAs).toHaveBeenCalledWith(`${MODEL_NAME}.pptx`)
+    expect(suggestFileName).not.toHaveBeenCalled()
+    expect(slidesApi.saveAs).not.toHaveBeenCalled()
     expect(slidesApi.save).not.toHaveBeenCalled()
   })
 
-  it('asks from the projected text, so a withheld value cannot reach the name', async () => {
+  it('does not call the model for a redacted deck either', async () => {
     await nameWithAi(() => ctxWith({ path: '/tmp/deck.pptx', slides: redactedDeck() }))
 
-    const input = suggestFileName.mock.calls[0]![0] as NamingInput
-    expect(input.content).not.toContain(SECRET)
-    expect(input.content).toContain(LABEL)
+    expect(suggestFileName).not.toHaveBeenCalled()
+    expect(slidesApi.saveAs).not.toHaveBeenCalled()
   })
 
   it('leaves the dialog on the current name when the model declines', async () => {

@@ -5,9 +5,6 @@ import { Editor } from '@tiptap/core'
 import { buildExtensions } from '../src/renderer/editor/extensions'
 import { Ribbon } from '../src/renderer/components/Ribbon'
 
-// The assistant is unrelated to the formatting buttons under test.
-vi.mock('../src/renderer/ai/AiPanel', () => ({ GensparkMark: () => null }))
-
 beforeEach(() => vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true))
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -39,22 +36,29 @@ function renderRibbon(sourceMode: boolean, sourceViewOpen = false) {
         dirty: false,
         onSave: vi.fn(),
         onSaveAs: vi.fn(),
-        onNameWithAi: vi.fn(),
         onFind: vi.fn(),
         autoSave: false,
         onToggleAutoSave: vi.fn(),
         imageEnabled: true,
         onInsertImage: vi.fn(),
+        onImageHost: vi.fn(),
         frontmatterOpen: false,
         onToggleFrontmatter: vi.fn(),
         outlineOpen: false,
         onToggleOutline: vi.fn(),
         hasOutline: false,
+        backlinksOpen: false,
+        tagsOpen: false,
+        onToggleTags: vi.fn(),
+        onToggleBacklinks: vi.fn(),
+        onOpenGraph: vi.fn(),
+        onCopyBlockLink: vi.fn(),
         spellcheck: true,
         onToggleSpellcheck: vi.fn(),
-        aiOpen: false,
-        onToggleAi: vi.fn(),
-        onAiPreset: vi.fn(),
+        mdTheme: 'default',
+        onMarkdownTheme: vi.fn(),
+        mdPageSize: 'auto',
+        onMarkdownPageSize: vi.fn(),
         sourceMode,
         sourceViewOpen,
         onToggleSource: vi.fn(),
@@ -94,14 +98,14 @@ describe('Ribbon source mode', () => {
     const markdown = counts(renderRibbon(false))
     expect(markdown.styleDropdown).toBe(1)
     expect(source.styleDropdown).toBe(0)
-    // 14 block-formatting controls, plus this PR's withhold toggle, plus the
-    // markdown-only source-view toggle (absent for a .txt/.json, which has no
-    // use for it), plus the image-host button, which is not a formatting
-    // control and so renders in either mode, plus the paper-theme picker and
-    // the backlinks and graph buttons, which are markdown-only views like the
-    // source-view toggle, plus the copy-block-link button beside the link one,
-    // plus the page-size picker beside the theme picker.
-    expect(markdown.iconButtons).toBe(24)
+    // 14 block-formatting controls, plus the markdown-only source-view toggle
+    // (absent for a .txt/.json, which has no use for it), plus the image-host
+    // button, which is not a formatting control and so renders in either mode,
+    // plus the paper-theme picker and the backlinks and graph buttons, which
+    // are markdown-only views like the source-view toggle, plus the
+    // copy-block-link button beside the link one, plus the page-size picker
+    // beside the theme picker.
+    expect(markdown.iconButtons).toBe(23)
     // source mode keeps exactly three: the spellcheck toggle (the withhold
     // toggle gates the block editor's marks, which source mode does not carry),
     // the paper-theme picker and the page-size picker, both disabled there
@@ -115,9 +119,8 @@ describe('Ribbon source mode', () => {
 
   it('keeps the actions that still apply to source text', () => {
     const container = renderRibbon(true)
-    // the quick-access row is untouched: save, save-as, name-with-ai, undo,
-    // redo, find
-    expect(container.querySelectorAll('.ribbon-tabs .qa-btn').length).toBe(6)
+    // the quick-access row keeps: save, save-as, undo, redo, find
+    expect(container.querySelectorAll('.ribbon-tabs .qa-btn').length).toBe(5)
     expect(container.querySelector('.autosave-toggle')).not.toBeNull()
   })
 
@@ -161,10 +164,9 @@ describe('Ribbon source mode', () => {
   it('shows the formatting controls again for a markdown file', () => {
     const { styleDropdown, iconButtons } = counts(renderRibbon(false))
     expect(styleDropdown).toBe(1)
-    // The same 24 as the markdown document above: the source-view toggle, the
-    // withhold toggle, the image-host button, the paper-theme picker, the
-    // page-size picker beside it and the backlinks and graph buttons are all
-    // present for a markdown file
-    expect(iconButtons).toBe(24)
+    // The same 23 as the markdown document above: the source-view toggle, the
+    // image-host button, the paper-theme picker, the page-size picker beside
+    // it and the backlinks and graph buttons are all present for a markdown file
+    expect(iconButtons).toBe(23)
   })
 })

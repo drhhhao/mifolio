@@ -36,7 +36,6 @@ import {
   dialog,
   ipcMain,
   nativeImage,
-  net,
   screen,
   session,
   shell,
@@ -45,13 +44,11 @@ import {
 import {
   isUnderExcludedFolder,
   readExcludedFolders,
-  abortOnDestroyed,
   appMenuLabels,
   appMenuTemplate,
   buildPrintableHtml,
   configuredDefaultSaveDir,
   contextMenuLabels,
-  fetchRemoteImage,
   installContextMenu,
   setContextMenuInterceptor,
   installNavigationGuard,
@@ -73,16 +70,14 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-  MAX_REMOTE_IMAGE_BYTES,
-  readBodyCapped,
   writeJsonAtomic,
-  restrictFileToOwner,
   isBesideDocument,
   sharedPathGrants,
   recoveryCopyDiskNewer,
   readLegacyImportSkip,
   writeLegacyImportSkip,
   tileWindows,
+  BUILTIN_AI_ENABLED,
 } from '@genoffice/electron-utils'
 import {
   createDocumentDiskWatcher,
@@ -101,7 +96,6 @@ import {
   familyVerticalMetrics,
 } from '@genoffice/font-metrics'
 import { createI18n, getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
-import { ProjectStore } from '@genoffice/project-store'
 import type {
   IpcMainInvokeEvent,
   MenuItem,
@@ -116,51 +110,6 @@ import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import { convertOdtToDocx } from '../../../../packages/odf2ooxml/src'
 import { convertHwpToDocx } from '../../../../packages/hwp2docx/src'
-import {
-  AiCreditsError,
-  AiTimeoutError,
-  isAiNetworkError,
-  isAiOverloadedError,
-  isAiRegionBlockedError,
-  chatForProvider,
-  defaultAiSettings,
-  activeProvider,
-  testMediaProvider,
-  type AiMediaProviderConfig,
-  type AiMediaProviderId,
-  type AiSearchProviderId,
-  resolveAiSettings,
-  maxOutputTokensOf,
-  sanitizeAiSettings,
-  sanitizeCliPath,
-  setAiUserAgent,
-  setRescueFetch,
-  resolveProfileCredential,
-  streamForProvider,
-  type AiChatRequest,
-  type AiSettings,
-  type AiStreamChunk,
-  type AiStreamRequest,
-  type GenSparkAccountStatus,
-  type LegacyAiSettings,
-} from '@genoffice/ai-provider'
-import { listCodexModels, shutdownCodexAppServers } from '@genoffice/ai-provider/codex-app-server'
-import { startAiTrace } from '@genoffice/ai-provider/trace'
-import { listCustomModelsForIpc } from '@genoffice/ai-provider/custom-models'
-import {
-  ensureGenofficeLogin,
-  noteGskCallFailure,
-  setGenofficeLoginOpener,
-  gskApiKey,
-  generateImageTool,
-  testSearchProvider,
-  gskLoginInfo,
-  hasGskAuth,
-  webSearchTool,
-  imageSearchTool,
-  analyzeMediaTool,
-  documentMediaRoots,
-} from '@genoffice/ai-search'
 import type {
   AiDocContent,
   DocFileInfo,
@@ -7526,10 +7475,6 @@ function rememberOpenDoc(wcId: number, filePath: string): void {
   }
 }
 
-function docsMediaRoots(wcId: number): string[] {
-  return documentMediaRoots(openDocByWc.get(wcId), join(app.getPath('temp'), 'genoffice-pasted'))
-}
-
 function allowDocWrite(wcId: number, filePath: string): void {
   const set = docWritablePaths.get(wcId) ?? new Set<string>()
   set.add(filePath)
@@ -8370,384 +8315,17 @@ async function extractAttachmentText(filePath: string): Promise<string> {
 
 const TWIPS_PER_INCH = 1440
 
-// ---- AI settings + chat proxy (main process avoids renderer CORS) ----
-// provider metadata, settings defaults/migration, and per-provider streaming/chat
-// implementations live in @genoffice/ai-provider, shared with apps/sheets.
-
-const SETTINGS_PATH = () => userDataPath('ai-settings.json')
-
-const activeAiStreams = new Map<string, AbortController>()
-
-/** every renderer (tabs, home) re-reads ai-settings.json — the composer chip and
- *  the settings page edit the same file from different windows */
-function broadcastAiSettingsChanged(): void {
-  for (const wc of webContents.getAllWebContents())
-    if (!wc.isDestroyed()) wc.send('ai:settings-changed')
-}
+// ---- Built-in AI IPC (offloaded when BUILTIN_AI_ENABLED is false) ----
 
 /**
- * AI settings + chat/stream proxy handlers. Split out so the shell can
- * register them exactly once for all window types (docs, sheets, home) —
- * sheets' standalone AI handlers use the same channel names.
+ * Built-in AI settings + chat/stream proxy handlers. Exported for shell
+ * compatibility; becomes a no-op when built-in AI is offloaded.
  */
 export function registerAiIpc(): void {
-  app.once('before-quit', shutdownCodexAppServers)
-  ipcMain.handle('ai:get-settings', async (): Promise<AiSettings> => {
-    const stored = readJson<Partial<AiSettings> & LegacyAiSettings>(SETTINGS_PATH(), {})
-    // pre-lock legacy file: genspark selected with cloud tools opted out. The
-    // settings UI locks the tools switch on with genspark and apps read this
-    // file live, so heal the stored flag once. Judged on the *stored* provider
-    // — never the activeProvider fallback below, which must not leak into the
-    // file and clobber a saved (half-configured) BYOK selection.
-    if ((stored.provider ?? 'genspark') === 'genspark' && stored.gskToolsEnabled === false) {
-      stored.gskToolsEnabled = true
-      writeJsonAtomic(SETTINGS_PATH(), stored, 0o600)
-    }
-    // heal the file mode of a settings file saved by an older build: BYOK keys
-    // are credentials and must not stay readable by other local accounts
-    restrictFileToOwner(SETTINGS_PATH())
-    const settings = resolveAiSettings(stored, defaultAiSettings())
-    // a stored BYOK provider is honored when usable; half-filled configs fall back to genspark
-    settings.provider = activeProvider(settings)
-    return settings
-  })
-
-  // Genspark account (gsk login state): auth source for AI features; the frontend uses it to prompt login when logged out
-  ipcMain.handle(
-    'ai:gsk-status',
-    async (_event, withEmail?: boolean): Promise<GenSparkAccountStatus> => {
-      if (!hasGskAuth()) return { loggedIn: false }
-      if (!withEmail) return { loggedIn: true }
-      const info = await gskLoginInfo()
-      return info?.email ? { loggedIn: true, email: info.email } : { loggedIn: true }
-    },
-  )
-
-  // a 401 on the gsk key opens the device-code login once (genoffice-auth recovery)
-  setGenofficeLoginOpener((url) => void shell.openExternal(url))
-
-  ipcMain.handle('ai:gsk-login', () => {
-    ensureGenofficeLogin((url) => void shell.openExternal(url))
-  })
-
-  ipcMain.handle('ai:set-settings', (_event, settings: AiSettings) => {
-    // SECURITY.md: payloads are schema-checked in the main process. The settings
-    // file feeds cliPath into spawn() and baseUrl receives the gsk bearer token,
-    // so the renderer's copy is sanitized before it touches disk.
-    const sanitized = sanitizeAiSettings(settings)
-    if (!sanitized) {
-      console.warn('[ai] rejected invalid ai:set-settings payload')
-      return
-    }
-    writeJsonAtomic(SETTINGS_PATH(), sanitized, 0o600)
-    broadcastAiSettingsChanged()
-  })
-
-  ipcMain.handle('ai:codex-models', async (_event, cliPath: unknown) => {
-    // the probe spawns the path directly, so it gets the same metacharacter and
-    // existence check as the stored setting (anything else: auto-detect)
-    return listCodexModels(sanitizeCliPath(cliPath))
-  })
-
-  ipcMain.handle('ai:custom-models', (_event, input: unknown) => listCustomModelsForIpc(input))
-
-  ipcMain.handle('ai:stream', async (event, request: AiStreamRequest) => {
-    // per-request settings get the same schema check as the persisted ones: a
-    // compromised renderer could otherwise hand cliPath/baseUrl straight to
-    // the provider layer without ever touching the settings file
-    const settings = sanitizeAiSettings(request.settings)
-    if (!settings) {
-      event.sender.send('ai:stream-chunk', {
-        requestId: request.requestId,
-        type: 'error',
-        error: 'invalid AI settings payload',
-      } satisfies AiStreamChunk)
-      return
-    }
-    const { requestId, system, messages } = request
-    const tools = request.tools ?? []
-    const maxTokens = request.maxTokens ?? maxOutputTokensOf(settings)
-    const provider = settings.provider
-    let config = settings.providers?.[provider]
-    // the genspark key never enters the settings file; requests take it from the gsk login state
-    // set only when the gsk key was injected: a 401 then means that key expired
-    let gskKey = ''
-    if (provider === 'genspark' && config && !config.apiKey) {
-      gskKey = gskApiKey()
-      config = { ...config, apiKey: gskKey }
-    }
-    // a custom endpoint may name an environment variable instead of storing a key
-    config = config ? resolveProfileCredential(config) : config
-    const send = (chunk: AiStreamChunk) => {
-      if (!event.sender.isDestroyed()) event.sender.send('ai:stream-chunk', chunk)
-    }
-    if (!config || (provider !== 'codex' && !config.apiKey)) {
-      send({
-        requestId,
-        type: 'error',
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
-      })
-      return
-    }
-    if (provider !== 'codex' && !config.model) {
-      send({ requestId, type: 'error', error: tm('errNoModel') })
-      return
-    }
-    const controller = new AbortController()
-    activeAiStreams.set(requestId, controller)
-    const unwatchSender = abortOnDestroyed(event.sender, controller)
-    // wire-activity keepalive: lets the renderer's silence watchdog tell a slow turn from a dead one
-    let lastPing = 0
-    const ping = () => {
-      const now = Date.now()
-      if (now - lastPing < 5_000) return
-      lastPing = now
-      send({ requestId, type: 'ping' })
-    }
-    const trace = startAiTrace({
-      requestId,
-      sessionId: request.sessionId,
-      source: event.sender.getURL(),
-      provider,
-      model: config.model,
-      maxTokens,
-      system,
-      messages,
-      tools,
-    })
-    try {
-      let stopReason: string | undefined
-      await streamForProvider(provider, config, system, messages, tools, maxTokens, {
-        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-        signal: controller.signal,
-        onDelta: (text) => {
-          trace?.onDelta(text)
-          send({ requestId, type: 'delta', text })
-        },
-        onReasoningDelta: (text) => {
-          trace?.onReasoningDelta(text)
-          send({ requestId, type: 'reasoning', text })
-        },
-        onToolCall: (toolCall) => {
-          trace?.onToolCall(toolCall)
-          send({ requestId, type: 'tool-call', toolCall })
-        },
-        onActivity: ping,
-        onStopReason: (reason) => {
-          stopReason = reason
-          trace?.onStopReason(reason)
-        },
-        onUsage: (usage) => {
-          trace?.onUsage(usage)
-          send({ requestId, type: 'usage', usage })
-        },
-      })
-      trace?.finish()
-      send({ requestId, type: 'done', stopReason })
-    } catch (err) {
-      trace?.finish(
-        controller.signal.aborted ? 'aborted' : err instanceof Error ? err.message : String(err),
-      )
-      if (controller.signal.aborted) {
-        send({ requestId, type: 'done' })
-      } else {
-        // an expired/revoked key drops to signed-out so the inline sign-in button shows
-        noteGskCallFailure(gskKey, err)
-        send({
-          requestId,
-          type: 'error',
-          error: err instanceof Error ? err.message : String(err),
-          ...(err instanceof AiTimeoutError
-            ? { errorCode: 'timeout' as const }
-            : err instanceof AiCreditsError
-              ? { errorCode: 'credits' as const }
-              : isAiNetworkError(err)
-                ? { errorCode: 'network' as const }
-                : isAiOverloadedError(err)
-                  ? { errorCode: 'overloaded' as const }
-                  : isAiRegionBlockedError(err)
-                    ? { errorCode: 'region' as const }
-                    : {}),
-        })
-      }
-    } finally {
-      unwatchSender()
-      activeAiStreams.delete(requestId)
-    }
-  })
-
-  ipcMain.handle('ai:stream-cancel', (_event, requestId: string) => {
-    activeAiStreams.get(requestId)?.abort()
-  })
-
-  // shared search tools (content + images): Serper with DuckDuckGo fallback (same source as slides/sheets)
-  ipcMain.handle('ai:web-search', async (_event, query: string, maxResults?: number) => {
-    try {
-      return await webSearchTool(
-        SETTINGS_PATH(),
-        String(query),
-        typeof maxResults === 'number' ? maxResults : 6,
-      )
-    } catch (err) {
-      return { results: [], method: 'error', error: String(err) }
-    }
-  })
-  ipcMain.handle('ai:image-search', async (_event, query: string, maxResults?: number) => {
-    try {
-      return await imageSearchTool(
-        SETTINGS_PATH(),
-        String(query),
-        typeof maxResults === 'number' ? maxResults : 8,
-      )
-    } catch (err) {
-      return { images: [], method: 'error', error: String(err) }
-    }
-  })
-
-  // media understanding (pictures in the document, attachments, local files): BYOK media
-  // provider when one is configured, otherwise the Genspark CLI behind its login gate.
-  // docs-prefixed: slides registers its own ai:analyze-media in the same shell process.
-  ipcMain.handle(
-    'docs:analyze-media',
-    async (event, op: { mediaUrls: string[]; requirements: string }) => {
-      const mediaUrls = (op.mediaUrls ?? []).map(String).filter(Boolean)
-      // a picture opened lazily from a large docx is only addressable by its main-process
-      // store; hand its bytes over as a data URL so the loader can read them like any other
-      const resolved: string[] = []
-      for (const url of mediaUrls) {
-        const lazy = await readLazyMedia(url).catch(() => null)
-        resolved.push(lazy ? `data:${lazy.mime};base64,${lazy.body.toString('base64')}` : url)
-      }
-      return analyzeMediaTool(
-        SETTINGS_PATH(),
-        {
-          mediaUrls: resolved,
-          requirements: String(op.requirements ?? ''),
-        },
-        { mediaRoots: docsMediaRoots(event.sender.id) },
-      )
-    },
-  )
-
-  // download image from URL → base64+mime (download in the main process avoids CORS; the renderer builds the image node and measures size itself)
-  ipcMain.handle(
-    'ai:fetch-image',
-    async (_event, url: string): Promise<{ base64: string; mime: string } | null> => {
-      try {
-        // the URL originates from AI tool calls (prompt-injectable via web search
-        // results), so refuse non-http schemes and private/link-local targets;
-        // redirects are followed manually so every hop is validated too.
-        // fetchRemoteImage adds CDN-friendly headers and transient-error retries.
-        const resp = await fetchRemoteImage(String(url))
-        if (!resp || !resp.ok) return null
-        const buf = Buffer.from(await readBodyCapped(resp, MAX_REMOTE_IMAGE_BYTES))
-        const ct = resp.headers.get('content-type') ?? ''
-        const mime = ct.includes('png')
-          ? 'image/png'
-          : ct.includes('gif')
-            ? 'image/gif'
-            : 'image/jpeg'
-        return { base64: buf.toString('base64'), mime }
-      } catch {
-        return null
-      }
-    },
-  )
-
-  // docs-owned (like pdf:generate-image): slides' ai:generate-image is only
-  // registered once a slides view exists, so docs needs its own channel
-  ipcMain.handle(
-    'docs:ai-generate-image',
-    (event, op: { prompt?: unknown; aspectRatio?: unknown }) =>
-      generateImageTool(
-        SETTINGS_PATH(),
-        {
-          prompt: String(op?.prompt ?? ''),
-          aspectRatio: op?.aspectRatio ? String(op.aspectRatio) : undefined,
-        },
-        { mediaRoots: docsMediaRoots(event.sender.id) },
-      ),
-  )
-
-  ipcMain.handle('ai:search-test', (_event, input: unknown) => {
-    const { provider, apiKey } = (input ?? {}) as { provider?: AiSearchProviderId; apiKey?: string }
-    if (!provider || provider === 'genspark') {
-      return hasGskAuth() ? { ok: true } : { ok: false, error: tm('errGskNotLoggedIn') }
-    }
-    return testSearchProvider(provider, String(apiKey ?? ''))
-  })
-
-  // settings-UI connection test for the media provider (genspark = the gsk login state)
-  ipcMain.handle('ai:media-test', (_event, input: unknown) => {
-    const { provider, config } = (input ?? {}) as {
-      provider?: AiMediaProviderId
-      config?: AiMediaProviderConfig
-    }
-    if (!provider || provider === 'genspark') {
-      return hasGskAuth() ? { ok: true } : { ok: false, error: tm('errGskNotLoggedIn') }
-    }
-    if (!config) return { ok: false, error: 'No media provider configuration' }
-    return testMediaProvider(provider, config)
-  })
-
-  ipcMain.handle('ai:chat', async (_event, request: AiChatRequest) => {
-    // same schema check as ai:stream: one-shot requests would otherwise act on
-    // the renderer's settings copy verbatim
-    const settings = sanitizeAiSettings(request.settings)
-    if (!settings) return { ok: false, error: 'invalid AI settings payload' }
-    const { system, user } = request
-    const provider = settings.provider
-    let config = settings.providers?.[provider]
-    // set only when the gsk key was injected: a 401 then means that key expired
-    let gskKey = ''
-    if (provider === 'genspark' && config && !config.apiKey) {
-      gskKey = gskApiKey()
-      config = { ...config, apiKey: gskKey }
-    }
-    // a custom endpoint may name an environment variable instead of storing a key
-    config = config ? resolveProfileCredential(config) : config
-    if (!config || (provider !== 'codex' && !config.apiKey)) {
-      return {
-        ok: false,
-        error: provider === 'genspark' ? tm('errGskNotLoggedIn') : tm('errNoApiKey', { provider }),
-      }
-    }
-    if (provider !== 'codex' && !config.model) return { ok: false, error: tm('errNoModel') }
-    try {
-      const result = await chatForProvider(provider, config, system, user)
-      // the one-shot path reports HTTP failures as ok:false with the raw body —
-      // replace capacity/rate-limit dumps with the localized "busy" message
-      if (!result.ok && isAiOverloadedError(result.error)) {
-        return { ok: false, error: tm('errAiBusy') }
-      }
-      if (!result.ok && isAiRegionBlockedError(result.error)) {
-        return { ok: false, error: tm('errAiRegion') }
-      }
-      if (!result.ok) noteGskCallFailure(gskKey, result.error)
-      return result
-    } catch (err) {
-      noteGskCallFailure(gskKey, err)
-      return {
-        ok: false,
-        error: isAiOverloadedError(err)
-          ? tm('errAiBusy')
-          : isAiRegionBlockedError(err)
-            ? tm('errAiRegion')
-            : String(err),
-      }
-    }
-  })
+  if (!BUILTIN_AI_ENABLED) return
 }
 
-// ── project-store IPC (shared across docs / slides / sheets) ──────────────
-
-let projectStore: ProjectStore | null = null
-let projectIpcRegistered = false
-
-function getProjectStore(): ProjectStore {
-  if (!projectStore) projectStore = new ProjectStore(app.getPath('userData'))
-  return projectStore
-}
+// ---- project-store IPC (shared across docs / slides / sheets) ----
 
 /**
  * Fired when a save lands on a new path (save-as / first silent save). The shell
@@ -8782,160 +8360,31 @@ export function setDocsFileOpenedHook(hook: (wcId: number, filePath: string) => 
 }
 
 /**
- * Reverse lookup from a sheets sessionId to its file path. In shell mode the
- * project:* handlers are registered by this file, but only sheets-main knows the
- * sessionId mapping; the shell injects it at startup (standalone docs doesn't need it).
+ * Reverse lookup from a sheets sessionId to its file path. Retained as a no-op
+ * when built-in AI chat history persistence is offloaded.
  */
-let sessionPathResolver: ((senderId: number, sessionId: string) => string | null) | null = null
-
 export function setSessionPathResolver(
-  fn: (senderId: number, sessionId: string) => string | null,
+  _fn: (senderId: number, sessionId: string) => string | null,
 ): void {
-  sessionPathResolver = fn
+  if (!BUILTIN_AI_ENABLED) return
 }
 
-/** After a file is renamed/moved on disk, sync project-store (fileMap/chatIdByPath re-key accordingly; history follows the file). */
+/** Built-in AI chat history project paths; empty when built-in AI is offloaded. */
 export function projectFilePaths(): string[] {
-  try {
-    return getProjectStore().knownFilePaths()
-  } catch {
-    return []
-  }
+  if (!BUILTIN_AI_ENABLED) return []
+  return []
 }
 
-export function projectFileRenamed(oldPath: string, newPath: string): void {
-  try {
-    getProjectStore().fileRenamed(oldPath, newPath)
-  } catch (err) {
-    console.warn('[project-store] fileRenamed failed:', err)
-  }
+export function projectFileRenamed(_oldPath: string, _newPath: string): void {
+  if (!BUILTIN_AI_ENABLED) return
 }
 
 /**
- * Register the project:* IPC handlers (all three apps share the same channel names).
- * Idempotency guard: registered only once in shell mode.
+ * Register the project:* IPC handlers. Exported for shell compatibility;
+ * becomes a no-op when built-in AI is offloaded.
  */
 export function registerProjectIpc(): void {
-  if (projectIpcRegistered) return
-  projectIpcRegistered = true
-
-  /** Resolve projectId + chatId from a file path (sheets without a path resolves via sessionId) */
-  ipcMain.handle(
-    'project:resolveChat',
-    (event, args: { filePath: string | null; tempChatId?: string; sessionId?: string }) => {
-      const store = getProjectStore()
-      store.ensureDefaultProject()
-      let resolvedPath = args.filePath
-      if (!resolvedPath && args.sessionId && sessionPathResolver) {
-        resolvedPath = sessionPathResolver(event.sender.id, args.sessionId)
-      }
-      if (!resolvedPath || isHiddenExportPath(resolvedPath)) {
-        return {
-          projectId: 'default',
-          chatId: args.tempChatId ?? `unsaved-${Date.now()}`,
-        }
-      }
-      return store.resolveChatForFile(resolvedPath)
-    },
-  )
-
-  /** Append a message */
-  ipcMain.handle(
-    'project:appendChat',
-    (
-      _event,
-      args: {
-        projectId: string
-        chatId: string
-        role: 'user' | 'assistant'
-        text: string
-        tools?: Array<{
-          name: string
-          summary: string
-          isError?: boolean
-          input?: string
-          output?: string
-        }>
-        attachments?: Array<{ name: string; path?: string; ext?: string; sizeBytes?: number }>
-        scope?: { label: string; text?: string }
-      },
-    ) => {
-      if (args.role !== 'user' && args.role !== 'assistant') {
-        throw new Error(`Invalid chat role: ${String(args.role)}`)
-      }
-      if (typeof args.text !== 'string' || args.text.length > 200_000) {
-        throw new Error('Invalid chat text: must be a string up to 200000 chars')
-      }
-      if (args.tools && !Array.isArray(args.tools)) throw new Error('Invalid chat tools')
-      if (args.attachments && !Array.isArray(args.attachments)) {
-        throw new Error('Invalid chat attachments')
-      }
-      const store = getProjectStore()
-      const msg: Parameters<ProjectStore['appendChatMessage']>[2] = {
-        role: args.role,
-        text: args.text,
-      }
-      if (args.tools) msg.tools = args.tools
-      if (args.attachments) msg.attachments = args.attachments
-      if (args.scope) msg.scope = args.scope
-
-      store.appendChatMessage(args.projectId, args.chatId, msg)
-    },
-  )
-
-  /** Read history */
-  ipcMain.handle(
-    'project:loadChat',
-    (
-      _event,
-      args: {
-        projectId: string
-        chatId: string
-        limit?: number
-      },
-    ) => {
-      const store = getProjectStore()
-      return store.loadChat(args.projectId, args.chatId, args.limit ?? 200)
-    },
-  )
-
-  /** Lists the conversations in a project, newest first. */
-  ipcMain.handle('project:listChats', (_event, args: { projectId: string }) => {
-    const store = getProjectStore()
-    return store.listChats(args.projectId)
-  })
-
-  /** Deletes one conversation. A file-less chat is the home screen's ask panel. */
-  ipcMain.handle('project:deleteChat', (_event, args: { projectId: string; chatId: string }) => {
-    const store = getProjectStore()
-    store.deleteChat(args.projectId, args.chatId)
-  })
-
-  /** rebind chat (called after a file first hits disk): newFilePath/sessionId take priority; the main process computes chatId and records fileMap */
-  ipcMain.handle(
-    'project:rebindChat',
-    (
-      event,
-      args: {
-        projectId: string
-        tempChatId: string
-        newChatId?: string
-        newFilePath?: string
-        sessionId?: string
-      },
-    ) => {
-      const store = getProjectStore()
-      let path = args.newFilePath ?? null
-      if (!path && args.sessionId && sessionPathResolver) {
-        path = sessionPathResolver(event.sender.id, args.sessionId)
-      }
-      if (path) {
-        return store.rebindChatToFile(args.projectId, args.tempChatId, path)
-      }
-      if (args.newChatId) store.rebindChat(args.projectId, args.tempChatId, args.newChatId)
-      return { projectId: args.projectId, chatId: args.newChatId ?? args.tempChatId }
-    },
-  )
+  if (!BUILTIN_AI_ENABLED) return
 }
 
 /** A4 at 96dpi, as the HTML app exports */
@@ -8957,9 +8406,6 @@ const reissuedDoc = (
 export function registerDocsIpc(): void {
   registerZoteroIpc()
   void app.whenReady().then(registerLazyMediaProtocol)
-  // Node fetch (undici) direct connections get reset under VPN/tun setups; retry over Chromium's stack
-  setRescueFetch((url, init) => net.fetch(url, init))
-  setAiUserAgent(`GenOffice/${app.getVersion()}`)
 
   // shared with the other editor modules — last (identical) registration wins
   ipcMain.removeHandler('app:get-language')
@@ -11596,8 +11042,10 @@ export function startDocsStandalone(): void {
     mainWindow?.focus()
   })
 
-  registerAiIpc()
-  registerProjectIpc()
+  if (BUILTIN_AI_ENABLED) {
+    registerAiIpc()
+    registerProjectIpc()
+  }
   registerDocsIpc()
 
   app.whenReady().then(() => {

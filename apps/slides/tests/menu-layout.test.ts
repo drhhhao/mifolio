@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_AI_ENABLED } from '@genoffice/electron-utils/builtin-ai'
 import { COMMANDS, acceleratorFor, type CommandDef, type CommandId } from '../src/shared/commands'
 import { MENU_LAYOUT, type MenuNode, type MenuTop } from '../src/shared/menu-layout'
 import { tMain } from '../src/main/i18n-main'
@@ -6,7 +7,7 @@ import { zh } from '../src/main/i18n/menu/zh'
 
 const TOPS: readonly MenuTop[] = MENU_LAYOUT
 const MENU_COMMANDS = (Object.entries(COMMANDS) as [CommandId, CommandDef][]).filter(
-  ([, def]) => def.menuKey,
+  ([id, def]) => def.menuKey && (BUILTIN_AI_ENABLED || id !== 'name-with-ai'),
 )
 const HOST_LABELS = ['menuWindow', 'menuSelectAll', 'menuNameWithAi']
 

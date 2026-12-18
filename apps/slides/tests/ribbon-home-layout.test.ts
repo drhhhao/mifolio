@@ -95,9 +95,8 @@ const host = {} as CommandHost
 describe('slides Home tab layout', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('orders the groups as PowerPoint does, after the AI group', () => {
+  it('orders the groups as PowerPoint does, without built-in AI group', () => {
     const marks = [
-      'label="Genspark AI"',
       "label={t('ribbonGroupClipboard')}",
       "label={t('ribbonGroupSlides')}",
       "label={t('ribbonGroupFont')}",
@@ -108,6 +107,7 @@ describe('slides Home tab layout', () => {
     const at = marks.map((mark) => homeSrc.indexOf(mark))
     expect(at.every((index) => index >= 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
+    expect(homeSrc).not.toContain('label="Genspark AI"')
   })
 
   it('keeps slide show, format pane and find on the ribbon only where the menu bar is hidden', () => {
@@ -133,17 +133,9 @@ describe('slides Home tab layout', () => {
     expect(sharedSrc).not.toMatch(/\| 'collapse'\n/)
   })
 
-  it('keeps the four AI controls, in their order, in the AI group', () => {
-    const start = homeSrc.indexOf('groupId="ai"')
-    const group = homeSrc.slice(start, homeSrc.indexOf('</Group>', start))
-    const at = [
-      'onToggleAi()',
-      "t('aiBeautifyPrompt')",
-      "t('aiFactCheckPrompt')",
-      "t('aiImagePrompt')",
-    ].map((mark) => group.indexOf(mark))
-    expect(at.every((index) => index >= 0)).toBe(true)
-    expect([...at].sort((a, b) => a - b)).toEqual(at)
+  it('omits the built-in AI group when built-in AI is offloaded', () => {
+    expect(homeSrc).not.toContain('groupId="ai"')
+    expect(homeSrc).not.toContain('onToggleAi')
   })
 
   it('names only small-label steps in the fit orders, each on a group that has the rows to lay out', () => {

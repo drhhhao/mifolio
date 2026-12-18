@@ -10,7 +10,6 @@ import {
   textEffectSections,
   type EffectPaneSection,
 } from '../effect-presets'
-import { confirmAiRewrite as confirmAiRewriteOnce } from '../ai-rewrite-ack'
 import React, {
   useCallback,
   useContext,
@@ -159,8 +158,6 @@ import {
   IconAlignCenter,
   IconAlignRight,
   IconEraser,
-  IconAiProofread,
-  IconAiTranslate,
   IconTransparency,
   IconBordersAll,
   IconBordersNone,
@@ -169,7 +166,7 @@ import {
 } from './icons'
 import { TableSizeField } from './TableSizeField'
 import { IconColWidth, IconRowHeight, IconTextDirection } from './icons'
-// brand-supplied Review AI icon art (44px = 22px @2x), color baked in
+// brand-supplied textures
 import texPaper from '../assets/textures/paper.png'
 import texCanvas from '../assets/textures/canvas.png'
 import texWood from '../assets/textures/wood.png'
@@ -329,33 +326,6 @@ const THEME_NAME: Record<string, StringKey> = {
 }
 const themeDisplayName = (tp: SlideThemePreset, t: (key: StringKey) => string): string =>
   THEME_NAME[tp.id] ? t(THEME_NAME[tp.id]) : tp.name
-
-/** Translation target languages (for AI proofread/translate presets) */
-export const TRANSLATE_TARGETS: StringKey[] = [
-  'ribbonLangEnglish',
-  'ribbonLangSimplifiedChinese',
-  'ribbonLangJapanese',
-  'ribbonLangKorean',
-  'ribbonLangFrench',
-  'ribbonLangGerman',
-  'ribbonLangSpanish',
-  'ribbonLangThai',
-  'ribbonLangIndonesian',
-  'ribbonLangRussian',
-  'ribbonLangArabic',
-  'ribbonLangPortuguese',
-  'ribbonLangItalian',
-  'ribbonLangPolish',
-  'ribbonLangCzech',
-  'ribbonLangDutch',
-  'ribbonLangMalay',
-  'ribbonLangHebrew',
-  'ribbonLangHindi',
-  'ribbonLangTraditionalChinese',
-  'ribbonLangVietnamese',
-]
-
-/** One-time "AI rewrites the whole document" acknowledgement */
 
 /** Transitions shown on the ribbon itself; the rest are in the gallery's drop-down. */
 const TRANS_STRIP = 8
@@ -1275,7 +1245,6 @@ export function Ribbon({
   onUndo,
   onRedo,
   onSaveAs,
-  onNameWithAi,
   onExportPdf,
   onPrint,
   onExportImages,
@@ -1286,9 +1255,6 @@ export function Ribbon({
   onZoom,
   showThumbs,
   onToggleThumbs,
-  aiOpen,
-  onToggleAi,
-  onAiPreset,
   onPickShape,
   onInsertImage,
   onFormatBackground,
@@ -1556,7 +1522,6 @@ export function Ribbon({
   const [tableHover, setTableHover] = useState({ r: 0, c: 0 })
   const [tableDialogOpen, setTableDialogOpen] = useState(false)
   const [layoutOpen, setLayoutOpen] = useState(false)
-  const [translateOpen, setTranslateOpen] = useState(false)
   const [arrangeOpen, setArrangeOpen] = useState(false)
   const [slideShowOpen, setSlideShowOpen] = useState(false)
   const [recordOpen, setRecordOpen] = useState(false)
@@ -1604,7 +1569,6 @@ export function Ribbon({
     if (!keep.includes('shapeFill')) setShapeFillOpen(false)
     if (!keep.includes('table')) setTableOpen(false)
     if (!keep.includes('layout')) setLayoutOpen(false)
-    if (!keep.includes('translate')) setTranslateOpen(false)
     if (!keep.includes('arrange')) setArrangeOpen(false)
     if (!keep.includes('insert')) setInsertDrop(null)
     if (!keep.includes('chart')) setChartDrop(null)
@@ -1620,7 +1584,6 @@ export function Ribbon({
   const menuOpen =
     tableOpen ||
     colorOpen ||
-    translateOpen ||
     insertDrop != null ||
     fontOpen ||
     sizeOpen ||
@@ -1896,8 +1859,6 @@ export function Ribbon({
     if (bulletColorTimer.current) window.clearTimeout(bulletColorTimer.current)
     bulletColorTimer.current = window.setTimeout(() => onParagraphFormat({ bulletColor: hex }), 200)
   }
-
-  const confirmAiRewrite = () => confirmAiRewriteOnce(t('ribbonAiRewriteConfirm'))
 
   // Format buttons use onMouseDown+preventDefault, avoiding stealing contentEditable focus and triggering a commit
   const fmtBtn = (cmd: FormatCmd, label: ReactNode, title: string, className?: string) => (
@@ -2231,7 +2192,6 @@ export function Ribbon({
     insertDrop,
     onCommand,
     contextElementType,
-    aiOpen,
     brushMode,
     arrange,
     canPaste,
@@ -2257,7 +2217,6 @@ export function Ribbon({
     onAddSection,
     onAddSlide,
     onAddSlideWithLayout,
-    onAiPreset,
     onAlign,
     onDirection,
     onArrange,
@@ -2297,7 +2256,6 @@ export function Ribbon({
     onStrike,
     onTextColor,
     onTextToggle,
-    onToggleAi,
     onToggleFormat,
     onToggleScreenRecord,
     recording,
@@ -2395,15 +2353,6 @@ export function Ribbon({
                   }}
                 >
                   {t('ribbonFileSaveAs')} <span className="file-menu-key">Ctrl+Shift+S</span>
-                </button>
-                <button
-                  disabled={!hasDoc}
-                  onClick={() => {
-                    setFileOpen(false)
-                    onNameWithAi()
-                  }}
-                >
-                  {t('aiNameFile')}
                 </button>
                 <button
                   disabled={!hasDoc}
@@ -3571,21 +3520,6 @@ export function Ribbon({
               <button
                 className="rb-big"
                 disabled={!hasDoc}
-                data-tip={`${t('ribbonSpellCheckTip')} — ${t('ribbonAiCreditNote')}`}
-                onClick={() => {
-                  if (confirmAiRewrite()) onAiPreset(t('ribbonSpellCheckPrompt'))
-                }}
-              >
-                <span className="rb-big-icon">
-                  <span className="ai-feature-icon" aria-hidden="true">
-                    <IconAiProofread />
-                  </span>
-                </span>
-                <span>{t('ribbonSpellCheck')}</span>
-              </button>
-              <button
-                className="rb-big"
-                disabled={!hasDoc}
                 data-keep-edit=""
                 data-tip={t('appThesaurusTitle')}
                 onMouseDown={(e) => e.preventDefault()}
@@ -3599,43 +3533,6 @@ export function Ribbon({
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('appLangTitle')} groupId="reviewLanguage">
-              <div className="rb-drop-wrap">
-                <button
-                  className={`rb-big ${translateOpen ? 'active' : ''}`}
-                  disabled={!hasDoc}
-                  data-tip={`${t('ribbonTranslateTip')} — ${t('ribbonAiCreditNote')}`}
-                  onMouseDown={(e) => {
-                    e.stopPropagation()
-                    closeSiblingPanels(e, closePanels, 'translate')
-                  }}
-                  onClick={() => setTranslateOpen((v) => !v)}
-                >
-                  <span className="rb-big-icon">
-                    <span className="ai-feature-icon" aria-hidden="true">
-                      <IconAiTranslate />
-                    </span>
-                    <RbCaret />
-                  </span>
-                  <span>{t('ribbonTranslate')}</span>
-                </button>
-                {translateOpen && (
-                  <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                    {TRANSLATE_TARGETS.map((lang) => (
-                      <button
-                        key={lang}
-                        onClick={() => {
-                          setTranslateOpen(false)
-                          if (confirmAiRewrite()) {
-                            onAiPreset(t('ribbonTranslatePrompt', { lang: t(lang) }))
-                          }
-                        }}
-                      >
-                        {t(lang)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
               <button
                 className="rb-big"
                 disabled={!hasDoc}

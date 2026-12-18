@@ -1,6 +1,6 @@
 import { memo, useRef, useState } from 'react'
 import type { Ref } from 'react'
-import { IconAiSpark, useDismissablePopover } from '@genoffice/ui'
+import { useDismissablePopover } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import type { ComputedSnapshot } from '../preview/inspector-protocol'
 import { ColorPop } from './ColorField'
@@ -43,14 +43,11 @@ interface Props {
   pending: Record<string, string | null>
   /** the element has one editable text run */
   canEditText: boolean
-  /** the element can carry an AI instruction (structural nodes cannot) */
-  canAskAi: boolean
   onStyle: StyleEdit
   onEditText: () => void
   onReplaceImage: () => void
   onCropImage: () => void
   onCutoutImage: () => void
-  onAskAi: () => void
   tag: string
   onMove: (dir: -1 | 1) => void
   onDuplicate: () => void
@@ -370,21 +367,6 @@ export const FloatToolbar = memo(function FloatToolbar(p: Props) {
       >
         <IconSliders size={16} />
       </button>
-      {p.canAskAi && (
-        <>
-          <span className="hx-float-sep" />
-          <button
-            type="button"
-            className="hx-float-btn text ask"
-            data-tip={t('aiAskTitle')}
-            onMouseDown={stop}
-            onClick={p.onAskAi}
-          >
-            <IconAiSpark />
-            {t('aiAskBtn')}
-          </button>
-        </>
-      )}
     </div>
   )
 })

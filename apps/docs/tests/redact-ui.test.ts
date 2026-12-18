@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createElement, useState } from 'react'
+import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { act } from 'react'
 import { Editor } from '@tiptap/core'
@@ -11,7 +11,6 @@ import { hasRedactionIn } from '../src/renderer/editor/redaction'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import { EditorContextMenu } from '../src/renderer/components/ContextMenu'
 import { RedactDialog } from '../src/renderer/editor/RedactDialog'
-import { modelTextOf, redactionCount } from '../src/renderer/ai/redact-view'
 
 /**
  * The user-facing half of withholding a span: the right-click item that asks for
@@ -77,8 +76,6 @@ function menuProps(editor: Editor, overrides: Record<string, unknown> = {}) {
     onCommand: noop,
     onViewImage: noop,
     onSaveImageAs: noop,
-    onRedact: noop,
-    onUnredact: noop,
     ...overrides,
   }
 }
@@ -194,77 +191,14 @@ describe('RedactDialog', () => {
   })
 })
 
-describe('EditorContextMenu — the withholding item', () => {
-  it('appears once text is selected and routes to onRedact', () => {
+describe('EditorContextMenu — built-in AI withholding items omitted', () => {
+  it('omits both redact and unredact items while built-in AI is offloaded', () => {
     const editor = createEditor()
-    select(editor, 1, 5)
-    const onRedact = vi.fn()
-    const onClose = vi.fn()
-    const { container, unmount } = render(
-      createElement(EditorContextMenu, menuProps(editor, { onRedact, onClose })),
-    )
-    const entry = item(container, LABEL)!
-    expect(entry).toBeTruthy()
-    expect(entry.disabled).toBe(false)
-    act(() => entry.click())
-    expect(onRedact).toHaveBeenCalledOnce()
-    // the menu closes first, as every other item does
-    expect(onClose).toHaveBeenCalled()
-    unmount()
-    editor.destroy()
-  })
-
-  it('sits with the AI entries, right after Translate', () => {
-    const editor = createEditor()
-    select(editor, 1, 5)
+    withhold(editor, 10, 16)
+    select(editor, 10, 16)
     const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    const names = [...container.querySelectorAll('.ctx-label')].map((el) => el.textContent)
-    const at = names.indexOf('Translate…')
-    expect(names[at + 1]).toBe(LABEL)
-    unmount()
-    editor.destroy()
-  })
-
-  it('is disabled, not hidden, with no selection, so the menu does not reflow', () => {
-    const editor = createEditor()
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    expect(item(container, LABEL)!.disabled).toBe(true)
-    unmount()
-    editor.destroy()
-  })
-
-  it('is disabled when the document cannot be edited', () => {
-    const editor = createEditor()
-    editor.setEditable(false)
-    select(editor, 1, 5)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    expect(item(container, LABEL)!.disabled).toBe(true)
-    unmount()
-    editor.destroy()
-  })
-
-  it('carries no AI badge: the item withholds words, it does not spend them', () => {
-    // the badge reads "Uses AI", which is the opposite of what this item does
-    const editor = createEditor()
-    select(editor, 1, 5)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    expect(item(container, LABEL)!.querySelector('.copilot-badge')).toBeNull()
-    unmount()
-    editor.destroy()
-  })
-
-  it('is absent for a picture, which cannot carry a mark through a save', () => {
-    // A picture alone is a block node that takes no marks, and an inline one
-    // loses the mark on save; the picture menu lists only picture items.
-    // Covered end to end in redact-image-mark.test.ts.
-    const editor = createEditor()
-    const { container, unmount } = render(
-      createElement(
-        EditorContextMenu,
-        menuProps(editor, { menu: { x: 10, y: 10, imageSrc: 'data:image/png;base64,AAAA' } }),
-      ),
-    )
     expect(item(container, LABEL)).toBeUndefined()
+    expect(item(container, SHOW_LABEL)).toBeUndefined()
     unmount()
     editor.destroy()
   })
@@ -303,72 +237,6 @@ describe('hasRedactionIn — is there something to stop withholding here', () =>
   })
 })
 
-describe('EditorContextMenu — the un-hide item', () => {
-  it('appears on a withheld selection, right under the hide item', () => {
-    const editor = createEditor()
-    withhold(editor, 10, 16)
-    select(editor, 10, 16)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    const names = [...container.querySelectorAll('.ctx-label')].map((el) => el.textContent)
-    expect(names.indexOf(SHOW_LABEL)).toBe(names.indexOf(LABEL) + 1)
-    unmount()
-    editor.destroy()
-  })
-
-  it('routes to onUnredact and closes the menu, like every other item', () => {
-    const editor = createEditor()
-    withhold(editor, 10, 16)
-    select(editor, 10, 16)
-    const onUnredact = vi.fn()
-    const onClose = vi.fn()
-    const { container, unmount } = render(
-      createElement(EditorContextMenu, menuProps(editor, { onUnredact, onClose })),
-    )
-    const entry = item(container, SHOW_LABEL)!
-    expect(entry).toBeTruthy()
-    expect(entry.disabled).toBe(false)
-    act(() => entry.click())
-    expect(onUnredact).toHaveBeenCalledOnce()
-    expect(onClose).toHaveBeenCalled()
-    unmount()
-    editor.destroy()
-  })
-
-  it('is not offered on plain text, where there is nothing to undo', () => {
-    // the whole point of asking first: a reader right-clicking ordinary prose
-    // should not be handed a control that silently does nothing
-    const editor = createEditor()
-    select(editor, 1, 5)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    expect(item(container, SHOW_LABEL)).toBeUndefined()
-    unmount()
-    editor.destroy()
-  })
-
-  it('is not offered with no selection, even inside a withheld span', () => {
-    // the mark is `inclusive: false`, so a caret dropped into the span carries
-    // no mark of its own: offering the entry there would be a control that
-    // clears nothing. The reader selects the words, as they did to hide them.
-    const editor = createEditor()
-    withhold(editor, 10, 16)
-    select(editor, 12, 12)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    expect(item(container, SHOW_LABEL)).toBeUndefined()
-    unmount()
-    editor.destroy()
-  })
-
-  it('carries no AI badge, for the same reason the hide item does not', () => {
-    const editor = createEditor()
-    withhold(editor, 10, 16)
-    select(editor, 10, 16)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    expect(item(container, SHOW_LABEL)!.querySelector('.copilot-badge')).toBeNull()
-    unmount()
-    editor.destroy()
-  })
-})
-
 describe('the redaction styles', () => {
   // jsdom never applies the stylesheet, so nothing above can catch a class
   // that was never written or a colour that ignores the theme.
@@ -396,118 +264,5 @@ describe('the redaction styles', () => {
     // every other decoration here is a fill or a style; a rule is what says
     // "the model cannot see this" at a glance
     expect(rule('.redact-span')).toMatch(/border-bottom:\s*2px solid/)
-  })
-})
-
-describe('the item and the dialog together', () => {
-  /** the App.tsx wiring, trimmed to the two pieces this feature needs */
-  function Harness({ editor }: { editor: Editor }) {
-    const [target, setTarget] = useState<{ from: number; to: number; seed: string } | null>(null)
-    return createElement(
-      'div',
-      null,
-      createElement(EditorContextMenu, {
-        editor,
-        menu: { x: 10, y: 10 },
-        onClose: noop,
-        onCommand: noop,
-        onViewImage: noop,
-        onSaveImageAs: noop,
-        onRedact: () => {
-          const { from, to } = editor.state.selection
-          if (from === to) return
-          setTarget({ from, to, seed: editor.state.doc.textBetween(from, to, ' ').trim() })
-        },
-        // the App.tsx wiring, trimmed: the command reads the selection itself
-        onUnredact: () => editor.commands.unsetRedaction(),
-      }),
-      target &&
-        createElement(RedactDialog, {
-          seed: target.seed,
-          onCancel: () => setTarget(null),
-          onSubmit: (label: string) => {
-            editor
-              .chain()
-              .setTextSelection({ from: target.from, to: target.to })
-              .setRedaction(label)
-              .run()
-            setTarget(null)
-          },
-        }),
-    )
-  }
-
-  it('marks the selection and hands the model a marker, keeping the words', () => {
-    const editor = createEditor()
-    select(editor, 10, 16) // "client"
-    const { container, unmount } = render(createElement(Harness, { editor }))
-
-    act(() => item(container, LABEL)!.click())
-    const input = container.querySelector<HTMLInputElement>('input')!
-    expect(input.value).toBe('client')
-    act(() => {
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype,
-        'value',
-      )!.set!
-      setter.call(input, 'client')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    act(() =>
-      [...container.querySelectorAll('button')]
-        .find((b) => b.classList.contains('primary'))!
-        .click(),
-    )
-
-    // the document still holds the reader's own words
-    expect(editor.state.doc.textContent).toBe('call the client about the order')
-    expect(redactionCount(editor.getJSON() as never)).toBe(1)
-    // and the model's view is what changed
-    expect(modelTextOf(editor.getJSON() as never)).toBe('call the {{client}} about the order')
-    // the mark is visible in the editor
-    expect(editor.view.dom.querySelector('.redact-span')).not.toBeNull()
-    // the dialog is gone
-    expect(container.querySelector('.modal-backdrop')).toBeNull()
-
-    unmount()
-    editor.destroy()
-  })
-
-  it('leaves the document untouched when the reader cancels', () => {
-    const editor = createEditor()
-    select(editor, 10, 16)
-    const { container, unmount } = render(createElement(Harness, { editor }))
-    act(() => item(container, LABEL)!.click())
-    act(() =>
-      [...container.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.click(),
-    )
-    expect(redactionCount(editor.getJSON() as never)).toBe(0)
-    expect(editor.state.doc.textContent).toBe('call the client about the order')
-    expect(editor.getHTML()).not.toContain('redact-span')
-    unmount()
-    editor.destroy()
-  })
-
-  it('gives the reader their words back, which is the point of the whole pair', () => {
-    // before this existed, the only way to stop withholding was to delete the
-    // text — losing the reader's own data to undo a decision made in the editor
-    const editor = createEditor()
-    withhold(editor, 10, 16) // "client"
-    select(editor, 10, 16)
-    const { container, unmount } = render(createElement(Harness, { editor }))
-    expect(redactionCount(editor.getJSON() as never)).toBe(1)
-
-    act(() => item(container, SHOW_LABEL)!.click())
-
-    // the mark is gone from the document and from the file's view of it
-    expect(redactionCount(editor.getJSON() as never)).toBe(0)
-    expect(editor.getHTML()).not.toContain('redact-span')
-    // and the words were never touched: this is a mark, not a replacement
-    expect(editor.state.doc.textContent).toBe('call the client about the order')
-    // the model's view is the reader's text again
-    expect(modelTextOf(editor.getJSON() as never)).toBe('call the client about the order')
-
-    unmount()
-    editor.destroy()
   })
 })

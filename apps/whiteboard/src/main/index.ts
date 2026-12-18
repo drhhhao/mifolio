@@ -1,4 +1,3 @@
-import { registerStandaloneAi } from './standalone-ai'
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { installRendererProtocol, registerRendererScheme } from '@genoffice/electron-utils'
@@ -22,7 +21,6 @@ void app.whenReady().then(() => {
     recoveryDir: () => join(app.getPath('userData'), 'whiteboard-autosave'),
   })
   registerWhiteboardIpc()
-  registerStandaloneAi()
   const win = new BrowserWindow({ width: 1280, height: 850 })
   const view = createWhiteboardView()
   win.contentView.addChildView(view)

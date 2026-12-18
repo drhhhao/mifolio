@@ -395,7 +395,7 @@ describe('the two context-menu items', () => {
   const itemOf = (items: Array<CtxItem | null>, label: string) =>
     items.find((i) => i?.label === label)
 
-  it('offers the command over a text selection and disables it on a bare caret', () => {
+  it('omits the AI withhold command from the text context menu', () => {
     const nodes = [textNode(BODY)]
     const over = itemOf(
       buildCtxItems(ctxFor({ kind: 'text', x: 0, y: 0, collapsed: false }, nodes, [])),
@@ -405,13 +405,11 @@ describe('the two context-menu items', () => {
       buildCtxItems(ctxFor({ kind: 'text', x: 0, y: 0, collapsed: true }, nodes, [])),
       t('redactMenuLabel'),
     )
-    expect(over).toBeDefined()
-    // disabled, not hidden: the menu must not reflow as the selection collapses
-    expect(over?.disabled).toBeFalsy()
-    expect(caret?.disabled).toBe(true)
+    expect(over).toBeUndefined()
+    expect(caret).toBeUndefined()
   })
 
-  it('offers it on a picture, disabled when the op could only mark one of several', () => {
+  it('omits the AI withhold command from the picture context menu', () => {
     const nodes = [picture(), picture()]
     const single = itemOf(
       buildCtxItems(ctxFor({ kind: 'element', x: 0, y: 0, targetId: 'p1' }, nodes, ['p1'])),
@@ -421,8 +419,8 @@ describe('the two context-menu items', () => {
       buildCtxItems(ctxFor({ kind: 'element', x: 0, y: 0, targetId: 'p1' }, nodes, ['p1', 'p2'])),
       t('redactMenuLabel'),
     )
-    expect(single?.disabled).toBeFalsy()
-    expect(many?.disabled).toBe(true)
+    expect(single).toBeUndefined()
+    expect(many).toBeUndefined()
   })
 
   it('leaves a shape with no picture in it alone', () => {

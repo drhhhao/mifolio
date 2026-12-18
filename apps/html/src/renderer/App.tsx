@@ -4,13 +4,9 @@ import {
   ExternalReloadToast,
   FindPanel,
   type FindFocusRequest,
-  type AiScopeQuoteData,
   useAutoSavePref,
   type FindPanelStrings,
   type FindTarget,
-  aiPanelInitiallyOpen,
-  rememberAiPanelOpen,
-  useAiSidebarEnabled,
   IS_MAC_PLATFORM,
   isCommandKey,
 } from '@genoffice/ui'
@@ -20,25 +16,11 @@ import {
 } from '@genoffice/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
 import { parseDocText, serializeDocText, type Envelope } from './document/envelope'
-import {
-  SourceEditor,
-  type CursorInfo,
-  type SourceRange,
-  type SourceEditorHandle,
-} from './source/SourceEditor'
+import { SourceEditor, type CursorInfo, type SourceEditorHandle } from './source/SourceEditor'
 import { PreviewFrame, type PreviewFrameHandle } from './preview/PreviewFrame'
 import { instrumentForPreview } from './preview/instrument'
 import type { ComputedSnapshot, ElementRect, FromInspector } from './preview/inspector-protocol'
 import inspectorSource from './preview/inspector.js?raw'
-import { AiPanel, GensparkMark, type AiPreset, type HtmlAiDeps } from './ai/AiPanel'
-import { AiAskPopover, type AnchorRect, type AskMode } from './components/AiAskPopover'
-import {
-  EDIT_QUEUE_MAX,
-  buildSelectionInstruction,
-  resolveQueueItem,
-  type EditQueueItem,
-} from './ai/edit-queue'
-import { buildProjection } from './ai/redact'
 import { Breadcrumb, type NodeState } from './components/Breadcrumb'
 import {
   Ribbon,
@@ -49,8 +31,6 @@ import {
 } from './components/Ribbon'
 import { CropDialog, CutoutDialog, type ImageDialogLabels } from '@genoffice/ui'
 import { FloatToolbar } from './components/FloatToolbar'
-import { RedactDialog } from './components/RedactDialog'
-import { redactClearPlan, redactMarkPlan, type RedactPlan } from './document/redact-edit'
 import {
   insertOp,
   insertPresetHtml,
@@ -71,11 +51,9 @@ import {
   type ParseMap,
 } from './document/parse-map'
 import { compileOps, type HtmlOp, type OpError } from './document/ops'
-import { injectBrief, parseBrief, type Brief } from './document/brief'
 import { applyPatches } from './document/patch'
 import { adoptImageRewrites } from './document/image-rewrites'
-import { deriveAutoFileName, deriveNameFromPrompt } from './document/auto-name'
-import { localFileName, modelSaveAsName } from './file-naming'
+import { deriveAutoFileName, derivePageTitleName } from './document/auto-name'
 import { runGuardedPrint } from './print-guard'
 import type { ExportFormat, SaveMode } from '../shared/ipc'
 
@@ -150,14 +128,7 @@ export default function App() {
   const [cursor, setCursor] = useState<CursorInfo>({ line: 1, col: 1, pos: 0 })
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [previewNonce, setPreviewNonce] = useState(0)
-  const [draftHtml, setDraftHtml] = useState<string | null>(null)
   const [historyState, setHistoryState] = useState({ undo: false, redo: false })
-  const [aiOpen, setAiOpen] = useState(() => aiPanelInitiallyOpen('htmlapp.showAi'))
-  // the sidebar switch is a soft hide; it closes the panel when it turns off
-  const aiSidebarEnabled = useAiSidebarEnabled(setAiOpen)
-  const [aiPreset, setAiPreset] = useState<AiPreset | null>(null)
-  const [editQueue, setEditQueue] = useState<EditQueueItem[]>([])
-  const [askMode, setAskMode] = useState<AskMode | null>(null)
   const [selectedSid, setSelectedSid] = useState<number | null>(null)
   const [selectedState, setSelectedState] = useState<NodeState>('static')
   const [textSel, setTextSel] = useState<TextSel | null>(null)
@@ -212,8 +183,6 @@ export default function App() {
     src: string
     image: string
   } | null>(null)
-  /** the range awaiting a label, with the selection text it was opened on */
-  const [redactDialog, setRedactDialog] = useState<(SourceRange & { seed: string }) | null>(null)
 
   const editorRef = useRef<SourceEditorHandle>(null)
   const previewRef = useRef<PreviewFrameHandle>(null)
@@ -242,32 +211,23 @@ export default function App() {
   const frameVersionsRef = useRef<Set<number>>(new Set())
   /** window scroll of the running frame, restored after an edit reloads it */
   const frameScrollRef = useRef<number | null>(null)
-  /** bumped on every text change; AI staleness checks compare against lastManualVersionRef */
+  /** bumped on every text change so the parse-map cache stays coherent */
   const versionRef = useRef(0)
-  const lastManualVersionRef = useRef(0)
   const mapRef = useRef<ParseMap | null>(null)
   const mapSourceRef = useRef('')
   const pathRef = useRef<string | null>(null)
   const selectedSidRef = useRef<number | null>(null)
-  const editQueueRef = useRef<EditQueueItem[]>([])
   const canvasModeRef = useRef<CanvasMode>('edit')
-  const queueSeqRef = useRef(0)
-  /** brief confirmed on the AI card; pinned into the head of the next generated document */
-  const briefRef = useRef<Brief | null>(null)
-  /** name taken from the first AI request of an untitled document: tab title now, file name at the first save */
-  const provisionalNameRef = useRef<string | null>(null)
   const pendingStylesRef = useRef<Record<string, string | null>>({})
   const styleTimerRef = useRef<number | null>(null)
   const flushingStylesRef = useRef(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<ViewMode>(view)
-  const aiMarksShownRef = useRef(false)
   const stageBoxRef = useRef({ width: 0, offsetX: 0, offsetY: 0 })
   pathRef.current = path
   textRef.current = text
   viewRef.current = view
-  editQueueRef.current = editQueue
   canvasModeRef.current = canvasMode
   savedTextRef.current = savedText
   statusRef.current = status
@@ -382,10 +342,6 @@ export default function App() {
   }, [canvasMode])
 
   useEffect(() => {
-    rememberAiPanelOpen('htmlapp.showAi', aiOpen)
-  }, [aiOpen])
-
-  useEffect(() => {
     localStorage.setItem('htmlapp.device', device)
   }, [device])
 
@@ -416,7 +372,7 @@ export default function App() {
 
   useLayoutEffect(() => {
     measureStage()
-  }, [status, view, device, zoom, aiOpen, panelOpen, panelDismissedSid, selectedSid, measureStage])
+  }, [status, view, device, zoom, panelOpen, panelDismissedSid, selectedSid, measureStage])
 
   useLayoutEffect(() => {
     const el = barRef.current
@@ -440,15 +396,11 @@ export default function App() {
     setHistoryState((prev) => (prev.undo === undo && prev.redo === redo ? prev : { undo, redo }))
   }, [])
 
-  /** told of every text change (the AI panel retires an undoable roll-back when the document moves on) */
-  const docListenersRef = useRef(new Set<() => void>())
-
   /** every text change goes through here so the version counter and the map cache stay coherent */
   const commitText = useCallback(
-    (next: string, manual: boolean, preservePending = false) => {
+    (next: string, preservePending = false) => {
       textRef.current = next
       versionRef.current += 1
-      if (manual) lastManualVersionRef.current = versionRef.current
       // text-range coordinates never survive a document change
       setTextSel(null)
       // any other document change reloads the preview and drops the live pokes; forget them too rather than
@@ -461,40 +413,30 @@ export default function App() {
       }
       setText(next)
       refreshHistory()
-      for (const handler of docListenersRef.current) handler()
     },
     [refreshHistory],
   )
 
-  const clearAiMarks = useCallback(() => {
-    if (!aiMarksShownRef.current) return
-    aiMarksShownRef.current = false
-    editorRef.current?.clearHighlights()
-  }, [])
-
   const onEditorChange = useCallback(
     (next: string) => {
-      clearAiMarks()
-      commitText(next, true)
+      commitText(next)
     },
-    [clearAiMarks, commitText],
+    [commitText],
   )
 
-  /** compile + apply one batch; manual batches are not highlighted and count as user edits for AI staleness */
+  /** compile + apply one batch */
   const applyOps = useCallback(
     (
       ops: HtmlOp[],
-      manual: boolean,
     ): { ok: true; ranges: Array<[number, number]> } | { ok: false; errors: OpError[] } => {
       const base = textRef.current
       const compiled = compileOps(base, getMap(), ops)
       if (compiled.errors.length > 0) return { ok: false, errors: compiled.errors }
       const editor = editorRef.current
       const ranges = editor
-        ? editor.applyPatches(compiled.patches, !manual)
+        ? editor.applyPatches(compiled.patches, false)
         : compiled.patches.map((p) => [p.from, p.from + p.text.length] as [number, number])
-      if (!manual && compiled.patches.length > 0) aiMarksShownRef.current = true
-      commitText(applyPatches(base, compiled.patches), manual)
+      commitText(applyPatches(base, compiled.patches))
       return { ok: true, ranges }
     },
     [commitText, getMap],
@@ -509,18 +451,12 @@ export default function App() {
   }, [])
 
   const replaceAll = useCallback(
-    (html: string, highlight: boolean) => {
+    (html: string) => {
       flushPending()
-      // a generated document carries the confirmed brief so later turns (and re-opens) stay anchored to it
-      const pinned =
-        highlight && briefRef.current && !parseBrief(html)
-          ? injectBrief(html, briefRef.current)
-          : html
-      editorRef.current?.replaceDoc(pinned, highlight)
-      aiMarksShownRef.current = highlight
+      editorRef.current?.replaceDoc(html, false)
       // a new page, not an edit of the one on screen: it opens at the top
       frameScrollRef.current = null
-      commitText(pinned, false)
+      commitText(html)
     },
     [commitText, flushPending],
   )
@@ -538,7 +474,7 @@ export default function App() {
       // live style pokes and open panel drafts are written first, while their sid still names the element they were made on
       flushPending()
       const before = selectedSidRef.current
-      const r = applyOps(ops, true)
+      const r = applyOps(ops)
       if (!r.ok) {
         setNotice(r.errors[0]?.message ?? 'edit rejected')
         return false
@@ -591,73 +527,7 @@ export default function App() {
     [applyOps, getMap, flushPending, pushPreview],
   )
 
-  /**
-   * Land a redaction plan. The marks the op vocabulary can express go through
-   * `runManual`, so they are validated, journaled and undoable like any toolbar
-   * edit; the one insertion that no op can address (the comment in front of a
-   * `<script>` literal) is spliced through the same patch primitive and the same
-   * commit path, one step earlier in the pipeline.
-   */
-  const applyRedaction = useCallback(
-    (plan: RedactPlan | null): boolean => {
-      if (!plan) return false
-      if (plan.ops.length > 0) return runManual(plan.ops, 'keep')
-      if (plan.patches.length === 0) return false
-      // pending style pokes land first: they move the offsets the plan was built on
-      flushPending()
-      const base = textRef.current
-      editorRef.current?.applyPatches(plan.patches, false)
-      commitText(applyPatches(base, plan.patches), true)
-      return true
-    },
-    [commitText, flushPending, runManual],
-  )
-
-  /**
-   * The source pane's "hide this from the model" command.
-   *
-   * An already-marked region is taken off rather than labelled again, which is
-   * what makes coming back to a mark undo it. The seed is collapsed to one line
-   * because a selection can cross lines and the label goes into a single-line
-   * field — and because a label is meant to name the span, not quote it. The raw
-   * selection is kept alongside it: a mark may only be written over the exact text
-   * the reader was looking at when they opened the dialog.
-   */
-  const onRedactSelection = useCallback(
-    (range: SourceRange) => {
-      flushPending()
-      const base = textRef.current
-      const clear = redactClearPlan(base, getMap(), range.from, range.to)
-      if (clear) {
-        applyRedaction(clear)
-        return
-      }
-      setRedactDialog({ ...range, seed: range.text.replace(/\s+/g, ' ').trim() })
-    },
-    [applyRedaction, flushPending, getMap],
-  )
-
-  /** the label is in: write the mark, unless the range moved out from under the dialog */
-  const confirmRedaction = useCallback(
-    (label: string) => {
-      const range = redactDialog
-      setRedactDialog(null)
-      if (!range) return
-      flushPending()
-      const base = textRef.current
-      if (base.slice(range.from, range.to) !== range.text) return
-      applyRedaction(redactMarkPlan(base, getMap(), range.from, range.to, label))
-      editorRef.current?.focus()
-    },
-    [applyRedaction, flushPending, getMap, redactDialog],
-  )
-
-  const cancelRedaction = useCallback(() => {
-    setRedactDialog(null)
-    editorRef.current?.focus()
-  }, [])
-
-  // ── selection model: one current element shared by the preview, the source pane, the toolbar and the AI ──
+  // ── selection model: one current element shared by the preview, the source pane and the toolbar ──
 
   const selectSidRef = useRef<
     | ((
@@ -690,24 +560,6 @@ export default function App() {
   )
   selectSidRef.current = selectSid
 
-  /** numbered pins for queued edits; stale items (element gone) get no pin */
-  const postMarks = useCallback(() => {
-    const items = canvasModeRef.current === 'present' ? [] : editQueueRef.current
-    // no getMap() before the document is loaded: it would cache an empty map under version 0
-    const map = items.length ? getMap() : null
-    const src = textRef.current
-    // one pin per element; several queued edits on the same element share it and list their ordinals
-    const bySid = new Map<number, string[]>()
-    const proj = map && buildProjection(src, map)
-    items.forEach((item, i) => {
-      const target = proj && resolveQueueItem(proj, map, item).target
-      if (target) bySid.set(target.sid, [...(bySid.get(target.sid) ?? []), String(i + 1)])
-    })
-    const marks = [...bySid].map(([sid, ordinals]) => ({ sid, label: ordinals.join('·') }))
-    previewRef.current?.post({ type: 'gx:mark', marks })
-  }, [getMap])
-  useEffect(postMarks, [editQueue, canvasMode, postMarks])
-
   const onInspectorMessage = useCallback(
     (msg: FromInspector) => {
       // a click that lands while the frame is reloading carries sids from the previous copy
@@ -724,19 +576,6 @@ export default function App() {
           if (editAfterLoadRef.current !== null && editAfterLoadRef.current === sid)
             previewRef.current?.post({ type: 'gx:beginTextEdit', sid })
           editAfterLoadRef.current = null
-          postMarks()
-          return
-        }
-        case 'gx:markClick': {
-          const map = getMap()
-          const proj = buildProjection(textRef.current, map)
-          // a shared pin opens the most recent edit on that element; the others stay reachable from the queue card
-          const item = editQueueRef.current
-            .filter((q) => resolveQueueItem(proj, map, q).target?.sid === msg.sid)
-            .at(-1)
-          if (!item) return
-          selectSid(item.sid, { reveal: true })
-          setAskMode({ kind: 'edit', qid: item.qid })
           return
         }
         case 'gx:select': {
@@ -860,7 +699,6 @@ export default function App() {
             moveSelectedRef.current(msg.command === 'moveUp' ? -1 : 1)
           else if (msg.command === 'delete') runManual([{ op: 'remove', sid }], 'clear')
           else if (msg.command === 'escape') selectSid(null)
-          else if (msg.command === 'askAi') setAskMode({ kind: 'new' })
           else if (msg.command === 'bold') wrapSelectionRef.current('strong')
           else if (msg.command === 'italic') wrapSelectionRef.current('em')
           else if (msg.command === 'parent' && e.parentSid !== null) {
@@ -896,7 +734,7 @@ export default function App() {
           return
       }
     },
-    [getMap, postMarks, runManual, selectSid, t, flushPending],
+    [getMap, runManual, selectSid, t, flushPending],
   )
 
   // the source cursor picks the covering element (no reveal: the user is already there)
@@ -941,9 +779,6 @@ export default function App() {
       setTextSel(null)
   }
   wrapSelectionRef.current = wrapSelection
-  const askAi = () => {
-    if (selectedEntry) setAskMode({ kind: 'new' })
-  }
   const setAttr = (name: string, value: string | null) => {
     // may run from the panel's unmount after the element was deleted
     if (selectedEntry && getMap().bySid.has(selectedEntry.sid))
@@ -966,7 +801,7 @@ export default function App() {
     // the menu is disabled once the page has content, and re-checked here so
     // the action cannot fire from a stale render (a keyboard path, a queued click)
     if (!isDocEmpty(textRef.current)) return
-    replaceAll(documentSkeleton(lang), false)
+    replaceAll(documentSkeleton(lang))
   }, [lang, replaceAll])
 
   /** ribbon Insert menu: a starter element after the selection (or at the end of the body), then straight into editing */
@@ -1072,74 +907,6 @@ export default function App() {
     [t],
   )
 
-  // ── element-scoped AI edits: queue them on the selected element or run one right away ──
-  const askTarget = useMemo(() => {
-    if (!selectedEntry || STRUCTURAL.has(selectedEntry.tag)) return null
-    return {
-      sid: selectedEntry.sid,
-      tag: selectedEntry.tag,
-      // user-facing popover: the raw source text, unlike the queue's model-facing excerpt
-      excerpt: sourceText(text, selectedEntry).trim() || `<${selectedEntry.tag}>`,
-      start: selectedEntry.range[0],
-    }
-  }, [selectedEntry, text])
-  const queueAdd = (instruction: string) => {
-    setAskMode(null)
-    if (!askTarget || editQueue.length >= EDIT_QUEUE_MAX) return
-    const qid = `q${++queueSeqRef.current}`
-    setEditQueue((prev) => [
-      ...prev,
-      { qid, sid: askTarget.sid, tag: askTarget.tag, capturedText: askTarget.excerpt, instruction },
-    ])
-    setAiOpen(true)
-  }
-  const queueUpdate = (qid: string, instruction: string) => {
-    setAskMode(null)
-    setEditQueue((prev) => prev.map((q) => (q.qid === qid ? { ...q, instruction } : q)))
-  }
-  const queueRemove = (qid: string) => {
-    setAskMode(null)
-    setEditQueue((prev) => prev.filter((q) => q.qid !== qid))
-  }
-  const queueConsume = (qids: string[]) =>
-    setEditQueue((prev) => prev.filter((q) => !qids.includes(q.qid)))
-  const queueFocus = (qid: string) => {
-    const item = editQueue.find((q) => q.qid === qid)
-    const target = item && resolveQueueItem(buildProjection(text, getMap()), getMap(), item).target
-    if (target) selectSid(target.sid, { reveal: true })
-  }
-  const askSendNow = (instruction: string) => {
-    setAskMode(null)
-    if (!askTarget) return
-    flushPending()
-    setAiOpen(true)
-    const scope: AiScopeQuoteData = {
-      label: t('aiScopeElement', { tag: askTarget.tag }),
-      ...(askTarget.excerpt.trim() ? { text: askTarget.excerpt.trim() } : {}),
-    }
-    setAiPreset({
-      text: buildSelectionInstruction(askTarget, instruction),
-      displayText: instruction,
-      nonce: Date.now(),
-      scope,
-    })
-  }
-  /** viewport rect of the selected element, clipped to the stage; identity changes whenever the geometry does */
-  const getAskAnchorRect = useCallback((): AnchorRect | null => {
-    // stageTick: the stage moved or resized (AI dock, split view, device recentre) without the frame-local rect changing
-    void stageTick
-    const stage = stageRef.current?.getBoundingClientRect()
-    const host = stageRef.current?.querySelector('.preview-host')?.getBoundingClientRect()
-    if (!selRect || !stage || !host) return null
-    const z = zoom / 100
-    const left = Math.max(stage.left, host.left + selRect.x * z)
-    const top = Math.max(stage.top, host.top + selRect.y * z)
-    const right = Math.min(stage.right, host.left + (selRect.x + selRect.width) * z)
-    const bottom = Math.min(stage.bottom, host.top + (selRect.y + selRect.height) * z)
-    if (right <= left || bottom <= top) return null
-    return { left, top, right, bottom, viewTop: stage.top, viewBottom: stage.bottom }
-  }, [selRect, zoom, stageTick])
-
   // ── live style editing: poke the preview DOM now, write one set_style op to the source shortly after ──
   const flushStyles = useCallback(() => {
     if (styleTimerRef.current !== null) window.clearTimeout(styleTimerRef.current)
@@ -1188,7 +955,6 @@ export default function App() {
         return mode
       })
       flushPending()
-      setAskMode(null)
     },
     [flushPending, selectSid],
   )
@@ -1292,7 +1058,7 @@ export default function App() {
         const defaultName = proposedName
           ? proposedName
           : untitled
-            ? localFileName(textAtSave, provisionalNameRef.current)
+            ? derivePageTitleName(textAtSave) || deriveAutoFileName(textAtSave)
             : undefined
         const result = await window.htmlApi.save({
           text: serialized,
@@ -1309,7 +1075,7 @@ export default function App() {
           const adopted = adoptImageRewrites(textAtSave, textRef.current, result.imageRewrites)
           if (adopted.liveText !== textRef.current) {
             editorRef.current?.setDoc(adopted.liveText)
-            commitText(adopted.liveText, false, true)
+            commitText(adopted.liveText, true)
           }
           setPath((previous) => {
             if (previous !== result.path) setPreviewNonce((n) => n + 1)
@@ -1351,7 +1117,7 @@ export default function App() {
       const doc = parseDocText(raw)
       envelopeRef.current = doc.envelope
       editorRef.current?.setDoc(doc.text)
-      commitText(doc.text, false)
+      commitText(doc.text)
       savedTextRef.current = doc.text
       setSavedText(doc.text)
       setSaveState('idle')
@@ -1385,23 +1151,6 @@ export default function App() {
     setDiskNotice(null)
     void doSave('save')
   }, [doSave])
-
-  /**
-   * Ask the model to name this page, on request, then open Save As with its
-   * answer prefilled.
-   *
-   * The stem goes into the dialog rather than renaming the file on disk: a file
-   * that may be open elsewhere, referenced from a note, or synced is not
-   * something to move behind the reader's back. A declined or empty answer
-   * leaves the dialog on the page's current name, so this is a no-op rather
-   * than a failure.
-   */
-  const nameWithAi = useCallback(async () => {
-    if (statusRef.current !== 'ready') return
-    const stem = await modelSaveAsName(textRef.current, getMap())
-    if (!stem) return
-    await doSave('saveAs', undefined, stem)
-  }, [doSave, getMap])
 
   const zoomIn = useCallback(() => setZoom((z) => clampZoom(Math.round(z) + ZOOM_STEP)), [])
   const zoomOut = useCallback(() => setZoom((z) => clampZoom(Math.round(z) - ZOOM_STEP)), [])
@@ -1720,65 +1469,6 @@ export default function App() {
 
   const docEmpty = useMemo(() => isDocEmpty(text), [text])
 
-  const aiDeps = useMemo<HtmlAiDeps>(
-    () => ({
-      access: {
-        getText: () => textRef.current,
-        getVersion: () => versionRef.current,
-        getMap,
-        getLastManualVersion: () => lastManualVersionRef.current,
-        getFilePath: () => pathRef.current,
-        getSelectedSid: () => selectedSidRef.current,
-        applyOps: (ops) => {
-          flushPending()
-          return applyOps(ops, false)
-        },
-        replaceAll: (html) => replaceAll(html, true),
-      },
-      getSnapshot: () => ({ text: textRef.current }),
-      restoreSnapshot: (snapshot) => {
-        // open panel drafts and live style edits are part of what is being replaced: land them
-        // first, so the copy handed back is the page as it stood on screen
-        flushPending()
-        const replaced = { text: textRef.current }
-        replaceAll(snapshot.text, false)
-        return replaced
-      },
-      onDocChange: (handler) => {
-        docListenersRef.current.add(handler)
-        return () => {
-          docListenersRef.current.delete(handler)
-        }
-      },
-      onPrompt: (text) => {
-        if (pathRef.current || provisionalNameRef.current) return
-        const name = deriveNameFromPrompt(text)
-        if (!name) return
-        provisionalNameRef.current = name
-        window.htmlApi.setProvisionalTitle(name)
-      },
-      onRunDone: (mutated) => {
-        // AI wrote into a never-saved document: save it silently under the page's own title,
-        // falling back to the name of the request that started it
-        if (!mutated || pathRef.current) return
-        const text = textRef.current
-        const name = localFileName(text, provisionalNameRef.current)
-        if (name) void doSave('save', name)
-      },
-      clearHighlights: clearAiMarks,
-      onBriefConfirmed: (brief) => {
-        briefRef.current = brief
-      },
-      previewDraft: setDraftHtml,
-      navigateTo: (sid) => {
-        const e = getMap().bySid.get(sid)
-        if (!e) return
-        selectSid(sid, { reveal: true })
-      },
-    }),
-    [getMap, flushPending, applyOps, replaceAll, doSave, selectSid, clearAiMarks],
-  )
-
   const statusText = useMemo(() => {
     if (saveState === 'saving') return t('saving')
     if (saveState === 'failed') return t('saveFailedStatus')
@@ -1833,7 +1523,6 @@ export default function App() {
         dirty={dirty}
         onSave={() => void doSave('save')}
         onSaveAs={() => void doSave('saveAs')}
-        onNameWithAi={() => void nameWithAi()}
         onFind={() => openFind(false)}
         canUndo={historyState.undo}
         canRedo={historyState.redo}
@@ -1849,51 +1538,15 @@ export default function App() {
         onToggleAutoSave={setAutoSave}
         view={view}
         onView={setView}
-        aiOpen={aiOpen}
-        onToggleAi={() => setAiOpen((v) => !v)}
         canInsert={canvasMode === 'edit'}
         onInsert={(kind, opts) => void insertElement(kind, opts)}
         onInsertSkeleton={insertSkeleton}
         canInsertSkeleton={canvasMode === 'edit' && docEmpty}
-        onAiPreset={(text) => {
-          flushPending()
-          setAiOpen(true)
-          setAiPreset({ text, nonce: Date.now() })
-        }}
         canvasMode={canvasMode}
         onPresent={startPresent}
       />
 
       <div className="app-main">
-        <div
-          className={`ai-dock${aiOpen ? '' : ' collapsed'}${
-            !aiSidebarEnabled && !aiOpen ? ' ai-dock-off' : ''
-          }`}
-        >
-          {!aiOpen && aiSidebarEnabled && (
-            <button
-              className="ai-rail"
-              data-tip={t('aiOpenAssistant')}
-              aria-label={t('aiOpenAssistant')}
-              onClick={() => setAiOpen(true)}
-            >
-              <GensparkMark size={18} />
-            </button>
-          )}
-          {/* stays mounted while collapsed: an in-flight run, its snapshots and the loop context survive */}
-          <AiPanel
-            deps={aiDeps}
-            filePath={path}
-            preset={aiPreset}
-            editQueue={editQueue}
-            onQueueEditInstruction={queueUpdate}
-            onQueueRemove={queueRemove}
-            onQueueClear={() => setEditQueue([])}
-            onQueueFocus={queueFocus}
-            onQueueConsume={queueConsume}
-            onCollapse={() => setAiOpen(false)}
-          />
-        </div>
         <div className="app-content">
           {diskNotice && !hostedByShell && (
             <div className="disk-notice" role="status">
@@ -1940,7 +1593,6 @@ export default function App() {
                   zoom={zoom}
                   onMessage={onInspectorMessage}
                   onLoad={onPreviewLoad}
-                  draft={draftHtml}
                 />
                 {canvasMode === 'present' && (
                   <button
@@ -1973,8 +1625,6 @@ export default function App() {
                       onReplaceImage={replaceImage}
                       onCropImage={() => void openPictureDialog('crop')}
                       onCutoutImage={() => void openPictureDialog('cutout')}
-                      canAskAi={askTarget !== null}
-                      onAskAi={askAi}
                       tag={selectedEntry.tag}
                       onMove={moveSelected}
                       onDuplicate={duplicateSelected}
@@ -2025,7 +1675,6 @@ export default function App() {
                 onCursor={onCursor}
                 onBeforeReplace={flushPending}
                 visible={canvasMode !== 'present' && view !== 'preview'}
-                onRedact={onRedactSelection}
               />
             </div>
           </div>
@@ -2094,33 +1743,6 @@ export default function App() {
           </footer>
         </div>
       </div>
-      {askTarget && askMode && canvasMode !== 'present' && (
-        <AiAskPopover
-          key={askMode.kind === 'edit' ? askMode.qid : 'new'}
-          target={askTarget}
-          mode={askMode}
-          initialText={
-            askMode.kind === 'edit'
-              ? editQueue.find((q) => q.qid === askMode.qid)?.instruction
-              : undefined
-          }
-          getAnchorRect={getAskAnchorRect}
-          onSubmit={(instruction) =>
-            askMode.kind === 'edit' ? queueUpdate(askMode.qid, instruction) : queueAdd(instruction)
-          }
-          onCancel={() => setAskMode(null)}
-          onSendNow={askSendNow}
-          onRemove={() => askMode.kind === 'edit' && queueRemove(askMode.qid)}
-          queueFull={editQueue.length >= EDIT_QUEUE_MAX}
-        />
-      )}
-      {redactDialog && (
-        <RedactDialog
-          seed={redactDialog.seed}
-          onSubmit={confirmRedaction}
-          onCancel={cancelRedaction}
-        />
-      )}
       {pictureDialog?.kind === 'cutout' && (
         <CutoutDialog
           labels={imageDialogLabels}

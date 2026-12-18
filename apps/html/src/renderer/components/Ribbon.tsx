@@ -8,7 +8,6 @@ import {
 } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import type { StringKey } from '../i18n/locale'
-import { GensparkMark } from '../ai/AiPanel'
 import type { InsertKind, InsertOptions } from '../document/insert-presets'
 import {
   IconBullets,
@@ -20,7 +19,6 @@ import {
   IconGlobe,
   IconHeading,
   IconPlay,
-  IconPalette,
   IconPicture,
   IconPilcrow,
   IconPlus,
@@ -30,21 +28,11 @@ import {
   IconSearch,
   IconSection,
   IconSplitView,
-  IconSummarize,
   IconTable,
   IconUndo,
-  IconWand,
 } from './icons'
 
 export type ViewMode = 'preview' | 'split' | 'source'
-
-const THEME_DIRECTIONS: StringKey[] = [
-  'aiThemeMinimal',
-  'aiThemeEditorial',
-  'aiThemeTech',
-  'aiThemePlayful',
-  'aiThemeDark',
-]
 
 export const VIEW_MODES: ViewMode[] = ['preview', 'split', 'source']
 
@@ -65,8 +53,6 @@ interface Props {
   dirty: boolean
   onSave: () => void
   onSaveAs: () => void
-  /** Ask the model for a name, then open Save As with it prefilled */
-  onNameWithAi: () => void
   onFind: () => void
   canUndo: boolean
   canRedo: boolean
@@ -76,8 +62,6 @@ interface Props {
   onToggleAutoSave: (on: boolean) => void
   view: ViewMode
   onView: (view: ViewMode) => void
-  aiOpen: boolean
-  onToggleAi: () => void
   canInsert: boolean
   /** images come from a picked file by default; `url` places a remote image instead; tables take the picker's rows × cols */
   onInsert: (kind: InsertKind, opts?: InsertOptions) => void
@@ -85,8 +69,6 @@ interface Props {
   onInsertSkeleton: () => void
   /** false once the page has content: a skeleton would only duplicate the document */
   canInsertSkeleton: boolean
-  /** page-wide AI actions: send this instruction to the assistant right away */
-  onAiPreset: (text: string) => void
   canvasMode: CanvasMode
   onPresent: (kind: PresentKind) => void
 }
@@ -139,12 +121,6 @@ export const Ribbon = memo(function Ribbon(p: Props) {
   const collapse = useRibbonCollapse('htmlapp.ribbonCollapsed', {
     collapse: t('ribbonCollapse'),
     expand: t('ribbonExpand'),
-  })
-  const [themeOpen, setThemeOpen] = useState(false)
-  const themeRef = useRef<HTMLDivElement>(null)
-  useDismissablePopover(themeOpen, () => setThemeOpen(false), {
-    inside: () => [themeRef.current],
-    escape: true,
   })
   const [presentOpen, setPresentOpen] = useState(false)
   const presentRef = useRef<HTMLDivElement>(null)
@@ -212,17 +188,6 @@ export const Ribbon = memo(function Ribbon(p: Props) {
         </button>
         <button
           type="button"
-          className="qa-btn qa-name-with-ai"
-          data-tip={t('aiNameFile')}
-          aria-label={t('aiNameFile')}
-          disabled={off}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={p.onNameWithAi}
-        >
-          {t('aiNameFile')}
-        </button>
-        <button
-          type="button"
           className="qa-btn"
           data-tip={t('undo')}
           aria-label={t('undo')}
@@ -267,94 +232,6 @@ export const Ribbon = memo(function Ribbon(p: Props) {
       </div>
 
       <div className="ribbon-body" data-ribbon-body="">
-        <div className="ribbon-group">
-          <div className="ribbon-group-items">
-            <button
-              type="button"
-              className={`rb-big ai-entry${p.aiOpen ? ' active' : ''}`}
-              data-tip={t('aiOpenAssistant')}
-              aria-pressed={p.aiOpen}
-              disabled={off}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={p.onToggleAi}
-            >
-              <span className="rb-big-icon">
-                <GensparkMark size={26} />
-              </span>
-              <span>Genspark AI</span>
-            </button>
-            <button
-              type="button"
-              className="rb-big ai-entry"
-              data-tip={t('aiRestyleBtn')}
-              disabled={off}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => p.onAiPreset(t('aiRestylePrompt'))}
-            >
-              <span className="rb-big-icon">
-                <span className="ai-feature-icon" aria-hidden="true">
-                  <IconWand size={24} />
-                </span>
-              </span>
-              <span>{t('aiRestyleBtn')}</span>
-            </button>
-            <div className="rb-menu-wrap" ref={themeRef}>
-              <button
-                type="button"
-                className={`rb-big ai-entry${themeOpen ? ' active' : ''}`}
-                data-tip={t('aiThemeBtn')}
-                aria-haspopup="menu"
-                aria-expanded={themeOpen}
-                disabled={off}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setThemeOpen((v) => !v)}
-              >
-                <span className="rb-big-icon">
-                  <span className="ai-feature-icon" aria-hidden="true">
-                    <IconPalette size={24} />
-                  </span>
-                </span>
-                <span>{t('aiThemeBtn')}</span>
-              </button>
-              {themeOpen && (
-                <div className="rb-menu" role="menu">
-                  {THEME_DIRECTIONS.map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="menuitem"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setThemeOpen(false)
-                        p.onAiPreset(t('aiThemePrompt', { direction: t(key) }))
-                      }}
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              className="rb-big ai-entry"
-              data-tip={t('aiSummarizeBtn')}
-              disabled={off}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => p.onAiPreset(t('aiSummarizePrompt'))}
-            >
-              <span className="rb-big-icon">
-                <span className="ai-feature-icon" aria-hidden="true">
-                  <IconSummarize size={24} />
-                </span>
-              </span>
-              <span>{t('aiSummarizeBtn')}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="rb-sep" />
-
         <div className="ribbon-group">
           <div className="ribbon-group-items">
             {/* the ribbon has no Insert tab: the row itself says what these buttons do */}

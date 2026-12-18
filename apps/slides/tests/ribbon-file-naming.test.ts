@@ -18,23 +18,21 @@ const appSrc = read('src/renderer/App.tsx')
  * other slides ribbon test does: the File menu carries a button, the button
  * reaches the naming action, and every language can label it.
  */
-describe('the slides ribbon can ask the model for a name', () => {
-  it('the File menu carries a button that asks for a name', () => {
-    expect(ribbonSrc).toMatch(
-      /<button\b[^>]*onClick=\{\(\) => \{[\s\S]*?onNameWithAi\(\)[\s\S]*?\}\}[\s\S]*?>[\s\S]*?\{t\('aiNameFile'\)\}[\s\S]*?<\/button>/,
-    )
+describe('built-in AI file naming is offloaded from the slides ribbon', () => {
+  it('the File menu omits the Name with AI button', () => {
+    expect(ribbonSrc).not.toContain('onNameWithAi')
+    expect(ribbonSrc).not.toContain("t('aiNameFile')")
   })
 
-  it('the ribbon takes the handler as a prop', () => {
-    expect(sharedSrc).toMatch(/onNameWithAi: \(\) => void/)
+  it('the ribbon props omit onNameWithAi', () => {
+    expect(sharedSrc).not.toMatch(/onNameWithAi:/)
   })
 
-  it('the app wires the button to the naming action', () => {
-    expect(appSrc).toMatch(/const nameWithAi = useCallback\(\(\) => fileActions\.nameWithAi\(/)
-    expect(appSrc).toMatch(/onNameWithAi=\{\(\) => void nameWithAi\(\)\}/)
+  it('the app omits the Name with AI wiring', () => {
+    expect(appSrc).not.toMatch(/onNameWithAi=/)
   })
 
-  it('every language can label it', () => {
+  it('every language keeps the i18n key intact', () => {
     const dir = join(here, '..', 'src', 'renderer', 'i18n', 'ribbon')
     const files = readdirSync(dir).filter((f) => f.endsWith('.ts'))
     expect(files.length).toBeGreaterThan(0)

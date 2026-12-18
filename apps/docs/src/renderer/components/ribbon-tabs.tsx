@@ -38,7 +38,6 @@ import type { BalloonMode, RevisionDisplayMode } from '../editor/revision-view'
 import type { RevisionFilter, RevisionScope } from '../editor/revision-filters'
 import type { ActionCommandId } from '../../shared/commands'
 import { RbCommand, useCommandGreyed, useRunCommand } from './ribbon-command'
-import { TRANSLATE_LANGS, ribbonLangKey } from './translate-langs'
 import {
   IconAccept,
   IconCaret,
@@ -77,7 +76,6 @@ import {
   IconZoom100,
   IconZoomIn,
   IconZoomOut,
-  IconBook,
   IconWordCount,
   IconGlobe,
   IconResolveComment,
@@ -795,15 +793,11 @@ export interface InsertTabProps extends TabProps {
   commentsAllowed: boolean
 }
 
-/** One-time "AI rewrites the whole document" acknowledgement */
-export const AI_REWRITE_ACK_KEY = 'docs-ai-rewrite-ack'
-
 export type { BalloonMode, RevisionDisplayMode }
 
 interface ReviewTabProps extends TabProps {
-  onAiPreset: (instruction: string) => void
   commentCount: number
-  /** unresolved root comments; 0 disables the AI resolve-comments action */
+  /** unresolved root comments */
   openCommentCount: number
   resolvedCommentCount: number
   /** the caret sits in a comment anchor: Delete ▾ › Delete acts on that thread */
@@ -835,7 +829,6 @@ export function ReviewTab({
   hasDoc,
   dropdown,
   setDropdown,
-  onAiPreset,
   commentCount,
   openCommentCount,
   resolvedCommentCount,
@@ -899,52 +892,10 @@ export function ReviewTab({
       </div>
     )
   }
-  // One-time acknowledgement before whole-document AI rewrites:
-  // Editor / Translate send the full document to the agent, consume credits and
-  // may rewrite everything — say so once before the first run.
-  const confirmAiRewrite = () => {
-    if (localStorage.getItem(AI_REWRITE_ACK_KEY) === '1') return true
-    if (!window.confirm(t('ribbonAiRewriteConfirm'))) return false
-    localStorage.setItem(AI_REWRITE_ACK_KEY, '1')
-    return true
-  }
-  // With a range selection the rewrite scopes to the selection (no whole-document ack needed)
-  const hasRangeSelection = () => !editor.state.selection.empty
   return (
     <>
-      {/* Word: Proofing (Editor) sits leftmost */}
       <div className="ribbon-group">
         <div className="ribbon-group-items">
-          <button
-            className="rb-big"
-            disabled={!hasDoc}
-            data-tip={`${t('ribbonEditorTip')} — ${t('ribbonAiCreditNote')}`}
-            onClick={() => {
-              if (hasRangeSelection()) onAiPreset(t('ribbonEditorSelectionPrompt'))
-              else if (confirmAiRewrite()) onAiPreset(t('ribbonEditorPrompt'))
-            }}
-          >
-            <span className="rb-big-icon">
-              <span className="ai-feature-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path
-                    transform="translate(-11 -11)"
-                    d="M17 14l.26.7c.34.91.5 1.37.84 1.7.33.33.79.5 1.7.84l.7.26-.7.26c-.91.34-1.37.5-1.7.84-.34.33-.5.79-.84 1.7L17 21l-.26-.7c-.34-.91-.5-1.37-.84-1.7-.33-.34-.79-.5-1.7-.84l-.7-.26.7-.26c.91-.34 1.37-.5 1.7-.84.34-.33.5-.79.84-1.7L17 14z"
-                  />
-                  <path d="M16.94 4.86a2.29 2.29 0 0 1 3.24 3.24L8.97 19.33l-4.55 1.29 1.29-4.53z" />
-                  <path d="M14.86 6.22l3.24 3.24" />
-                </svg>
-              </span>
-            </span>
-            <span>{t('ribbonEditorBtn')}</span>
-          </button>
           <div className="rb-col" data-wide="1" data-collapse="2">
             <button
               className={`rb-small ${spellcheck ? 'active' : ''}`}
@@ -955,9 +906,6 @@ export function ReviewTab({
               <IconSpellcheck size={14} />
               <span className="rb-small-label">{t('ribbonSpellcheckBtn')}</span>
             </button>
-            <RbCommand cmd="tools-thesaurus" look="small">
-              <IconBook size={14} />
-            </RbCommand>
             <RbCommand cmd="word-count" look="small">
               <IconWordCount size={14} />
             </RbCommand>
@@ -970,57 +918,6 @@ export function ReviewTab({
 
       <div className="ribbon-group">
         <div className="ribbon-group-items">
-          <div className="rb-split-wrap">
-            <button
-              className="rb-big"
-              disabled={!hasDoc}
-              data-tip={`${t('ribbonTranslateTip')} — ${t('ribbonAiCreditNote')}`}
-              onClick={() => toggleDropdown(setDropdown, 'translate')}
-            >
-              <span className="rb-big-icon">
-                <span className="ai-feature-icon" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path
-                      transform="translate(-11 -11)"
-                      d="M17 14l.26.7c.34.91.5 1.37.84 1.7.33.33.79.5 1.7.84l.7.26-.7.26c-.91.34-1.37.5-1.7.84-.34.33-.5.79-.84 1.7L17 21l-.26-.7c-.34-.91-.5-1.37-.84-1.7-.33-.34-.79-.5-1.7-.84l-.7-.26.7-.26c.91-.34 1.37-.5 1.7-.84.34-.33.5-.79.84-1.7L17 14z"
-                    />
-                    <path d="M3 15v3a3 3 0 0 0 3 3h3M15 3h3a3 3 0 0 1 3 3v3" />
-                    <path d="M10.5 18 14 9.5l3.5 8.5M11.7 15.2h4.6" />
-                  </svg>
-                </span>
-                <IconCaret />
-              </span>
-              <span>{t('ribbonTranslate')}</span>
-            </button>
-            {dropdown === 'translate' && (
-              <div data-rb-panel="" className="layout-menu">
-                {TRANSLATE_LANGS.map(({ code }) => (
-                  <button
-                    key={code}
-                    onClick={() => {
-                      setDropdown(() => null)
-                      if (hasRangeSelection()) {
-                        onAiPreset(
-                          t('ribbonTranslateSelectionPrompt', { lang: t(ribbonLangKey(code)) }),
-                        )
-                      } else if (confirmAiRewrite()) {
-                        onAiPreset(t('ribbonTranslatePrompt', { lang: t(ribbonLangKey(code)) }))
-                      }
-                    }}
-                  >
-                    {t('ribbonTranslateTo', { lang: t(ribbonLangKey(code)) })}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
           <RbCommand cmd="tools-language" look="big">
             <IconGlobe size={BIG} />
           </RbCommand>
@@ -1111,32 +1008,6 @@ export function ReviewTab({
               <span className="rb-small-label">{t('ribbonShowComments')}</span>
             </button>
           </div>
-          <button
-            className="rb-big"
-            disabled={!hasDoc || openCommentCount === 0}
-            data-tip={`${t('ribbonAiCommentsTip', { count: openCommentCount })} — ${t('ribbonAiCreditNote')}`}
-            onClick={() => onAiPreset(t('ribbonAiCommentsPrompt'))}
-          >
-            <span className="rb-big-icon">
-              <span className="ai-feature-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 3V11.5a7.5 7.5 0 0 1 7.5-7.5h2A7.5 7.5 0 0 1 20 11.5z" />
-                  <path
-                    d="M17 14l.26.7c.34.91.5 1.37.84 1.7.33.33.79.5 1.7.84l.7.26-.7.26c-.91.34-1.37.5-1.7.84-.34.33-.5.79-.84 1.7L17 21l-.26-.7c-.34-.91-.5-1.37-.84-1.7-.33-.34-.79-.5-1.7-.84l-.7-.26.7-.26c.91-.34 1.37-.5 1.7-.84.34-.33.5-.79.84-1.7L17 14z"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </span>
-            </span>
-            <span>{t('ribbonAiComments')}</span>
-          </button>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupComments')}</div>
       </div>
@@ -1327,33 +1198,6 @@ export function ReviewTab({
               <span className="rb-small-label">{t('ribbonNextChange')}</span>
             </button>
           </div>
-          <button
-            className="rb-big"
-            disabled={!hasDoc || revisionCount === 0}
-            data-tip={`${t('ribbonAiRevisionsTip', { count: revisionCount })} — ${t('ribbonAiCreditNote')}`}
-            onClick={() => onAiPreset(t('ribbonAiRevisionsPrompt'))}
-          >
-            <span className="rb-big-icon">
-              <span className="ai-feature-icon" aria-hidden="true">
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 5h16M4 9h12M4 13h9M4 17h7" />
-                  <path
-                    d="M17 14l.26.7c.34.91.5 1.37.84 1.7.33.33.79.5 1.7.84l.7.26-.7.26c-.91.34-1.37.5-1.7.84-.34.33-.5.79-.84 1.7L17 21l-.26-.7c-.34-.91-.5-1.37-.84-1.7-.33-.34-.79-.5-1.7-.84l-.7-.26.7-.26c.91-.34 1.37-.5 1.7-.84.34-.33.5-.79.84-1.7L17 14z"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M19.5 4.5l-7 7-2 .5.5-2 7-7z" />
-                </svg>
-              </span>
-            </span>
-            <span>{t('ribbonAiRevisions')}</span>
-          </button>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupChanges')}</div>
       </div>

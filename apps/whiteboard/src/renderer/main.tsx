@@ -1,5 +1,5 @@
 import { normalizeLang } from '@genoffice/i18n'
-import { applyAiPanelPrefs, installScreenTips } from '@genoffice/ui'
+import { installScreenTips } from '@genoffice/ui'
 import { createRoot } from 'react-dom/client'
 import type { Theme, WhiteboardApi } from '../shared/api'
 import { App } from './App'
@@ -26,11 +26,7 @@ const api = window.whiteboard
 if (api) {
   void api
     .load()
-    .then(async (initial) => {
-      if (api.ai) {
-        await api.ai.getPanelPrefs().then(applyAiPanelPrefs, () => {})
-        api.ai.onPanelPrefsChanged(applyAiPanelPrefs)
-      }
+    .then((initial) => {
       applyDocumentLang(initial.language)
       applyTheme(initial.theme)
       api.onTheme(applyTheme)

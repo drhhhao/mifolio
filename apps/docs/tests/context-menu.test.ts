@@ -6,7 +6,7 @@ import { Editor } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { setGrammarFindings, setGrammarMarksHidden } from '../src/renderer/editor/grammar-marks'
+import { setGrammarFindings } from '../src/renderer/editor/grammar-marks'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import {
   EditorContextMenu,
@@ -98,49 +98,18 @@ describe('EditorContextMenu', () => {
     editor.destroy()
   })
 
-  it('Synonyms and Translate act on the word a bare caret is in, and are off beside no word', () => {
+  it('omits built-in AI Synonyms and Translate items', () => {
     const editor = createEditor()
-    editor.commands.setTextSelection(7)
-    const onCommand = vi.fn()
-    const { container, unmount } = render(
-      createElement(EditorContextMenu, menuProps(editor, { onCommand })),
+    select(editor, 1, 4)
+    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
+    const labels = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].map(
+      (b) => b.querySelector('.ctx-label')?.textContent,
     )
-    const byLabel = (label: string) =>
-      [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-        (b) => b.querySelector('.ctx-label')?.textContent === label,
-      )!
-    expect(byLabel('Synonyms').disabled).toBe(false)
-    expect(byLabel('Translate…').disabled).toBe(false)
-    // one item as in Word: the language is the one Tools > Translate is set to
-    act(() => byLabel('Translate…').click())
-    expect(onCommand.mock.calls).toEqual([['tools-translate-selection']])
+    expect(labels).not.toContain('Synonyms')
+    expect(labels).not.toContain('Translate…')
+    expect(container.querySelector('.copilot-badge')).toBeNull()
     unmount()
     editor.destroy()
-
-    const spaced = new Editor({
-      element: document.createElement('div'),
-      extensions: editorExtensions,
-      content: {
-        type: 'doc',
-        content: [
-          {
-            type: 'docParagraph',
-            attrs: { docxIndex: 0 },
-            content: [{ type: 'text', text: 'one   two' }],
-          },
-        ],
-      },
-    })
-    spaced.commands.setTextSelection(6)
-    const off = render(createElement(EditorContextMenu, menuProps(spaced)))
-    const offLabel = (label: string) =>
-      [...off.container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-        (b) => b.querySelector('.ctx-label')?.textContent === label,
-      )!
-    expect(offLabel('Synonyms').disabled).toBe(true)
-    expect(offLabel('Translate…').disabled).toBe(true)
-    off.unmount()
-    spaced.destroy()
   })
 
   it('New Comment is live in an empty paragraph and beside no word, and off where there is no text', () => {
@@ -187,7 +156,7 @@ describe('EditorContextMenu', () => {
     editor.destroy()
   })
 
-  it('on a grammar mark: the message, the suggestions, Ignore Once and Grammar\u2026, all through commands', () => {
+  it('omits built-in AI grammar items even when grammar findings exist', () => {
     const editor = createEditor()
     setGrammarFindings(editor, [
       {
@@ -200,197 +169,14 @@ describe('EditorContextMenu', () => {
         key: 'k',
       },
     ])
-    const onCommand = vi.fn()
-    const labelsAt = (pos: number, mount = editor) => {
-      const { container, unmount } = render(
-        createElement(
-          EditorContextMenu,
-          menuProps(mount, { onCommand, menu: { x: 10, y: 10, pos } }),
-        ),
-      )
-      const items = [...container.querySelectorAll<HTMLButtonElement>('.ctx-menu > .ctx-item')]
-      return { items, labels: items.map((b) => b.textContent), unmount }
-    }
-    const on = labelsAt(7)
-    expect(on.labels.slice(0, 5)).toEqual([
-      'Use the plural here.',
-      'markets',
-      'market\u2019s',
-      'Ignore Once',
-      'Grammar\u2026',
-    ])
-    expect(on.items[0].disabled).toBe(true)
-    act(() => on.items[1].click())
-    expect(onCommand).toHaveBeenLastCalledWith(
-      'grammar-replace',
-      JSON.stringify({ id: 'g-ctx', text: 'markets' }),
-    )
-    act(() => on.items[3].click())
-    expect(onCommand).toHaveBeenLastCalledWith('grammar-ignore', 'g-ctx')
-    act(() => on.items[4].click())
-    expect(onCommand).toHaveBeenLastCalledWith('grammar-dialog', 'g-ctx')
-    on.unmount()
-
-    // off the mark, and while the marks are hidden, the menu is the plain one
-    const off = labelsAt(2)
-    expect(off.labels).not.toContain('Ignore Once')
-    off.unmount()
-    setGrammarMarksHidden(editor, true)
-    const hidden = labelsAt(7)
-    expect(hidden.labels).not.toContain('Ignore Once')
-    hidden.unmount()
-    setGrammarMarksHidden(editor, false)
-
-    // a document that cannot be edited still shows the finding; its suggestions are greyed out
-    editor.setEditable(false)
-    const locked = labelsAt(7)
-    expect(locked.labels[1]).toBe('markets')
-    expect(locked.items[1].disabled).toBe(true)
-    expect(locked.items[3].disabled).toBe(false)
-    locked.unmount()
-    editor.destroy()
-  })
-
-  it('on a grammar mark of an open header or a text box in text mode: the finding of that text, not of the body', () => {
-    const editor = createEditor()
-    const story = createEditor()
-    const finding = {
-      id: 'g-story',
-      from: 5,
-      to: 11,
-      quote: 'market',
-      message: 'Use the plural here.',
-      suggestions: ['markets'],
-      key: 'k',
-    }
-    setGrammarFindings(story, [finding])
-    setGrammarFindings(editor, [{ ...finding, id: 'g-body', from: 12, to: 20, quote: 'research' }])
-    const onCommand = vi.fn()
-    const labelsAt = (pos: number) => {
-      const { container, unmount } = render(
-        createElement(
-          EditorContextMenu,
-          menuProps(editor, {
-            onCommand,
-            menu: { x: 10, y: 10, pos: null, story: { editor: story, pos } },
-          }),
-        ),
-      )
-      const items = [...container.querySelectorAll<HTMLButtonElement>('.ctx-menu > .ctx-item')]
-      return { items, labels: items.map((b) => b.textContent), unmount }
-    }
-    const on = labelsAt(7)
-    expect(on.labels.slice(0, 4)).toEqual([
-      'Use the plural here.',
-      'markets',
-      'Ignore Once',
-      'Grammar\u2026',
-    ])
-    act(() => on.items[1].click())
-    expect(onCommand).toHaveBeenLastCalledWith(
-      'grammar-replace',
-      JSON.stringify({ id: 'g-story', text: 'markets' }),
-    )
-    on.unmount()
-    // where the body has a finding the story has none
-    const off = labelsAt(15)
-    expect(off.labels).not.toContain('Ignore Once')
-    off.unmount()
-    story.destroy()
-    editor.destroy()
-  })
-
-  it('lists synonym candidates in a submenu, asked for when it opens, and replaces through a command', async () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
-    const onCommand = vi.fn()
-    const aiChat = vi.fn(async (_request: unknown) => ({
-      ok: true,
-      content: '1. electric cars\n- EVs\n"e-vehicles"',
-    }))
-    Object.assign(window.desktop, { getAiSettings: async () => ({}), aiChat })
     const { container, unmount } = render(
-      createElement(EditorContextMenu, menuProps(editor, { onCommand })),
+      createElement(EditorContextMenu, menuProps(editor, { menu: { x: 10, y: 10, pos: 7 } })),
     )
-    const labels = () =>
-      [...container.querySelectorAll('.ctx-submenu .ctx-label')].map((el) => el.textContent)
-    const synonym = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-      (b) => b.querySelector('.ctx-label')?.textContent === 'Synonyms',
-    )!
-    expect(synonym.disabled).toBe(false)
-    expect(aiChat).not.toHaveBeenCalled()
-    await act(async () => {
-      synonym.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    })
-    expect(aiChat).toHaveBeenCalledOnce()
-    expect(aiChat.mock.calls[0][0]).toMatchObject({ user: 'EVs' })
-    expect(labels()).toEqual(['electric cars', 'e-vehicles', 'Thesaurus\u2026'])
-    const pick = [...container.querySelectorAll<HTMLButtonElement>('.ctx-submenu .ctx-item')]
-    act(() => pick[0].click())
-    expect(onCommand).toHaveBeenLastCalledWith('synonym-replace', 'electric cars')
-    unmount()
-    editor.destroy()
-  })
-
-  it('a read-only document shows the candidates greyed and keeps the Thesaurus live', async () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
-    editor.setEditable(false)
-    Object.assign(window.desktop, {
-      getAiSettings: async () => ({}),
-      aiChat: async () => ({ ok: true, content: 'electric cars' }),
-    })
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    const synonym = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-      (b) => b.querySelector('.ctx-label')?.textContent === 'Synonyms',
-    )!
-    await act(async () => {
-      synonym.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    })
-    const items = [...container.querySelectorAll<HTMLButtonElement>('.ctx-submenu .ctx-item')]
-    expect(items.map((b) => [b.textContent, b.disabled])).toEqual([
-      ['electric cars', true],
-      ['Thesaurus\u2026', false],
-    ])
-    unmount()
-    editor.destroy()
-  })
-
-  it('says No Suggestions when the request fails and still offers the Thesaurus', async () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
-    const onCommand = vi.fn()
-    Object.assign(window.desktop, {
-      getAiSettings: async () => ({}),
-      aiChat: async () => ({ ok: false, error: 'no key' }),
-    })
-    const { container, unmount } = render(
-      createElement(EditorContextMenu, menuProps(editor, { onCommand })),
+    const labels = [...container.querySelectorAll<HTMLButtonElement>('.ctx-menu > .ctx-item')].map(
+      (b) => b.textContent,
     )
-    const synonym = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-      (b) => b.querySelector('.ctx-label')?.textContent === 'Synonyms',
-    )!
-    await act(async () => {
-      synonym.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    })
-    const items = [...container.querySelectorAll<HTMLButtonElement>('.ctx-submenu .ctx-item')]
-    expect(items.map((b) => b.textContent)).toEqual(['(No Suggestions)', 'Thesaurus\u2026'])
-    expect(items[0].disabled).toBe(true)
-    act(() => items[1].click())
-    expect(onCommand).toHaveBeenLastCalledWith('tools-thesaurus')
-    unmount()
-    editor.destroy()
-  })
-
-  it('marks AI-backed items (Synonyms/Translate) with the copilot badge', () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    const badged = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')]
-      .filter((b) => b.querySelector('.copilot-badge'))
-      .map((b) => b.querySelector('.ctx-label')?.textContent)
-    expect(badged).toContain('Synonyms')
-    expect(badged).toContain('Translate…')
+    expect(labels).not.toContain('Use the plural here.')
+    expect(labels).not.toContain('Grammar\u2026')
     unmount()
     editor.destroy()
   })
@@ -947,9 +733,6 @@ describe('EditorContextMenu — comment, note and tracked-change scenes', () => 
       'Font…',
       'Paragraph…',
       '---',
-      'Synonyms',
-      'Translate…',
-      '---',
       'Hyperlink…',
       'New Comment',
     ])
@@ -959,25 +742,22 @@ describe('EditorContextMenu — comment, note and tracked-change scenes', () => 
     editor.destroy()
   })
 
-  it('the withholding item keeps its place after Translate\u2026, and the document-wide items Word lacks are gone', () => {
+  it('omits built-in AI entries and the document-wide items Word lacks', () => {
     const editor = createEditor()
     select(editor, 1, 4)
     const { container, unmount } = render(
-      createElement(
-        EditorContextMenu,
-        menuProps(editor, { comment: { id: null, done: false }, onRedact: noop }),
-      ),
+      createElement(EditorContextMenu, menuProps(editor, { comment: { id: null, done: false } })),
     )
     const rows = outline(container)
-    expect(rows.slice(rows.indexOf('Synonyms'))).toEqual([
+    expect(rows.slice(-3)).toEqual(['---', 'Hyperlink…', 'New Comment'])
+    for (const gone of [
       'Synonyms',
       'Translate…',
       'Hide the selection from AI',
-      '---',
-      'Hyperlink…',
-      'New Comment',
+      'Paste as Plain Text',
+      'Edit comment',
+      'Track Changes',
     ])
-    for (const gone of ['Paste as Plain Text', 'Edit comment', 'Track Changes'])
       expect(rows, gone).not.toContain(gone)
     unmount()
     editor.destroy()
@@ -1143,17 +923,12 @@ describe('EditorContextMenu \u2014 table items run the shared table commands', (
     editor.destroy()
   })
 
-  it('the withholding item stays in a cell, in a group of its own before New Comment', () => {
+  it('omits the withholding item inside a table cell while keeping Table Properties and New Comment', () => {
     const { editor, cells } = tableEditor()
     editor.commands.setTextSelection(cells[0] + 2)
-    const { container, unmount } = open(editor, { onRedact: noop })
-    expect(outline(container).slice(-5)).toEqual([
-      'Table Properties…',
-      '---',
-      'Hide the selection from AI',
-      '---',
-      'New Comment',
-    ])
+    const { container, unmount } = open(editor)
+    expect(outline(container).slice(-3)).toEqual(['Table Properties…', '---', 'New Comment'])
+    expect(outline(container)).not.toContain('Hide the selection from AI')
     unmount()
     editor.destroy()
   })
@@ -1244,25 +1019,39 @@ describe('EditorContextMenu — submenu viewport fit', () => {
       (b) => b.querySelector('.ctx-label')?.textContent === label,
     )!
 
-  function openSynonyms(container: HTMLElement) {
-    Object.assign(window.desktop, {
-      getAiSettings: async () => ({}),
-      aiChat: () => new Promise(() => undefined),
+  function createListEditor(): Editor {
+    return new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'docListItem',
+            attrs: { numId: 1, ilvl: 0 },
+            content: [{ type: 'text', text: 'First item' }],
+          },
+        ],
+      },
     })
-    const synonyms = byLabel(container, 'Synonyms')
+  }
+
+  function openListLevel(container: HTMLElement) {
+    const trigger = byLabel(container, 'Change List Level')
     act(() => {
       // React synthesizes onMouseEnter from bubbling mouseover
-      synonyms.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      synonyms.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
+      trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      trigger.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
     })
     return container.querySelector<HTMLDivElement>('.ctx-submenu')!
   }
 
   it('opens a submenu in the box that scrolls what does not fit', () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
-    const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-    const submenu = openSynonyms(container)
+    const editor = createListEditor()
+    const { container, unmount } = render(
+      createElement(EditorContextMenu, menuProps(editor, { onChangeListLevel: noop })),
+    )
+    const submenu = openListLevel(container)
     expect(submenu).not.toBeNull()
     expect(submenu.classList.contains('ctx-submenu-scroll')).toBe(true)
     unmount()
@@ -1270,8 +1059,7 @@ describe('EditorContextMenu — submenu viewport fit', () => {
   })
 
   it('shifts a submenu up when the opening item sits near the window bottom', () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
+    const editor = createListEditor()
     const realRect = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
       if (this instanceof Element && this.classList.contains('ctx-submenu')) {
@@ -1291,8 +1079,10 @@ describe('EditorContextMenu — submenu viewport fit', () => {
       return realRect.call(this)
     }
     try {
-      const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-      const submenu = openSynonyms(container)
+      const { container, unmount } = render(
+        createElement(EditorContextMenu, menuProps(editor, { onChangeListLevel: noop })),
+      )
+      const submenu = openListLevel(container)
       // bottom-aligned to the window edge (760): top = 760 - 200 - 600 - 5
       expect(submenu.style.top).toBe('-45px')
       unmount()
@@ -1302,58 +1092,8 @@ describe('EditorContextMenu — submenu viewport fit', () => {
     editor.destroy()
   })
 
-  it('fits the Synonyms submenu again when the candidates arrive after it opened', async () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
-    let reply: (value: { ok: boolean; content: string }) => void = () => undefined
-    Object.assign(window.desktop, {
-      getAiSettings: async () => ({}),
-      aiChat: () => new Promise((resolve) => (reply = resolve)),
-    })
-    const realRect = HTMLElement.prototype.getBoundingClientRect
-    HTMLElement.prototype.getBoundingClientRect = function () {
-      if (this instanceof Element && this.classList.contains('ctx-submenu')) {
-        // 700px down; two rows while loading (fits in 768), 40px per row once filled
-        const rows = this.querySelectorAll('.ctx-item').length
-        const height = rows <= 2 ? 50 : rows * 40
-        const top = 700 + (parseFloat((this as HTMLElement).style.top) + 5 || 0)
-        return {
-          top,
-          bottom: top + height,
-          height,
-          left: 0,
-          right: 200,
-          width: 200,
-          x: 0,
-          y: top,
-          toJSON: () => ({}),
-        } as DOMRect
-      }
-      return realRect.call(this)
-    }
-    try {
-      const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-      const synonym = [...container.querySelectorAll<HTMLButtonElement>('.ctx-item')].find(
-        (b) => b.querySelector('.ctx-label')?.textContent === 'Synonyms',
-      )!
-      await act(async () => {
-        synonym.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-      })
-      const submenu = container.querySelector<HTMLElement>('.ctx-submenu')!
-      expect(submenu.style.top).toBe('')
-      await act(async () => reply({ ok: true, content: 'a\nb\nc\nd' }))
-      // five rows, 200px: bottom-aligned to 760 from the wrap edge at 705
-      expect(submenu.style.top).toBe('-145px')
-      unmount()
-    } finally {
-      HTMLElement.prototype.getBoundingClientRect = realRect
-    }
-    editor.destroy()
-  })
-
   it('anchors a taller-than-the-window submenu to the top and scrolls it', () => {
-    const editor = createEditor()
-    select(editor, 1, 4)
+    const editor = createListEditor()
     const realRect = HTMLElement.prototype.getBoundingClientRect
     HTMLElement.prototype.getBoundingClientRect = function () {
       if (this instanceof Element && this.classList.contains('ctx-submenu')) {
@@ -1372,8 +1112,10 @@ describe('EditorContextMenu — submenu viewport fit', () => {
       return realRect.call(this)
     }
     try {
-      const { container, unmount } = render(createElement(EditorContextMenu, menuProps(editor)))
-      const submenu = openSynonyms(container)
+      const { container, unmount } = render(
+        createElement(EditorContextMenu, menuProps(editor, { onChangeListLevel: noop })),
+      )
+      const submenu = openListLevel(container)
       // rising any further would poke out the top: anchored at the 8px margin,
       // the rest scrolls (maxHeight = window 768 - top margin 8 - bottom margin 8)
       expect(submenu.style.top).toBe('-497px')

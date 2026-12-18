@@ -774,7 +774,6 @@ describe('picture context menu', () => {
       '|',
       t('appCtxSaveAsPicture'),
       '|',
-      t('redactMenuLabel'),
       t('appCtxCropPicture'),
       t('ribbonCropAuto'),
       t('appCtxViewAltText'),

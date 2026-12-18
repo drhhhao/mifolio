@@ -37,7 +37,6 @@ import { loadPrintHtml } from '@genoffice/electron-utils/print-window'
 import { printOutcome, printJobOptions } from '@genoffice/electron-utils/print-job'
 import { printPdfViaCups, printToPdfOptionsFor } from '@genoffice/electron-utils/print-cups'
 import { queryPrinterOptions, DRIVER_OPTION_NAMES } from '@genoffice/electron-utils/printer-options'
-import { setGskProxyUrl } from '@genoffice/ai-search'
 import {
   appMenuLabels,
   appMenuTemplate,
@@ -516,7 +515,6 @@ import {
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
 } from '@genoffice/electron-utils/external-sync-bus'
-import { registerAiIpc, registerSlidesOnlyAiIpc } from './ai-ipc'
 import { engineChartKind, isHorizontalBarKind } from '../shared/chart-kinds'
 import { listPrivateFontFaces, getPrivateFontData, registerEmbeddedFonts } from './fonts'
 import { listMetafileFonts } from './metafile-fonts'
@@ -571,7 +569,6 @@ const gradientFillTo = (
   g: GradientFillSpec['gradient'],
 ): { l: number; t: number; r: number; b: number } | undefined =>
   g.center ? { l: g.center.x, t: g.center.y, r: 1 - g.center.x, b: 1 - g.center.y } : undefined
-export { registerAiIpc } from './ai-ipc'
 
 /** standalone: path queued before window creation (argv/open-file) */
 let pendingOpenPath: string | null = null
@@ -8093,8 +8090,6 @@ export function registerSlidesIpc(): void {
   // ── Presenter-view multi-screen show (registered inside registerSlidesIpc: shell
   // aggregate mode only calls this function) ──
   registerPresenterIpc()
-
-  registerSlidesOnlyAiIpc()
 }
 
 // ── project-store IPC (standalone mode) ───────────────────────────────────
@@ -8531,9 +8526,6 @@ export function installSlidesMenu(): void {
  */
 async function applyMainProcessProxy(): Promise<void> {
   const setDispatcher = async (proxyUrl: string) => {
-    // spawned gsk CLI children do their own fetch and never see the
-    // dispatcher below — forward the proxy to them via env
-    setGskProxyUrl(proxyUrl)
     try {
       const { setGlobalDispatcher } = await import('undici')
       // loopback stays direct: a Custom provider on 127.0.0.1 must not ride
@@ -8623,7 +8615,6 @@ export function startSlidesStandalone(): void {
     installRendererProtocol({ slides: join(__dirname, '../renderer') })
     setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
     registerSlidesIpc()
-    registerAiIpc()
     registerProjectIpc()
     Menu.setApplicationMenu(buildSlidesMenu())
     const win = createSlidesWindow(pendingOpenPath)
