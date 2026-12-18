@@ -218,10 +218,12 @@ describe('workspace-sidebar pure helpers', () => {
       'darwin',
     )
     const rootLabels = rootMenu.map((i) => i.label).filter(Boolean)
+    expect(rootLabels[0]).toBe('Workspace: vault')
+    expect(rootMenu[0]?.enabled).toBe(false)
     expect(rootLabels).toContain('Refresh Workspace')
-    expect(rootLabels).toContain('Remove Workspace')
+    expect(rootLabels).toContain('Remove "vault"')
     expect(rootLabels).toContain('Reveal in Finder')
-    expect(rootLabels).not.toContain('Change Default Folder...')
+    expect(rootLabels).not.toContain('Change Default Workspace...')
     expect(rootLabels).not.toContain('Delete')
     expect(rootLabels).not.toContain('Rename')
     rootMenu
@@ -244,12 +246,12 @@ describe('workspace-sidebar pure helpers', () => {
       'win32',
     )
     const defaultRootLabels = defaultRootMenu.map((i) => i.label).filter(Boolean)
+    expect(defaultRootLabels[0]).toBe('Workspace: Default')
     expect(defaultRootLabels).toContain('Refresh Workspace')
-    expect(defaultRootLabels).toContain('Change Default Folder...')
-    expect(defaultRootLabels).not.toContain('Remove Workspace')
+    expect(defaultRootLabels).toContain('Change Default Workspace...')
     expect(defaultRootLabels).not.toContain('Delete')
     defaultRootMenu
-      .find((i) => i.label === 'Change Default Folder...')
+      .find((i) => i.label === 'Change Default Workspace...')
       ?.click?.(undefined as never, undefined as never, undefined as never)
     expect(actions.at(-1)).toEqual({ type: 'change-default-root' })
 
@@ -257,71 +259,67 @@ describe('workspace-sidebar pure helpers', () => {
       { path: '/a', name: 'A', usable: true, readable: true, removable: false },
       { path: '/b', name: 'B', usable: true, readable: true, removable: true },
     ]
-    const vaultMenu = buildVaultMenuTemplate(rootsList, '/b', emit, 'win32')
+    // Vault switcher dropdown stays focused on switching + adding workspaces
+    const vaultMenu = buildVaultMenuTemplate(rootsList, '/b', emit, 'win32', 'en')
     expect(vaultMenu.find((i) => i.label === 'B')?.checked).toBe(true)
+    expect(vaultMenu.find((i) => i.label === 'A (Default)')?.checked).toBe(false)
     expect(vaultMenu.find((i) => i.label === 'All Workspaces')?.checked).toBe(false)
     const vaultLabels = vaultMenu.map((i) => i.label).filter(Boolean)
-    expect(vaultLabels).toContain('Reveal in Explorer')
-    expect(vaultLabels).toContain('Refresh Workspace')
-    expect(vaultLabels).toContain('Remove Workspace')
-    expect(vaultLabels).toContain('Add Local Folder...')
-    vaultMenu
-      .find((i) => i.label === 'Remove Workspace')
-      ?.click?.(undefined as never, undefined as never, undefined as never)
-    expect(actions.at(-1)).toEqual({ type: 'remove-root', rootPath: '/b' })
+    expect(vaultLabels).toEqual(['All Workspaces', 'A (Default)', 'B', 'Add Local Folder...'])
 
-    // Single default workspace view exposes Change Default Folder... directly
-    const singleVaultMenu = buildVaultMenuTemplate([rootsList[0]], null, emit, 'darwin')
-    const singleLabels = singleVaultMenu.map((i) => i.label).filter(Boolean)
-    expect(singleLabels).toContain('Reveal in Finder')
-    expect(singleLabels).toContain('Refresh Workspace')
-    expect(singleLabels).toContain('Change Default Folder...')
-    expect(singleLabels).not.toContain('Remove Workspace')
-
-    // All Workspaces with multiple roots exposes a Remove Workspace submenu for removable roots
-    const allVaultMenu = buildVaultMenuTemplate(rootsList, null, emit, 'win32')
-    const removeSub = allVaultMenu.find((i) => i.label === 'Remove Workspace')?.submenu as Array<{
-      label?: string
-      click?: (...args: unknown[]) => void
-    }>
-    expect(removeSub).toHaveLength(1)
-    expect(removeSub[0]?.label).toBe('B')
-    removeSub[0]?.click?.()
-    expect(actions.at(-1)).toEqual({ type: 'remove-root', rootPath: '/b' })
-
-    // Vault context menu for a removable workspace
-    const ctxRemovable = buildVaultContextMenuTemplate(rootsList, '/b', null, emit, 'win32')
+    // Vault context / three-dot menu for a removable workspace names it explicitly
+    const ctxRemovable = buildVaultContextMenuTemplate(rootsList, '/b', null, emit, 'win32', 'en')
     const ctxRemovableLabels = ctxRemovable.map((i) => i.label).filter(Boolean)
     expect(ctxRemovableLabels).toEqual([
+      'Workspace: B',
       'Reveal in Explorer',
       'Refresh Workspace',
       'New Folder',
+      'Remove "B"',
       'Add Local Folder...',
-      'Remove Workspace',
     ])
+    expect(ctxRemovable[0]?.enabled).toBe(false)
     ctxRemovable
-      .find((i) => i.label === 'New Folder')
+      .find((i) => i.label === 'Remove "B"')
       ?.click?.(undefined as never, undefined as never, undefined as never)
-    expect(actions.at(-1)).toEqual({ type: 'start-new-folder', dir: '/b' })
+    expect(actions.at(-1)).toEqual({ type: 'remove-root', rootPath: '/b' })
 
-    // Vault context menu for default workspace
-    const ctxDefault = buildVaultContextMenuTemplate([rootsList[0]], null, null, emit, 'darwin')
-    const ctxDefaultLabels = ctxDefault.map((i) => i.label).filter(Boolean)
-    expect(ctxDefaultLabels).toEqual([
-      'Reveal in Finder',
-      'Refresh Workspace',
-      'New Folder',
-      'Add Local Folder...',
-      'Change Default Folder...',
+    // Vault context / three-dot menu for default workspace in Chinese follows UI language
+    const ctxDefaultZh = buildVaultContextMenuTemplate(
+      [rootsList[0]],
+      null,
+      null,
+      emit,
+      'win32',
+      'zh',
+    )
+    const ctxDefaultZhLabels = ctxDefaultZh.map((i) => i.label).filter(Boolean)
+    expect(ctxDefaultZhLabels).toEqual([
+      '工作区：A',
+      '在资源管理器中显示',
+      '刷新工作区',
+      '新建文件夹',
+      '更换默认工作区…',
+      '添加本地文件夹…',
     ])
 
-    // Vault context menu in All Workspaces view
-    const ctxAll = buildVaultContextMenuTemplate(rootsList, null, null, emit, 'linux')
+    // Vault context / three-dot menu in All Workspaces gives one submenu per workspace
+    const ctxAll = buildVaultContextMenuTemplate(rootsList, null, null, emit, 'linux', 'zh')
     const ctxAllLabels = ctxAll.map((i) => i.label).filter(Boolean)
-    expect(ctxAllLabels).toContain('Refresh Workspace')
-    expect(ctxAllLabels).toContain('Add Local Folder...')
-    expect(ctxAllLabels).toContain('Remove Workspace')
-    expect(ctxAllLabels).toContain('Change Default Folder...')
+    expect(ctxAllLabels).toEqual([
+      '管理工作区（2 个）',
+      'A (默认)',
+      'B',
+      '刷新全部工作区',
+      '添加本地文件夹…',
+    ])
+    const subB = ctxAll.find((i) => i.label === 'B')?.submenu as Array<{
+      label?: string
+      click?: (...args: unknown[]) => void
+    }>
+    expect(subB.map((i) => i.label).filter(Boolean)).toContain('移除「B」')
+    subB.find((i) => i.label === '移除「B」')?.click?.()
+    expect(actions.at(-1)).toEqual({ type: 'remove-root', rootPath: '/b' })
 
     const newFileMenu = buildNewFileMenuTemplate('/vault', emit)
     expect(newFileMenu).toHaveLength(6)

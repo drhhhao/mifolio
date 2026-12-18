@@ -701,6 +701,33 @@ export function FilesPanel({
           </span>
           <span className="ws-row-label">{root.name}</span>
           {showCollapsedDot && <span className="ws-quiet-dot" aria-hidden="true" />}
+          <button
+            type="button"
+            className="ws-row-more-btn"
+            title={root.name}
+            aria-label={root.name}
+            onClick={(event) => {
+              event.stopPropagation()
+              setSelectedDir(root.path)
+              const rect = event.currentTarget.getBoundingClientRect()
+              void window.aiOfficeSidebar?.showEntryMenu({
+                path: root.path,
+                name: root.name,
+                isDir: true,
+                starred: false,
+                isRoot: true,
+                removableRoot: root.removable,
+                x: Math.round(rect.left),
+                y: Math.round(rect.bottom + 2),
+              })
+            }}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <circle cx="3.2" cy="8" r="1.25" />
+              <circle cx="8" cy="8" r="1.25" />
+              <circle cx="12.8" cy="8" r="1.25" />
+            </svg>
+          </button>
         </div>,
       )
       if (isOpen) {

@@ -150,6 +150,27 @@ export function VaultHeader({ roots, activeRootPath, onOpenVaultMenu }: VaultHea
           </svg>
         </span>
       </button>
+      <button
+        type="button"
+        className="ws-icon-btn ws-vault-more-btn"
+        title={activeRoot ? `${label} · ${t('wsVaultMenu')}` : t('wsVaultMenu')}
+        aria-label={t('wsVaultMenu')}
+        onClick={(event) => {
+          event.stopPropagation()
+          const rect = event.currentTarget.getBoundingClientRect()
+          void window.aiOfficeSidebar?.showVaultContextMenu({
+            rootPath: activeRoot?.path ?? activeRootPath,
+            x: Math.round(rect.left),
+            y: Math.round(rect.bottom + 2),
+          })
+        }}
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="3.2" cy="8" r="1.25" />
+          <circle cx="8" cy="8" r="1.25" />
+          <circle cx="12.8" cy="8" r="1.25" />
+        </svg>
+      </button>
     </div>
   )
 }

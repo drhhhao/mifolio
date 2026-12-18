@@ -4762,6 +4762,7 @@ function createShellWindow(): void {
     ],
     openSettings: openSettingsView,
     openHome: () => manager.openHomeTab(),
+    getLang: currentLang,
     openInNewWindow: (filePath) => {
       if (focusDetachedByPath(filePath) || !openDocumentPath(filePath)) return
       const tab = manager.findTabByPath(filePath)

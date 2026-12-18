@@ -1,5 +1,6 @@
 import { dirname } from 'node:path'
 import { app, ipcMain, Menu } from 'electron'
+import { getUiLang, type Lang } from '@genoffice/i18n'
 import type {
   BrowserWindow,
   Event as ElectronEvent,
@@ -53,6 +54,7 @@ export interface WorkspaceSidebarDeps {
   openSettings: () => void
   openHome: () => void
   openInNewWindow: (filePath: string) => void
+  getLang?: () => Lang
   platform?: NodeJS.Platform
 }
 
@@ -116,10 +118,202 @@ export function sidebarShortcutCommand(
   return null
 }
 
-function revealLabel(platform: NodeJS.Platform): string {
-  if (platform === 'darwin') return 'Reveal in Finder'
-  if (platform === 'win32') return 'Reveal in Explorer'
-  return 'Show in File Manager'
+interface SidebarMenuStrings {
+  allWorkspaces: string
+  addLocalFolder: string
+  defaultTag: string
+  workspaceHeader: (name: string) => string
+  manageAllHeader: (count: number) => string
+  switchToWorkspace: string
+  open: string
+  openInNewWindow: string
+  bookmark: string
+  removeBookmark: string
+  newFile: string
+  newFolder: string
+  newMarkdown: string
+  newDoc: string
+  newSheet: string
+  newSlide: string
+  newHtml: string
+  newWhiteboard: string
+  rename: string
+  duplicate: string
+  revealMac: string
+  revealWin: string
+  revealLinux: string
+  refreshWorkspace: string
+  refreshAllWorkspaces: string
+  removeWorkspace: (name: string) => string
+  changeDefaultFolder: string
+  deleteItem: string
+  sortNameAsc: string
+  sortNameDesc: string
+  sortMtimeDesc: string
+  sortMtimeAsc: string
+  moveToGroup: string
+  defaultGroup: string
+}
+
+const EN_MENU: SidebarMenuStrings = {
+  allWorkspaces: 'All Workspaces',
+  addLocalFolder: 'Add Local Folder...',
+  defaultTag: 'Default',
+  workspaceHeader: (name) => `Workspace: ${name}`,
+  manageAllHeader: (count) => `Manage Workspaces (${count})`,
+  switchToWorkspace: 'Switch to This Workspace',
+  open: 'Open',
+  openInNewWindow: 'Open in New Window',
+  bookmark: 'Bookmark',
+  removeBookmark: 'Remove Bookmark',
+  newFile: 'New File',
+  newFolder: 'New Folder',
+  newMarkdown: 'Markdown (.md)',
+  newDoc: 'Document (.docx)',
+  newSheet: 'Spreadsheet (.xlsx)',
+  newSlide: 'Presentation (.pptx)',
+  newHtml: 'HTML (.html)',
+  newWhiteboard: 'Whiteboard',
+  rename: 'Rename',
+  duplicate: 'Duplicate',
+  revealMac: 'Reveal in Finder',
+  revealWin: 'Reveal in Explorer',
+  revealLinux: 'Show in File Manager',
+  refreshWorkspace: 'Refresh Workspace',
+  refreshAllWorkspaces: 'Refresh All Workspaces',
+  removeWorkspace: (name) => `Remove "${name}"`,
+  changeDefaultFolder: 'Change Default Workspace...',
+  deleteItem: 'Delete',
+  sortNameAsc: 'Name (A-Z)',
+  sortNameDesc: 'Name (Z-A)',
+  sortMtimeDesc: 'Modified (Newest)',
+  sortMtimeAsc: 'Modified (Oldest)',
+  moveToGroup: 'Move to Group',
+  defaultGroup: 'Default',
+}
+
+const ZH_MENU: SidebarMenuStrings = {
+  allWorkspaces: '全部工作区',
+  addLocalFolder: '添加本地文件夹…',
+  defaultTag: '默认',
+  workspaceHeader: (name) => `工作区：${name}`,
+  manageAllHeader: (count) => `管理工作区（${count} 个）`,
+  switchToWorkspace: '切换到此工作区',
+  open: '打开',
+  openInNewWindow: '在新窗口中打开',
+  bookmark: '加入书签',
+  removeBookmark: '取消书签',
+  newFile: '新建文件',
+  newFolder: '新建文件夹',
+  newMarkdown: 'Markdown (.md)',
+  newDoc: '文档 (.docx)',
+  newSheet: '表格 (.xlsx)',
+  newSlide: '演示 (.pptx)',
+  newHtml: 'HTML (.html)',
+  newWhiteboard: '白板 (.whiteboard)',
+  rename: '重命名',
+  duplicate: '创建副本',
+  revealMac: '在访达中显示',
+  revealWin: '在资源管理器中显示',
+  revealLinux: '在文件夹中显示',
+  refreshWorkspace: '刷新工作区',
+  refreshAllWorkspaces: '刷新全部工作区',
+  removeWorkspace: (name) => `移除「${name}」`,
+  changeDefaultFolder: '更换默认工作区…',
+  deleteItem: '删除',
+  sortNameAsc: '名称 (A→Z)',
+  sortNameDesc: '名称 (Z→A)',
+  sortMtimeDesc: '修改时间 (新→旧)',
+  sortMtimeAsc: '修改时间 (旧→新)',
+  moveToGroup: '移动到分组',
+  defaultGroup: '默认分组',
+}
+
+const ZH_TW_MENU: SidebarMenuStrings = {
+  allWorkspaces: '全部工作區',
+  addLocalFolder: '新增本機資料夾…',
+  defaultTag: '預設',
+  workspaceHeader: (name) => `工作區：${name}`,
+  manageAllHeader: (count) => `管理工作區（${count} 個）`,
+  switchToWorkspace: '切換到此工作區',
+  open: '開啟',
+  openInNewWindow: '在新視窗中開啟',
+  bookmark: '加入書籤',
+  removeBookmark: '取消書籤',
+  newFile: '新增檔案',
+  newFolder: '新增資料夾',
+  newMarkdown: 'Markdown (.md)',
+  newDoc: '文件 (.docx)',
+  newSheet: '試算表 (.xlsx)',
+  newSlide: '簡報 (.pptx)',
+  newHtml: 'HTML (.html)',
+  newWhiteboard: '白板 (.whiteboard)',
+  rename: '重新命名',
+  duplicate: '建立副本',
+  revealMac: '在 Finder 中顯示',
+  revealWin: '在檔案總管中顯示',
+  revealLinux: '在資料夾中顯示',
+  refreshWorkspace: '重新整理工作區',
+  refreshAllWorkspaces: '重新整理全部工作區',
+  removeWorkspace: (name) => `移除「${name}」`,
+  changeDefaultFolder: '更換預設工作區…',
+  deleteItem: '刪除',
+  sortNameAsc: '名稱 (A→Z)',
+  sortNameDesc: '名稱 (Z→A)',
+  sortMtimeDesc: '修改時間 (新→舊)',
+  sortMtimeAsc: '修改時間 (舊→新)',
+  moveToGroup: '移至群組',
+  defaultGroup: '預設群組',
+}
+
+const JA_MENU: SidebarMenuStrings = {
+  allWorkspaces: 'すべてのワークスペース',
+  addLocalFolder: 'ローカルフォルダを追加…',
+  defaultTag: '既定',
+  workspaceHeader: (name) => `ワークスペース: ${name}`,
+  manageAllHeader: (count) => `ワークスペース管理 (${count})`,
+  switchToWorkspace: 'このワークスペースに切替',
+  open: '開く',
+  openInNewWindow: '新しいウィンドウで開く',
+  bookmark: 'ブックマーク',
+  removeBookmark: 'ブックマーク解除',
+  newFile: '新規ファイル',
+  newFolder: '新規フォルダ',
+  newMarkdown: 'Markdown (.md)',
+  newDoc: 'ドキュメント (.docx)',
+  newSheet: 'スプレッドシート (.xlsx)',
+  newSlide: 'プレゼンテーション (.pptx)',
+  newHtml: 'HTML (.html)',
+  newWhiteboard: 'ホワイトボード',
+  rename: '名前を変更',
+  duplicate: '複製',
+  revealMac: 'Finder で表示',
+  revealWin: 'エクスプローラーで表示',
+  revealLinux: 'フォルダで表示',
+  refreshWorkspace: 'ワークスペースを更新',
+  refreshAllWorkspaces: 'すべて更新',
+  removeWorkspace: (name) => `「${name}」を削除`,
+  changeDefaultFolder: '既定フォルダを変更…',
+  deleteItem: '削除',
+  sortNameAsc: '名前 (A-Z)',
+  sortNameDesc: '名前 (Z-A)',
+  sortMtimeDesc: '更新日時 (新しい順)',
+  sortMtimeAsc: '更新日時 (古い順)',
+  moveToGroup: 'グループへ移動',
+  defaultGroup: '既定',
+}
+
+function menuStrings(lang: Lang): SidebarMenuStrings {
+  if (lang === 'zh') return ZH_MENU
+  if (lang === 'zh-TW') return ZH_TW_MENU
+  if (lang === 'ja') return JA_MENU
+  return EN_MENU
+}
+
+function revealLabel(platform: NodeJS.Platform, s: SidebarMenuStrings): string {
+  if (platform === 'darwin') return s.revealMac
+  if (platform === 'win32') return s.revealWin
+  return s.revealLinux
 }
 
 function findRootByPath(
@@ -141,30 +335,32 @@ function findRootByPath(
 export function buildNewFileMenuTemplate(
   dir: string,
   emit: (action: SidebarMenuAction) => void,
+  lang: Lang = 'en',
 ): MenuItemConstructorOptions[] {
+  const s = menuStrings(lang)
   return [
     {
-      label: 'Markdown (.md)',
+      label: s.newMarkdown,
       click: () => emit({ type: 'new-file', dir, kind: 'markdown' }),
     },
     {
-      label: 'Document (.docx)',
+      label: s.newDoc,
       click: () => emit({ type: 'new-file', dir, kind: 'docs' }),
     },
     {
-      label: 'Spreadsheet (.xlsx)',
+      label: s.newSheet,
       click: () => emit({ type: 'new-file', dir, kind: 'sheets' }),
     },
     {
-      label: 'Presentation (.pptx)',
+      label: s.newSlide,
       click: () => emit({ type: 'new-file', dir, kind: 'slides' }),
     },
     {
-      label: 'HTML (.html)',
+      label: s.newHtml,
       click: () => emit({ type: 'new-file', dir, kind: 'html' }),
     },
     {
-      label: 'Whiteboard',
+      label: s.newWhiteboard,
       click: () => emit({ type: 'new-file', dir, kind: 'whiteboard' }),
     },
   ]
@@ -174,20 +370,27 @@ export function buildEntryMenuTemplate(
   payload: SidebarEntryMenuPayload,
   emit: (action: SidebarMenuAction) => void,
   platform: NodeJS.Platform = process.platform,
+  lang: Lang = 'en',
 ): MenuItemConstructorOptions[] {
+  const s = menuStrings(lang)
   const targetDir = payload.isDir ? payload.path : dirname(payload.path)
+  const rootTitle = payload.name || payload.path
   const items: MenuItemConstructorOptions[] = []
+
+  if (payload.isRoot) {
+    items.push({ label: s.workspaceHeader(rootTitle), enabled: false }, { type: 'separator' })
+  }
 
   if (!payload.isDir) {
     items.push(
-      { label: 'Open', click: () => emit({ type: 'open', path: payload.path }) },
+      { label: s.open, click: () => emit({ type: 'open', path: payload.path }) },
       {
-        label: 'Open in New Window',
+        label: s.openInNewWindow,
         click: () => emit({ type: 'open-new-window', path: payload.path }),
       },
       { type: 'separator' },
       {
-        label: payload.starred ? 'Remove Bookmark' : 'Bookmark',
+        label: payload.starred ? s.removeBookmark : s.bookmark,
         click: () => emit({ type: 'toggle-star', path: payload.path }),
       },
       { type: 'separator' },
@@ -195,9 +398,9 @@ export function buildEntryMenuTemplate(
   }
 
   items.push(
-    { label: 'New File', submenu: buildNewFileMenuTemplate(targetDir, emit) },
+    { label: s.newFile, submenu: buildNewFileMenuTemplate(targetDir, emit, lang) },
     {
-      label: 'New Folder',
+      label: s.newFolder,
       click: () => emit({ type: 'start-new-folder', dir: targetDir }),
     },
     { type: 'separator' },
@@ -205,25 +408,25 @@ export function buildEntryMenuTemplate(
 
   if (!payload.isRoot) {
     items.push({
-      label: 'Rename',
+      label: s.rename,
       click: () => emit({ type: 'start-rename', path: payload.path, isDir: payload.isDir }),
     })
     if (!payload.isDir) {
       items.push({
-        label: 'Duplicate',
+        label: s.duplicate,
         click: () => emit({ type: 'duplicate', path: payload.path }),
       })
     }
   }
 
   items.push({
-    label: revealLabel(platform),
+    label: revealLabel(platform, s),
     click: () => emit({ type: 'reveal', path: payload.path }),
   })
 
   if (payload.isRoot) {
     items.push({
-      label: 'Refresh Workspace',
+      label: s.refreshWorkspace,
       click: () => emit({ type: 'refresh-root', rootPath: payload.path }),
     })
   }
@@ -232,7 +435,7 @@ export function buildEntryMenuTemplate(
     items.push(
       { type: 'separator' },
       {
-        label: 'Remove Workspace',
+        label: s.removeWorkspace(rootTitle),
         click: () => emit({ type: 'remove-root', rootPath: payload.path }),
       },
     )
@@ -240,7 +443,7 @@ export function buildEntryMenuTemplate(
     items.push(
       { type: 'separator' },
       {
-        label: 'Change Default Folder...',
+        label: s.changeDefaultFolder,
         click: () => emit({ type: 'change-default-root' }),
       },
     )
@@ -248,7 +451,7 @@ export function buildEntryMenuTemplate(
     items.push(
       { type: 'separator' },
       {
-        label: 'Delete',
+        label: s.deleteItem,
         click: () => emit({ type: 'delete', path: payload.path, isDir: payload.isDir }),
       },
     )
@@ -262,10 +465,12 @@ export function buildVaultMenuTemplate(
   activeRootPath: string | null,
   emit: (action: SidebarMenuAction) => void,
   platform: NodeJS.Platform = process.platform,
+  lang: Lang = 'en',
 ): MenuItemConstructorOptions[] {
+  const s = menuStrings(lang)
   const items: MenuItemConstructorOptions[] = [
     {
-      label: 'All Workspaces',
+      label: s.allWorkspaces,
       type: 'radio',
       checked: activeRootPath === null,
       click: () => emit({ type: 'select-root', rootPath: null }),
@@ -275,63 +480,14 @@ export function buildVaultMenuTemplate(
   if (roots.length > 0) {
     items.push({ type: 'separator' })
     for (const root of roots) {
+      const base = root.name || root.path
+      const label = root.removable ? base : `${base} (${s.defaultTag})`
+      const activeMatch = findRootByPath([root], activeRootPath, platform) !== null
       items.push({
-        label: root.name || root.path,
+        label,
         type: 'radio',
-        checked: activeRootPath === root.path,
+        checked: activeMatch,
         click: () => emit({ type: 'select-root', rootPath: root.path }),
-      })
-    }
-  }
-
-  const targetRoot =
-    findRootByPath(roots, activeRootPath, platform) ?? (roots.length === 1 ? roots[0] : null)
-
-  if (targetRoot) {
-    items.push(
-      { type: 'separator' },
-      {
-        label: revealLabel(platform),
-        click: () => emit({ type: 'reveal', path: targetRoot.path }),
-      },
-      {
-        label: 'Refresh Workspace',
-        click: () => emit({ type: 'refresh-root', rootPath: targetRoot.path }),
-      },
-    )
-    if (targetRoot.removable) {
-      items.push({
-        label: 'Remove Workspace',
-        click: () => emit({ type: 'remove-root', rootPath: targetRoot.path }),
-      })
-    } else {
-      items.push({
-        label: 'Change Default Folder...',
-        click: () => emit({ type: 'change-default-root' }),
-      })
-    }
-  } else if (roots.length > 0) {
-    items.push(
-      { type: 'separator' },
-      {
-        label: 'Refresh Workspace',
-        click: () => emit({ type: 'refresh-root', rootPath: null }),
-      },
-    )
-    const removableRoots = roots.filter((r) => r.removable)
-    if (removableRoots.length > 0) {
-      items.push({
-        label: 'Remove Workspace',
-        submenu: removableRoots.map((root) => ({
-          label: root.name || root.path,
-          click: () => emit({ type: 'remove-root', rootPath: root.path }),
-        })),
-      })
-    }
-    if (roots.some((r) => !r.removable)) {
-      items.push({
-        label: 'Change Default Folder...',
-        click: () => emit({ type: 'change-default-root' }),
       })
     }
   }
@@ -339,11 +495,58 @@ export function buildVaultMenuTemplate(
   items.push(
     { type: 'separator' },
     {
-      label: 'Add Local Folder...',
+      label: s.addLocalFolder,
       click: () => emit({ type: 'add-root' }),
     },
   )
 
+  return items
+}
+
+function buildSingleWorkspaceManageItems(
+  root: FolderRoot,
+  emit: (action: SidebarMenuAction) => void,
+  platform: NodeJS.Platform,
+  s: SidebarMenuStrings,
+  includeSwitch: boolean,
+): MenuItemConstructorOptions[] {
+  const rootTitle = root.name || root.path
+  const items: MenuItemConstructorOptions[] = []
+  if (includeSwitch) {
+    items.push(
+      {
+        label: s.switchToWorkspace,
+        click: () => emit({ type: 'select-root', rootPath: root.path }),
+      },
+      { type: 'separator' },
+    )
+  }
+  items.push(
+    {
+      label: revealLabel(platform, s),
+      click: () => emit({ type: 'reveal', path: root.path }),
+    },
+    {
+      label: s.refreshWorkspace,
+      click: () => emit({ type: 'refresh-root', rootPath: root.path }),
+    },
+    {
+      label: s.newFolder,
+      click: () => emit({ type: 'start-new-folder', dir: root.path }),
+    },
+    { type: 'separator' },
+  )
+  if (root.removable) {
+    items.push({
+      label: s.removeWorkspace(rootTitle),
+      click: () => emit({ type: 'remove-root', rootPath: root.path }),
+    })
+  } else {
+    items.push({
+      label: s.changeDefaultFolder,
+      click: () => emit({ type: 'change-default-root' }),
+    })
+  }
   return items
 }
 
@@ -353,87 +556,65 @@ export function buildVaultContextMenuTemplate(
   activeRootPath: string | null,
   emit: (action: SidebarMenuAction) => void,
   platform: NodeJS.Platform = process.platform,
+  lang: Lang = 'en',
 ): MenuItemConstructorOptions[] {
+  const s = menuStrings(lang)
   const targetRoot =
     findRootByPath(roots, requestedRootPath, platform) ??
     findRootByPath(roots, activeRootPath, platform) ??
     (roots.length === 1 ? roots[0] : null)
 
-  const items: MenuItemConstructorOptions[] = []
-
   if (targetRoot) {
-    items.push(
-      {
-        label: revealLabel(platform),
-        click: () => emit({ type: 'reveal', path: targetRoot.path }),
-      },
-      {
-        label: 'Refresh Workspace',
-        click: () => emit({ type: 'refresh-root', rootPath: targetRoot.path }),
-      },
-      {
-        label: 'New Folder',
-        click: () => emit({ type: 'start-new-folder', dir: targetRoot.path }),
-      },
+    const rootTitle = targetRoot.name || targetRoot.path
+    return [
+      { label: s.workspaceHeader(rootTitle), enabled: false },
+      { type: 'separator' },
+      ...buildSingleWorkspaceManageItems(targetRoot, emit, platform, s, false),
       { type: 'separator' },
       {
-        label: 'Add Local Folder...',
+        label: s.addLocalFolder,
         click: () => emit({ type: 'add-root' }),
       },
-    )
-    if (targetRoot.removable) {
-      items.push({
-        label: 'Remove Workspace',
-        click: () => emit({ type: 'remove-root', rootPath: targetRoot.path }),
-      })
-    } else {
-      items.push({
-        label: 'Change Default Folder...',
-        click: () => emit({ type: 'change-default-root' }),
-      })
-    }
-    return items
+    ]
   }
 
+  const items: MenuItemConstructorOptions[] = [
+    { label: s.manageAllHeader(roots.length), enabled: false },
+    { type: 'separator' },
+  ]
+  for (const root of roots) {
+    const base = root.name || root.path
+    const label = root.removable ? base : `${base} (${s.defaultTag})`
+    items.push({
+      label,
+      submenu: buildSingleWorkspaceManageItems(root, emit, platform, s, true),
+    })
+  }
   items.push(
-    {
-      label: 'Refresh Workspace',
-      click: () => emit({ type: 'refresh-root', rootPath: null }),
-    },
     { type: 'separator' },
     {
-      label: 'Add Local Folder...',
+      label: s.refreshAllWorkspaces,
+      click: () => emit({ type: 'refresh-root', rootPath: null }),
+    },
+    {
+      label: s.addLocalFolder,
       click: () => emit({ type: 'add-root' }),
     },
   )
-  const removableRoots = roots.filter((r) => r.removable)
-  if (removableRoots.length > 0) {
-    items.push({
-      label: 'Remove Workspace',
-      submenu: removableRoots.map((root) => ({
-        label: root.name || root.path,
-        click: () => emit({ type: 'remove-root', rootPath: root.path }),
-      })),
-    })
-  }
-  if (roots.some((r) => !r.removable)) {
-    items.push({
-      label: 'Change Default Folder...',
-      click: () => emit({ type: 'change-default-root' }),
-    })
-  }
   return items
 }
 
 export function buildSortMenuTemplate(
   currentSort: SidebarSortMode,
   emit: (action: SidebarMenuAction) => void,
+  lang: Lang = 'en',
 ): MenuItemConstructorOptions[] {
+  const s = menuStrings(lang)
   const options: Array<{ label: string; mode: SidebarSortMode }> = [
-    { label: 'Name (A-Z)', mode: 'name-asc' },
-    { label: 'Name (Z-A)', mode: 'name-desc' },
-    { label: 'Modified (Newest)', mode: 'mtime-desc' },
-    { label: 'Modified (Oldest)', mode: 'mtime-asc' },
+    { label: s.sortNameAsc, mode: 'name-asc' },
+    { label: s.sortNameDesc, mode: 'name-desc' },
+    { label: s.sortMtimeDesc, mode: 'mtime-desc' },
+    { label: s.sortMtimeAsc, mode: 'mtime-asc' },
   ]
   return options.map((opt) => ({
     label: opt.label,
@@ -447,10 +628,12 @@ export function buildBookmarkMenuTemplate(
   payload: SidebarBookmarkMenuPayload,
   emit: (action: SidebarMenuAction) => void,
   platform: NodeJS.Platform = process.platform,
+  lang: Lang = 'en',
 ): MenuItemConstructorOptions[] {
+  const s = menuStrings(lang)
   const groupItems: MenuItemConstructorOptions[] = [
     {
-      label: 'Default',
+      label: s.defaultGroup,
       type: 'radio',
       checked: !payload.currentGroup,
       click: () => emit({ type: 'bookmark-move-group', path: payload.path, group: null }),
@@ -470,15 +653,15 @@ export function buildBookmarkMenuTemplate(
   }
 
   return [
-    { label: 'Open', click: () => emit({ type: 'open', path: payload.path }) },
-    { label: 'Move to Group', submenu: groupItems },
+    { label: s.open, click: () => emit({ type: 'open', path: payload.path }) },
+    { label: s.moveToGroup, submenu: groupItems },
     { type: 'separator' },
     {
-      label: 'Remove Bookmark',
+      label: s.removeBookmark,
       click: () => emit({ type: 'toggle-star', path: payload.path }),
     },
     {
-      label: revealLabel(platform),
+      label: revealLabel(platform, s),
       click: () => emit({ type: 'reveal', path: payload.path }),
     },
   ]
@@ -501,6 +684,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     openSettings,
     openHome,
     openInNewWindow,
+    getLang = getUiLang,
     platform = process.platform,
   } = deps
   const isMac = platform === 'darwin'
@@ -619,7 +803,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarEntryMenuPayload
     if (typeof payload.path !== 'string' || !payload.path) return
-    const template = buildEntryMenuTemplate(payload, emitMenuAction, platform)
+    const template = buildEntryMenuTemplate(payload, emitMenuAction, platform, getLang())
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
       ...popupCoordinates(payload.x, payload.y),
@@ -634,6 +818,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
       state.activeRootPath,
       emitMenuAction,
       platform,
+      getLang(),
     )
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
@@ -652,6 +837,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
       state.activeRootPath,
       emitMenuAction,
       platform,
+      getLang(),
     )
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
@@ -663,7 +849,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarNewFileMenuPayload
     if (typeof payload.dir !== 'string' || !payload.dir) return
-    const template = buildNewFileMenuTemplate(payload.dir, emitMenuAction)
+    const template = buildNewFileMenuTemplate(payload.dir, emitMenuAction, getLang())
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
       ...popupCoordinates(payload.x, payload.y),
@@ -673,7 +859,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
   ipcMain.handle(SIDEBAR_CHANNELS.showSortMenu, (_event, raw: unknown) => {
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarSortMenuPayload
-    const template = buildSortMenuTemplate(state.sortMode, emitMenuAction)
+    const template = buildSortMenuTemplate(state.sortMode, emitMenuAction, getLang())
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
       ...popupCoordinates(payload.x, payload.y),
@@ -693,7 +879,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
       x: payload.x,
       y: payload.y,
     }
-    const template = buildBookmarkMenuTemplate(safePayload, emitMenuAction, platform)
+    const template = buildBookmarkMenuTemplate(safePayload, emitMenuAction, platform, getLang())
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
       ...popupCoordinates(payload.x, payload.y),
