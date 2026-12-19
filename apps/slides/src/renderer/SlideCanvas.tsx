@@ -106,6 +106,15 @@ import {
 } from './smartart-design'
 import { emptySlotAt, PICTURE_ICON_BOX, PICTURE_ICON_PATH, slotIconBox } from './smartart-picture'
 
+/** Whether canvas resize handles should lock aspect ratio for the selected nodes. */
+export function isResizeRatioLocked(nodes: readonly RenderNode[], shiftHeld: boolean): boolean {
+  return (
+    shiftHeld ||
+    nodes.some((n) => n.aspectLocked) ||
+    (nodes.length > 0 && nodes.every((n) => n.type === 'picture'))
+  )
+}
+
 /** Luminance (0..1) + alpha (0..1) pair — the unit the background-darkness composite works in. */
 type LumAlpha = { lum: number; alpha: number }
 
@@ -1384,10 +1393,10 @@ export function SlideCanvas({
     }
   }, [selectedIds, slide])
 
-  const ratioLocked =
-    shiftHeld ||
-    (selectedIds.length > 0 &&
-      selectedIds.every((id) => findNodeDeep(slide.nodes, id)?.type === 'picture'))
+  const selectedNodes = selectedIds
+    .map((id) => findNodeDeep(slide.nodes, id))
+    .filter((n): n is RenderNode => !!n)
+  const ratioLocked = isResizeRatioLocked(selectedNodes, shiftHeld)
 
   // Resizing snaps the moving edges of the frame to neighbour edges/centers and page lines
   // (PowerPoint smart guides work while sizing too, not just while moving). Unrotated frames

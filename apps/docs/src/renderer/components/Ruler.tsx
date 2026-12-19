@@ -76,10 +76,20 @@ export function rulerTicks(pageWidth: number, origin: number, unit: MeasurementU
   return out
 }
 
-/** Word tab-stop snap grid: nearest 60 twips (~0.04in). */
-export function snapTabTwips(posTwips: number): number {
+/** Word tab-stop snap grid: nearest 60 twips (~0.04in). Option/Alt disables snapping. */
+export function snapTabTwips(posTwips: number, snap = true): number {
   if (!Number.isFinite(posTwips)) return 0
-  return Math.round(posTwips / RULER_SNAP_TWIPS) * RULER_SNAP_TWIPS
+  return snap ? Math.round(posTwips / RULER_SNAP_TWIPS) * RULER_SNAP_TWIPS : Math.round(posTwips)
+}
+
+/** Map a pointer clientX on a possibly zoomed ruler rect to page-relative twips. */
+export function rulerClientXToTwips(
+  clientX: number,
+  rect: Pick<DOMRect, 'left' | 'width'>,
+  pageWidth: number,
+): number | null {
+  if (!(rect.width > 0) || !(pageWidth > 0)) return null
+  return Math.round(((clientX - rect.left) / rect.width) * pageWidth)
 }
 
 export function snapIndentTwips(posTwips: number, snap = true): number {
@@ -472,15 +482,16 @@ export function Ruler({
   // Drag state
   const dragRef = useRef<{ stopIndex: number; startX: number; origPos: number } | null>(null)
 
-  // Click on ruler: add tab stop at position, skip margin zones
+  // Click on ruler: add tab stop at position, skip margin zones.
+  // The ruler is zoomed with the page, so pointer coordinates map through rect.width.
   const handleRulerClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (!(width > 0) || !(dims.pageWidth > 0)) return
+    if (!(dims.pageWidth > 0)) return
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const x = e.clientX - rect.left
-    if (x < marginLeft || x > width - marginRight) return
-    const posTwips = Math.round((x / width) * dims.pageWidth)
-    // snap to the Word grid
-    const snapped = snapTabTwips(posTwips)
+    const posTwips = rulerClientXToTwips(e.clientX, rect, dims.pageWidth)
+    if (posTwips === null) return
+    if (posTwips < dims.marginLeft || posTwips > dims.pageWidth - dims.marginRight) return
+    // snap to the Word grid (Alt/Option disables snapping)
+    const snapped = snapTabTwips(posTwips, !e.altKey)
     const existing = stops.filter((s) => Math.abs(s.pos - snapped) > 60)
     const newStop: TabStop = { pos: snapped, val: nextTabType }
     const newStops = [...existing, newStop].sort((a, b) => a.pos - b.pos)
@@ -491,39 +502,44 @@ export function Ruler({
   const handleTabMouseDown = (e: ReactMouseEvent<HTMLSpanElement>, stopIndex: number) => {
     e.stopPropagation()
     e.preventDefault()
-    const rect = (e.currentTarget.closest('.ruler') as HTMLElement).getBoundingClientRect()
-    dragRef.current = { stopIndex, startX: e.clientX, origPos: stops[stopIndex].pos }
+    const ruler = e.currentTarget.closest('.ruler') as HTMLElement | null
+    const rect = ruler?.getBoundingClientRect()
+    if (!rect || !(rect.width > 0) || !(dims.pageWidth > 0)) return
+    const twipsPerPx = dims.pageWidth / rect.width
+    const origPos = stops[stopIndex].pos
+    dragRef.current = { stopIndex, startX: e.clientX, origPos }
+    const guide = dragGuide(rect)
+    guide.moveTo(rect.left + origPos / twipsPerPx)
 
     const onMouseMove = (ev: MouseEvent) => {
       if (!dragRef.current) return
-      const x = ev.clientX - rect.left
-      const posTwips = Math.round((x / width) * dims.pageWidth)
-      const snapped = snapTabTwips(posTwips)
-      // visual only update via CSS custom property (no state update for perf)
-      const marker = document.querySelector(
-        `[data-ruler-stop="${stopIndex}"]`,
-      ) as HTMLElement | null
+      const posTwips = (ev.clientX - rect.left) * twipsPerPx
+      const snapped = snapTabTwips(posTwips, !ev.altKey)
+      guide.moveTo(rect.left + snapped / twipsPerPx)
+      const marker = ruler?.querySelector(`[data-ruler-stop="${stopIndex}"]`) as HTMLElement | null
       if (marker) marker.style.left = `${twipsToPx(snapped)}px`
     }
 
     const onMouseUp = (ev: MouseEvent) => {
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseup', onMouseUp)
+      guide.remove()
       if (!dragRef.current) return
-      const x = ev.clientX - rect.left
+      const { stopIndex: idx, startX } = dragRef.current
+      dragRef.current = null
+      if (ev.clientX === startX) return
+      const posTwips = (ev.clientX - rect.left) * twipsPerPx
       // drop outside the content area: delete the stop
-      if (x < marginLeft || x > width - marginRight) {
-        const newStops = stops.filter((_, i) => i !== dragRef.current!.stopIndex)
+      if (posTwips < dims.marginLeft || posTwips > dims.pageWidth - dims.marginRight) {
+        const newStops = stops.filter((_, i) => i !== idx)
         onTabStopsChange(withRel(newStops))
       } else {
-        const posTwips = Math.round((x / width) * dims.pageWidth)
-        const snapped = snapTabTwips(posTwips)
+        const snapped = snapTabTwips(posTwips, !ev.altKey)
         const newStops = stops
-          .map((s, i) => (i === dragRef.current!.stopIndex ? { ...s, pos: snapped } : s))
+          .map((s, i) => (i === idx ? { ...s, pos: snapped } : s))
           .sort((a, b) => a.pos - b.pos)
         onTabStopsChange(withRel(newStops))
       }
-      dragRef.current = null
     }
 
     document.addEventListener('mousemove', onMouseMove)
@@ -800,6 +816,7 @@ export function Ruler({
             aria-valuenow={Number.isFinite(stop.pos) ? stop.pos : 0}
             onMouseDown={(e) => handleTabMouseDown(e, i)}
             onKeyDown={(e) => handleStopKeyDown(e, stopIds[i]!)}
+            onClick={(e) => e.stopPropagation()}
           >
             {TAB_TYPE_LABELS[stop.val]}
           </span>

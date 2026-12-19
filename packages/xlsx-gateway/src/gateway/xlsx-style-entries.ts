@@ -11,7 +11,7 @@
 /// rewritten. The resolution rule matches the sidecar's mc_children
 /// (visuals.rs): mc:Fallback, else the first mc:Choice.
 
-interface ChildElement {
+export interface ChildElement {
   /// qualified name as written
   readonly name: string
   /// the element's full markup
@@ -27,7 +27,7 @@ const MARKUP =
 
 /// Top-level child elements of an element's inner markup, matched by depth so
 /// nested blocks (an AlternateContent inside a Choice) stay whole.
-function childElements(inner: string): ChildElement[] {
+export function childElements(inner: string): ChildElement[] {
   const children: ChildElement[] = []
   let depth = 0
   let open: { name: string; start: number; innerStart: number } | null = null

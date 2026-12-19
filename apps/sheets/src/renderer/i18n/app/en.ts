@@ -1616,4 +1616,13 @@ export const en = {
   appSpellUnavailable: 'Spell checking is unavailable in this window.',
   appSpellReplaceAll: 'Replace All with "{suggestion}"',
   appSpellChangedAll: 'Corrected {count} cells of "{word}".',
+
+  appModePoint: 'Point',
+  appCtxInsertCutCells: 'Insert Cut Cells…',
+  appCtxInsertCopiedCells: 'Insert Copied Cells…',
+  appTabFile: 'File',
+  appFileOpen: 'Open…',
+  appFileSave: 'Save',
+  appFileExportCsv: 'Export as CSV',
+  appFilePrint: 'Print…',
 } satisfies Record<keyof typeof zh, string>

@@ -256,12 +256,10 @@ describe('the menu label reaches Univer as a locale key', () => {
     expect(rightClick.cut).toBe('Cut')
   })
 
-  it('stays English where Univer has no pack, like every other right-click item', () => {
-    // th/nl/ms/he/hi/cs/zh-TW keep the English pack the runtime booted with,
-    // where every other entry is English. The redaction item follows that
-    // rather than being the one string in the menu with a language of its own
-    // — so it must not fall back to the app's Thai wording.
-    expect(titleFor('th')).toBe(strings.en.redactMenuLabel)
-    expect(titleFor('th')).not.toBe(strings.th.redactMenuLabel)
+  it('localizes the redaction item for fallback-pack languages like Thai too', () => {
+    // All 22 non-English app languages now have localized Univer packs, so
+    // the redaction menu item uses the matching localized wording too.
+    expect(titleFor('th')).toBe(strings.th.redactMenuLabel)
+    expect(titleFor('th')).not.toBe(strings.en.redactMenuLabel)
   })
 })

@@ -71,7 +71,7 @@ export function NotesText({
       data-placeholder={placeholder}
       contentEditable={readOnly ? false : 'plaintext-only'}
       suppressContentEditableWarning
-      spellCheck={false}
+      spellCheck={true}
       onInput={(e) => onChange?.(notesBoxText(e.currentTarget))}
       onBlur={onBlur}
     />

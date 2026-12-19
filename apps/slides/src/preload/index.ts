@@ -1,6 +1,6 @@
 import type { AiPanelPrefs } from '@genoffice/ui'
 import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { toCommandMenuState, type CommandMenuState } from '../shared/commands'
 import { CREATE_DOCUMENT_CHANNEL } from '../shared/create-document'
@@ -133,6 +133,8 @@ import type {
   PrinterOption,
   MenuCommand,
   OpenResult,
+  OpenWithPasswordOp,
+  SetDeckPasswordOp,
   SlidesApi,
   AutoSaveDefault,
   UiTheme,
@@ -194,6 +196,7 @@ const api: SlidesApi = {
   },
   openPptx: (fitWidthPx) => ipcRenderer.invoke('slides:open', fitWidthPx),
   openPptxPath: (path, fitWidthPx) => ipcRenderer.invoke('slides:open-path', path, fitWidthPx),
+  openWithPassword: (op: OpenWithPasswordOp) => ipcRenderer.invoke('slides:open-with-password', op),
   consumePendingOpen: (fitWidthPx) => ipcRenderer.invoke('slides:consume-pending-open', fitWidthPx),
   consumeHeadlessExport: () => ipcRenderer.invoke('slides:consume-headless-export'),
   headlessExportDone: (result: { ok: boolean; error?: string }) =>
@@ -459,10 +462,17 @@ const api: SlidesApi = {
   setReadOnlyRecommended: (on: boolean) =>
     ipcRenderer.invoke('slides:set-read-only-recommended', on),
   setReadOnly: (on: boolean) => ipcRenderer.invoke('slides:set-read-only', on),
+  setPassword: (op: SetDeckPasswordOp) => ipcRenderer.invoke('slides:set-password', op),
+  getEncryptionState: () => ipcRenderer.invoke('slides:get-encryption-state'),
   renameFile: (name: string) => ipcRenderer.invoke('slides:rename-file', name),
   moveFile: () => ipcRenderer.invoke('slides:move-file'),
   setSpellLanguages: (langs: string[] | null) =>
     ipcRenderer.invoke('slides:set-spell-languages', langs),
+  isWordMisspelled: (word: string) =>
+    typeof word === 'string' ? webFrame.isWordMisspelled(word) : false,
+  getWordSuggestions: (word: string) =>
+    typeof word === 'string' ? webFrame.getWordSuggestions(word) : [],
+  addSpellWord: (word: string) => ipcRenderer.invoke('slides:add-spell-word', word),
   getShowSetup: () => ipcRenderer.invoke('slides:get-show-setup'),
   setShowSetup: (setup: ShowSetup) => ipcRenderer.invoke('slides:set-show-setup', setup),
   getCustomShows: () => ipcRenderer.invoke('slides:get-custom-shows'),
@@ -772,6 +782,13 @@ const aiNamingApi = {
 
 contextBridge.exposeInMainWorld('slidesApi', api)
 contextBridge.exposeInMainWorld('aiNamingApi', aiNamingApi)
+// Offline frame spellcheck bridge (mirrors Sheets' window.nativeSpell)
+contextBridge.exposeInMainWorld('nativeSpell', {
+  isWordMisspelled: (word: unknown): boolean =>
+    typeof word === 'string' ? webFrame.isWordMisspelled(word) : false,
+  getWordSuggestions: (word: unknown): string[] =>
+    typeof word === 'string' ? webFrame.getWordSuggestions(word) : [],
+})
 
 // Chat attachment bridge: method names/signatures match the window.desktop attachment subset in docs, so the renderer's files-skill is copied over wholesale
 const filesApi: DesktopFilesApi = {

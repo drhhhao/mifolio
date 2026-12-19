@@ -1,7 +1,12 @@
 /// Declarative conditional-formatting save: the renderer snapshots the full
 /// Univer rule set of a dirty sheet and this module rewrites every
 /// `<conditionalFormatting>` section from it (mirroring the filter recipe).
-/// Highlight styles intern as new dxf entries in the stylesheet.
+/// Highlight styles intern as new dxf entries in the stylesheet, while
+/// untouched rules reuse their original `dxfId` (and style-edited rules carry
+/// forward unmodeled dxf sections such as `<numFmt>`, `<border>`,
+/// `<alignment>`, `<protection>`, and `<extLst>`).
+
+import { childElements } from './xlsx-style-entries'
 
 export class CfEditError extends Error {}
 
@@ -22,6 +27,7 @@ export interface CfWireRule {
 
 export interface DxfSink {
   internDxf(dxfXml: string): number
+  readDxf?(dxfId: number): string | undefined
 }
 
 /// OOXML-representable icon sets; Univer's extras (3Triangles, 3Stars,
@@ -98,11 +104,18 @@ export function applyCfRules(
   // extension (linked via x14:id) — kept verbatim and guarded below. The
   // x14 part in the worksheet extLst is left alone except when a whole
   // block is deleted (see removeX14CfTwins).
+  // Non-x14 highlight rules are indexed before removal so untouched rules
+  // reuse their original dxfId (and style-edited rules carry forward
+  // unmodeled dxf sections such as border/numFmt/alignment/protection).
   const preserved: PreservedBlock[] = []
+  const existingHighlights: ExistingHighlightRule[] = []
   let xml = worksheetXml.replace(
     /<conditionalFormatting\b[^>]*>[\s\S]*?<\/conditionalFormatting>|<conditionalFormatting\b[^>]*\/>/g,
     (block) => {
-      if (!/<extLst\b/.test(block)) return ''
+      if (!/<extLst\b/.test(block)) {
+        collectExistingHighlights(block, existingHighlights)
+        return ''
+      }
       const sqref = /\bsqref="([^"]*)"/.exec(block)?.[1]
       if (sqref === undefined) throw new CfEditError(linkedMessage(block))
       preserved.push({ sqref, text: block, matched: false })
@@ -122,7 +135,7 @@ export function applyCfRules(
     return priority
   }
 
-  const sections: string[] = []
+  const pendingRules: CfWireRule[] = []
   for (const rule of rules) {
     const sqref = rule.ranges.map(toRef).join(' ')
     const linked = preserved.find(
@@ -148,8 +161,13 @@ export function applyCfRules(
       linked.matched = true
       continue
     }
-    sections.push(serializeRule(rule, nextPriority(), dxfs))
+    pendingRules.push(rule)
   }
+
+  const dxfOverrides = matchExistingHighlightDxfs(pendingRules, existingHighlights, dxfs)
+  const sections = pendingRules.map((rule, index) =>
+    serializeRule(rule, nextPriority(), dxfs, dxfOverrides.get(index)),
+  )
   // A preserved block the snapshot no longer carries was deleted in the UI
   // (or the sheet's CF was cleared): drop both halves — the base block here
   // and its twin in the worksheet extLst — instead of failing the whole
@@ -309,13 +327,27 @@ function dropEmptyCfExt(xml: string, extStart: number, close: number): string {
   return xml.slice(0, lstOpenAt) + xml.slice(lstClose + '</extLst>'.length)
 }
 
-function serializeRule(wireRule: CfWireRule, priority: number, dxfs: DxfSink): string {
+type DxfResolution = { readonly reuseDxfId: number } | { readonly baseDxfXml: string }
+
+function serializeRule(
+  wireRule: CfWireRule,
+  priority: number,
+  dxfs: DxfSink,
+  dxfResolution?: DxfResolution,
+): string {
   if (wireRule.ranges.length === 0) {
     throw new CfEditError('A conditional-formatting rule has no ranges.')
   }
   const sqref = wireRule.ranges.map(toRef).join(' ')
   const anchor = `${columnToLetters(wireRule.ranges[0]?.startColumn ?? 0)}${(wireRule.ranges[0]?.startRow ?? 0) + 1}`
-  const cfRule = serializeCfRule(wireRule.rule, priority, wireRule.stopIfTrue, anchor, dxfs)
+  const cfRule = serializeCfRule(
+    wireRule.rule,
+    priority,
+    wireRule.stopIfTrue,
+    anchor,
+    dxfs,
+    dxfResolution,
+  )
   return `<conditionalFormatting sqref="${sqref}">${cfRule}</conditionalFormatting>`
 }
 
@@ -325,12 +357,15 @@ function serializeCfRule(
   stopIfTrue: boolean,
   anchor: string,
   dxfs: DxfSink,
+  dxfResolution?: DxfResolution,
 ): string {
   const type = rule.type
   if (type === 'colorScale') return colorScaleRule(rule, priority, stopIfTrue)
   if (type === 'dataBar') return dataBarRule(rule, priority, stopIfTrue)
   if (type === 'iconSet') return iconSetRule(rule, priority, stopIfTrue)
-  if (type === 'highlightCell') return highlightRule(rule, priority, stopIfTrue, anchor, dxfs)
+  if (type === 'highlightCell') {
+    return highlightRule(rule, priority, stopIfTrue, anchor, dxfs, dxfResolution)
+  }
   throw new CfEditError(`Unsupported conditional-formatting rule type "${String(type)}".`)
 }
 
@@ -347,8 +382,19 @@ function highlightRule(
   stopIfTrue: boolean,
   anchor: string,
   dxfs: DxfSink,
+  dxfResolution?: DxfResolution,
 ): string {
-  const dxfId = dxfs.internDxf(buildDxfXml(rule.style))
+  const dxfId =
+    dxfResolution !== undefined && 'reuseDxfId' in dxfResolution
+      ? dxfResolution.reuseDxfId
+      : dxfs.internDxf(
+          buildDxfXml(
+            rule.style,
+            dxfResolution !== undefined && 'baseDxfXml' in dxfResolution
+              ? dxfResolution.baseDxfXml
+              : undefined,
+          ),
+        )
   const subType = rule.subType
   const value = rule.value
   const operator = typeof rule.operator === 'string' ? rule.operator : undefined
@@ -567,8 +613,12 @@ function serializeCfvo(value: unknown, extra = ''): string {
   return `<cfvo type="${type}" val="${escapeXmlAttribute(String(numeric))}"${extra}/>`
 }
 
-/// Univer IStyleBase highlight style → dxf XML (font + solid fill).
-export function buildDxfXml(style: unknown): string {
+/// Univer IStyleBase highlight style -> dxf XML (font + solid fill).
+/// When `baseDxfXml` is provided, unmodeled dxf sections (`numFmt`,
+/// `alignment`, `border`, `protection`, `extLst`) are carried forward
+/// verbatim in ECMA-376 CT_Dxf schema order:
+///   font, numFmt, fill, alignment, border, protection, extLst.
+export function buildDxfXml(style: unknown, baseDxfXml?: string): string {
   const s = (typeof style === 'object' && style !== null ? style : {}) as Record<string, unknown>
   const fontParts: string[] = []
   if (s.bl === 1) fontParts.push('<b/>')
@@ -583,7 +633,348 @@ export function buildDxfXml(style: unknown): string {
     fillColor === undefined
       ? ''
       : `<fill><patternFill><bgColor rgb="${toArgb(fillColor)}"/></patternFill></fill>`
-  return `<dxf>${font}${fill}</dxf>`
+  if (baseDxfXml === undefined) return `<dxf>${font}${fill}</dxf>`
+  const extra = extractDxfPreservedSections(baseDxfXml)
+  return (
+    `<dxf>${font}${extra.numFmt}${fill}` +
+    `${extra.alignment}${extra.border}${extra.protection}${extra.extLst}</dxf>`
+  )
+}
+
+interface CfRuleSignature {
+  readonly type: string
+  readonly operator: string
+  readonly stopIfTrue: boolean
+  readonly conditionKey: string
+}
+
+interface ExistingHighlightRule {
+  readonly normSqref: string
+  readonly dxfId: number
+  readonly sig: CfRuleSignature
+  matched: boolean
+}
+
+interface IncomingHighlightCandidate {
+  readonly index: number
+  readonly normSqref: string
+  readonly sig: CfRuleSignature
+  readonly style: unknown
+}
+
+function collectExistingHighlights(block: string, out: ExistingHighlightRule[]): void {
+  const sqref = /\bsqref="([^"]*)"/.exec(block)?.[1]
+  if (sqref === undefined) return
+  const normSqref = normalizeSqref(sqref)
+  const ruleRe = /<cfRule\b[^>]*>[\s\S]*?<\/cfRule>|<cfRule\b[^>]*\/>/g
+  for (const match of block.matchAll(ruleRe)) {
+    const raw = match[0]
+    const openTag = /^<cfRule\b[^>]*>/.exec(raw)?.[0] ?? ''
+    const dxfIdRaw = /\bdxfId="(\d+)"/.exec(openTag)?.[1]
+    if (dxfIdRaw === undefined) continue
+    out.push({
+      normSqref,
+      dxfId: Number(dxfIdRaw),
+      sig: parseCfRuleSignature(raw),
+      matched: false,
+    })
+  }
+}
+
+function parseCfRuleSignature(cfRuleXml: string): CfRuleSignature {
+  const openTag = /^<cfRule\b[^>]*>/.exec(cfRuleXml)?.[0] ?? ''
+  const type = /\btype="([^"]*)"/.exec(openTag)?.[1] ?? ''
+  const operator = /\boperator="([^"]*)"/.exec(openTag)?.[1] ?? ''
+  const text = unescapeXml(/\btext="([^"]*)"/.exec(openTag)?.[1] ?? '')
+  const stopIfTrue = parseXmlBoolAttr(openTag, 'stopIfTrue', false)
+  const rank = /\brank="([^"]*)"/.exec(openTag)?.[1] ?? ''
+  const percent = parseXmlBoolAttr(openTag, 'percent', false)
+  const bottom = parseXmlBoolAttr(openTag, 'bottom', false)
+  const aboveAverage = parseXmlBoolAttr(openTag, 'aboveAverage', true)
+  const equalAverage = parseXmlBoolAttr(openTag, 'equalAverage', false)
+  const formulas = [...cfRuleXml.matchAll(/<formula>([\s\S]*?)<\/formula>/g)].map((m) =>
+    normalizeFormulaForMatch(type, unescapeXml(m[1] ?? '')),
+  )
+
+  let conditionKey: string
+  if (
+    type === 'containsText' ||
+    type === 'notContainsText' ||
+    type === 'beginsWith' ||
+    type === 'endsWith'
+  ) {
+    conditionKey = `${type}|${operator}|${text}`
+  } else if (
+    type === 'containsBlanks' ||
+    type === 'notContainsBlanks' ||
+    type === 'containsErrors' ||
+    type === 'notContainsErrors' ||
+    type === 'duplicateValues' ||
+    type === 'uniqueValues'
+  ) {
+    conditionKey = type
+  } else if (type === 'top10') {
+    conditionKey = `${type}|${rank}|${percent ? '1' : '0'}|${bottom ? '1' : '0'}`
+  } else if (type === 'aboveAverage') {
+    conditionKey = `${type}|${aboveAverage ? '1' : '0'}|${equalAverage ? '1' : '0'}`
+  } else if (type === 'cellIs') {
+    conditionKey = `${type}|${operator}|${formulas.join('\u0000')}`
+  } else if (type === 'expression') {
+    conditionKey = `${type}|${formulas.join('\u0000')}`
+  } else {
+    conditionKey = `${type}|${operator}|${text}|${formulas.join('\u0000')}`
+  }
+
+  return { type, operator, stopIfTrue, conditionKey }
+}
+
+function normalizeFormulaForMatch(type: string, raw: string): string {
+  const trimmed = raw.trim()
+  if (type === 'expression') {
+    return trimmed.startsWith('=') ? trimmed.slice(1).trim() : trimmed
+  }
+  if (type === 'cellIs' && trimmed !== '' && !trimmed.startsWith('"')) {
+    const numeric = Number(trimmed)
+    if (Number.isFinite(numeric)) return String(numeric)
+  }
+  return trimmed
+}
+
+function parseXmlBoolAttr(openTag: string, name: string, fallback: boolean): boolean {
+  const match = new RegExp(`\\b${name}="([^"]*)"`).exec(openTag)
+  if (!match) return fallback
+  const value = (match[1] ?? '').trim().toLowerCase()
+  return value === '1' || value === 'true'
+}
+
+/// Matches incoming highlight rules back to existing worksheet highlight rules
+/// in priority passes so untouched rules reuse their original `dxfId` verbatim
+/// and style-edited rules retain unmodeled dxf elements (border/numFmt/etc.).
+function matchExistingHighlightDxfs(
+  rules: readonly CfWireRule[],
+  existing: readonly ExistingHighlightRule[],
+  dxfs: DxfSink,
+): Map<number, DxfResolution> {
+  const resolutions = new Map<number, DxfResolution>()
+  if (existing.length === 0 || dxfs.readDxf === undefined) return resolutions
+
+  const dxfCache = new Map<number, string | undefined>()
+  const getDxf = (dxfId: number): string | undefined => {
+    if (!dxfCache.has(dxfId)) dxfCache.set(dxfId, dxfs.readDxf?.(dxfId))
+    return dxfCache.get(dxfId)
+  }
+
+  const candidates: IncomingHighlightCandidate[] = []
+  for (let index = 0; index < rules.length; index += 1) {
+    const wire = rules[index]!
+    if (wire.rule.type !== 'highlightCell' || wire.ranges.length === 0) continue
+    const sqref = wire.ranges.map(toRef).join(' ')
+    const anchor = `${columnToLetters(wire.ranges[0]?.startColumn ?? 0)}${(wire.ranges[0]?.startRow ?? 0) + 1}`
+    let probe: string
+    try {
+      probe = highlightRule(wire.rule, 0, wire.stopIfTrue, anchor, { internDxf: () => 0 })
+    } catch {
+      continue
+    }
+    candidates.push({
+      index,
+      normSqref: normalizeSqref(sqref),
+      sig: parseCfRuleSignature(probe),
+      style: wire.rule.style,
+    })
+  }
+
+  const runPass = (
+    predicate: (
+      candidate: IncomingHighlightCandidate,
+      prev: ExistingHighlightRule,
+      origDxfXml: string,
+    ) => boolean,
+    mode: 'reuse' | 'merge',
+  ): void => {
+    for (const candidate of candidates) {
+      if (resolutions.has(candidate.index)) continue
+      for (const prev of existing) {
+        if (prev.matched) continue
+        const origDxfXml = getDxf(prev.dxfId)
+        if (origDxfXml === undefined) continue
+        if (!predicate(candidate, prev, origDxfXml)) continue
+        prev.matched = true
+        resolutions.set(
+          candidate.index,
+          mode === 'reuse' ? { reuseDxfId: prev.dxfId } : { baseDxfXml: origDxfXml },
+        )
+        break
+      }
+    }
+  }
+
+  // Pass 1: completely untouched rule (same range, condition, stopIfTrue, and
+  // font/fill) -> reuse the original dxfId verbatim.
+  runPass(
+    (c, p, dxfXml) =>
+      c.normSqref === p.normSqref &&
+      c.sig.conditionKey === p.sig.conditionKey &&
+      c.sig.stopIfTrue === p.sig.stopIfTrue &&
+      dxfFontFillMatches(dxfXml, c.style),
+    'reuse',
+  )
+
+  // Pass 2: same range, condition, and stopIfTrue with edited font/fill ->
+  // carry forward unmodeled dxf sections (numFmt, alignment, border,
+  // protection, extLst) into the new dxf.
+  runPass(
+    (c, p) =>
+      c.normSqref === p.normSqref &&
+      c.sig.conditionKey === p.sig.conditionKey &&
+      c.sig.stopIfTrue === p.sig.stopIfTrue,
+    'merge',
+  )
+
+  // Pass 3: same range and condition with toggled stopIfTrue.
+  runPass(
+    (c, p, dxfXml) =>
+      c.normSqref === p.normSqref &&
+      c.sig.conditionKey === p.sig.conditionKey &&
+      dxfFontFillMatches(dxfXml, c.style),
+    'reuse',
+  )
+  runPass(
+    (c, p) => c.normSqref === p.normSqref && c.sig.conditionKey === p.sig.conditionKey,
+    'merge',
+  )
+
+  // Pass 4: same condition with resized/moved range and unchanged font/fill.
+  runPass(
+    (c, p, dxfXml) =>
+      c.sig.conditionKey === p.sig.conditionKey && dxfFontFillMatches(dxfXml, c.style),
+    'reuse',
+  )
+
+  // Pass 5: same range, type, and operator with edited threshold/formula and
+  // unchanged font/fill.
+  runPass(
+    (c, p, dxfXml) =>
+      c.normSqref === p.normSqref &&
+      c.sig.type === p.sig.type &&
+      c.sig.operator === p.sig.operator &&
+      dxfFontFillMatches(dxfXml, c.style),
+    'reuse',
+  )
+
+  return resolutions
+}
+
+interface DxfPreservedSections {
+  readonly numFmt: string
+  readonly alignment: string
+  readonly border: string
+  readonly protection: string
+  readonly extLst: string
+}
+
+function extractDxfPreservedSections(dxfXml: string): DxfPreservedSections {
+  const inner = /<dxf\b[^>]*>([\s\S]*?)<\/dxf>/.exec(dxfXml)?.[1] ?? ''
+  let numFmt = ''
+  let alignment = ''
+  let border = ''
+  let protection = ''
+  let extLst = ''
+  for (const child of childElements(inner)) {
+    const local = child.name.slice(child.name.indexOf(':') + 1)
+    if (local === 'numFmt' && numFmt === '') numFmt = child.xml
+    else if (local === 'alignment' && alignment === '') alignment = child.xml
+    else if (local === 'border' && border === '') border = child.xml
+    else if (local === 'protection' && protection === '') protection = child.xml
+    else if (local === 'extLst' && extLst === '') extLst = child.xml
+  }
+  return { numFmt, alignment, border, protection, extLst }
+}
+
+/// Checks whether the Univer-modeled font/fill properties in `style` match the
+/// `<font>` and `<fill>` of an existing `<dxf>` element.
+function dxfFontFillMatches(dxfXml: string, style: unknown): boolean {
+  const inner = /<dxf\b[^>]*>([\s\S]*?)<\/dxf>/.exec(dxfXml)?.[1] ?? ''
+  const children = childElements(inner)
+  const fontChild = children.find((c) => c.name.slice(c.name.indexOf(':') + 1) === 'font')
+  const fillChild = children.find((c) => c.name.slice(c.name.indexOf(':') + 1) === 'fill')
+
+  const fontInner = fontChild?.inner ?? ''
+  const existingBold = hasXmlFlagElement(fontInner, 'b')
+  const existingItalic = hasXmlFlagElement(fontInner, 'i')
+  const existingStrike = hasXmlFlagElement(fontInner, 'strike')
+  const existingUnderline = hasXmlUnderlineElement(fontInner)
+  const existingFontColor = extractColorRgb(fontInner, 'color')
+
+  const existingFillColor = extractDxfFillColor(fillChild?.inner ?? '')
+
+  const s = (typeof style === 'object' && style !== null ? style : {}) as Record<string, unknown>
+  const incomingBold = s.bl === 1
+  const incomingItalic = s.it === 1
+  const incomingStrike = isLine(s.st)
+  const incomingUnderline = isLine(s.ul)
+  const incomingFontColor = rgbOf(s.cl)
+  const incomingFillColor = rgbOf(s.bg)
+
+  return (
+    existingBold === incomingBold &&
+    existingItalic === incomingItalic &&
+    existingStrike === incomingStrike &&
+    existingUnderline === incomingUnderline &&
+    existingFontColor !== 'unmodeled' &&
+    existingFontColor === incomingFontColor &&
+    existingFillColor !== 'unmodeled' &&
+    existingFillColor === incomingFillColor
+  )
+}
+
+function hasXmlFlagElement(inner: string, tag: string): boolean {
+  const match = new RegExp(`<${tag}\\b([^>]*)\\/?>`).exec(inner)
+  if (!match) return false
+  const val = /\bval="([^"]*)"/.exec(match[1] ?? '')?.[1]
+  return val === undefined || val === '1' || val.toLowerCase() === 'true'
+}
+
+function hasXmlUnderlineElement(inner: string): boolean {
+  const match = /<u\b([^>]*)\/?>/.exec(inner)
+  if (!match) return false
+  const val = /\bval="([^"]*)"/.exec(match[1] ?? '')?.[1]
+  return val === undefined || val.toLowerCase() !== 'none'
+}
+
+function extractColorRgb(inner: string, tag: string): string | undefined | 'unmodeled' {
+  const match = new RegExp(`<${tag}\\b([^>]*)\\/?>`).exec(inner)
+  if (!match) return undefined
+  const attrs = match[1] ?? ''
+  const rgb = /\brgb="([0-9a-fA-F]{6,8})"/.exec(attrs)?.[1]
+  if (rgb !== undefined) return `#${rgb.slice(-6).toUpperCase()}`
+  if (/\b(?:theme|indexed|auto)="[^"]*"/.test(attrs)) return 'unmodeled'
+  return undefined
+}
+
+function extractDxfFillColor(fillInner: string): string | undefined | 'unmodeled' {
+  if (fillInner === '') return undefined
+  if (/<gradientFill\b/.test(fillInner)) return 'unmodeled'
+  const patternMatch = /<patternFill\b([^>]*)(?:\/>|>([\s\S]*?)<\/patternFill>)/.exec(fillInner)
+  if (!patternMatch) return undefined
+  const patternType = /\bpatternType="([^"]*)"/.exec(patternMatch[1] ?? '')?.[1]
+  if (patternType === 'none') return undefined
+  const patternInner = patternMatch[2] ?? ''
+  const bg = extractColorRgb(patternInner, 'bgColor')
+  const fg = extractColorRgb(patternInner, 'fgColor')
+  if (typeof bg === 'string' && bg.startsWith('#')) return bg
+  if (typeof fg === 'string' && fg.startsWith('#')) return fg
+  if (bg === 'unmodeled' || fg === 'unmodeled') return 'unmodeled'
+  return undefined
+}
+
+function unescapeXml(input: string): string {
+  return input
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&gt;', '>')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&amp;', '&')
 }
 
 function isLine(value: unknown): boolean {

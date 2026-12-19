@@ -1644,4 +1644,13 @@ export const ms = {
   appSpellUnavailable: 'Semakan ejaan tidak tersedia dalam tetingkap ini.',
   appSpellReplaceAll: 'Ganti semua dengan "{suggestion}"',
   appSpellChangedAll: '{count} sel dengan "{word}" telah dibetulkan.',
+
+  appModePoint: 'Tunjuk',
+  appCtxInsertCutCells: 'Sisipkan Sel Dipotong…',
+  appCtxInsertCopiedCells: 'Sisipkan Sel Disalin…',
+  appTabFile: 'Fail',
+  appFileOpen: 'Buka…',
+  appFileSave: 'Simpan',
+  appFileExportCsv: 'Eksport sebagai CSV',
+  appFilePrint: 'Cetak…',
 } satisfies Record<keyof typeof zh, string>

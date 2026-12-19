@@ -10463,8 +10463,11 @@ export function buildDocsMenu(): void {
     // no role here: Electron ignores click on a role item, and the click has to
     // arm the renderer's plain-paste flag before the paste (genoffice#2856)
     if (id === 'paste-match-style') {
-      const builtIn = isMac ? 'CmdOrCtrl+Alt+Shift+V' : 'CmdOrCtrl+Shift+V'
-      const accelerator = menuAccelerator(menuKeyOverrides(), bindingId(id), builtIn)
+      const accelerator = menuAccelerator(
+        menuKeyOverrides(),
+        bindingId(id),
+        'CmdOrCtrl+Alt+Shift+V',
+      )
       return {
         ...item,
         ...(accelerator ? { accelerator } : {}),
@@ -10506,11 +10509,12 @@ export function buildDocsMenu(): void {
       : [{ label: tm('menuNoRecent'), enabled: false }]
 
   const labels = appMenuLabels(getUiLang())
-  // ⌘, opens the Docs preferences as Word's does; the suite's Settings sit beside it
+  // Cmd+, opens Docs preferences on macOS (Windows/Linux keeps Ctrl+, for Subscript);
+  // the suite's Settings sit beside it
   const preferenceItems: MenuItemConstructorOptions[] = [
     {
       label: tm('menuPreferences'),
-      accelerator: 'CmdOrCtrl+,',
+      ...(isMac ? { accelerator: 'CmdOrCtrl+,' } : {}),
       click: () => sendCommand('preferences'),
     },
     ...(hasSettingsInvoker() ? [{ ...settingsMenuItem(labels), accelerator: undefined }] : []),
@@ -10523,8 +10527,7 @@ export function buildDocsMenu(): void {
     'new-window': [
       {
         label: tm('menuNewWindow'),
-        // Word for Mac has no chord here: ⇧⌘N is its Normal style
-        ...(isMac ? {} : { accelerator: 'Shift+CmdOrCtrl+N' }),
+        // Word uses Shift+Cmd+N / Ctrl+Shift+N for Normal style, so New Window stays menu-only
         click: () => {
           if (shellHooks) shellHooks.openTab(undefined, { newBlank: true })
           else markDocsNewBlank(createDocsWindow().webContents.id)

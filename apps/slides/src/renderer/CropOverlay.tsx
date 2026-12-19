@@ -42,6 +42,8 @@ interface Props {
   imgSrc?: string
   /** A turned or flipped picture, or one in such a group: `box` and `fullBox` are upright and this takes them to the slide */
   matrix?: Matrix
+  /** Active stage zoom scale (e.g., 0.5, 1, 1.5, 2) so pointer deltas map 1:1 to slide coordinates */
+  zoom?: number
   /** Absolute fractions of the full original image, null = crop removed; and the frame the picture takes */
   onConfirm: (rect: CropRect | null, frame: NodeBox) => void
   onCancel: () => void
@@ -112,7 +114,15 @@ function handlePositions(cx: number, cy: number, cw: number, ch: number) {
   } as Record<HandleId, { x: number; y: number }>
 }
 
-export function CropOverlay({ box, fullBox, imgSrc, matrix, onConfirm, onCancel }: Props) {
+export function CropOverlay({
+  box,
+  fullBox,
+  imgSrc,
+  matrix,
+  zoom = 1,
+  onConfirm,
+  onCancel,
+}: Props) {
   useEscOverlay(true)
   // The frame starts at the current visible region; the ghost of the full original
   // renders behind it, so dragging outward reveals (and restores) cropped content.
@@ -149,13 +159,14 @@ export function CropOverlay({ box, fullBox, imgSrc, matrix, onConfirm, onCancel 
   )
 
   useEffect(() => {
+    const scale = zoom > 0 ? zoom : 1
     const onMove = (e: MouseEvent) => {
       const d = dragRef.current
       if (!d) return
-      // the pointer's move along the picture's own axes
-      const [dx, dy] = matrix
-        ? moveBack(matrix, e.clientX - d.startMouseX, e.clientY - d.startMouseY)
-        : [e.clientX - d.startMouseX, e.clientY - d.startMouseY]
+      // Divide screen-space pointer delta by stage zoom before projecting into picture axes
+      const rawDx = (e.clientX - d.startMouseX) / scale
+      const rawDy = (e.clientY - d.startMouseY) / scale
+      const [dx, dy] = matrix ? moveBack(matrix, rawDx, rawDy) : [rawDx, rawDy]
       if (d.handle === 'pan') {
         setPan({ x: d.pan.x + dx, y: d.pan.y + dy })
         return
@@ -175,7 +186,7 @@ export function CropOverlay({ box, fullBox, imgSrc, matrix, onConfirm, onCancel 
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [matrix])
+  }, [matrix, zoom])
 
   const confirm = useCallback(() => {
     const r = srcRectFromRect(

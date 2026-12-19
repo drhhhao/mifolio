@@ -1,3 +1,4 @@
+import { BUILTIN_AI_ENABLED } from '@genoffice/ui/builtin-ai'
 import { en as appEn } from '../src/renderer/i18n/app/en'
 import { en as panesEn } from '../src/renderer/i18n/panes/en'
 import { en as ribbonEn } from '../src/renderer/i18n/ribbon/en'
@@ -325,8 +326,7 @@ describe('shape context menu (PowerPoint order)', () => {
       '|',
       t('appCtxSaveAsPicture'),
       '|',
-      t('appCtxTranslate'),
-      '|',
+      ...(BUILTIN_AI_ENABLED ? [t('appCtxTranslate'), '|'] : []),
       t('appCtxViewAltText'),
       t('appCtxSetDefaultShape'),
       t('appCtxSizePosition'),
@@ -690,8 +690,7 @@ describe('shape context menu (PowerPoint order)', () => {
       '|',
       t('appCtxSaveAsPicture'),
       '|',
-      t('appCtxTranslate'),
-      '|',
+      ...(BUILTIN_AI_ENABLED ? [t('appCtxTranslate'), '|'] : []),
       t('appCtxBringToFront'),
       t('appCtxSendToBack'),
       t('appCtxLock'),
@@ -703,8 +702,12 @@ describe('shape context menu (PowerPoint order)', () => {
     ])
     for (const absent of ['appCtxSizePosition', 'appCtxHyperlink', 'appCtxGroup'] as const)
       expect(find(items, t(absent))).toBeUndefined()
-    find(items, t('appCtxTranslate'))!.onClick!()
-    expect(run).toHaveBeenLastCalledWith('translate')
+    if (BUILTIN_AI_ENABLED) {
+      find(items, t('appCtxTranslate'))!.onClick!()
+      expect(run).toHaveBeenLastCalledWith('translate')
+    } else {
+      expect(find(items, t('appCtxTranslate'))).toBeUndefined()
+    }
     expect(find(items, t('appCtxBringToFront'))!.sub!.map((i) => i?.label)).toEqual([
       t('appCtxBringToFront'),
       t('appCtxBringForward'),

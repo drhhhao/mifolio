@@ -71,7 +71,8 @@ describe('shortcut registry', () => {
     expect(win('page-break')).toBe('Ctrl+Enter')
     expect(win('nbsp')).toBe('Ctrl+Shift+Space')
     expect(win('style-h1')).toBe('Ctrl+Alt+1')
-    expect(win('proofread')).toBe('F7')
+    expect(win('tools-spelling')).toBe('Ctrl+Alt+L / F7')
+    expect(win('proofread')).toBe('')
     // platform-specific keys come from the explicit override, not a rewrite
     expect(win('endnote')).toBe('Ctrl+Alt+D')
     expect(shortcutKeys(byId.get('endnote')!, true)).toBe('⌥⌘E')
@@ -122,7 +123,7 @@ describe('shortcut registry', () => {
       checked++
       expect(listed.get(toChord(accelerator, isMac)!), `${accelerator} of ${id}`).toBe(id)
     }
-    expect(checked).toBe(isMac ? 14 : 1)
+    expect(checked).toBe(isMac ? 18 : 5)
   })
 
   it('gives Shift+Cmd+G to Find Previous on the Mac and keeps Word Count on Ctrl+Shift+G elsewhere', () => {
@@ -152,17 +153,27 @@ describe('shortcut registry', () => {
     })
   })
 
-  it('keeps the chords of the document key table among the Mac chords of their row', () => {
-    let rows = 0
+  it('keeps the chords of the document key table among the platform chords of their row', () => {
+    let macRows = 0
+    let winRows = 0
     for (const def of SHORTCUTS) {
-      if (!def.docKeys) continue
-      rows++
-      expect(def.cmd, def.id).toBeTruthy()
-      const all = chords(def, true)
-      for (const chord of def.docKeys.split(' / '))
-        expect(all, `${def.id} ${chord}`).toContain(chord)
+      if (def.docKeys) {
+        macRows++
+        expect(def.cmd, def.id).toBeTruthy()
+        const all = chords(def, true)
+        for (const chord of def.docKeys.split(' / '))
+          expect(all, `${def.id} ${chord}`).toContain(chord)
+      }
+      if (def.winDocKeys) {
+        winRows++
+        expect(def.cmd, def.id).toBeTruthy()
+        const all = chords(def, false)
+        for (const chord of def.winDocKeys.split(' / '))
+          expect(all, `${def.id} ${chord}`).toContain(chord)
+      }
     }
-    expect(rows).toBeGreaterThan(50)
+    expect(macRows).toBeGreaterThan(50)
+    expect(winRows).toBeGreaterThan(40)
   })
 
   it("gives the chords Word for Mac uses differently Word's meaning", () => {
@@ -193,18 +204,129 @@ describe('shortcut registry', () => {
     expect(defaultChords('ai-proofread', true)).toEqual([])
   })
 
-  it('leaves Windows and Linux with the chords they had', () => {
+  it('gives Windows and Linux standard Word chords and resolves all 6 conflicts', () => {
     const owner = (chord: string) => chordOwner({}, chord, false)
+    const run = (chord: string) => documentKeyCommand({}, chord, false)
+    // Indent / outdent, non-breaking hyphen, move paragraph
     expect(owner('Ctrl+Shift+M')).toEqual({ kind: 'binding', id: 'indent-decrease' })
-    expect(owner('Ctrl+,')).toEqual({ kind: 'binding', id: 'subscript' })
-    expect(owner('Ctrl+.')).toEqual({ kind: 'binding', id: 'superscript' })
     expect(owner('Ctrl+Shift+-')).toMatchObject({ kind: 'fixed', row: { id: 'nb-hyphen' } })
     expect(owner('Alt+Shift+Up')).toMatchObject({ kind: 'fixed', row: { id: 'move-up' } })
-    expect(owner('Ctrl+Shift+N')).toMatchObject({ kind: 'fixed', row: { id: 'new-window' } })
-    expect(owner('F7')).toEqual({ kind: 'binding', id: 'ai-proofread' })
-    expect(owner('Ctrl+Alt+Shift+V')).toMatchObject({ kind: 'fixed', row: { id: 'paste-format' } })
-    for (const chord of ['Ctrl+Shift+M', 'Home', 'Ctrl+A', 'F7', 'Ctrl+Shift+D'])
-      expect(documentKeyCommand({}, chord, false)).toBe(null)
+    // Conflict 1: F4 repeats last action
+    expect(owner('F4')).toEqual({ kind: 'binding', id: 'repeat' })
+    expect(run('F4')).toEqual({ cmd: 'repeat' })
+    // Conflict 2: Ctrl+Shift+N applies Normal style (New Window is menu-only)
+    expect(owner('Ctrl+Shift+N')).toEqual({ kind: 'binding', id: 'style-normal' })
+    expect(run('Ctrl+Shift+N')).toEqual({ cmd: 'style-normal' })
+    // Conflict 3: Ctrl+Shift+V pastes formatting; Ctrl+Alt+Shift+V stays Paste & Match Style
+    expect(owner('Ctrl+Shift+V')).toMatchObject({ kind: 'fixed', row: { id: 'paste-format' } })
+    expect(owner('Ctrl+Alt+Shift+V')).toMatchObject({ kind: 'fixed', row: { id: 'paste-plain' } })
+    // Conflict 4: Ctrl+= Subscript, Ctrl+Shift+= Superscript, Ctrl+0 Space Before, Ctrl+Alt+=/-/0 Zoom
+    expect(owner('Ctrl+=')).toEqual({ kind: 'binding', id: 'subscript' })
+    expect(owner('Ctrl+,')).toEqual({ kind: 'binding', id: 'subscript' })
+    expect(owner('Ctrl+Shift+=')).toEqual({ kind: 'binding', id: 'superscript' })
+    expect(owner('Ctrl+.')).toEqual({ kind: 'binding', id: 'superscript' })
+    expect(owner('Ctrl+0')).toEqual({ kind: 'binding', id: 'space-before' })
+    expect(run('Ctrl+0')).toEqual({ cmd: 'space-before' })
+    expect(owner('Ctrl+Alt+=')).toEqual({ kind: 'binding', id: 'zoom-in' })
+    expect(owner('Ctrl+Alt+-')).toEqual({ kind: 'binding', id: 'zoom-out' })
+    expect(owner('Ctrl+Alt+0')).toEqual({ kind: 'binding', id: 'zoom-100' })
+    // Conflict 5: Ctrl+Alt+M is New Comment (Paragraph dialog has no Windows shortcut)
+    expect(owner('Ctrl+Alt+M')).toEqual({ kind: 'binding', id: 'insert-comment' })
+    expect(defaultChords('paragraph-dialog', false)).toEqual([])
+    // Conflict 6: F7 is Spelling Check, not AI Proofread
+    expect(owner('F7')).toEqual({ kind: 'binding', id: 'tools-spelling' })
+    expect(run('F7')).toEqual({ cmd: 'tools-spelling' })
+    expect(defaultChords('ai-proofread', false)).toEqual([])
+    // Native browser/editor chords remain untouched by documentKeyCommand on Windows
+    for (const chord of ['Ctrl+Shift+M', 'Home', 'Ctrl+A'])
+      expect(documentKeyCommand({}, chord, false), chord).toBe(null)
+  })
+
+  it('runs standard Word for Windows chords from the document key table', () => {
+    const run = (chord: string) => documentKeyCommand({}, chord, false)
+    const expected: [string, string, string?][] = [
+      ['F4', 'repeat'],
+      ['F5', 'goto'],
+      ['Shift+F4', 'edit-find-next'],
+      ['Shift+F5', 'go-back'],
+      ['Ctrl+Alt+Z', 'go-back'],
+      ['F7', 'tools-spelling'],
+      ['Shift+F7', 'tools-thesaurus'],
+      ['Alt+F7', 'spell-next'],
+      ['F8', 'extend-selection', 'grow'],
+      ['Shift+F8', 'extend-selection', 'shrink'],
+      ['F11', 'field-go', 'next'],
+      ['Shift+F11', 'field-go', 'prev'],
+      ['Ctrl+F3', 'spike', 'cut'],
+      ['Ctrl+Shift+F3', 'spike', 'insert'],
+      ['Shift+F2', 'copy-text'],
+      ['Ctrl+F9', 'field-insert-chars'],
+      ['Ctrl+F11', 'field-lock', 'lock'],
+      ['Ctrl+3', 'field-lock', 'lock'],
+      ['Ctrl+Shift+F11', 'field-lock', 'unlock'],
+      ['Ctrl+4', 'field-lock', 'unlock'],
+      ['Ctrl+Shift+F9', 'field-unlink'],
+      ['Ctrl+6', 'field-unlink'],
+      ['Ctrl+Shift+D', 'double-underline'],
+      ['Ctrl+Shift+W', 'word-underline'],
+      ['Ctrl+Shift+X', 'strikethrough'],
+      ['Ctrl+Shift+A', 'all-caps'],
+      ['Ctrl+Shift+K', 'small-caps'],
+      ['Ctrl+Shift+H', 'hidden-text'],
+      ['Ctrl+Shift+L', 'bullets', 'on'],
+      ['Ctrl+Shift+N', 'style-normal'],
+      ['Ctrl+0', 'space-before'],
+      ['Ctrl+Alt+P', 'view-print-layout'],
+      ['Ctrl+Alt+O', 'view-outline'],
+      ['Ctrl+Alt+N', 'view-draft'],
+      ['Ctrl+Alt+S', 'split-view'],
+      ['Ctrl+Alt+V', 'edit-paste-special'],
+      ['Ctrl+Alt+Shift+S', 'styles-pane'],
+      ['Alt+Shift+Left', 'outline-level', 'promote'],
+      ['Alt+Shift+Right', 'outline-level', 'demote'],
+      ['Alt+Shift+=', 'outline-fold', 'expand'],
+      ['Alt+Shift+NumPlus', 'outline-fold', 'expand'],
+      ['Alt+Shift+-', 'outline-fold', 'collapse'],
+      ['Alt+Shift+NumMinus', 'outline-fold', 'collapse'],
+      ['Alt+Shift+1', 'outline-show', '1'],
+      ['Alt+Shift+9', 'outline-show', '9'],
+      ['Alt+Shift+A', 'outline-show', 'all'],
+      ['Alt+Shift+C', 'close-pane'],
+      ['Alt+Shift+P', 'insert-field', 'PAGE'],
+      ['Alt+Shift+R', 'hf-link-previous'],
+      ['Alt+Shift+F', 'insert-merge-field'],
+      ['Alt+Shift+O', 'mark-toc-entry'],
+      ['Alt+Shift+X', 'mark-index-entry'],
+      ['Alt+Shift+I', 'toa-mark-citation'],
+      ['Alt+Shift+E', 'mailings-edit-recipients'],
+      ['Alt+Shift+N', 'mailings-finish-merge'],
+      ['Alt+=', 'insert-equation'],
+      ['Alt+F3', 'insert-autotext-new'],
+      ['Ctrl+Shift+F5', 'insert-bookmark'],
+      ['Ctrl+NumEnter', 'insert-section-break', 'nextPage'],
+      ['Ctrl+NumMinus', 'insert-symbol', '\u2013'],
+      ['Ctrl+Alt+NumMinus', 'insert-symbol', '\u2014'],
+      ['Ctrl+PageUp', 'browse', 'prev'],
+      ['Ctrl+PageDown', 'browse', 'next'],
+      ['Alt+Home', 'table-cell-go', 'row-start'],
+      ['Alt+End', 'table-cell-go', 'row-end'],
+      ['Alt+PageUp', 'table-cell-go', 'column-start'],
+      ['Alt+PageDown', 'table-cell-go', 'column-end'],
+      ['Alt+Clear', 'table-select-table'],
+      ['Ctrl+F6', 'window-go', 'next'],
+      ['Alt+F6', 'window-go', 'next'],
+      ['Ctrl+Shift+F6', 'window-go', 'prev'],
+      ['Alt+Shift+F6', 'window-go', 'prev'],
+    ]
+    for (const [chord, cmd, payload] of expected) {
+      expect(run(chord), chord).toEqual(payload ? { cmd, payload } : { cmd })
+    }
+    // Customizing a Windows Word chord hands it to the key layer
+    const moved = assignChord({}, 'strikethrough', 'Ctrl+Alt+F8', false)!
+    expect(documentKeyCommand(moved, 'Ctrl+Shift+X', false)).toBe(null)
+    expect(keyVerdict(buildKeyTable(moved, false), 'Ctrl+Alt+F8', false)).toEqual({
+      run: { cmd: 'strikethrough' },
+    })
   })
 
   it('runs the chords Word for Mac adds from the document key table', () => {
@@ -300,7 +422,6 @@ describe('shortcut registry', () => {
       expect(documentKeyCommand({}, chord, true), chord).toEqual(
         payload ? { cmd, payload } : { cmd },
       )
-      expect(documentKeyCommand({}, chord, false), chord).toBe(null)
     }
     // Lock Fields given another key: the chords it had are swallowed, the new one runs it
     const moved = assignChord({}, 'field-lock:lock', 'Ctrl+Cmd+L', true)!
@@ -356,7 +477,6 @@ describe('shortcut registry', () => {
       expect(documentKeyCommand({}, chord, true), chord).toEqual(
         payload ? { cmd, payload } : { cmd },
       )
-      expect(documentKeyCommand({}, chord, false), chord).toBe(null)
     }
     // the main block's Enter keeps the page break
     expect(documentKeyCommand({}, 'Cmd+Enter', true)).toBe(null)
@@ -404,5 +524,29 @@ describe('shortcut registry', () => {
       cmd: 'caret-move',
       payload: 'para-down',
     })
+  })
+
+  it('keeps docs-main.ts Windows menu accelerators aligned with P0-09', () => {
+    const source = readFileSync(join(__dirname, '../src/main/docs-main.ts'), 'utf8')
+    // Paste & Match Style uses CmdOrCtrl+Alt+Shift+V on both platforms (leaving Ctrl+Shift+V for Paste Formatting)
+    const pastePlainBlock = source.slice(
+      source.indexOf("if (id === 'paste-match-style')"),
+      source.indexOf("if (id === 'paste-match-style')") + 350,
+    )
+    expect(pastePlainBlock).toContain('CmdOrCtrl+Alt+Shift+V')
+    expect(pastePlainBlock).not.toContain('CmdOrCtrl+Shift+V')
+    // New Window omits any accelerator on Windows/Linux (leaving Ctrl+Shift+N for Normal style)
+    const newWindowBlock = source.slice(
+      source.indexOf("'new-window': ["),
+      source.indexOf("'open-recent': ["),
+    )
+    expect(newWindowBlock).not.toContain('Shift+CmdOrCtrl+N')
+    expect(newWindowBlock).not.toContain('accelerator')
+    // Preferences omits CmdOrCtrl+, off macOS (leaving Ctrl+, for Subscript on Windows/Linux)
+    const prefBlock = source.slice(
+      source.indexOf('const preferenceItems:'),
+      source.indexOf('const appMenu ='),
+    )
+    expect(prefBlock).toContain("isMac ? { accelerator: 'CmdOrCtrl+,' } : {}")
   })
 })

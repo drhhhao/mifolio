@@ -1647,4 +1647,13 @@ export const tr = {
   appVisualFlipV: 'Dikey Çevir',
   appVisualFlipH: 'Yatay Çevir',
   appCtxPasteVisual: 'Resim veya Şekil Yapıştır',
+
+  appModePoint: 'İşaret',
+  appCtxInsertCutCells: 'Kesilen Hücreleri Ekle…',
+  appCtxInsertCopiedCells: 'Kopyalanan Hücreleri Ekle…',
+  appTabFile: 'Dosya',
+  appFileOpen: 'Aç…',
+  appFileSave: 'Kaydet',
+  appFileExportCsv: 'CSV Olarak Dışa Aktar',
+  appFilePrint: 'Yazdır…',
 } satisfies Record<keyof typeof zh, string>

@@ -951,8 +951,8 @@ export interface ChartPatch {
  * Patch cached texts/numbers of a chart part while keeping the structure —
  * data references (c:f), styling, layout — byte-identical. Anything the
  * patch cannot anchor (missing title, missing cache point) is left as-is.
- * The embedded workbook is intentionally not touched: Word renders from
- * these caches, but "Edit Data" will show the original sheet numbers.
+ * When saved through saveDocx, the chart's embedded .xlsx workbook is also
+ * synced to match the updated categories, series names and values.
  */
 export function patchChartPartXml(xml: string, patch: ChartPatch): string {
   // a text-less title (auto title / strRef with no rich body) has no a:t to
@@ -1014,7 +1014,8 @@ export function patchChartPartXml(xml: string, patch: ChartPatch): string {
       }
     }
     if (serPatch?.values) {
-      const val = tagRange(xml, 'c:val', ser.start, ser.end)
+      const val =
+        tagRange(xml, 'c:val', ser.start, ser.end) ?? tagRange(xml, 'c:yVal', ser.start, ser.end)
       if (val)
         pushPointEdits(
           xml,
@@ -1025,7 +1026,8 @@ export function patchChartPartXml(xml: string, patch: ChartPatch): string {
     }
     // categories are cached per series; every copy must agree
     if (patch.categories) {
-      const cat = tagRange(xml, 'c:cat', ser.start, ser.end)
+      const cat =
+        tagRange(xml, 'c:cat', ser.start, ser.end) ?? tagRange(xml, 'c:xVal', ser.start, ser.end)
       if (cat) pushPointEdits(xml, cat, patch.categories, edits)
     }
   })
@@ -1139,15 +1141,320 @@ async function zipToBase64(zip: JSZip): Promise<string> {
   return btoa(binary)
 }
 
+export interface PatchChartWorkbookOptions {
+  /** scatter charts: numeric x values for column A (instead of string categories) */
+  xValues?: (number | null)[]
+  /** patched chart part XML: resolves target sheet name and cell ranges from <c:f> */
+  chartXml?: string
+}
+
+interface SheetCellValue {
+  kind: 'str' | 'num'
+  str?: string
+  num?: number | null
+}
+
+function unescapeXmlEntities(s: string): string {
+  return s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+}
+
+function colLettersToIndex(letters: string): number {
+  let col = 0
+  for (let i = 0; i < letters.length; i++) {
+    col = col * 26 + (letters.charCodeAt(i) - 64)
+  }
+  return col - 1
+}
+
+function colIndexToLetters(col: number): string {
+  let n = col + 1
+  let out = ''
+  while (n > 0) {
+    const rem = (n - 1) % 26
+    out = String.fromCharCode(65 + rem) + out
+    n = Math.floor((n - 1) / 26)
+  }
+  return out
+}
+
+function parseA1CellRef(cellRef: string): { col: number; row: number } | null {
+  const m = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(cellRef.trim())
+  if (!m) return null
+  const col = colLettersToIndex(m[1].toUpperCase())
+  const row = parseInt(m[2], 10)
+  if (!Number.isFinite(row) || row < 1) return null
+  return { col, row }
+}
+
+function parseChartFormulaRef(
+  formula: string,
+): { sheetName?: string; cells: Array<{ col: number; row: number; ref: string }> } | null {
+  const bang = formula.lastIndexOf('!')
+  let sheetName: string | undefined
+  let rangePart = formula.trim()
+  if (bang !== -1) {
+    let rawSheet = formula.slice(0, bang).trim()
+    if (rawSheet.startsWith("'") && rawSheet.endsWith("'") && rawSheet.length >= 2) {
+      rawSheet = rawSheet.slice(1, -1).replace(/''/g, "'")
+    }
+    if (rawSheet) sheetName = rawSheet
+    rangePart = formula.slice(bang + 1).trim()
+  }
+  const colon = rangePart.indexOf(':')
+  const start = parseA1CellRef(colon === -1 ? rangePart : rangePart.slice(0, colon))
+  const end = colon === -1 ? start : parseA1CellRef(rangePart.slice(colon + 1))
+  if (!start || !end) return null
+  const c0 = Math.min(start.col, end.col)
+  const c1 = Math.max(start.col, end.col)
+  const r0 = Math.min(start.row, end.row)
+  const r1 = Math.max(start.row, end.row)
+  const total = (c1 - c0 + 1) * (r1 - r0 + 1)
+  if (total <= 0 || total > 10_000) return null
+  const cells: Array<{ col: number; row: number; ref: string }> = []
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      cells.push({ col: c, row: r, ref: `${colIndexToLetters(c)}${r}` })
+    }
+  }
+  return { sheetName, cells }
+}
+
+/** Resolve worksheet zip path for `sheetName` via xl/workbook.xml + rels; fallback to sheet1.xml. */
+async function resolveWorksheetPath(zip: JSZip, sheetName?: string): Promise<string | null> {
+  if (sheetName) {
+    const wbFile = zip.file('xl/workbook.xml')
+    const relsFile = zip.file('xl/_rels/workbook.xml.rels')
+    if (wbFile && relsFile) {
+      const wbXml = await wbFile.async('string')
+      const relsXml = await relsFile.async('string')
+      let rId: string | null = null
+      for (const tag of wbXml.match(/<sheet\b[^>]*>/g) ?? []) {
+        const nameMatch = /\bname="([^"]*)"/.exec(tag)
+        if (!nameMatch || unescapeXmlEntities(nameMatch[1]) !== sheetName) continue
+        const idMatch = /\br:id="([^"]*)"/.exec(tag)
+        if (idMatch) {
+          rId = idMatch[1]
+          break
+        }
+      }
+      if (rId) {
+        for (const tag of relsXml.match(/<Relationship\b[^>]*>/g) ?? []) {
+          const idMatch = /\bId="([^"]*)"/.exec(tag)
+          if (idMatch?.[1] !== rId) continue
+          const targetMatch = /\bTarget="([^"]*)"/.exec(tag)
+          if (targetMatch?.[1]) {
+            const rawTarget = targetMatch[1].replace(/^\/+/, '')
+            const candidate = rawTarget.startsWith('xl/') ? rawTarget : `xl/${rawTarget}`
+            if (zip.file(candidate)) return candidate
+          }
+        }
+      }
+    }
+  }
+  return zip.file('xl/worksheets/sheet1.xml') ? 'xl/worksheets/sheet1.xml' : null
+}
+
+function firstFormulaInRange(
+  xml: string,
+  range: { start: number; end: number } | null,
+): string | null {
+  if (!range) return null
+  const f = innerTextRanges(xml, 'c:f', range.start, range.end)[0]
+  return f ? unescapeXmlEntities(xml.slice(f.start, f.end).trim()) : null
+}
+
+/** Inspect <c:f> formulas in chartXml to determine target sheet and whether the layout is standard. */
+function inspectChartFormulas(
+  chartXml: string,
+  categories: string[],
+  series: Array<{ name: string; values: (number | null)[] }>,
+  xValues?: (number | null)[],
+): {
+  sheetName?: string
+  standard: boolean
+  cellUpdates: Map<string, SheetCellValue>
+} {
+  let sheetName: string | undefined
+  let standard = true
+  let sawAnyFormula = false
+  const cellUpdates = new Map<string, SheetCellValue>()
+  const serRanges = tagRanges(chartXml, 'c:ser')
+  const rowCount = Math.max(categories.length, xValues?.length ?? 0)
+
+  const recordSheet = (name?: string) => {
+    if (name && !sheetName) sheetName = name
+  }
+
+  const matchesRange = (
+    cells: Array<{ col: number; row: number; ref: string }>,
+    expected: string[],
+  ) => cells.length === expected.length && cells.every((c, i) => c.ref === expected[i])
+
+  serRanges.forEach((ser, j) => {
+    const s = series[j]
+    if (!s) return
+    const expectedCol = colLetter(j)
+
+    const txFormula = firstFormulaInRange(chartXml, tagRange(chartXml, 'c:tx', ser.start, ser.end))
+    if (txFormula) {
+      const parsed = parseChartFormulaRef(txFormula)
+      if (parsed) {
+        sawAnyFormula = true
+        recordSheet(parsed.sheetName)
+        if (!matchesRange(parsed.cells, [`${expectedCol}1`])) standard = false
+        if (parsed.cells[0]) {
+          cellUpdates.set(parsed.cells[0].ref, { kind: 'str', str: s.name })
+        }
+      }
+    }
+
+    const catRange =
+      tagRange(chartXml, 'c:cat', ser.start, ser.end) ??
+      tagRange(chartXml, 'c:xVal', ser.start, ser.end)
+    const catFormula = firstFormulaInRange(chartXml, catRange)
+    if (catFormula) {
+      const parsed = parseChartFormulaRef(catFormula)
+      if (parsed) {
+        sawAnyFormula = true
+        recordSheet(parsed.sheetName)
+        const expectedCats = Array.from({ length: rowCount }, (_, i) => `A${i + 2}`)
+        if (!matchesRange(parsed.cells, expectedCats)) standard = false
+        const useNumericX =
+          xValues !== undefined &&
+          catRange !== null &&
+          chartXml.startsWith('<c:xVal', catRange.start)
+        parsed.cells.forEach((cell, i) => {
+          if (useNumericX) {
+            cellUpdates.set(cell.ref, { kind: 'num', num: xValues[i] ?? null })
+          } else if (i < categories.length) {
+            cellUpdates.set(cell.ref, { kind: 'str', str: categories[i] })
+          }
+        })
+      }
+    }
+
+    const valRange =
+      tagRange(chartXml, 'c:val', ser.start, ser.end) ??
+      tagRange(chartXml, 'c:yVal', ser.start, ser.end)
+    const valFormula = firstFormulaInRange(chartXml, valRange)
+    if (valFormula) {
+      const parsed = parseChartFormulaRef(valFormula)
+      if (parsed) {
+        sawAnyFormula = true
+        recordSheet(parsed.sheetName)
+        const expectedVals = Array.from({ length: rowCount }, (_, i) => `${expectedCol}${i + 2}`)
+        if (!matchesRange(parsed.cells, expectedVals)) standard = false
+        parsed.cells.forEach((cell, i) => {
+          cellUpdates.set(cell.ref, { kind: 'num', num: s.values[i] ?? null })
+        })
+      }
+    }
+  })
+
+  return { sheetName, standard: !sawAnyFormula || standard, cellUpdates }
+}
+
+function buildWorksheetCellXml(ref: string, val: SheetCellValue, styleAttr = ''): string {
+  if (val.kind === 'str') {
+    return `<c r="${ref}"${styleAttr} t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(val.str ?? '')}</t></is></c>`
+  }
+  if (val.num === null || val.num === undefined) {
+    return `<c r="${ref}"${styleAttr}/>`
+  }
+  return `<c r="${ref}"${styleAttr}><v>${val.num}</v></c>`
+}
+
+/** Patch specific cell references in an existing <sheetData> while preserving untouched cells and formatting. */
+function patchSheetCellsInPlace(
+  sheetXml: string,
+  cellUpdates: Map<string, SheetCellValue>,
+): string | null {
+  const sdMatch = /<sheetData\/>|<sheetData[^>]*>([\s\S]*?)<\/sheetData>/.exec(sheetXml)
+  if (!sdMatch) return null
+  const sdInner = sdMatch[1] ?? ''
+
+  // Group updates by 1-based row number
+  const byRow = new Map<number, Array<{ col: number; ref: string; val: SheetCellValue }>>()
+  for (const [ref, val] of cellUpdates) {
+    const parsed = parseA1CellRef(ref)
+    if (!parsed) continue
+    const list = byRow.get(parsed.row) ?? []
+    list.push({ col: parsed.col, ref, val })
+    byRow.set(parsed.row, list)
+  }
+  for (const list of byRow.values()) list.sort((a, b) => a.col - b.col)
+
+  // Parse existing rows in order
+  const rowRe = /<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b([^>]*)\/>/g
+  const existingRows = new Map<number, { openAttrs: string; inner: string }>()
+  let m: RegExpExecArray | null
+  while ((m = rowRe.exec(sdInner)) !== null) {
+    const attrs = m[1] ?? m[3] ?? ''
+    const rMatch = /\br="(\d+)"/.exec(attrs)
+    if (!rMatch) continue
+    const rNum = parseInt(rMatch[1], 10)
+    existingRows.set(rNum, { openAttrs: attrs, inner: m[2] ?? '' })
+  }
+
+  for (const [rNum, updates] of byRow) {
+    const existing = existingRows.get(rNum)
+    if (!existing) {
+      const cellsXml = updates.map((u) => buildWorksheetCellXml(u.ref, u.val)).join('')
+      existingRows.set(rNum, { openAttrs: ` r="${rNum}"`, inner: cellsXml })
+      continue
+    }
+    const cellRe = /<c\b([^>]*)>[\s\S]*?<\/c>|<c\b([^>]*)\/>/g
+    const cellsByCol = new Map<number, { xml: string; styleAttr: string }>()
+    let cm: RegExpExecArray | null
+    while ((cm = cellRe.exec(existing.inner)) !== null) {
+      const cAttrs = cm[1] ?? cm[2] ?? ''
+      const refMatch = /\br="([^"]+)"/.exec(cAttrs)
+      const parsed = refMatch ? parseA1CellRef(refMatch[1]) : null
+      if (!parsed) continue
+      const sMatch = /\bs="([^"]+)"/.exec(cAttrs)
+      cellsByCol.set(parsed.col, { xml: cm[0], styleAttr: sMatch ? ` s="${sMatch[1]}"` : '' })
+    }
+    for (const u of updates) {
+      const prev = cellsByCol.get(u.col)
+      cellsByCol.set(u.col, {
+        xml: buildWorksheetCellXml(u.ref, u.val, prev?.styleAttr ?? ''),
+        styleAttr: prev?.styleAttr ?? '',
+      })
+    }
+    const sortedCols = [...cellsByCol.keys()].sort((a, b) => a - b)
+    existing.inner = sortedCols.map((c) => cellsByCol.get(c)!.xml).join('')
+  }
+
+  const sortedRowNums = [...existingRows.keys()].sort((a, b) => a - b)
+  const newRowsXml = sortedRowNums
+    .map((r) => {
+      const row = existingRows.get(r)!
+      return `<row${row.openAttrs}>${row.inner}</row>`
+    })
+    .join('')
+  return (
+    sheetXml.slice(0, sdMatch.index) +
+    `<sheetData>${newRowsXml}</sheetData>` +
+    sheetXml.slice(sdMatch.index + sdMatch[0].length)
+  )
+}
+
 /**
- * Patch the Sheet1 sheetData inside an embedded xlsx file (base64).
- * Rewrites category column A and each series column with the provided values.
+ * Patch the chart's worksheet data inside an embedded xlsx file (base64).
+ * When `options.chartXml` is supplied, resolves the target sheet name and cell
+ * ranges from `<c:f>` formulas so custom sheet names and ranges stay consistent.
  * Returns the updated base64, or null on failure.
  */
 export async function patchChartWorkbookXlsxBase64(
   base64: string,
   categories: string[],
   series: Array<{ name: string; values: (number | null)[] }>,
+  options?: PatchChartWorkbookOptions,
 ): Promise<string | null> {
   try {
     const binaryStr = atob(base64)
@@ -1155,42 +1462,63 @@ export async function patchChartWorkbookXlsxBase64(
     for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i)
 
     const zip = await JSZip.loadAsync(bytes)
-    const sheetFile = zip.file('xl/worksheets/sheet1.xml')
+    const formulaInfo = options?.chartXml
+      ? inspectChartFormulas(options.chartXml, categories, series, options.xValues)
+      : { sheetName: undefined, standard: true, cellUpdates: new Map<string, SheetCellValue>() }
+
+    const sheetPath = await resolveWorksheetPath(zip, formulaInfo.sheetName)
+    if (!sheetPath) return null
+    const sheetFile = zip.file(sheetPath)
     if (!sheetFile) return null
-
-    // Replace only Sheet1's sheetData in place, using inline strings so
-    // sharedStrings.xml (and every other part: styles, extra sheets, defined
-    // names) survives untouched.
-    const inlineStr = (ref: string, text: string) =>
-      `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(text)}</t></is></c>`
-    const headerCells = [inlineStr('A1', '')]
-    for (let j = 0; j < series.length; j++) {
-      headerCells.push(inlineStr(`${colLetter(j)}1`, series[j].name))
-    }
-    const dataRows: string[] = []
-    for (let i = 0; i < categories.length; i++) {
-      const rowNum = i + 2
-      const cells = [inlineStr(`A${rowNum}`, categories[i])]
-      for (let j = 0; j < series.length; j++) {
-        const val = series[j].values[i]
-        if (val !== null && val !== undefined) {
-          cells.push(`<c r="${colLetter(j)}${rowNum}"><v>${val}</v></c>`)
-        }
-      }
-      dataRows.push(`<row r="${rowNum}">${cells.join('')}</row>`)
-    }
-    const newSheetData = `<sheetData><row r="1">${headerCells.join('')}</row>${dataRows.join('')}</sheetData>`
-
     const sheetXml = await sheetFile.async('string')
-    if (!/<sheetData\/>|<sheetData[\s>]/.test(sheetXml)) return null
-    let updatedSheet = sheetXml.replace(
-      /<sheetData\/>|<sheetData[^>]*>[\s\S]*?<\/sheetData>/,
-      newSheetData,
-    )
-    const lastRef = `${series.length > 0 ? colLetter(series.length - 1) : 'A'}${categories.length + 1}`
-    updatedSheet = updatedSheet.replace(/<dimension[^>]*\/>/, `<dimension ref="A1:${lastRef}"/>`)
 
-    zip.file('xl/worksheets/sheet1.xml', updatedSheet)
+    let updatedSheet: string | null
+    if (!formulaInfo.standard && formulaInfo.cellUpdates.size > 0) {
+      // Custom <c:f> layout (offset table, row-oriented ranges, etc.): update only
+      // the referenced cells in place so surrounding workbook content survives.
+      updatedSheet = patchSheetCellsInPlace(sheetXml, formulaInfo.cellUpdates)
+    } else {
+      // Standard A1-anchored layout: replace sheetData in place using inline strings
+      // so sharedStrings.xml, styles, extra sheets and defined names survive untouched.
+      const inlineStr = (ref: string, text: string) =>
+        `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escapeXmlText(text)}</t></is></c>`
+      const headerCells = [inlineStr('A1', '')]
+      for (let j = 0; j < series.length; j++) {
+        headerCells.push(inlineStr(`${colLetter(j)}1`, series[j].name))
+      }
+      const rowCount = Math.max(categories.length, options?.xValues?.length ?? 0)
+      const dataRows: string[] = []
+      for (let i = 0; i < rowCount; i++) {
+        const rowNum = i + 2
+        const cells: string[] = []
+        if (options?.xValues) {
+          const xVal = options.xValues[i]
+          if (xVal !== null && xVal !== undefined) {
+            cells.push(`<c r="A${rowNum}"><v>${xVal}</v></c>`)
+          }
+        } else {
+          cells.push(inlineStr(`A${rowNum}`, categories[i] ?? ''))
+        }
+        for (let j = 0; j < series.length; j++) {
+          const val = series[j].values[i]
+          if (val !== null && val !== undefined) {
+            cells.push(`<c r="${colLetter(j)}${rowNum}"><v>${val}</v></c>`)
+          }
+        }
+        dataRows.push(`<row r="${rowNum}">${cells.join('')}</row>`)
+      }
+      const newSheetData = `<sheetData><row r="1">${headerCells.join('')}</row>${dataRows.join('')}</sheetData>`
+      if (!/<sheetData\/>|<sheetData[\s>]/.test(sheetXml)) return null
+      updatedSheet = sheetXml.replace(
+        /<sheetData\/>|<sheetData[^>]*>[\s\S]*?<\/sheetData>/,
+        newSheetData,
+      )
+      const lastRef = `${series.length > 0 ? colLetter(series.length - 1) : 'A'}${rowCount + 1}`
+      updatedSheet = updatedSheet.replace(/<dimension[^>]*\/>/, `<dimension ref="A1:${lastRef}"/>`)
+    }
+
+    if (!updatedSheet) return null
+    zip.file(sheetPath, updatedSheet)
     return await zipToBase64(zip)
   } catch {
     return null

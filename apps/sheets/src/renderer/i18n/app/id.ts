@@ -1646,4 +1646,13 @@ export const id = {
   appSpellUnavailable: 'Pemeriksaan ejaan tidak tersedia di jendela ini.',
   appSpellReplaceAll: 'Ganti semua dengan "{suggestion}"',
   appSpellChangedAll: '{count} sel dengan "{word}" telah diperbaiki.',
+
+  appModePoint: 'Tunjuk',
+  appCtxInsertCutCells: 'Sisipkan Sel yang Dipotong…',
+  appCtxInsertCopiedCells: 'Sisipkan Sel yang Disalin…',
+  appTabFile: 'File',
+  appFileOpen: 'Buka…',
+  appFileSave: 'Simpan',
+  appFileExportCsv: 'Ekspor sebagai CSV',
+  appFilePrint: 'Cetak…',
 } satisfies Record<keyof typeof zh, string>

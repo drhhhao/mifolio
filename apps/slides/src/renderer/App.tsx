@@ -30,9 +30,11 @@ import type {
   ReuseSource,
   SectionInfo,
   ShowSetup,
+  DeckEncryptionState,
   DeckPropertiesInfo,
   PictureFormatPatch,
   SetEffectsPatch,
+  SlideSizeScaleMode,
   ElementTarget,
   SlideComment,
   SlideObjectRow,
@@ -95,8 +97,10 @@ import {
   markSelectionColorScheme,
   liveBulletChar,
   liveRtl,
+  redoEditor,
   restoreEditSelection,
   saveEditSelection,
+  undoEditor,
 } from './TextEditOverlay'
 import { CropOverlay } from './CropOverlay'
 import { createImageLoader } from './image-loader'
@@ -161,6 +165,9 @@ import { ZoomDialog } from './components/ZoomDialog'
 import { PasteSpecialDialog } from './components/PasteSpecialDialog'
 import { AltTextDialog, CompressPicturesDialog } from './components/RibbonPictureMenus'
 import { SlideSizeDialog } from './components/SlideSizeDialog'
+import { EncryptedDeckPasswordDialog } from './components/EncryptedDeckPasswordDialog'
+import { ChangeDeckPasswordDialog } from './components/ChangeDeckPasswordDialog'
+import { SpellingDialog } from './components/SpellingDialog'
 import { NotesPageView } from './components/NotesPageView'
 import { SetUpShowDialog } from './components/SetUpShowDialog'
 import type { ShowInk } from './show-ink'
@@ -793,6 +800,20 @@ export function App() {
   const [readOnly, setReadOnly] = useState(false)
   const [readOnlyRecommended, setReadOnlyRecommended] = useState(false)
   const [readOnlyPrompt, setReadOnlyPrompt] = useState(false)
+  const [encryptionState, setEncryptionState] = useState<DeckEncryptionState>({
+    encrypted: false,
+    diskEncrypted: false,
+    pendingChange: false,
+  })
+  const [passwordPrompt, setPasswordPrompt] = useState<{
+    path: string
+    fileName?: string
+    error: string | null
+    busy: boolean
+  } | null>(null)
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
+  const [spellingOpen, setSpellingOpen] = useState(false)
+  const spellIgnoredRef = useRef<Set<string>>(new Set())
   const [languageDialog, setLanguageDialog] = useState<ReturnType<
     typeof readProofingScopes
   > | null>(null)
@@ -806,6 +827,15 @@ export function App() {
         setReadOnlyRecommended(!!state?.recommended)
         setReadOnly(!!state?.readOnly)
         setReadOnlyPrompt(!!state?.recommended && !state.asked)
+      })
+  }, [])
+  const loadEncryptionState = useCallback(() => {
+    void Promise.resolve(window.slidesApi.getEncryptionState?.())
+      .catch(() => null)
+      .then((state) => {
+        setEncryptionState(
+          state ?? { encrypted: false, diskEncrypted: false, pendingChange: false },
+        )
       })
   }, [])
   /** The read of the open deck's setup now under way; a newer read (another deck, an undo) replaces it */
@@ -1085,8 +1115,29 @@ export function App() {
   const [openedDeck, setOpenedDeck] = useState(0)
   const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
   const applyOpen = useCallback(
-    (result: { path: string; slides: RenderSlide[]; defaultFont?: string } | null) => {
+    (
+      result: {
+        path: string
+        slides: RenderSlide[]
+        defaultFont?: string
+        encrypted?: boolean
+        errorCode?: 'ENCRYPTED'
+        fileName?: string
+      } | null,
+    ) => {
       if (!result) return
+      if (result.errorCode === 'ENCRYPTED') {
+        setPasswordPrompt({
+          path: result.path,
+          fileName: result.fileName || baseName(result.path),
+          error: null,
+          busy: false,
+        })
+        return
+      }
+      setPasswordPrompt(null)
+      spellIgnoredRef.current.clear()
+      setSpellingOpen(false)
       setSlides(result.slides)
       setDefaultFont(result.defaultFont ?? null)
       setPath(result.path)
@@ -1104,6 +1155,7 @@ export function App() {
       setHandoutPerPage(null)
       loadShowSetup()
       loadReadOnly()
+      loadEncryptionState()
       grid.reload()
       needsFitRef.current = true
       setStatus(
@@ -1117,7 +1169,7 @@ export function App() {
       // Fetch the layout list asynchronously (doesn't block opening)
       void window.slidesApi.getLayouts().then((r) => setLayoutsResult(r))
     },
-    [fitZoom],
+    [fitZoom, loadEncryptionState, loadReadOnly, loadShowSetup],
   )
 
   const setSelectedId = useCallback((id: string | null, additive = false) => {
@@ -1160,13 +1212,63 @@ export function App() {
     applyOpen(r)
   }, [applyOpen])
 
+  const submitOpenPassword = useCallback(
+    async (password: string) => {
+      if (!passwordPrompt || passwordPrompt.busy) return
+      const targetPath = passwordPrompt.path
+      setPasswordPrompt((prev) => (prev ? { ...prev, busy: true, error: null } : null))
+      try {
+        const res = await window.slidesApi.openWithPassword({
+          path: targetPath,
+          password,
+          fitWidthPx: FIT_WIDTH,
+        })
+        if (res.ok) {
+          applyOpen(res)
+        } else {
+          const msg =
+            res.errorCode === 'WRONG_PASSWORD'
+              ? lang === 'zh'
+                ? '密码错误，请重试'
+                : lang === 'zh-TW'
+                  ? '密碼錯誤，請重試'
+                  : 'Incorrect password. Please try again.'
+              : res.error ||
+                (lang === 'zh'
+                  ? '无法打开受密码保护的演示文稿'
+                  : lang === 'zh-TW'
+                    ? '無法開啟受密碼保護的簡報'
+                    : 'Unable to open encrypted presentation.')
+          setPasswordPrompt((prev) => (prev ? { ...prev, busy: false, error: msg } : null))
+        }
+      } catch (err) {
+        setPasswordPrompt((prev) =>
+          prev
+            ? {
+                ...prev,
+                busy: false,
+                error: err instanceof Error ? err.message : String(err),
+              }
+            : null,
+        )
+      }
+    },
+    [applyOpen, lang, passwordPrompt],
+  )
+
   // Save/export flows live in file-actions.ts; the editing-active flag lets ⌘S wait for the edit overlay to commit
   const editingActiveRef = useRef(false)
   editingActiveRef.current = !!editing || !!editingCell
 
   const save = useCallback(
-    (quiet = false): Promise<boolean> => fileActions.save(() => ctxRef.current, quiet),
-    [],
+    (quiet = false): Promise<boolean> =>
+      fileActions
+        .save(() => ctxRef.current, quiet)
+        .then((ok) => {
+          if (ok) loadEncryptionState()
+          return ok
+        }),
+    [loadEncryptionState],
   )
 
   // Close guard (closing tab/window) chose "Save": run the full save flow and report the result
@@ -1255,7 +1357,10 @@ export function App() {
     }
   }, [autoSave, path, editing, editingCell, smartArtInline, save])
 
-  const saveAs = useCallback(() => fileActions.saveAs(() => ctxRef.current), [])
+  const saveAs = useCallback(
+    () => fileActions.saveAs(() => ctxRef.current).then(() => loadEncryptionState()),
+    [loadEncryptionState],
+  )
   const exportImages = useCallback(
     (format: 'png' | 'jpg' = 'png') => fileActions.exportImages(ctxRef.current, format),
     [],
@@ -1327,27 +1432,46 @@ export function App() {
   const undo = useCallback(async () => {
     // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
     const target = document.activeElement as HTMLElement | null
+    const editor = target?.closest<HTMLElement>('.slide-text-editor') ?? null
+    if (editor) {
+      undoEditor(editor)
+      return
+    }
     if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
       document.execCommand('undo')
       return
     }
+    clipboardActions.resetStepRepeat()
     const { current, slide } = ctxRef.current
     applyHistoryResult(await window.slidesApi.undo(), current, slide?.partPath)
   }, [editing, applyHistoryResult])
 
   const redo = useCallback(async () => {
     const target = document.activeElement as HTMLElement | null
+    const editor = target?.closest<HTMLElement>('.slide-text-editor') ?? null
+    if (editor) {
+      redoEditor(editor)
+      return
+    }
     if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
       document.execCommand('redo')
       return
     }
+    clipboardActions.resetStepRepeat()
     const { current, slide } = ctxRef.current
     applyHistoryResult(await window.slidesApi.redo(), current, slide?.partPath)
   }, [editing, applyHistoryResult])
 
+  useEffect(() => {
+    clipboardActions.notifySelectionChanged(selectedIds)
+  }, [selectedIds])
+
   // Global shortcuts (keyboard-actions.ts): the handler reads the latest state via ctxRef, so attach once
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => handleGlobalKeydown(ctxRef.current, e)
+    const onKey = (e: KeyboardEvent) =>
+      handleGlobalKeydown(ctxRef.current, e, navigator.platform, (id) =>
+        runMenuCommand(id, ctxRef.current, commandHostRef.current),
+      )
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
@@ -1548,6 +1672,7 @@ export function App() {
         setDirty(false)
         setUngroupedSets([])
         setExternalReloadedAt(Date.now())
+        loadEncryptionState()
         void window.slidesApi.getLayouts().then((r) => setLayoutsResult(r))
       }),
     [],
@@ -4159,7 +4284,11 @@ export function App() {
     openTableDialog: () => setTableDialogOpen(true),
     openInsertZoom: setZoomDialog,
     alignText: onAlign,
-    spelling: () => {},
+    spelling: () => {
+      void flushActiveEdit(ctxRef.current)
+        .then(() => ctxRef.current.flushNotes())
+        .then(() => setSpellingOpen(true))
+    },
     toggleSelectionPane: toggleSelPane,
     openViewZoom: () => setViewZoomOpen(true),
     openGridOptions: () => setGridDlgOpen(true),
@@ -4409,26 +4538,27 @@ export function App() {
       })
   })
 
-  const applySlideSize = (cx: number, cy: number) =>
-    void window.slidesApi.setSlideSize({ cx, cy }).then((all) => {
-      if (all) {
-        setSlides(all)
-        // Every slide re-materializes with fresh element ids
-        setSelectedIds([])
-        setEditing(null)
-        setDirty(true)
-      }
-    })
+  const applySlideSize = (cx: number, cy: number, scaleMode?: SlideSizeScaleMode) =>
+    void window.slidesApi
+      .setSlideSize({ cx, cy, ...(scaleMode ? { scaleMode } : {}) })
+      .then((all) => {
+        if (all) {
+          setSlides(all)
+          // Every slide re-materializes with fresh element ids
+          setSelectedIds([])
+          setEditing(null)
+          setDirty(true)
+        }
+      })
 
   const ui = (
     <div className="app">
-      <ExternalReloadToast
-        reloadedAt={externalReloadedAt}
-        label={lang.startsWith('zh') ? '已自动更新' : 'Auto-updated'}
-      />
+      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
       <ToastHost />
       <Ribbon
         readOnlyRecommended={readOnlyRecommended}
+        deckEncrypted={encryptionState.encrypted}
+        onOpenPasswordDialog={() => setChangePasswordOpen(true)}
         locked={readOnly}
         hasDoc={!!slide}
         deckEmpty={deckEmpty}
@@ -5651,6 +5781,7 @@ export function App() {
                                 fullBox={cropTarget.fullBox}
                                 imgSrc={cropTarget.dataUrl}
                                 {...(cropTarget.matrix ? { matrix: cropTarget.matrix } : {})}
+                                zoom={zoom}
                                 onConfirm={(rect, frame) => void commitCrop(rect, frame)}
                                 onCancel={cancelCrop}
                               />
@@ -5926,7 +6057,11 @@ export function App() {
                   <IconPlayBoxed size={18} />
                 </button>
               )}
-              <ZoomControls zoom={zoom} onPreview={previewZoom} />
+              <ZoomControls
+                zoom={zoom}
+                onPreview={previewZoom}
+                onOpenZoomDialog={() => setViewZoomOpen(true)}
+              />
             </div>
           </footer>
         </div>
@@ -6363,11 +6498,59 @@ export function App() {
         <SlideSizeDialog
           initial={slideSizeDialog}
           defaultUnit={rulerUnit}
-          onApply={(cx, cy) => {
+          onApply={(cx, cy, scaleMode) => {
             setSlideSizeDialog(null)
-            applySlideSize(cx, cy)
+            applySlideSize(cx, cy, scaleMode)
           }}
           onClose={() => setSlideSizeDialog(null)}
+        />
+      )}
+      {passwordPrompt && (
+        <EncryptedDeckPasswordDialog
+          fileName={passwordPrompt.fileName}
+          error={passwordPrompt.error}
+          busy={passwordPrompt.busy}
+          onSubmit={(password) => void submitOpenPassword(password)}
+          onClose={() => {
+            setPasswordPrompt(null)
+            if (slides.length === 0) void newBlank()
+          }}
+        />
+      )}
+      {changePasswordOpen && (
+        <ChangeDeckPasswordDialog
+          encrypted={encryptionState.encrypted}
+          onSubmit={async (password) => {
+            const res = await window.slidesApi.setPassword({ password, saveNow: false })
+            if (!res.ok) {
+              return (
+                res.error ||
+                (lang === 'zh'
+                  ? '密码更新失败，请重试'
+                  : lang === 'zh-TW'
+                    ? '密碼更新失敗，請重試'
+                    : 'Could not update password. Please try again.')
+              )
+            }
+            if (res.state) setEncryptionState(res.state)
+            else loadEncryptionState()
+            setDirty(true)
+            const notice = password
+              ? lang === 'zh'
+                ? '已设置打开密码（保存后生效）'
+                : lang === 'zh-TW'
+                  ? '已設定開啟密碼（儲存後生效）'
+                  : 'Open password set (takes effect on Save)'
+              : lang === 'zh'
+                ? '已移除打开密码（保存后生效）'
+                : lang === 'zh-TW'
+                  ? '已移除開啟密碼（儲存後生效）'
+                  : 'Open password removed (takes effect on Save)'
+            setStatus(notice)
+            showToast(notice)
+            return null
+          }}
+          onClose={() => setChangePasswordOpen(false)}
         />
       )}
 
@@ -6436,6 +6619,38 @@ export function App() {
             setDirty(true)
           }}
           onClose={() => setFindOpen(false)}
+        />
+      )}
+
+      {spellingOpen && (
+        <SpellingDialog
+          slides={slides}
+          sessionIgnoredRef={spellIgnoredRef}
+          onNavigate={(si, id, kind) => {
+            setCurrent(si)
+            setSelectedSlides([si])
+            if (kind === 'notes') {
+              setSelectedIds([])
+              setShowNotes(true)
+            } else if (id) {
+              setSelectedIds([id])
+            }
+          }}
+          onSlideUpdate={(update) => {
+            setSlides((cur) => mergeSlideUpdate(cur, update))
+            setDirty(true)
+          }}
+          onNotesUpdated={(si, nextText) => {
+            setDirty(true)
+            if (si === current) {
+              notesDraftRef.current = null
+              notesLoadedRef.current = { index: si, text: nextText }
+              setNotesText(nextText)
+              setNotesFor(si)
+            }
+          }}
+          onStatus={setStatus}
+          onClose={() => setSpellingOpen(false)}
         />
       )}
 
@@ -6532,9 +6747,11 @@ function anchorClamp(v: number | undefined, min: number, max: number): number | 
 function ZoomControls({
   zoom,
   onPreview,
+  onOpenZoomDialog,
 }: {
   readonly zoom: number
   readonly onPreview: (z: number | ((current: number) => number)) => void
+  readonly onOpenZoomDialog: () => void
 }) {
   const [live, setLive] = useState(() => Math.round(zoom * 100))
   // adopt outside commits (fit, pinch, menu) once they land
@@ -6544,10 +6761,6 @@ function ZoomControls({
   const step = (dir: 1 | -1) => {
     setLive((v) => Math.round(notchStep(v / 100, dir) * 100))
     onPreview((z) => notchStep(z, dir))
-  }
-  const resetZoom = () => {
-    setLive(100)
-    onPreview(1)
   }
   const zoomMinPct = ZOOM_MIN * 100
   const zoomMaxPct = ZOOM_MAX * 100
@@ -6609,9 +6822,9 @@ function ZoomControls({
       <button
         type="button"
         className="zoom-value"
-        data-tip="100%"
+        data-tip={t('ribbonGroupZoom')}
         aria-label={`${live}%`}
-        onClick={resetZoom}
+        onClick={onOpenZoomDialog}
       >
         {live}%
       </button>

@@ -2,14 +2,29 @@
  * Excel-standard shortcuts Univer doesn't ship: worksheet-tab switching,
  * Ctrl+Home/End, Home, whole row/column selection.
  */
-import { describe, expect, it } from 'vitest'
-import { Styles, Worksheet } from '@univerjs/core'
-import type { IWorksheetData } from '@univerjs/core'
+import { describe, expect, it, vi } from 'vitest'
+import { Direction, ICommandService, Styles, Worksheet } from '@univerjs/core'
+import type { IAccessor, IWorksheetData } from '@univerjs/core'
+import { IShortcutService, KeyCode, MetaKeys, PasteCommand } from '@univerjs/ui'
 import {
+  EditingRenderController,
+  IEditorBridgeService,
+  IMarkSelectionService,
+  ISheetClipboardService,
+  MoveSelectionEnterAndTabCommand,
+  SetCellEditVisibleOperation,
+} from '@univerjs/sheets-ui'
+import {
+  SHIFT_ENTER_KEYCODE,
+  SHIFT_TAB_KEYCODE,
   _shortcutInternals,
+  clearClipboardMarchingAnts,
   currentRegion,
   extendedRange,
   farCorner,
+  hasActiveClipboardMarchingAnts,
+  registerExcelShortcuts,
+  reverseMoveForEditCommitKeycode,
 } from '../src/renderer/excel-shortcuts'
 
 const { unfrozenOrigin, KEY_PAGE_UP, KEY_PAGE_DOWN, KEY_END, KEY_HOME } = _shortcutInternals
@@ -161,5 +176,165 @@ describe('currentRegion (Ctrl+Shift+*)', () => {
     expect(
       currentRegion({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }, corner, 2, 2),
     ).toEqual({ startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 })
+  })
+})
+
+describe('Enter single-paste with marching ants & reverse edit commit (P0-11)', () => {
+  it('detects active Copy/Cut marching ants and ignores unrelated marks (e.g. Format Painter)', () => {
+    const shapes = new Map<string, unknown>([['fp-1', {}]])
+    const clipboard: { _copyMarkId: string | null; removeMarkSelection: () => void } = {
+      _copyMarkId: null,
+      removeMarkSelection: vi.fn(() => {
+        if (clipboard._copyMarkId) shapes.delete(clipboard._copyMarkId)
+        clipboard._copyMarkId = null
+      }),
+    }
+    const marks = {
+      getShapeMap: () => shapes,
+      removeShape: vi.fn((id: string) => shapes.delete(id)),
+    }
+    const accessor = {
+      get: (token: unknown) => {
+        if (token === ISheetClipboardService) return clipboard
+        if (token === IMarkSelectionService) return marks
+        return undefined
+      },
+      has: () => true,
+    } as unknown as IAccessor
+
+    expect(hasActiveClipboardMarchingAnts(accessor)).toBe(false)
+
+    clipboard._copyMarkId = 'copy-1'
+    shapes.set('copy-1', {})
+    expect(hasActiveClipboardMarchingAnts(accessor)).toBe(true)
+
+    clearClipboardMarchingAnts(accessor)
+    expect(hasActiveClipboardMarchingAnts(accessor)).toBe(false)
+    expect(shapes.has('fp-1')).toBe(true)
+  })
+
+  it('maps Shift+Enter to UP and Shift+Tab to LEFT on edit commit', () => {
+    expect(reverseMoveForEditCommitKeycode(SHIFT_ENTER_KEYCODE)).toEqual({
+      direction: Direction.UP,
+      keycode: KeyCode.ENTER,
+    })
+    expect(reverseMoveForEditCommitKeycode(SHIFT_TAB_KEYCODE)).toEqual({
+      direction: Direction.LEFT,
+      keycode: KeyCode.TAB,
+    })
+    expect(reverseMoveForEditCommitKeycode(KeyCode.ENTER)).toBeNull()
+    expect(reverseMoveForEditCommitKeycode(KeyCode.ESC)).toBeNull()
+  })
+
+  it('executes Paste & clears ants on Enter when ants are active, and moves down otherwise', async () => {
+    const commands = new Map<string, (accessor: IAccessor, params?: unknown) => unknown>()
+    const shortcuts: Array<{ id: string; binding: number; priority?: number }> = []
+    const executed: Array<{ id: string; params: unknown }> = []
+    const shapes = new Map<string, unknown>()
+    const clipboard: { _copyMarkId: string | null; removeMarkSelection: () => void } = {
+      _copyMarkId: null,
+      removeMarkSelection: vi.fn(() => {
+        if (clipboard._copyMarkId) shapes.delete(clipboard._copyMarkId)
+        clipboard._copyMarkId = null
+      }),
+    }
+    const marks = {
+      getShapeMap: () => shapes,
+      removeShape: vi.fn((id: string) => shapes.delete(id)),
+    }
+    const origMoveSelection = vi.fn()
+    const editingController = {
+      _moveSelection: origMoveSelection,
+      _univerInstanceService: { getCurrentUnitOfType: () => ({ getUnitId: () => 'u1' }) },
+      _commandService: {
+        executeCommand: vi.fn((id: string, params?: unknown) => {
+          executed.push({ id, params })
+          return true
+        }),
+      },
+    }
+    const bridge = {
+      isVisible: () => ({ visible: true }),
+      isForceKeepVisible: () => true,
+      disableForceKeepVisible: vi.fn(),
+      getEditLocation: () => ({ unitId: 'u1' }),
+    }
+    const commandService = {
+      registerCommand: (cmd: { id: string; handler: (a: IAccessor, p?: unknown) => unknown }) => {
+        commands.set(cmd.id, cmd.handler)
+      },
+      executeCommand: vi.fn(async (id: string, params?: unknown) => {
+        executed.push({ id, params })
+        return true
+      }),
+      syncExecuteCommand: vi.fn((id: string, params?: unknown) => {
+        executed.push({ id, params })
+        return true
+      }),
+    }
+    const shortcutService = {
+      registerShortcut: (item: { id: string; binding: number; priority?: number }) => {
+        shortcuts.push(item)
+      },
+    }
+    const injector = {
+      get: (token: unknown) => {
+        if (token === ICommandService) return commandService
+        if (token === IShortcutService) return shortcutService
+        if (token === ISheetClipboardService) return clipboard
+        if (token === IMarkSelectionService) return marks
+        if (token === EditingRenderController) return editingController
+        if (token === IEditorBridgeService) return bridge
+        return undefined
+      },
+      has: () => true,
+    } as unknown as IAccessor
+
+    const runtime = {
+      univer: { __getInjector: () => injector },
+    } as unknown as Parameters<typeof registerExcelShortcuts>[0]
+
+    registerExcelShortcuts(runtime)
+
+    // Enter without marching ants -> normal MoveSelectionEnterAndTabCommand DOWN
+    const enterHandler = commands.get(_shortcutInternals.ENTER_PASTE_OR_MOVE_ID)!
+    await enterHandler(injector)
+    expect(executed.at(-1)).toEqual({
+      id: MoveSelectionEnterAndTabCommand.id,
+      params: { direction: Direction.DOWN, keycode: KeyCode.ENTER },
+    })
+
+    // Enter with marching ants -> PasteCommand + clear marching ants
+    clipboard._copyMarkId = 'copy-42'
+    shapes.set('copy-42', {})
+    await enterHandler(injector)
+    expect(executed.at(-1)).toEqual({ id: PasteCommand.id, params: undefined })
+    expect(hasActiveClipboardMarchingAnts(injector)).toBe(false)
+
+    // Shift+Enter while editing -> disables forceKeepVisible & emits SetCellEditVisibleOperation
+    const reverseHandler = commands.get(_shortcutInternals.COMMIT_EDIT_REVERSE_ID)!
+    reverseHandler(injector, { keycode: SHIFT_ENTER_KEYCODE })
+    expect(bridge.disableForceKeepVisible).toHaveBeenCalled()
+    expect(executed.at(-1)?.id).toBe(SetCellEditVisibleOperation.id)
+    expect((executed.at(-1)?.params as { keycode: number }).keycode).toBe(SHIFT_ENTER_KEYCODE)
+
+    // Patched _moveSelection handles SHIFT_ENTER_KEYCODE and SHIFT_TAB_KEYCODE
+    editingController._moveSelection(SHIFT_ENTER_KEYCODE, 'u1', 's1')
+    expect(executed.at(-1)).toEqual({
+      id: MoveSelectionEnterAndTabCommand.id,
+      params: { keycode: KeyCode.ENTER, direction: Direction.UP },
+    })
+    editingController._moveSelection(SHIFT_TAB_KEYCODE, 'u1', 's1')
+    expect(executed.at(-1)).toEqual({
+      id: MoveSelectionEnterAndTabCommand.id,
+      params: { keycode: KeyCode.TAB, direction: Direction.LEFT },
+    })
+    editingController._moveSelection(KeyCode.ENTER, 'u1', 's1')
+    expect(origMoveSelection).toHaveBeenCalledWith(KeyCode.ENTER, 'u1', 's1')
+
+    // Alt+= AutoSum shortcut registered at priority 100
+    const autoSumBinding = shortcuts.find((s) => s.id === _shortcutInternals.AUTOSUM_SHORTCUT_ID)
+    expect(autoSumBinding?.binding).toBe(KeyCode.EQUAL | MetaKeys.ALT)
+    expect(autoSumBinding?.priority).toBe(100)
   })
 })

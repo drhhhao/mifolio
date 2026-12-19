@@ -1684,4 +1684,13 @@ export const nl = {
   appSpellUnavailable: 'Spellingcontrole is niet beschikbaar in dit venster.',
   appSpellReplaceAll: 'Alle vervangen door "{suggestion}"',
   appSpellChangedAll: '{count} cellen met "{word}" gecorrigeerd.',
+
+  appModePoint: 'Aanwijzen',
+  appCtxInsertCutCells: 'Geknipte cellen invoegen…',
+  appCtxInsertCopiedCells: 'Gekopieerde cellen invoegen…',
+  appTabFile: 'Bestand',
+  appFileOpen: 'Openen…',
+  appFileSave: 'Opslaan',
+  appFileExportCsv: 'Exporteren als CSV',
+  appFilePrint: 'Afdrukken…',
 } satisfies Record<keyof typeof zh, string>

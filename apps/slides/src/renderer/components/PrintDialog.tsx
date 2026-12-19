@@ -1,8 +1,8 @@
 /**
- * Print dialog modeled on PowerPoint's print sheet: live page preview on the left
- * (the exact pages that will print, built by the shared print-html assembly),
- * range / layout / orientation / framing options on the right. "Print" hands the
- * assembled pages to the system print dialog.
+ * Print dialog modeled on PowerPoint's print sheet: range / layout / orientation /
+ * framing options on the left, live page preview on the right (the exact pages that
+ * will print, built by the shared print-html assembly). "Print" hands the assembled
+ * pages to the system print dialog.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
@@ -398,21 +398,6 @@ export function PrintDialog({
       >
         <h2>{t('appPrintTitle')}</h2>
         <div className="print-dialog-body">
-          <div className="print-preview-pane" ref={paneRef}>
-            {previewHtml ? (
-              <iframe
-                ref={frameRef}
-                title={t('appPrintTitle')}
-                sandbox="allow-same-origin"
-                srcDoc={previewHtml}
-                onLoad={applyZoom}
-              />
-            ) : (
-              <div className="print-preview-empty">
-                {pngs ? t('appPrintNoPages') : t('appPrintRendering')}
-              </div>
-            )}
-          </div>
           <div className="print-options">
             <fieldset>
               <legend>{t('appPrintRange')}</legend>
@@ -680,6 +665,21 @@ export function PrintDialog({
             <div className="print-page-count">
               {selected.length > 0 ? t('appPrintPageCount', { n: pageCount }) : ''}
             </div>
+          </div>
+          <div className="print-preview-pane" ref={paneRef}>
+            {previewHtml ? (
+              <iframe
+                ref={frameRef}
+                title={t('appPrintTitle')}
+                sandbox="allow-same-origin"
+                srcDoc={previewHtml}
+                onLoad={applyZoom}
+              />
+            ) : (
+              <div className="print-preview-empty">
+                {pngs ? t('appPrintNoPages') : t('appPrintRendering')}
+              </div>
+            )}
           </div>
         </div>
         <div className="modal-actions">

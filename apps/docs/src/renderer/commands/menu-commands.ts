@@ -2020,9 +2020,12 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   },
   'synonym-replace': (host, payload) => {
     const target = formatTarget(host)
-    // a bare caret stands for the word it is in, as on Word's right-click menu
+    // a bare caret stands for the word it is in, falling back to inserting at caret
     const range =
-      target && (target.state.selection.empty ? wordRangeAtCaret(target) : target.state.selection)
+      target &&
+      (target.state.selection.empty
+        ? (wordRangeAtCaret(target) ?? target.state.selection)
+        : target.state.selection)
     if (!payload || !target || !range) return
     const { from, to } = range
     // insertText carries the marks of the replaced range, so the word keeps its formatting

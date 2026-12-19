@@ -119,9 +119,9 @@ describe('built-in bindings', () => {
   it('leave a chord the command table gives to another command with that command', () => {
     for (const isMac of [true, false]) {
       const mod = isMac ? 'Cmd' : 'Ctrl'
-      // Word for Mac repeats on Control+Y and Option+Return as well
+      // Word for Mac repeats on Control+Y and Option+Return; Word for Windows repeats on F4 as well
       expect(defaultChords('repeat', isMac)).toEqual(
-        isMac ? ['Cmd+Y', 'Ctrl+Y', 'Alt+Enter'] : ['Ctrl+Y'],
+        isMac ? ['Cmd+Y', 'Ctrl+Y', 'Alt+Enter'] : ['Ctrl+Y', 'F4'],
       )
       expect(defaultChords('redo', isMac)).not.toContain(`${mod}+Y`)
       expect(defaultChords('redo', isMac).length).toBe(1)
@@ -149,12 +149,12 @@ describe('assignments', () => {
   })
 
   it('add a chord to a command and keep its built-in one', () => {
-    const next = assignChord({}, 'strikethrough', 'Ctrl+Shift+X', false)!
-    expect(next).toEqual({ strikethrough: ['Ctrl+Shift+X'] })
+    const next = assignChord({}, 'strikethrough', 'Ctrl+Alt+Shift+X', false)!
+    expect(next).toEqual({ strikethrough: ['Ctrl+Shift+X', 'Ctrl+Alt+Shift+X'] })
     const bold = assignChord(next, 'bold', 'Ctrl+Shift+Y', false)!
     expect(effectiveChords(bold, 'bold', false)).toEqual(['Ctrl+B', 'Ctrl+Shift+Y'])
     const table = buildKeyTable(bold, false)
-    expect(keyVerdict(table, 'Ctrl+Shift+X', false)).toEqual({ run: { cmd: 'strikethrough' } })
+    expect(keyVerdict(table, 'Ctrl+Alt+Shift+X', false)).toEqual({ run: { cmd: 'strikethrough' } })
     expect(keyVerdict(table, 'Ctrl+B', false)).toEqual({ run: { cmd: 'bold' } })
     expect(keyVerdict(table, 'Ctrl+I', false)).toBe('pass')
   })
@@ -199,8 +199,8 @@ describe('assignments', () => {
   })
 
   it('forget a binding that is back at its built-in chords', () => {
-    const added = assignChord({}, 'bold', 'Ctrl+F6', false)!
-    expect(removeChord(added, 'bold', 'Ctrl+F6', false)).toEqual({})
+    const added = assignChord({}, 'bold', 'Ctrl+Alt+F6', false)!
+    expect(removeChord(added, 'bold', 'Ctrl+Alt+F6', false)).toEqual({})
   })
 })
 
@@ -294,15 +294,15 @@ describe('commands that take a value', () => {
   it('run with the value once a chord is assigned', () => {
     const id = 'font-family:Times New Roman'
     expect(bindingCommand(id)).toEqual({ cmd: 'font-family', payload: 'Times New Roman' })
-    const overrides = assignChord({}, id, 'Ctrl+Shift+F9', false)
-    expect(overrides).toEqual({ [id]: ['Ctrl+Shift+F9'] })
-    expect(keyVerdict(buildKeyTable(overrides!, false), 'Ctrl+Shift+F9', false)).toEqual({
+    const overrides = assignChord({}, id, 'Ctrl+Alt+F9', false)
+    expect(overrides).toEqual({ [id]: ['Ctrl+Alt+F9'] })
+    expect(keyVerdict(buildKeyTable(overrides!, false), 'Ctrl+Alt+F9', false)).toEqual({
       run: { cmd: 'font-family', payload: 'Times New Roman' },
     })
-    expect(chordOwner(overrides!, 'Ctrl+Shift+F9', false)).toEqual({ kind: 'binding', id })
+    expect(chordOwner(overrides!, 'Ctrl+Alt+F9', false)).toEqual({ kind: 'binding', id })
     // the chord moves from one value to another of the same command
-    const moved = assignChord(overrides!, 'font-family:Arial', 'Ctrl+Shift+F9', false)
-    expect(moved).toEqual({ 'font-family:Arial': ['Ctrl+Shift+F9'] })
+    const moved = assignChord(overrides!, 'font-family:Arial', 'Ctrl+Alt+F9', false)
+    expect(moved).toEqual({ 'font-family:Arial': ['Ctrl+Alt+F9'] })
     // a style name may hold a colon: the command ends at the first one
     expect(bindingCommand('apply-style:a:b')).toEqual({ cmd: 'apply-style', payload: 'a:b' })
   })

@@ -1705,4 +1705,13 @@ export const de = {
   appSpellUnavailable: 'Die Rechtschreibprüfung ist in diesem Fenster nicht verfügbar.',
   appSpellReplaceAll: 'Alle durch „{suggestion}“ ersetzen',
   appSpellChangedAll: '{count} Zellen mit „{word}“ korrigiert.',
+
+  appModePoint: 'Zeigen',
+  appCtxInsertCutCells: 'Ausgeschnittene Zellen einfügen…',
+  appCtxInsertCopiedCells: 'Kopierte Zellen einfügen…',
+  appTabFile: 'Datei',
+  appFileOpen: 'Öffnen…',
+  appFileSave: 'Speichern',
+  appFileExportCsv: 'Als CSV exportieren',
+  appFilePrint: 'Drucken…',
 } satisfies Record<keyof typeof zh, string>

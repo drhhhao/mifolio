@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import { CellSelection } from '@tiptap/pm/tables'
+import { CellSelection, deleteColumn, deleteRow, mergeCells, setCellAttr } from '@tiptap/pm/tables'
 import { parseDocx } from '@genoffice/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
@@ -355,5 +355,164 @@ describe('right-press on selected cells', () => {
     editor.commands.setTextSelection(at)
     const event = press(editor, at, 2)
     expect(event.defaultPrevented).toBe(false)
+  })
+})
+
+describe('dragging across table cells produces CellSelection', () => {
+  function dragBetween(
+    editor: Editor,
+    startCell: Element,
+    startPos: number,
+    endTarget: Element,
+    endPos: number,
+  ): void {
+    const doc = document as unknown as {
+      caretRangeFromPoint?: unknown
+      elementsFromPoint?: unknown
+    }
+    const origCaret = doc.caretRangeFromPoint
+    const origElements = doc.elementsFromPoint
+    doc.caretRangeFromPoint = () => null
+    doc.elementsFromPoint = () => []
+    const spy = vi.spyOn(editor.view, 'posAtCoords')
+    try {
+      spy.mockReturnValue({ pos: startPos, inside: -1 })
+      startCell.dispatchEvent(
+        new MouseEvent('mousedown', { button: 0, buttons: 1, bubbles: true, cancelable: true }),
+      )
+      spy.mockReturnValue({ pos: endPos, inside: -1 })
+      endTarget.dispatchEvent(
+        new MouseEvent('mousemove', { button: 0, buttons: 1, bubbles: true, cancelable: true }),
+      )
+      endTarget.dispatchEvent(
+        new MouseEvent('mouseup', { button: 0, buttons: 0, bubbles: true, cancelable: true }),
+      )
+    } finally {
+      spy.mockRestore()
+      if (origCaret === undefined) delete doc.caretRangeFromPoint
+      else doc.caretRangeFromPoint = origCaret
+      if (origElements === undefined) delete doc.elementsFromPoint
+      else doc.elementsFromPoint = origElements
+    }
+  }
+
+  it('creates a CellSelection when dragging across cells in the same table', async () => {
+    const editor = await openTable()
+    document.body.appendChild(editor.view.dom)
+    try {
+      const cells = [...editor.view.dom.querySelectorAll('td,th')]
+      expect(cells).toHaveLength(4)
+      const s = textStarts(editor)
+
+      // Drag from Alpha (cell 0) to Bravo (cell 1) -> 2-cell CellSelection
+      dragBetween(editor, cells[0]!, s.get('Alpha')! + 1, cells[1]!, s.get('Bravo')! + 2)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      const sel2 = editor.state.selection as CellSelection
+      expect(sel2.ranges).toHaveLength(2)
+
+      // Merge Cells works directly on the dragged CellSelection
+      expect(mergeCells(editor.state, editor.view.dispatch)).toBe(true)
+      expect(cellTexts(editor)).toHaveLength(3)
+    } finally {
+      editor.view.dom.remove()
+    }
+  })
+
+  it('supports shading and delete row/col on a dragged 2x2 CellSelection', async () => {
+    const editor = await openTable()
+    document.body.appendChild(editor.view.dom)
+    try {
+      const cells = [...editor.view.dom.querySelectorAll('td,th')]
+      const s = textStarts(editor)
+
+      // Drag from Alpha (top-left) to Delta (bottom-right) -> 4-cell CellSelection
+      dragBetween(editor, cells[0]!, s.get('Alpha')! + 1, cells[3]!, s.get('Delta')! + 2)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect((editor.state.selection as CellSelection).ranges).toHaveLength(4)
+
+      // Shading applies to all 4 selected cells
+      expect(setCellAttr('fill', 'FFFF00')(editor.state, editor.view.dispatch)).toBe(true)
+      const fills: unknown[] = []
+      editor.state.doc.descendants((node) => {
+        if (node.type.spec.tableRole === 'cell') fills.push(node.attrs.fill)
+      })
+      expect(fills).toEqual(['FFFF00', 'FFFF00', 'FFFF00', 'FFFF00'])
+
+      // Drag first column (Alpha -> Charlie) and delete column
+      const cellsAfterFill = [...editor.view.dom.querySelectorAll('td,th')]
+      const sAfterFill = textStarts(editor)
+      dragBetween(
+        editor,
+        cellsAfterFill[0]!,
+        sAfterFill.get('Alpha')! + 1,
+        cellsAfterFill[2]!,
+        sAfterFill.get('Charlie')! + 1,
+      )
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(deleteColumn(editor.state, editor.view.dispatch)).toBe(true)
+      expect(cellTexts(editor)).toEqual(['Bravo', 'Delta'])
+    } finally {
+      editor.view.dom.remove()
+    }
+  })
+
+  it('supports delete row on a dragged row CellSelection', async () => {
+    const editor = await openTable()
+    document.body.appendChild(editor.view.dom)
+    try {
+      const cells = [...editor.view.dom.querySelectorAll('td,th')]
+      const s = textStarts(editor)
+      // Drag across the first row (Alpha -> Bravo) and delete that row
+      dragBetween(editor, cells[0]!, s.get('Alpha')! + 1, cells[1]!, s.get('Bravo')! + 1)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(deleteRow(editor.state, editor.view.dispatch)).toBe(true)
+      expect(cellTexts(editor)).toEqual(['Charlie', 'Delta'])
+    } finally {
+      editor.view.dom.remove()
+    }
+  })
+
+  it('keeps normal TextSelection when dragging within a single cell', async () => {
+    const editor = await openTable()
+    document.body.appendChild(editor.view.dom)
+    try {
+      const cells = [...editor.view.dom.querySelectorAll('td,th')]
+      const s = textStarts(editor)
+      editor.commands.setTextSelection({ from: s.get('Alpha')!, to: s.get('Alpha')! + 3 })
+      dragBetween(editor, cells[0]!, s.get('Alpha')!, cells[0]!, s.get('Alpha')! + 3)
+      expect(editor.state.selection).toBeInstanceOf(TextSelection)
+    } finally {
+      editor.view.dom.remove()
+    }
+  })
+
+  it('keeps TextSelection when dragging from a cell out of the table into body text', async () => {
+    const parsed = await parseDocx(
+      await buildDocx({ bodyXml: TABLE + '<w:p><w:r><w:t>After</w:t></w:r></w:p>' }),
+    )
+    const editor = new Editor({
+      element: document.createElement('div'),
+      extensions: editorExtensions,
+      content: blocksToPmDoc(parsed.blocks) as never,
+    })
+    liveEditors.push(editor)
+    document.body.appendChild(editor.view.dom)
+    try {
+      const cells = [...editor.view.dom.querySelectorAll('td,th')]
+      const paras = [...editor.view.dom.querySelectorAll('p')]
+      const afterPara = paras[paras.length - 1]!
+      const s = textStarts(editor)
+      dragBetween(editor, cells[0]!, s.get('Alpha')! + 1, afterPara, s.get('After')! + 2)
+      expect(editor.state.selection).toBeInstanceOf(TextSelection)
+      expect(
+        selectionCrossesCellBoundary(
+          editor.state.doc,
+          editor.state.selection.from,
+          editor.state.selection.to,
+        ),
+      ).toBe(true)
+    } finally {
+      editor.view.dom.remove()
+    }
   })
 })

@@ -1692,4 +1692,13 @@ export const ja = {
   appSpellUnavailable: 'このウィンドウではスペルチェックを利用できません。',
   appSpellReplaceAll: 'すべて「{suggestion}」に置換',
   appSpellChangedAll: '「{word}」を {count} か所修正しました。',
+
+  appModePoint: '参照',
+  appCtxInsertCutCells: '切り取ったセルの挿入…',
+  appCtxInsertCopiedCells: 'コピーしたセルの挿入…',
+  appTabFile: 'ファイル',
+  appFileOpen: '開く…',
+  appFileSave: '保存',
+  appFileExportCsv: 'CSV としてエクスポート',
+  appFilePrint: '印刷…',
 } satisfies Record<keyof typeof zh, string>

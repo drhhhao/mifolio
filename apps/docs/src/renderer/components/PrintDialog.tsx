@@ -1,10 +1,10 @@
 /**
- * Print dialog modeled on Word's print sheet (same pattern as the slides app):
- * live page preview on the left (a scaled clone of the pagination-preview page
- * that will actually print), printer/copies/duplex and range options on the
- * right (a chosen printer prints silently; "System print dialog" defers to the OS). "Print" hides the
- * unselected .pv-page sheets via pv-print-skip and hands the preview pages to
- * the system print dialog.
+ * Print dialog modeled on Word's Backstage print view and GenOffice Sheets:
+ * printer/copies/duplex and range options on the left, live page preview on the
+ * right (a scaled clone of the pagination-preview page that will actually print).
+ * A chosen printer prints silently; "System print dialog" defers to the OS.
+ * "Print" hides the unselected .pv-page sheets via pv-print-skip and hands the
+ * preview pages to the print target.
  *
  * The pagination preview must be mounted (the App opens it, visually hidden,
  * when the dialog opens): its .pv-page boxes are both the print source and the
@@ -205,38 +205,6 @@ export function PrintDialog({
       <div className="modal print-dialog" onClick={(e) => e.stopPropagation()}>
         <h2>{t('appPrintTitle')}</h2>
         <div className="print-dialog-body">
-          <div className="print-preview-pane">
-            {ready ? (
-              <>
-                <div className="print-preview-page" ref={paneRef}>
-                  <div className="print-preview-zoom" ref={hostRef} />
-                </div>
-                <div className="print-preview-nav">
-                  <button
-                    aria-label={t('appPrintPrevPage')}
-                    title={t('appPrintPrevPage')}
-                    disabled={current <= 0}
-                    onClick={() => setPage(current - 1)}
-                  >
-                    ‹
-                  </button>
-                  <span>
-                    {current + 1} / {pageCount}
-                  </span>
-                  <button
-                    aria-label={t('appPrintNextPage')}
-                    title={t('appPrintNextPage')}
-                    disabled={current >= pageCount - 1}
-                    onClick={() => setPage(current + 1)}
-                  >
-                    ›
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="print-preview-empty">{t('appPrintRendering')}</div>
-            )}
-          </div>
           <div className="print-options">
             <fieldset>
               <legend>{t('appPrintPrinter')}</legend>
@@ -342,6 +310,38 @@ export function PrintDialog({
                 ? t('appPrintPageCount', { n: selected.length })
                 : ''}
             </div>
+          </div>
+          <div className="print-preview-pane">
+            {ready ? (
+              <>
+                <div className="print-preview-page" ref={paneRef}>
+                  <div className="print-preview-zoom" ref={hostRef} />
+                </div>
+                <div className="print-preview-nav">
+                  <button
+                    aria-label={t('appPrintPrevPage')}
+                    title={t('appPrintPrevPage')}
+                    disabled={current <= 0}
+                    onClick={() => setPage(current - 1)}
+                  >
+                    ‹
+                  </button>
+                  <span>
+                    {current + 1} / {pageCount}
+                  </span>
+                  <button
+                    aria-label={t('appPrintNextPage')}
+                    title={t('appPrintNextPage')}
+                    disabled={current >= pageCount - 1}
+                    onClick={() => setPage(current + 1)}
+                  >
+                    ›
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="print-preview-empty">{t('appPrintRendering')}</div>
+            )}
           </div>
         </div>
         <div className="modal-actions">

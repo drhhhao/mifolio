@@ -3,6 +3,7 @@
  * thumbnail/section/canvas/element menus from the latest App state (ActionCtx);
  * item callbacks dispatch into the extracted action modules.
  */
+import { BUILTIN_AI_ENABLED } from '@genoffice/ui/builtin-ai'
 import { canMergeRange } from './table-range'
 import { flushActiveEdit } from './active-edit'
 import { canEditPoints } from './edit-points'
@@ -350,7 +351,9 @@ export function buildCtxItems(
         disabled: ctxMenu.collapsed,
         onClick: onSel(() => run('thesaurus')),
       },
-      { label: t('appCtxTranslate'), onClick: onSel(() => run('translate')) },
+      ...(BUILTIN_AI_ENABLED
+        ? [{ label: t('appCtxTranslate'), onClick: onSel(() => run('translate')) } as CtxItem]
+        : []),
       null,
       // a table cell has no Text Options tab in the pane
       ...(ctx.editingCell
@@ -545,11 +548,10 @@ export function buildCtxItems(
         ]
       : []),
   ]
-  const translateRows: Array<CtxItem | null> = [
-    ...(node?.type === 'shape' || node?.type === 'text' || isTable
+  const translateRows: Array<CtxItem | null> =
+    BUILTIN_AI_ENABLED && (node?.type === 'shape' || node?.type === 'text' || isTable)
       ? [{ label: t('appCtxTranslate'), onClick: () => run('translate') } as CtxItem, null]
-      : []),
-  ]
+      : []
   // PowerPoint for Mac's object menu, for the entries this app has
   return [
     { label: t('appCtxCut'), hint: '⌘X', onClick: () => void clipboardActions.cutSelected(ctx) },

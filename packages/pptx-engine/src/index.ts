@@ -4089,15 +4089,72 @@ export function resetSlideLayout(opened: OpenedPptx, slideIndex: number): Slide 
   return materializeSlide(opened, slideIndex)
 }
 
+/** Scaling strategy when changing slide dimensions (matches PowerPoint's Slide Size choices). */
+export type SlideSizeScaleMode = 'ensureFit' | 'maximize' | 'stretch'
+
+function slideSizeTypeAttr(cx: number, cy: number): string {
+  if (cx === 9144000 && cy === 6858000) return 'screen4x3'
+  if ((cx === 12192000 && cy === 6858000) || (cx === 9144000 && cy === 5143500)) return 'screen16x9'
+  if (cx === 9144000 && cy === 5715000) return 'screen16x10'
+  if (cx === 10692000 && cy === 7560000) return 'A4'
+  if (cx === 15120000 && cy === 10692000) return 'A3'
+  return 'custom'
+}
+
+/** Scale font-size attributes (`sz`, hundredths of a point) on text run property tags. */
+function scaleFontSizesInXml(xml: string, factor: number): string {
+  if (Math.abs(factor - 1) < 1e-6) return xml
+  return xml.replace(/<a:(?:rPr|defRPr|endParaRPr)\b[^>]*>/g, (tag) =>
+    tag.replace(/\bsz=(["'])(\d+)\1/g, (_m, q: string, raw: string) => {
+      const orig = parseInt(raw, 10)
+      if (!Number.isFinite(orig) || orig <= 0) return `sz=${q}${raw}${q}`
+      const scaled = Math.min(400000, Math.max(100, Math.round(orig * factor)))
+      return `sz=${q}${scaled}${q}`
+    }),
+  )
+}
+
+/** Scale `<a:gridCol w="...">` and `<a:tr h="...">` inside a table's XML. */
+function scaleTableMetricsInXml(xml: string, scaleX: number, scaleY: number): string {
+  let out = xml
+  if (Math.abs(scaleX - 1) >= 1e-6) {
+    out = out.replace(/<a:gridCol\b[^>]*>/g, (tag) =>
+      tag.replace(/\bw=(["'])(-?\d+)\1/g, (_m, q: string, raw: string) => {
+        const orig = parseInt(raw, 10)
+        if (!Number.isFinite(orig) || orig <= 0) return `w=${q}${raw}${q}`
+        return `w=${q}${Math.max(1, Math.round(orig * scaleX))}${q}`
+      }),
+    )
+  }
+  if (Math.abs(scaleY - 1) >= 1e-6) {
+    out = out.replace(/<a:tr\b[^>]*>/g, (tag) =>
+      tag.replace(/\bh=(["'])(-?\d+)\1/g, (_m, q: string, raw: string) => {
+        const orig = parseInt(raw, 10)
+        if (!Number.isFinite(orig) || orig <= 0) return `h=${q}${raw}${q}`
+        return `h=${q}${Math.max(1, Math.round(orig * scaleY))}${q}`
+      }),
+    )
+  }
+  return out
+}
+
 /**
- * Slide size (16:9 ↔ 4:3 etc.): edits <p:sldSz> in presentation.xml.
- * Content reflows with the canvas: each axis scales independently
- * (sx = cx/oldCx, sy = cy/oldCy), like PowerPoint's stretch on size change.
- * Anisotropic on purpose — it fills the new canvas with no letterbox bands
- * and makes A→B→A a true round-trip (within 1 EMU of rounding), which a
- * uniform fit-and-center scale cannot be. Font sizes are left alone.
+ * Slide size (16:9 <-> 4:3, custom, etc.): edits `<p:sldSz>` in presentation.xml
+ * and rescales slide, layout, and master content.
+ *
+ * - `'ensureFit'` (default): uniform scale `s = Math.min(sx, sy)` centered on
+ *   the new canvas so all content fits inside with zero aspect distortion.
+ * - `'maximize'`: uniform scale `s = Math.max(sx, sy)` centered on the new
+ *   canvas so content fills the slide with zero aspect distortion.
+ * - `'stretch'`: independent per-axis scaling (`sx`, `sy`) with no centering
+ *   offset and unchanged font sizes (legacy anisotropic mode).
  */
-export function setSlideSize(opened: OpenedPptx, cx: number, cy: number): boolean {
+export function setSlideSize(
+  opened: OpenedPptx,
+  cx: number,
+  cy: number,
+  scaleMode: SlideSizeScaleMode = 'ensureFit',
+): boolean {
   const { deck, archive } = opened
   const old = deck.size
   if (old.cx === cx && old.cy === cy) return false
@@ -4106,49 +4163,137 @@ export function setSlideSize(opened: OpenedPptx, cx: number, cy: number): boolea
   if (!pres) return false
   const sldSz = /<p:sldSz\b[^>]*?\/?>/.exec(pres)?.[0]
   if (!sldSz) return false
-  // re-emit the tag from its parsed attributes: cx=/cy= are rewritten whatever
+  // Re-emit the tag from its parsed attributes: cx=/cy= are rewritten whatever
   // quote style they were written in, and a tag carrying neither cannot be
   // resized — reporting success would rescale the model while the saved file
-  // kept the old size
+  // kept the old size.
   const hasCx = /\bcx=["']\d+["']/.test(sldSz)
   const hasCy = /\bcy=["']\d+["']/.test(sldSz)
   if (!hasCx && !hasCy) return false
-  const next = pres.replace(sldSz, () =>
-    sldSz.replace(/\bcx=["']\d+["']/, `cx="${cx}"`).replace(/\bcy=["']\d+["']/, `cy="${cy}"`),
-  )
-  archive.entries.set(presPath, Buffer.from(next, 'utf8'))
-  deck.size = { cx, cy }
 
   const sx = cx / old.cx
   const sy = cy / old.cy
-  const scaleOffset = (o: { x: number; y: number; cx: number; cy: number }) => {
-    o.x = Math.round(o.x * sx)
-    o.y = Math.round(o.y * sy)
-    o.cx = Math.round(o.cx * sx)
-    o.cy = Math.round(o.cy * sy)
-  }
-  for (const slide of deck.slides) {
-    for (const el of slide.elements) {
-      const o = el.transform.offset
-      if (!o.cx && !o.cy) continue
-      scaleOffset(o)
-      el.dirtyTransform = true
+  const uniform = scaleMode !== 'stretch'
+  const uniformScale = scaleMode === 'maximize' ? Math.max(sx, sy) : Math.min(sx, sy)
+  const scaleX = uniform ? uniformScale : sx
+  const scaleY = uniform ? uniformScale : sy
+  const dx = uniform ? (cx - old.cx * uniformScale) / 2 : 0
+  const dy = uniform ? (cy - old.cy * uniformScale) / 2 : 0
+  const fontScale = uniform ? uniformScale : 1
+
+  const sldType = slideSizeTypeAttr(cx, cy)
+  const rewriteSldSz = (tag: string): string => {
+    let updated = tag
+      .replace(/\bcx=["']\d+["']/, `cx="${cx}"`)
+      .replace(/\bcy=["']\d+["']/, `cy="${cy}"`)
+    if (/\btype=["'][^"']*["']/.test(updated)) {
+      updated = updated.replace(/\btype=["'][^"']*["']/, `type="${sldType}"`)
+    } else {
+      updated = updated.replace(/\/?>$/, (end) => ` type="${sldType}"${end}`)
     }
+    return updated
   }
 
-  // layout/master scaled in sync (PowerPoint also rewrites masters on resize;
-  // otherwise decorations/inherited placeholders still lay out at the old size).
-  // A deliberate user action that is the exception to the never-write-masters rule.
+  let next = pres.replace(sldSz, () => rewriteSldSz(sldSz))
+  if (Math.abs(fontScale - 1) >= 1e-6 && next.includes('<p:defaultTextStyle')) {
+    next = next.replace(/<p:defaultTextStyle\b[^>]*>[\s\S]*?<\/p:defaultTextStyle>/, (block) =>
+      scaleFontSizesInXml(block, fontScale),
+    )
+  }
+  archive.entries.set(presPath, Buffer.from(next, 'utf8'))
+  deck.size = { cx, cy }
+
+  const scaleOffset = (o: { x: number; y: number; cx: number; cy: number }) => {
+    o.x = Math.round(o.x * scaleX + dx)
+    o.y = Math.round(o.y * scaleY + dy)
+    o.cx = Math.round(o.cx * scaleX)
+    o.cy = Math.round(o.cy * scaleY)
+  }
+
+  const scaleElement = (el: SlideElement): boolean => {
+    let touched = false
+    const flushPendingEdits = () => {
+      if (
+        el.dirty ||
+        el.dirtyTransform ||
+        el.dirtyFill ||
+        el.dirtyStroke ||
+        el.dirtySrcRect ||
+        el.dirtyPPr
+      ) {
+        el.anchor.originalXml = patchedElementXml(el)
+        el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = el.dirtySrcRect = false
+        el.dirtyPPr = undefined
+      }
+    }
+    if (el.type === 'table' || Math.abs(fontScale - 1) >= 1e-6) {
+      // Flush pending text edits first so any newly written sz="..." attributes
+      // are visible in originalXml before scaling.
+      if (el.dirty || el.dirtyPPr) flushPendingEdits()
+      const hasFontAttr =
+        Math.abs(fontScale - 1) >= 1e-6 && /\bsz=["']\d+["']/.test(el.anchor.originalXml)
+      if (el.type === 'table' || hasFontAttr) {
+        flushPendingEdits()
+        let xml = el.anchor.originalXml
+        if (el.type === 'table') {
+          const tbl = el as TableElement
+          xml = scaleTableMetricsInXml(xml, scaleX, scaleY)
+          if (Math.abs(scaleX - 1) >= 1e-6) {
+            tbl.colWidths = tbl.colWidths.map((w) =>
+              w > 0 ? Math.max(1, Math.round(w * scaleX)) : w,
+            )
+          }
+          if (Math.abs(scaleY - 1) >= 1e-6) {
+            tbl.rowHeights = tbl.rowHeights.map((h) =>
+              h > 0 ? Math.max(1, Math.round(h * scaleY)) : h,
+            )
+          }
+        }
+        if (hasFontAttr) {
+          xml = scaleFontSizesInXml(xml, fontScale)
+        }
+        if (xml !== el.anchor.originalXml) {
+          el.anchor.originalXml = xml
+          touched = true
+        }
+      }
+    }
+    const o = el.transform.offset
+    if (o.cx || o.cy) {
+      scaleOffset(o)
+      el.dirtyTransform = true
+      touched = true
+    }
+    return touched
+  }
+
+  for (const slide of deck.slides) {
+    let slideTouched = false
+    for (const el of slide.elements) {
+      if (scaleElement(el)) slideTouched = true
+    }
+    if (slideTouched) slide.structureDirty = true
+  }
+
+  // Layout and master parts are scaled in sync (PowerPoint also rewrites masters
+  // on resize; otherwise decorations and inherited placeholders remain at the old
+  // size). This deliberate user action is the exception to the never-write-masters rule.
   for (const part of listMasterParts(archive)) {
     const partSlide = parseMasterPart(archive, part.partPath)
     if (!partSlide) continue
     let touched = false
     for (const el of partSlide.elements) {
-      const o = el.transform.offset
-      if (!o.cx && !o.cy) continue
-      scaleOffset(o)
-      el.dirtyTransform = true
-      touched = true
+      if (scaleElement(el)) touched = true
+    }
+    if (Math.abs(fontScale - 1) >= 1e-6 && partSlide.bodySuffix.includes('<p:txStyles')) {
+      const scaledSuffix = partSlide.bodySuffix.replace(
+        /<p:txStyles\b[^>]*>[\s\S]*?<\/p:txStyles>/,
+        (block) => scaleFontSizesInXml(block, fontScale),
+      )
+      if (scaledSuffix !== partSlide.bodySuffix) {
+        partSlide.bodySuffix = scaledSuffix
+        touched = true
+      }
     }
     if (touched) archive.entries.set(part.partPath, Buffer.from(patchSlideXml(partSlide), 'utf8'))
   }

@@ -218,7 +218,7 @@ export function SmartArtTextPane({
               value={draft?.line === i ? draft.text : onOneLine(line.text)}
               placeholder={t('ribbonSmartArtTextPlaceholder')}
               aria-label={t('ribbonSmartArtTextEntry', { n: i + 1 })}
-              spellCheck={false}
+              spellCheck={true}
               onFocus={() => onPick(line.path)}
               onBlur={() => {
                 void flush().then(() => {

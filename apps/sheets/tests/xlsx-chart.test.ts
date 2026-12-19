@@ -793,8 +793,11 @@ describe('applyChartEdit seriesSet', () => {
     expect(xml).toContain(
       '</c:ser><c:gapWidth val="150"/><c:overlap val="-27"/><c:axId val="111"/>',
     )
-    // old per-series leftovers dropped with their series
-    expect(xml).not.toContain('invertIfNegative')
+    // surviving series preserves existing baggage while updated data is written and dropped series leftovers are removed
+    expect(xml).toContain('<c:invertIfNegative val="0"/>')
+    expect(xml).toContain('<c:tx><c:v>S</c:v></c:tx>')
+    expect(xml).toContain('<c:pt idx="0"><c:v>1</c:v></c:pt>')
+    expect(xml).not.toContain('Data!$B$1')
     expect(xml).not.toContain('112233')
   })
 

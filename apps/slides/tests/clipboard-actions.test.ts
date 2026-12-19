@@ -2,13 +2,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CopyElementsOp, DeleteElementsOp } from '../src/shared/ipc'
 import type { ActionCtx } from '../src/renderer/action-context'
 import {
+  applyBrushToElement,
+  copyFormat,
   copySelected,
   cutSelected,
   deleteSelected,
   duplicateSelected,
+  notifySelectionChanged,
+  onFormatBrushClick,
   pasteAs,
   pasteClipboard,
+  pasteFormat,
   pasteParagraphs,
+  resetStepRepeat,
 } from '../src/renderer/clipboard-actions'
 import { flushActiveEdit } from '../src/renderer/active-edit'
 import { restoreEditSelection } from '../src/renderer/TextEditOverlay'
@@ -38,6 +44,7 @@ function setup() {
 }
 
 afterEach(() => {
+  resetStepRepeat()
   vi.unstubAllGlobals()
   vi.resetAllMocks()
 })
@@ -352,5 +359,233 @@ describe('a member of the group being edited', () => {
     const op = api.duplicateElements.mock.calls[0]![0] as Record<string, unknown>
     expect(op).toMatchObject({ dxPx: 5, dyPx: 5 })
     expect(op.groupId).toBeUndefined()
+  })
+})
+
+describe('P0-03 format painter: fill-wipe fix, single undo batch, and group members', () => {
+  function brushSetup(nodes: unknown[], over: Record<string, unknown> = {}) {
+    const updatedSlide = { nodes, widthPx: 1280, heightPx: 720 }
+    const api = {
+      beginHistoryBatch: vi.fn(async () => true),
+      endHistoryBatch: vi.fn(async () => 1),
+      editFill: vi.fn(async () => updatedSlide),
+      editStroke: vi.fn(async () => updatedSlide),
+      editText: vi.fn(async () => updatedSlide),
+    }
+    vi.stubGlobal('window', { slidesApi: api })
+    let brushFormat: unknown = over.brushFormat ?? null
+    const ctx = {
+      current: 0,
+      selectedIds: ['s1'],
+      slide: { nodes, widthPx: 1280, heightPx: 720 },
+      brushFormat,
+      brushMode: 'once',
+      setBrushFormat: vi.fn((f) => {
+        brushFormat = f
+        ctx.brushFormat = f
+      }),
+      setBrushMode: vi.fn(),
+      setStatus: vi.fn(),
+      applySlide: vi.fn(),
+      ...over,
+    } as unknown as ActionCtx
+    return { api, ctx }
+  }
+
+  it('does not wipe target fill when pasting format copied from a picture (no fillColor)', async () => {
+    const pic = {
+      sourceId: 'pic1',
+      type: 'picture',
+      box: { x: 0, y: 0, w: 100, h: 100, rotationDeg: 0 },
+      stroke: { color: '#FF0000', widthPt: 2 },
+    }
+    const filledShape = {
+      sourceId: 's1',
+      type: 'shape',
+      box: { x: 10, y: 10, w: 100, h: 100, rotationDeg: 0 },
+      fill: { kind: 'solid', color: '#00FF00' },
+    }
+    const { api, ctx } = brushSetup([pic, filledShape], { selectedIds: ['pic1'] })
+    copyFormat(ctx)
+    expect(ctx.brushFormat).toMatchObject({
+      sourceType: 'picture',
+      stroke: { color: '#FF0000', widthPt: 2 },
+    })
+    expect(ctx.brushFormat?.fillColor).toBeUndefined()
+
+    ctx.selectedIds = ['s1']
+    await pasteFormat(ctx)
+    expect(api.editFill).not.toHaveBeenCalled()
+    expect(api.editStroke).toHaveBeenCalledTimes(1)
+    expect(api.editStroke).toHaveBeenCalledWith({
+      slideIndex: 0,
+      sourceId: 's1',
+      stroke: { color: '#FF0000', widthPt: 2 },
+    })
+    expect(api.beginHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(api.endHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(ctx.applySlide).toHaveBeenCalledTimes(1)
+  })
+
+  it('batches fill + stroke + text into a single history transaction on applyBrushToElement', async () => {
+    const src = {
+      sourceId: 'src',
+      type: 'shape',
+      box: { x: 0, y: 0, w: 100, h: 60, rotationDeg: 0 },
+      fill: { kind: 'solid', color: '#112233' },
+      stroke: { color: '#445566', widthPt: 1.5 },
+      text: {
+        lines: [
+          {
+            paraStart: true,
+            align: 'center',
+            runs: [
+              { text: 'Hello', fontFamily: 'Arial', fontSizePx: 24, bold: true, color: '#FFFFFF' },
+            ],
+          },
+        ],
+      },
+    }
+    const dst = {
+      sourceId: 'dst',
+      type: 'shape',
+      box: { x: 200, y: 0, w: 100, h: 60, rotationDeg: 0 },
+      fill: { kind: 'solid', color: '#EEEEEE' },
+      text: {
+        lines: [{ paraStart: true, align: 'left', runs: [{ text: 'Target', fontSizePx: 16 }] }],
+      },
+    }
+    const { api, ctx } = brushSetup([src, dst], { selectedIds: ['src'] })
+    onFormatBrushClick(ctx)
+    await applyBrushToElement(ctx, 'dst')
+
+    expect(api.beginHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(api.endHistoryBatch).toHaveBeenCalledTimes(1)
+    expect(api.editFill).toHaveBeenCalledWith({
+      slideIndex: 0,
+      sourceId: 'dst',
+      fill: '#112233',
+    })
+    expect(api.editStroke).toHaveBeenCalledWith({
+      slideIndex: 0,
+      sourceId: 'dst',
+      stroke: { color: '#445566', widthPt: 1.5 },
+    })
+    expect(api.editText).toHaveBeenCalledTimes(1)
+    expect(ctx.applySlide).toHaveBeenCalledTimes(1)
+    expect(ctx.setBrushMode).toHaveBeenCalledWith(null)
+  })
+
+  it('supports format painter copy and apply on entered-group child nodes', async () => {
+    const childA = {
+      sourceId: 'c1',
+      type: 'shape',
+      box: { x: 10, y: 10, w: 50, h: 50, rotationDeg: 0 },
+      fill: { kind: 'solid', color: '#ABCDEF' },
+    }
+    const childB = {
+      sourceId: 'c2',
+      type: 'shape',
+      box: { x: 80, y: 10, w: 50, h: 50, rotationDeg: 0 },
+      fill: { kind: 'solid', color: '#000000' },
+    }
+    const grp = {
+      sourceId: 'g1',
+      type: 'group',
+      box: { x: 0, y: 0, w: 200, h: 100, rotationDeg: 0 },
+      children: [childA, childB],
+    }
+    const { api, ctx } = brushSetup([grp], {
+      selectedIds: ['c1'],
+      enteredGroupId: 'g1',
+    })
+    onFormatBrushClick(ctx)
+    expect(ctx.brushFormat).toMatchObject({ fillColor: '#ABCDEF' })
+
+    await applyBrushToElement(ctx, 'c2')
+    expect(api.editFill).toHaveBeenCalledWith({
+      slideIndex: 0,
+      sourceId: 'c2',
+      fill: '#ABCDEF',
+      groupId: 'g1',
+    })
+  })
+})
+
+describe('P0-15 Ctrl+D step-and-repeat', () => {
+  it('repeats the repositioned offset across chained duplicates and resets on selection change', async () => {
+    const boxes: Record<
+      string,
+      { x: number; y: number; w: number; h: number; rotationDeg: number }
+    > = {
+      a: { x: 100, y: 100, w: 80, h: 40, rotationDeg: 0 },
+    }
+    const makeNode = (id: string) => ({ sourceId: id, type: 'shape', box: boxes[id]! })
+    const slideNodes = () => Object.keys(boxes).map(makeNode)
+    let seq = 0
+    const nextIds = ['b', 'c', 'd', 'e']
+
+    const api = {
+      duplicateElements: vi.fn(async (op: { sourceIds: string[]; dxPx: number; dyPx: number }) => {
+        const src = boxes[op.sourceIds[0]!]!
+        const id = nextIds[seq++]!
+        boxes[id] = { ...src, x: src.x + op.dxPx, y: src.y + op.dyPx }
+        return { slide: { nodes: slideNodes() }, sourceIds: [id] }
+      }),
+    }
+    vi.stubGlobal('window', { slidesApi: api })
+
+    const ctx = {
+      current: 0,
+      selectedIds: ['a'],
+      enteredGroupId: null,
+      slide: { nodes: slideNodes(), widthPx: 1280, heightPx: 720 },
+      findNodeCtx: (id: string) => (boxes[id] ? { node: makeNode(id) } : null),
+      groupIdOf: () => undefined,
+      applySlide: vi.fn((_i: number, updated: unknown) => {
+        ctx.slide = updated as ActionCtx['slide']
+      }),
+      setSelectedIds: vi.fn((ids: string[]) => {
+        ctx.selectedIds = ids
+      }),
+      setEnteredGroupId: vi.fn(),
+    } as unknown as ActionCtx
+
+    // 1st Ctrl+D: default offset (16, 16) -> b lands at (116, 116)
+    await duplicateSelected(ctx, ['a'])
+    expect(api.duplicateElements).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ sourceIds: ['a'], dxPx: 16, dyPx: 16 }),
+    )
+    expect(boxes.b).toMatchObject({ x: 116, y: 116 })
+
+    // User drags b to (200, 100) — +100px right of a
+    boxes.b!.x = 200
+    boxes.b!.y = 100
+
+    // 2nd Ctrl+D: repeats (100, 0) -> c lands at (300, 100)
+    await duplicateSelected(ctx, ['b'])
+    expect(api.duplicateElements).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ sourceIds: ['b'], dxPx: 100, dyPx: 0 }),
+    )
+    expect(boxes.c).toMatchObject({ x: 300, y: 100 })
+
+    // 3rd Ctrl+D without moving c: chains evenly -> d lands at (400, 100)
+    await duplicateSelected(ctx, ['c'])
+    expect(api.duplicateElements).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ sourceIds: ['c'], dxPx: 100, dyPx: 0 }),
+    )
+    expect(boxes.d).toMatchObject({ x: 400, y: 100 })
+
+    // Changing selection away and back resets step-and-repeat to default (16, 16)
+    notifySelectionChanged(['a'])
+    notifySelectionChanged(['d'])
+    await duplicateSelected(ctx, ['d'])
+    expect(api.duplicateElements).toHaveBeenNthCalledWith(
+      4,
+      expect.objectContaining({ sourceIds: ['d'], dxPx: 16, dyPx: 16 }),
+    )
   })
 })

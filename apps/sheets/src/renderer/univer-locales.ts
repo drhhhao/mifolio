@@ -1,10 +1,12 @@
 /**
  * Univer UI locale wiring. createUniver boots with en-US (the packs
  * are needed synchronously); once the runtime exists, the app language picks
- * the matching Univer language packs — every preset ships all 19 — and
- * switches LocaleService, which re-renders the whole Univer React tree
- * (rule-management panels, dialogs, menus). Languages Univer has no pack for
- * (cs/he/hi/ms/nl/th/tr/zh-TW, plus en, which boots directly) stay English.
+ * the matching Univer language packs and switches LocaleService, which
+ * re-renders the whole Univer React tree (rule-management panels, dialogs,
+ * menus). Languages Univer ships upstream packs for load directly (with
+ * language-specific polish overrides where needed); the remaining 8 languages
+ * (cs/he/hi/hu/ms/nl/th/tr) load en-US as a complete fallback base with
+ * localized override dictionaries covering all visible Univer UI labels.
  */
 import { LocaleService, LocaleType, mergeLocales, type ILocales } from '@univerjs/core'
 import type { Lang } from '@genoffice/i18n'
@@ -13,6 +15,19 @@ import { translateFor } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'
 
 type LocalePack = Record<string, unknown>
+
+const loadEnUsBase = (): Promise<{ default: LocalePack }[]> =>
+  Promise.all([
+    import('@univerjs/preset-sheets-core/locales/en-US'),
+    import('@univerjs/preset-sheets-conditional-formatting/locales/en-US'),
+    import('@univerjs/preset-sheets-data-validation/locales/en-US'),
+    import('@univerjs/preset-sheets-drawing/locales/en-US'),
+    import('@univerjs/preset-sheets-filter/locales/en-US'),
+    import('@univerjs/preset-sheets-find-replace/locales/en-US'),
+    import('@univerjs/preset-sheets-note/locales/en-US'),
+    import('@univerjs/preset-sheets-sort/locales/en-US'),
+    import('@univerjs/preset-sheets-table/locales/en-US'),
+  ])
 
 const UNIVER_LOCALES: Record<
   string,
@@ -228,6 +243,16 @@ const UNIVER_LOCALES: Record<
         import('@univerjs/preset-sheets-table/locales/zh-TW'),
       ]),
   },
+  // Languages Univer does not ship upstream packs for: load en-US as a full
+  // fallback base and overlay localized UI dictionaries via UNIVER_LOCALE_OVERRIDES.
+  cs: { type: 'csCZ' as LocaleType, load: loadEnUsBase },
+  he: { type: 'heIL' as LocaleType, load: loadEnUsBase },
+  hi: { type: 'hiIN' as LocaleType, load: loadEnUsBase },
+  hu: { type: 'huHU' as LocaleType, load: loadEnUsBase },
+  ms: { type: 'msMY' as LocaleType, load: loadEnUsBase },
+  nl: { type: 'nlNL' as LocaleType, load: loadEnUsBase },
+  th: { type: 'thTH' as LocaleType, load: loadEnUsBase },
+  tr: { type: 'trTR' as LocaleType, load: loadEnUsBase },
 }
 
 const NUMBER_AS_TEXT_MESSAGE =
@@ -280,12 +305,10 @@ export function insertRowsBelowLocale(pack: LocalePack): LocalePack {
  * reads identically in markdown, slides, docs and html. A second hand-written
  * table could only ever drift from it.
  *
- * Languages Univer has no pack for (th/nl/ms/he/hi/cs/tr/zh-TW) keep the English
- * pack the runtime booted with, where every other right-click item is English;
- * the redaction item follows that rather than being the one entry in the menu
- * with a language of its own. `applyUniverLocale` returns before reaching here
- * for those languages, so this is belt and braces — but it keeps the rule a
- * property of this function rather than of its caller.
+ * Every non-English app language now has either an upstream Univer pack or a
+ * localized override pack in `UNIVER_LOCALES`, so the redaction item matches
+ * the active menu language everywhere (falling back to English only for
+ * unknown locale codes).
  */
 export function hideFromAiLocale(pack: LocalePack, lang: Lang): LocalePack {
   const label = translateFor(UNIVER_LOCALES[lang] ? lang : 'en')('redactMenuLabel')
@@ -304,9 +327,19 @@ interface LocaleOverride {
   functionLinkTitle?: string
 }
 
-/// Keys a Univer pack ships untranslated, supplied here per language.
+/// Keys a Univer pack ships untranslated, or complete visible UI dictionaries
+/// for languages without upstream Univer packs.
 const UNIVER_LOCALE_OVERRIDES: Record<string, (() => Promise<LocaleOverride>) | undefined> = {
   ko: () => import('./i18n/univer-overrides/ko'),
+  'zh-TW': () => import('./i18n/univer-overrides/zh-TW'),
+  cs: () => import('./i18n/univer-overrides/cs'),
+  he: () => import('./i18n/univer-overrides/he'),
+  hi: () => import('./i18n/univer-overrides/hi'),
+  hu: () => import('./i18n/univer-overrides/hu'),
+  ms: () => import('./i18n/univer-overrides/ms'),
+  nl: () => import('./i18n/univer-overrides/nl'),
+  th: () => import('./i18n/univer-overrides/th'),
+  tr: () => import('./i18n/univer-overrides/tr'),
 }
 
 const isBranch = (value: unknown): value is LocalePack =>
@@ -360,13 +393,17 @@ export async function loadUniverLocale(lang: string, overrides = true): Promise<
 }
 
 export async function applyUniverLocale(runtime: UniverRuntime, lang: Lang): Promise<void> {
+  const localeService = runtime.univer.__getInjector().get(LocaleService)
+  if (lang === 'en') {
+    localeService.setLocale(LocaleType.EN_US)
+    return
+  }
   const entry = UNIVER_LOCALES[lang]
   const merged = await loadUniverLocale(lang)
   if (!entry || !merged) return
   Object.assign(merged, numberAsTextAlertLocale(merged))
   Object.assign(merged, insertRowsBelowLocale(merged))
   Object.assign(merged, hideFromAiLocale(merged, lang))
-  const localeService = runtime.univer.__getInjector().get(LocaleService)
   localeService.load({ [entry.type]: merged } as unknown as ILocales)
   localeService.setLocale(entry.type)
 }

@@ -155,7 +155,7 @@ interface Defaults {
 // taken by the system or the window before a document command could see them
 const RESERVED = {
   mac: ['Cmd+Q', 'Cmd+H', 'Alt+Cmd+H', 'Cmd+M', 'Cmd+,', 'Ctrl+Cmd+F', 'Cmd+`', 'Cmd+Tab'],
-  other: ['Alt+F4', 'F11', 'Ctrl+Tab', 'Ctrl+Shift+Tab'],
+  other: ['Alt+F4', 'Ctrl+Tab', 'Ctrl+Shift+Tab'],
 }
 
 function buildDefaults(isMac: boolean): Defaults {
@@ -246,10 +246,10 @@ export interface KeyRun {
   payload?: string
 }
 
-let documentKeys: Map<string, KeyRun & { id: string }> | null = null
+const documentKeysByPlatform = new Map<boolean, Map<string, KeyRun & { id: string }>>()
 
 /**
- * The command a chord of Word for Mac runs while the document has the keys.
+ * The command a chord of Word runs while the document has the keys.
  * It is decided ahead of the editor keymaps and Chromium's own editing keys,
  * which give several of these chords another meaning.
  */
@@ -258,16 +258,18 @@ export function documentKeyCommand(
   chord: string,
   isMac = IS_MAC,
 ): KeyRun | null {
-  if (!isMac) return null
-  if (!documentKeys) {
-    documentKeys = new Map()
+  let keys = documentKeysByPlatform.get(isMac)
+  if (!keys) {
+    keys = new Map()
     for (const def of SHORTCUTS) {
-      if (!def.cmd || !def.docKeys) continue
+      const raw = isMac ? def.docKeys : def.winDocKeys
+      if (!def.cmd || !raw) continue
       const run = { id: bindingId(def.cmd, def.payload), cmd: def.cmd, payload: def.payload }
-      for (const built of chordsOf(def.docKeys, true)) documentKeys.set(built, run)
+      for (const built of chordsOf(raw, isMac)) keys.set(built, run)
     }
+    documentKeysByPlatform.set(isMac, keys)
   }
-  const run = documentKeys.get(chord)
+  const run = keys.get(chord)
   if (!run || Object.hasOwn(overrides, run.id)) return null
   return { cmd: run.cmd, ...(run.payload ? { payload: run.payload } : {}) }
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
+import { addRowAfter } from '@tiptap/pm/tables'
 import { parseDocx, saveDocx, type TableModel } from '@genoffice/docx-engine'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
@@ -80,6 +81,59 @@ describe('nested table editing end to end', () => {
     expect(outer.rows[0][1].fill).toBe('FFFF00')
     expect(outer.rows[0][0].nestedTables![0].rows[0].map((c) => c.paras[0])).toEqual([
       'InnerA',
+      'InnerB',
+    ])
+    editor.destroy()
+  })
+
+  it('adding a row to the outer table preserves the nested table and its cell text across save/reparse', async () => {
+    const { editor, parsed } = await openNestedDoc()
+    // Place selection inside the outer table's right cell and add a row below
+    let cellTextPos = -1
+    editor.state.doc.descendants((node, pos) => {
+      if (cellTextPos < 0 && node.isText && node.text === 'RightCell') {
+        cellTextPos = pos + 1
+      }
+    })
+    expect(cellTextPos).toBeGreaterThan(0)
+    editor.commands.setTextSelection(cellTextPos)
+    expect(addRowAfter(editor.state, editor.view.dispatch)).toBe(true)
+
+    const plan = pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks)
+    expect(plan.changedCount).toBe(1)
+    const saved = await saveDocx(parsed, plan.saveBlocks)
+    const reparsed = await parseDocx(saved)
+    const outer = reparsed.blocks[0].table!
+    expect(outer.rows).toHaveLength(2)
+    expect(outer.rows[0][0].paras[0]).toBe('Outer')
+    expect(outer.rows[0][1].paras[0]).toBe('RightCell')
+    expect(outer.rows[0][0].nestedTables).toHaveLength(1)
+    expect(outer.rows[0][0].nestedTables![0].rows[0].map((c) => c.paras[0])).toEqual([
+      'InnerA',
+      'InnerB',
+    ])
+    editor.destroy()
+  })
+
+  it('editing nested cell text and then adding an outer row preserves both edits', async () => {
+    const { editor, parsed } = await openNestedDoc()
+    editNestedCell(editor, 'EditedBeforeRowAdd')
+    let cellTextPos = -1
+    editor.state.doc.descendants((node, pos) => {
+      if (cellTextPos < 0 && node.isText && node.text === 'RightCell') {
+        cellTextPos = pos + 1
+      }
+    })
+    editor.commands.setTextSelection(cellTextPos)
+    expect(addRowAfter(editor.state, editor.view.dispatch)).toBe(true)
+
+    const plan = pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks)
+    const saved = await saveDocx(parsed, plan.saveBlocks)
+    const reparsed = await parseDocx(saved)
+    const outer = reparsed.blocks[0].table!
+    expect(outer.rows).toHaveLength(2)
+    expect(outer.rows[0][0].nestedTables![0].rows[0].map((c) => c.paras[0])).toEqual([
+      'EditedBeforeRowAdd',
       'InnerB',
     ])
     editor.destroy()

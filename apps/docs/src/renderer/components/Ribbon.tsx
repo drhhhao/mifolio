@@ -15,7 +15,7 @@ import type {
 } from 'react'
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import { NodeSelection, type Command } from '@tiptap/pm/state'
-import type { Mark, Node as PMNode } from '@tiptap/pm/model'
+import type { Node as PMNode } from '@tiptap/pm/model'
 import { selectedRect, setCellAttr } from '@tiptap/pm/tables'
 import type {
   CustomNumberingLevel,
@@ -37,11 +37,9 @@ import type {
   PictureWatermarkSpec,
 } from '@genoffice/docx-engine'
 import {
-  PAINTER_BLOCK_EXTRA,
-  PAINTER_MARK_TYPES,
-  PAINTER_PARA_KEYS,
   applyPainterFormat,
   painterWordRangeAt,
+  pickUpPainterFormat,
   type PainterFormat,
   type PainterState,
 } from './ribbon-painter'
@@ -1582,97 +1580,7 @@ function RibbonInner({
   /** format painter pickup: the formatting at the caret / of the selection's first run */
   const pickUpFormat = (): PainterFormat | null => {
     if (!canEdit) return null
-    const { state } = editor
-    const { $from, $head, from, to, empty } = state.selection
-    // Word picks up the FIRST character's formatting of a range selection (a
-    // triple-clicked paragraph whose last run is plain must still pick up the
-    // leading run's look); a collapsed caret reads the marks at the caret.
-    const picked: Mark[] = []
-    if (empty) {
-      picked.push(...$head.marks())
-    } else {
-      let found = false
-      state.doc.nodesBetween(from, to, (node) => {
-        if (found) return false
-        if (node.isText) {
-          found = true
-          picked.push(...node.marks)
-          return false
-        }
-        return true
-      })
-    }
-    // Paragraph formatting is picked up per Word's ¶-mark rule: a caret pickup
-    // or a cross-paragraph selection carries the block identity (heading
-    // level / list numbering / styleId) — which then applies to whole target
-    // paragraphs. A PARTIAL in-paragraph drag copies character formatting
-    // only — but a selection covering the paragraph's ENTIRE content counts
-    // as including the ¶ mark, exactly like Word's triple-click ("select whole
-    // paragraph → painter" dropped line spacing/indents while a caret pickup
-    // carried them — backwards to any user).
-    const { $to } = state.selection
-    const coversWholeParagraph =
-      !empty &&
-      $from.parent.isTextblock && // AllSelection's parent is the doc
-      $from.sameParent($to) &&
-      $from.parentOffset === 0 &&
-      $to.parentOffset === $to.parent.content.size
-    const includesParaMark = empty || !$from.sameParent($to) || coversWholeParagraph
-    const marks = picked
-      .filter((m) => PAINTER_MARK_TYPES.includes(m.type.name) && m.type.name !== 'docTextStyle')
-      .map((m) => ({ type: m.type.name, attrs: { ...m.attrs } as Record<string, unknown> }))
-    const tsMark = picked.find((m) => m.type.name === 'docTextStyle')
-    const ts: Record<string, unknown> = { ...(tsMark?.attrs ?? {}) }
-    // raw rPr pass-through belongs to the source run; stamping it on foreign
-    // runs would smuggle unmodeled properties across the document
-    delete ts.rawRPr
-    if (!includesParaMark) {
-      // Char-only brush: resolve the EFFECTIVE character formatting (direct
-      // marks → character style → paragraph style → docDefaults) and record it
-      // as direct formatting, so the brush reproduces what the source LOOKS
-      // like even when that look comes from a style. Without this, picking up
-      // plain body text (no marks at all) and brushing heading-styled text
-      // changes nothing. When the block travels (¶ pickup) it carries the
-      // style itself, so no resolved values are stamped there.
-      const styleDisplayOf = (id: unknown) =>
-        typeof id === 'string' && id ? styles?.get(id)?.display : undefined
-      const charStyle = styleDisplayOf(tsMark?.attrs.styleId)
-      const paraStyle = styleDisplayOf($from.parent.attrs.styleId)
-      for (const t of ['bold', 'italic', 'underline', 'strike'] as const) {
-        const styleFlag =
-          charStyle?.[t] ??
-          paraStyle?.[t] ??
-          (t === 'bold' ? docDefaults?.bold : t === 'italic' ? docDefaults?.italic : undefined)
-        if (styleFlag && !picked.some((m) => m.type.name === t)) marks.push({ type: t, attrs: {} })
-      }
-      ts.sizeHalfPoints ??=
-        charStyle?.sizeHalfPoints ??
-        paraStyle?.sizeHalfPoints ??
-        docDefaults?.sizeHalfPoints ??
-        null
-      ts.color ??= charStyle?.color ?? paraStyle?.color ?? docDefaults?.color ?? null
-      ts.fontAscii ??=
-        charStyle?.fontAscii ?? paraStyle?.fontAscii ?? docDefaults?.asciiFont ?? null
-      if (ts.font == null) {
-        // an empty-EA-theme-slot backfill face is not a document font choice — don't stamp it
-        if (charStyle?.font && !charStyle.eaSlotEmpty) ts.font = charStyle.font
-        else if (paraStyle?.font && !paraStyle.eaSlotEmpty) ts.font = paraStyle.font
-        else if (docDefaults?.eastAsiaFont && !docDefaults.eaSlotEmpty)
-          ts.font = docDefaults.eastAsiaFont
-      }
-      ts.csFont ??= charStyle?.csFont ?? paraStyle?.csFont ?? null
-      ts.charSpacingTwips ??= charStyle?.charSpacingTwips ?? paraStyle?.charSpacingTwips ?? null
-    }
-    if (Object.values(ts).some((v) => v != null)) marks.push({ type: 'docTextStyle', attrs: ts })
-    const para = $from.parent
-    let block: PainterFormat['block'] = null
-    const extra = PAINTER_BLOCK_EXTRA[para.type.name]
-    if (includesParaMark && extra) {
-      const attrs: Record<string, unknown> = {}
-      for (const k of [...PAINTER_PARA_KEYS, ...extra]) attrs[k] = para.attrs[k]
-      block = { type: para.type.name, attrs }
-    }
-    return { marks, block }
+    return pickUpPainterFormat(editor, { styles, docDefaults })
   }
   const pickUpRef = useRef(pickUpFormat)
   pickUpRef.current = pickUpFormat
@@ -1696,16 +1604,16 @@ function RibbonInner({
     else armPainter(true)
   }
 
-  // Word's copy / paste formatting chords: ⌥⌘C (and ⇧⌘C) / ⌥⌘V on the Mac,
-  // Ctrl+Shift+C / Ctrl+Alt+Shift+V elsewhere, where Ctrl+Shift+V is the
-  // paste-and-match-style menu accelerator. Paste targets the selection, or
-  // the word at the caret.
+  // Word's copy / paste formatting chords: Option+Cmd+C (and Shift+Cmd+C) / Option+Cmd+V
+  // on Mac; Ctrl+Shift+C / Ctrl+Shift+V on Windows/Linux (Paste & Match Style is on
+  // Ctrl+Alt+Shift+V). Paste targets the selection, or the word at the caret.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey)) return
       const one = e.shiftKey !== e.altKey
       const copy = e.code === 'KeyC' && (IS_MAC ? one : e.shiftKey && !e.altKey)
-      const paste = e.code === 'KeyV' && e.altKey && e.shiftKey !== IS_MAC
+      const paste =
+        e.code === 'KeyV' && (IS_MAC ? e.altKey && !e.shiftKey : e.shiftKey && !e.altKey)
       if (!copy && !paste) return
       const el = document.activeElement
       if (el && el !== document.body && !el.closest('.ProseMirror')) return

@@ -84,6 +84,14 @@ import {
 } from './table-design-actions'
 import { outlineSummarySettings, setOutlineSummary } from './outline-actions'
 import { handleVisualCommand, type VisualArrangeContext } from './visual-arrange-actions'
+import {
+  buildAutoSumFormulaDraft,
+  detectAutoSumRange,
+  isCellEmptyForAutoSum,
+  openCellEditorWithDraft,
+  resolveCopyAboveText,
+} from './autosum-copy-above'
+import { sharedFormulaResolverFor } from './shared-formula-journal'
 import { dedupeRows } from './dedupe'
 import { runStreamedErrorCheck } from './error-checking'
 import {
@@ -1954,13 +1962,47 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       }
       case 'autofn': {
         if (!worksheet) return
-        if (range.getHeight() < 2) {
+        const startRow = range.getRow()
+        const startColumn = range.getColumn()
+        const height = range.getHeight()
+        const width = range.getWidth()
+        const coreSheet = worksheet.getSheet()
+        // Single-cell Excel AutoSum: when invoked on an empty single cell,
+        // auto-detect the contiguous numeric block immediately above (else
+        // immediately to the left) and open edit mode with the range argument
+        // highlighted for visual confirmation before pressing Enter.
+        if (height === 1 && width === 1) {
+          const activeCellData = coreSheet.getCell(startRow, startColumn)
+          if (isCellEmptyForAutoSum(activeCellData)) {
+            const detected = detectAutoSumRange(startRow, startColumn, (r, c) =>
+              coreSheet.getCell(r, c),
+            )
+            const draft = buildAutoSumFormulaDraft(argument, detected)
+            if (openCellEditorWithDraft(runtime, draft.text, draft.selectStart, draft.selectEnd)) {
+              return
+            }
+            if (detected) {
+              worksheet.getRange(startRow, startColumn).setFormula(draft.text)
+              ctx.setMessage(t('appAutofnInserted', { fn: argument }))
+              return
+            }
+          }
           ctx.setMessage(t('appAutofnSelectCells', { fn: argument }))
           return
         }
-        const startRow = range.getRow()
-        const startColumn = range.getColumn()
-        const lastRow = startRow + range.getHeight() - 1
+        // Single-row horizontal multi-cell selection: place =FN(rowRange) in the
+        // cell immediately to the right of the selection, like Excel.
+        if (height === 1 && width >= 2) {
+          const lastCol = startColumn + width - 1
+          const leftRef = `${columnLabel(startColumn)}${startRow + 1}`
+          const rightRef = `${columnLabel(lastCol)}${startRow + 1}`
+          worksheet
+            .getRange(startRow, lastCol + 1)
+            .setFormula(`=${argument}(${leftRef}:${rightRef})`)
+          ctx.setMessage(t('appAutofnInserted', { fn: argument }))
+          return
+        }
+        const lastRow = startRow + height - 1
         // Same protection as manual edits: never write into a row whose
         // original content has not streamed in yet (see BeforeSheetEditStart).
         const state = ctx.lazyWorkbookRef.current
@@ -1976,7 +2018,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
             return
           }
         }
-        for (let column = startColumn; column < startColumn + range.getWidth(); column += 1) {
+        for (let column = startColumn; column < startColumn + width; column += 1) {
           const letter = columnLabel(column)
           worksheet
             .getRange(lastRow + 1, column)
@@ -2032,21 +2074,31 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         return
       }
       case 'copy-above': {
-        // Excel's Ctrl+' / Ctrl+Shift+": the cell above's formula text verbatim
-        // (no reference shift) or its value only, into the ACTIVE cell.
+        // Excel's Ctrl+' / Ctrl+Shift+": copy the cell above's formula text
+        // verbatim (resolving shared-formula `si` followers, no reference shift)
+        // or its evaluated value, entering edit mode on the ACTIVE cell so the
+        // user can adjust or press Enter immediately.
         if (!worksheet) return
         const active = runtime.univerAPI.getActiveWorkbook()?.getActiveCell()
         const row = active?.getRow() ?? range.getRow()
         const column = active?.getColumn() ?? range.getColumn()
         if (row <= 0) return
-        const above = worksheet.getRange(row - 1, column).getCellData()
+        const coreSheet = worksheet.getSheet()
+        const aboveRaw = coreSheet.getCellRaw(row - 1, column)
+        const aboveShown = coreSheet.getCell(row - 1, column)
+        const resolveShared = sharedFormulaResolverFor(runtime, worksheet.getSheetId())
+        const mode = argument === 'formula' ? 'formula' : 'value'
+        const text = resolveCopyAboveText(aboveRaw, aboveShown, mode, (si) =>
+          resolveShared(row - 1, column, si),
+        )
+        if (text === null) return
+        if (openCellEditorWithDraft(runtime, text, text.length, text.length)) return
+        // Headless fallback if editor cannot open in a non-DOM context.
         const target = worksheet.getRange(row, column)
-        if (argument === 'formula') {
-          const formula = above?.f
-          if (typeof formula === 'string' && formula.length > 0) target.setValue({ f: formula })
-          else if (above?.v !== undefined && above.v !== null) target.setValue(above.v)
-        } else if (above?.v !== undefined && above.v !== null) {
-          target.setValue(above.v)
+        if (mode === 'formula' && text.startsWith('=')) {
+          target.setValue({ f: text })
+        } else {
+          target.setValue(text)
         }
         return
       }

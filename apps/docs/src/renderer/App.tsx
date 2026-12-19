@@ -64,7 +64,7 @@ import {
   useAutoSavePref,
   isCommandKey,
 } from '@genoffice/ui'
-import { commentAnchors, commentIdsAt } from './editor/comments'
+import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
   PAGE_FIELD_INSTR,
@@ -559,6 +559,8 @@ import { StyleArea } from './components/StyleArea'
 import { useStyleAreaTwips } from './use-measurement'
 import type { MergePrompt } from './mail-merge/template'
 import { SelectionPane } from './components/SelectionPane'
+import { ThesaurusPane } from './components/ThesaurusPane'
+import { matchCase } from './thesaurus-offline'
 import { ZoteroLibraryPane } from './components/ZoteroLibraryPane'
 import { ZoteroQuickCite } from './components/ZoteroQuickCite'
 import { CitationsPane } from './components/CitationsPane'
@@ -1714,6 +1716,7 @@ export function App() {
   const [showStylesPane, setShowStylesPane] = useState(false)
   const [showSelectionPane, setShowSelectionPane] = useState(false)
   const [showCitationsPane, setShowCitationsPane] = useState(false)
+  const [thesaurusQuery, setThesaurusQuery] = useState<{ word: string; nonce: number } | null>(null)
   const [commentFocus, setCommentFocus] = useState<{
     id: string
     nonce: number
@@ -8550,7 +8553,16 @@ export function App() {
         e.preventDefault()
         setShowFontDialog(true)
       }
-      if (isCommandKey(e) && e.altKey && e.code === 'KeyM' && doc && canEdit) {
+      // Paragraph dialog: Option+Cmd+M on Mac (Windows Word uses Ctrl+Alt+M for New Comment)
+      if (
+        IS_MAC &&
+        isCommandKey(e) &&
+        e.altKey &&
+        !e.shiftKey &&
+        e.code === 'KeyM' &&
+        doc &&
+        canEdit
+      ) {
         e.preventDefault()
         setShowParaDialog(true)
       }
@@ -8565,13 +8577,23 @@ export function App() {
         e.preventDefault()
         setShowLinkModal(true)
       }
+      const plainF9 = e.key === 'F9' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
       const updateKey =
-        e.key === 'F9' || (IS_MAC && e.metaKey && e.altKey && e.shiftKey && e.code === 'KeyU')
-      if (e.key === 'F9' && e.altKey && doc && editor) {
+        plainF9 ||
+        (IS_MAC && e.metaKey && e.altKey && e.shiftKey && !e.ctrlKey && e.code === 'KeyU')
+      if (e.key === 'F9' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && doc && editor) {
         e.preventDefault()
         toggleAllFieldCodes(editor.view)
-      } else if (IS_MAC && e.key === 'F9' && e.shiftKey && doc && editor) {
-        // Word for Mac's ⇧F9: the code of the field the caret is in
+      } else if (
+        e.key === 'F9' &&
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        doc &&
+        editor
+      ) {
+        // Word's Shift+F9: toggle the code of the field the caret is in
         e.preventDefault()
         const target = focusedEditor() ?? editor
         const { state, view } = target
@@ -8610,15 +8632,15 @@ export function App() {
         e.preventDefault()
         runCommand('line-spacing', String(SPACING_KEYS[e.code]))
       }
-      // Paragraph styles ⌥⌘0 Normal / ⌥⌘1..3 headings; Word for Mac's ⇧⌘N is Normal as well
-      // (off the Mac Ctrl+Shift+N is New Window)
+      // Paragraph styles: Option+Cmd+0 / Shift+Cmd+N Normal and Option+Cmd+1..3 headings on Mac;
+      // Ctrl+Shift+N Normal and Ctrl+Alt+1..3 headings on Windows/Linux (Ctrl+Alt+0 is Zoom 100%)
       const STYLE_KEYS: Record<string, 'p' | 'h1' | 'h2' | 'h3'> = {
-        Digit0: 'p',
+        ...(IS_MAC ? { Digit0: 'p' } : {}),
         Digit1: 'h1',
         Digit2: 'h2',
         Digit3: 'h3',
       }
-      const normalKey = IS_MAC && e.metaKey && e.shiftKey && !e.altKey && !e.ctrlKey
+      const normalKey = isCommandKey(e) && e.shiftKey && !e.altKey
       if (normalKey && e.code === 'KeyN' && editor && canEdit) {
         e.preventDefault()
         if (!getActiveSubEditor()) applyParagraphStyle(editor, 'p', ribbonStylesRef.current)
@@ -8653,9 +8675,8 @@ export function App() {
         e.preventDefault()
         ribbonActionsRef.current.nudgeFontSize?.(e.code === 'BracketRight' ? 1 : -1)
       }
-      // Superscript / subscript: ⇧⌘= / ⇧⌘- as in Word for Mac, where ⌘. is Cancel
-      // and ⌘, Preferences. Off the Mac, where Ctrl+Shift+- is the non-breaking
-      // hyphen, the unshifted pair is on Ctrl+. / Ctrl+,
+      // Superscript / subscript: Shift+Cmd+= / Shift+Cmd+- on Mac (Word for Mac);
+      // Ctrl+Shift+= (and Ctrl+.) / Ctrl+= (and Ctrl+,) on Windows/Linux (Word for Windows)
       const vertAlign = e.shiftKey
         ? e.code === 'Equal'
           ? 'superscript'
@@ -8664,17 +8685,25 @@ export function App() {
             : null
         : IS_MAC
           ? null
-          : e.code === 'Period'
-            ? 'superscript'
-            : e.code === 'Comma'
-              ? 'subscript'
+          : e.code === 'Equal' || e.code === 'Comma'
+            ? 'subscript'
+            : e.code === 'Period'
+              ? 'superscript'
               : null
       if (isCommandKey(e) && !e.altKey && vertAlign && editor && canEdit) {
         e.preventDefault()
         runCommand(vertAlign)
       }
-      // Word's Shift+F3 case ring
-      if (e.shiftKey && e.key === 'F3' && editor && canEdit) {
+      // Word's Shift+F3 case ring (exclude Ctrl/Meta/Alt so Ctrl+Shift+F3 reaches Spike Insert)
+      if (
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key === 'F3' &&
+        editor &&
+        canEdit
+      ) {
         e.preventDefault()
         const target = getActiveSubEditor() ?? editor
         applyCase(target, nextCaseMode(selectionText(target)))
@@ -8723,11 +8752,30 @@ export function App() {
         e.preventDefault()
         runCommand('word-count')
       }
-      // New comment ⌥⌘A (Word for Mac; Windows Word's Ctrl+Alt+M stays on the
-      // Paragraph dialog here)
-      if (isCommandKey(e) && e.altKey && e.code === 'KeyA' && doc && canEdit) {
+      // New comment: Option+Cmd+A on Mac (Word for Mac), Ctrl+Alt+M on Windows (Word for Windows)
+      if (
+        isCommandKey(e) &&
+        e.altKey &&
+        !e.shiftKey &&
+        e.code === (IS_MAC ? 'KeyA' : 'KeyM') &&
+        doc &&
+        canEdit
+      ) {
         e.preventDefault()
         runCommand('insert-comment')
+      }
+      // Zoom shortcuts on Windows/Linux (Ctrl+Alt+= / - / 0), fallback when menu does not intercept
+      if (!IS_MAC && isCommandKey(e) && e.altKey && !e.shiftKey && doc) {
+        if (e.code === 'Equal') {
+          e.preventDefault()
+          runCommand('zoom-in')
+        } else if (e.code === 'Minus') {
+          e.preventDefault()
+          runCommand('zoom-out')
+        } else if (e.code === 'Digit0') {
+          e.preventDefault()
+          runCommand('zoom-100')
+        }
       }
       // Footnote ⌥⌘F, endnote ⌥⌘E on the Mac / Ctrl+Alt+D on Windows. The
       // endnote key is platform-exclusive: ⌥⌘D belongs to the macOS Dock.
@@ -8945,7 +8993,18 @@ export function App() {
     checkSpelling: () => {
       setShowSpelling(true)
     },
-    thesaurus: () => {},
+    thesaurus: () => {
+      const target = getActiveSubEditor() ?? editor
+      const range = target
+        ? target.state.selection.empty
+          ? wordRangeAtCaret(target)
+          : target.state.selection
+        : null
+      const raw =
+        target && range ? target.state.doc.textBetween(range.from, range.to, ' ').trim() : ''
+      const word = raw.length <= 60 && !raw.includes('\n') ? raw : ''
+      setThesaurusQuery({ word, nonce: Date.now() })
+    },
     translate: () => {},
     pickMergeDataSource: () => void pickMergeDataSource(),
     toggleMergePreview: () => setMergePreviewOn((on) => !on),
@@ -11818,10 +11877,7 @@ export function App() {
       data-comment-popup={commentPopup ?? undefined}
     >
       <ToastHost />
-      <ExternalReloadToast
-        reloadedAt={externalReloadedAt}
-        label={lang === 'zh' || lang === 'zh-TW' ? '已自动更新' : 'Auto-updated'}
-      />
+      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
       {docCss && <style data-doc-css="">{docCss}</style>}
       {doc && <style data-doc-css="">{mathDefaultsCss(mathPr)}</style>}
       {revisionAuthorStyle && <style data-rev-authors="">{revisionAuthorStyle}</style>}
@@ -12439,6 +12495,26 @@ export function App() {
             {doc && editor && showSelectionPane && (
               <SelectionPane editor={editor} onClose={() => setShowSelectionPane(false)} />
             )}
+            {doc && editor && thesaurusQuery && (
+              <ThesaurusPane
+                word={thesaurusQuery.word}
+                nonce={thesaurusQuery.nonce}
+                canReplace={formatState.editable}
+                onReplace={(synonym) => {
+                  const target = getActiveSubEditor() ?? editor
+                  const range = target
+                    ? target.state.selection.empty
+                      ? wordRangeAtCaret(target)
+                      : target.state.selection
+                    : null
+                  const original =
+                    target && range ? target.state.doc.textBetween(range.from, range.to, ' ') : ''
+                  const replacement = original ? matchCase(original, synonym) : synonym
+                  runCommand('synonym-replace', replacement)
+                }}
+                onClose={() => setThesaurusQuery(null)}
+              />
+            )}
             {doc && showZoteroLibrary && (
               <ZoteroLibraryPane
                 onCite={citeZoteroItems}
@@ -12612,10 +12688,9 @@ export function App() {
               </button>
               <button
                 className="zoom-value"
-                data-tip={t('ribbonZoom100Tip')}
+                data-tip={t('ribbonZoomDialogTip')}
                 disabled={!doc}
-                onClick={() => setZoom(100)}
-                onDoubleClick={() => setShowZoomDialog(true)}
+                onClick={() => setShowZoomDialog(true)}
               >
                 {Math.round(zoom)}%
               </button>

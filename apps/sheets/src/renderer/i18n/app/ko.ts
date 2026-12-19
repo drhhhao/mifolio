@@ -1659,4 +1659,13 @@ export const ko = {
   appSpellUnavailable: '이 창에서는 맞춤법 검사를 사용할 수 없습니다.',
   appSpellReplaceAll: '모두 "{suggestion}"(으)로 바꾸기',
   appSpellChangedAll: '"{word}"을(를) {count}곳 수정했습니다.',
+
+  appModePoint: '지정',
+  appCtxInsertCutCells: '잘라낸 셀 삽입…',
+  appCtxInsertCopiedCells: '복사한 셀 삽입…',
+  appTabFile: '파일',
+  appFileOpen: '열기…',
+  appFileSave: '저장',
+  appFileExportCsv: 'CSV로 내보내기',
+  appFilePrint: '인쇄…',
 } satisfies Record<keyof typeof zh, string>

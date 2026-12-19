@@ -45,7 +45,6 @@ const BUILTIN_AI_COMMANDS = new Set<CommandId>([
   'toggle-ai',
   'ai-proofread',
   'tools-hide-grammar',
-  'tools-thesaurus',
   'tools-translate-selection',
   'tools-translate-document',
   'tools-translation-language',

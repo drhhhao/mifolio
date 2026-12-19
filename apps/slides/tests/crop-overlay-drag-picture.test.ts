@@ -13,13 +13,18 @@ afterEach(() => {
   mounted = null
 })
 
-function mount(onConfirm: (...args: unknown[]) => void): HTMLElement {
+function mount(
+  onConfirm: (...args: unknown[]) => void,
+  extra: { zoom?: number; matrix?: [number, number, number, number, number, number] } = {},
+): HTMLElement {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   mounted = { root, container }
   flushSync(() =>
-    root.render(createElement(CropOverlay, { box, fullBox: box, onConfirm, onCancel: vi.fn() })),
+    root.render(
+      createElement(CropOverlay, { box, fullBox: box, ...extra, onConfirm, onCancel: vi.fn() }),
+    ),
   )
   return container
 }
@@ -68,5 +73,36 @@ describe('dragging the picture while cropping', () => {
     const [rect, frame] = onConfirm.mock.calls[0] as [Record<string, number>, typeof box]
     expect(rect).toEqual({ l: 0, t: 0, r: -0.25, b: 0 })
     expect(frame).toEqual({ x: 100, y: 50, w: 250, h: 100 })
+  })
+
+  it.each([
+    [0.5, 50, 100],
+    [1.5, 75, 50],
+    [2, 100, 50],
+  ])(
+    'P0-06b: scales crop handle mouse delta by stage zoom=%s (%s screen px -> %s slide px)',
+    (zoom, screenDx, expectedSlideDx) => {
+      const onConfirm = vi.fn()
+      const at = mount(onConfirm, { zoom })
+      const handles = [...at.querySelectorAll('.crop-handle')] as HTMLElement[]
+      const east = handles.find((h) => h.style.left === '296px' && h.style.top === '96px')!
+      mouse(east, 'mousedown', 300, 100)
+      mouse(window, 'mousemove', 300 + screenDx, 100)
+      mouse(window, 'mouseup', 300 + screenDx, 100)
+      enter()
+      const [_rect, frame] = onConfirm.mock.calls[0] as [Record<string, number>, typeof box]
+      expect(frame.w).toBeCloseTo(box.w + expectedSlideDx, 6)
+    },
+  )
+
+  it('P0-06b: scales picture pan delta by stage zoom=2', () => {
+    const onConfirm = vi.fn()
+    const at = mount(onConfirm, { zoom: 2 })
+    const pan = at.querySelector('.crop-pan') as HTMLElement
+    mouse(pan, 'mousedown', 150, 80)
+    mouse(window, 'mousemove', 250, 120)
+    mouse(window, 'mouseup', 250, 120)
+    expect(pan.style.left).toBe('150px')
+    expect(pan.style.top).toBe('70px')
   })
 })

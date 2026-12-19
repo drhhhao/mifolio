@@ -5,7 +5,7 @@
  * paragraph/run structure (each run's format preserved independently) and go through IPC editText.
  */
 import { shiftIndentLevel, tabTypesCharacter } from './indent-level'
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import type { EditCaret } from './action-context'
 import {
   formatAutoNum,
@@ -678,20 +678,22 @@ function fieldAround(node: Node | null, root: HTMLElement): HTMLElement | null {
  * follows turns it into the equation. False when the caret is not in this editor.
  */
 export function placeEquationAtCaret(root: HTMLElement, latex: string): boolean {
-  const sel = window.getSelection()
-  const range = sel?.rangeCount ? sel.getRangeAt(0) : null
-  if (!range || !root.contains(range.startContainer) || fieldAround(range.startContainer, root))
-    return false
-  const unit = document.createElement('span')
-  unit.dataset.equation = latex
-  unit.dataset.latex = latex
-  unit.contentEditable = 'false'
-  unit.textContent = latex
-  range.deleteContents()
-  range.insertNode(unit)
-  range.setStartAfter(unit)
-  range.collapse(true)
-  return true
+  return withEditorUndo(root, () => {
+    const sel = window.getSelection()
+    const range = sel?.rangeCount ? sel.getRangeAt(0) : null
+    if (!range || !root.contains(range.startContainer) || fieldAround(range.startContainer, root))
+      return false
+    const unit = document.createElement('span')
+    unit.dataset.equation = latex
+    unit.dataset.latex = latex
+    unit.contentEditable = 'false'
+    unit.textContent = latex
+    range.deleteContents()
+    range.insertNode(unit)
+    range.setStartAfter(unit)
+    range.collapse(true)
+    return true
+  })
 }
 
 /** Gives the equation of this paragraph and run a new formula; false when it is not in the editor. */
@@ -701,12 +703,14 @@ export function retypeEquation(
   run: number,
   latex: string,
 ): boolean {
-  const unit = root.querySelector<HTMLElement>(
-    `[data-src-para="${para}"] [data-equation][data-src-run="${run}"]`,
-  )
-  if (!unit) return false
-  unit.dataset.latex = latex
-  return true
+  return withEditorUndo(root, () => {
+    const unit = root.querySelector<HTMLElement>(
+      `[data-src-para="${para}"] [data-equation][data-src-run="${run}"]`,
+    )
+    if (!unit) return false
+    unit.dataset.latex = latex
+    return true
+  })
 }
 
 /** The text run nearest an equation in its paragraph: what text typed beside it looks like. */
@@ -959,9 +963,10 @@ export function TextEditOverlay({
   const baseFont = displayFontFamily(firstRun?.fontFamily ?? 'Calibri')
 
   // Initial content: see populateEditorDom; snapshot the initial extraction, unchanged commits go through onCancel
-  // (no empty undo step / no dirty flag — opening to look and clicking away isn't an edit)
+  // (no empty undo step / no dirty flag — opening to look and clicking away isn't an edit).
+  // useLayoutEffect ensures synchronous focus on mount so CJK IME composition lands in the editor.
   const initialRef = useRef<string>('')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const div = ref.current
     if (!div) return
     div.dataset.norm = String(norm) // The ribbon helpers for font size increase/decrease/set take the conversion factor from here
@@ -990,6 +995,7 @@ export function TextEditOverlay({
       sel.removeAllRanges()
       sel.addRange(range)
       if (replaceWith) document.execCommand('insertText', false, replaceWith)
+      initEditorHistory(div)
       return
     }
     if (sel) {
@@ -1021,6 +1027,7 @@ export function TextEditOverlay({
         sel.addRange(range)
       }
     }
+    initEditorHistory(div)
   }, [node, norm, caretPoint, replaceWith, selectAll])
 
   const commit = () => {
@@ -1059,6 +1066,7 @@ export function TextEditOverlay({
     if (!div) return
     const onBeforeInput = (ev: InputEvent) => {
       releaseFragmentsAtEdit(div, ev.getTargetRanges?.() ?? [])
+      if (!ev.isComposing) onEditorBeforeInput(div, ev.inputType)
       if (
         ev.inputType === 'insertText' &&
         ev.data &&
@@ -1069,10 +1077,17 @@ export function TextEditOverlay({
     }
     const onInput = (ev: Event) => {
       releaseFragmentsAtEdit(div)
+      const ie = ev as InputEvent
       // an IME holds its text node until the composition ends
-      if (!(ev as InputEvent).isComposing) adoptTextBesideFields(div)
+      if (!ie.isComposing) {
+        adoptTextBesideFields(div)
+        onEditorInput(div, ie.inputType ?? '')
+      }
     }
-    const onCompositionEnd = () => adoptTextBesideFields(div)
+    const onCompositionEnd = () => {
+      adoptTextBesideFields(div)
+      onEditorInput(div, 'insertCompositionText')
+    }
     div.addEventListener('beforeinput', onBeforeInput)
     div.addEventListener('input', onInput)
     div.addEventListener('compositionend', onCompositionEnd)
@@ -1080,6 +1095,7 @@ export function TextEditOverlay({
       div.removeEventListener('beforeinput', onBeforeInput)
       div.removeEventListener('input', onInput)
       div.removeEventListener('compositionend', onCompositionEnd)
+      cleanupEditorHistory(div)
     }
   }, [])
 
@@ -1199,6 +1215,21 @@ export function TextEditOverlay({
           }
         }}
         onKeyDown={(e) => {
+          const mac = /mac/i.test(navigator.platform)
+          const mod = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
+          if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z') && ref.current) {
+            e.preventDefault()
+            e.stopPropagation()
+            if (e.shiftKey) redoEditor(ref.current)
+            else undoEditor(ref.current)
+            return
+          }
+          if (mod && !e.altKey && !e.shiftKey && (e.key === 'y' || e.key === 'Y') && ref.current) {
+            e.preventDefault()
+            e.stopPropagation()
+            redoEditor(ref.current)
+            return
+          }
           if (e.key === 'Escape' || e.key === 'F2') {
             // Esc / F2 = commit the text and return to shape-selected state (input not lost);
             // when unchanged, commit internally goes through onCancel and produces no history step
@@ -1226,23 +1257,29 @@ export function TextEditOverlay({
             const range = selNow.getRangeAt(0)
             const listBody = node.placeholder === 'body' || node.placeholder === 'obj'
             if (!e.shiftKey && tabTypesCharacter(ref.current, range, listBody)) {
-              document.execCommand('insertText', false, '\t')
-            } else shiftIndentLevel(ref.current, range, e.shiftKey ? -1 : 1)
+              withEditorUndo(ref.current, () => document.execCommand('insertText', false, '\t'))
+            } else {
+              withEditorUndo(ref.current, () =>
+                shiftIndentLevel(ref.current!, range, e.shiftKey ? -1 : 1),
+              )
+            }
           } else if (e.key === 'Enter' && e.shiftKey) {
             // Shift+Enter = in-paragraph soft break (<a:br/>). The default behavior inserts <br>,
             // and execCommand('insertText','\n') splits the div in Chromium — both become paragraph splits,
             // so the only way is manually inserting a "\n" text node via Range (displayed in place as a line break under pre-wrap)
             e.preventDefault()
             const sel = window.getSelection()
-            if (sel && sel.rangeCount) {
-              const range = sel.getRangeAt(0)
-              range.deleteContents()
-              const tn = document.createTextNode('\n')
-              range.insertNode(tn)
-              range.setStartAfter(tn)
-              range.collapse(true)
-              sel.removeAllRanges()
-              sel.addRange(range)
+            if (ref.current && sel && sel.rangeCount) {
+              withEditorUndo(ref.current, () => {
+                const range = sel.getRangeAt(0)
+                range.deleteContents()
+                const tn = document.createTextNode('\n')
+                range.insertNode(tn)
+                range.setStartAfter(tn)
+                range.collapse(true)
+                sel.removeAllRanges()
+                sel.addRange(range)
+              })
             }
           }
         }}
@@ -1693,7 +1730,9 @@ export function editSelectionText(): string {
 /** Types `text` at the saved selection and saves the caret after it, for the next insert. */
 export function insertAtEditSelection(text: string): boolean {
   if (!restoreEditSelection()) return false
-  document.execCommand('insertText', false, text)
+  const root = savedSel?.root
+  if (root) withEditorUndo(root, () => document.execCommand('insertText', false, text))
+  else document.execCommand('insertText', false, text)
   saveEditSelection()
   return true
 }
@@ -1751,16 +1790,20 @@ export function applySelectionLink(target: LinkTargetOp | null): boolean {
   const sel = window.getSelection()
   if (!sel?.rangeCount) return false
   const range = sel.getRangeAt(0)
-  if (range.collapsed) {
-    const a = linkAround(range.startContainer)
-    if (!a) return false
-    range.selectNodeContents(a)
-    sel.removeAllRanges()
-    sel.addRange(range)
+  const root = editorRootOf(range)
+  const apply = () => {
+    if (range.collapsed) {
+      const a = linkAround(range.startContainer)
+      if (!a) return false
+      range.selectNodeContents(a)
+      sel.removeAllRanges()
+      sel.addRange(range)
+    }
+    if (target) document.execCommand('createLink', false, encodeLinkTarget(target))
+    else document.execCommand('unlink')
+    return true
   }
-  if (target) document.execCommand('createLink', false, encodeLinkTarget(target))
-  else document.execCommand('unlink')
-  return true
+  return root ? withEditorUndo(root, apply) : apply()
 }
 
 // ── Withholding a selection from the model ────────────────────────────────
@@ -1826,36 +1869,38 @@ function markRange(range: Range, label: string): boolean {
 function wrapRangeText(range: Range, dress: (span: HTMLElement) => void): HTMLElement[] {
   const root = editorRootOf(range)
   if (!root) return []
-  // Collected before any mutation: splitting a text node invalidates a live walker.
-  const texts: Text[] = []
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const text = n as Text
-    if (!text.data.length) continue
-    if (text === range.startContainer || text === range.endContainer) continue
-    if (range.intersectsNode(text)) texts.push(text)
-  }
-  for (const endpoint of [range.startContainer, range.endContainer]) {
-    if (endpoint instanceof Text && endpoint.data.length && range.intersectsNode(endpoint)) {
-      texts.push(endpoint)
+  return withEditorUndo(root, () => {
+    // Collected before any mutation: splitting a text node invalidates a live walker.
+    const texts: Text[] = []
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n as Text
+      if (!text.data.length) continue
+      if (text === range.startContainer || text === range.endContainer) continue
+      if (range.intersectsNode(text)) texts.push(text)
     }
-  }
-  const spans: HTMLElement[] = []
-  for (const text of texts) {
-    const from = text === range.startContainer ? range.startOffset : 0
-    const to = text === range.endContainer ? range.endOffset : text.data.length
-    if (to <= from) continue
-    // Split the tail off first, then the head: the surviving node is exactly [from, to)
-    if (to < text.data.length) text.splitText(to)
-    let target = text
-    if (from > 0) target = target.splitText(from)
-    const span = document.createElement('span')
-    dress(span)
-    target.parentNode?.insertBefore(span, target)
-    span.appendChild(target)
-    spans.push(span)
-  }
-  return spans
+    for (const endpoint of [range.startContainer, range.endContainer]) {
+      if (endpoint instanceof Text && endpoint.data.length && range.intersectsNode(endpoint)) {
+        texts.push(endpoint)
+      }
+    }
+    const spans: HTMLElement[] = []
+    for (const text of texts) {
+      const from = text === range.startContainer ? range.startOffset : 0
+      const to = text === range.endContainer ? range.endOffset : text.data.length
+      if (to <= from) continue
+      // Split the tail off first, then the head: the surviving node is exactly [from, to)
+      if (to < text.data.length) text.splitText(to)
+      let target = text
+      if (from > 0) target = target.splitText(from)
+      const span = document.createElement('span')
+      dress(span)
+      target.parentNode?.insertBefore(span, target)
+      span.appendChild(target)
+      spans.push(span)
+    }
+    return spans
+  })
 }
 
 const CSS_UNDERLINE: Record<string, string> = {
@@ -2089,73 +2134,75 @@ export function applySelectionRunMarks(marks: RunMarks): boolean {
   const range = sel?.rangeCount ? sel.getRangeAt(0) : null
   const root = range && editorRootOf(range)
   if (!range || !root || range.collapsed) return false
-  const norm = parseFloat(root.dataset.norm ?? '') || 1
-  const release = (span: HTMLElement) => releaseFragment(span.closest('[data-layout-fragment]'))
-  let hit = false
-  const each = (dress: (span: HTMLElement) => void) => {
-    const spans = wrapRangeText(range, dress)
-    if (!spans.length) return
-    spans.forEach(release)
-    hit = true
-    // moving a whole text node into its span collapses the range past it
-    range.setStartBefore(spans[0]!)
-    range.setEndAfter(spans[spans.length - 1]!)
-  }
-  if (marks.cap) each((span) => styleCap(span, marks.cap!))
-  if (marks.letterSpacingPt !== undefined) {
-    each((span) => {
-      span.dataset.spc = String(marks.letterSpacingPt)
-      span.style.letterSpacing = `${(marks.letterSpacingPt! * 96 * norm) / 72}px`
-    })
-  }
-  if (marks.kernPt !== undefined) each((span) => (span.dataset.kern = String(marks.kernPt)))
-  if (marks.baselinePct !== undefined) {
-    const pct = marks.baselinePct
-    const spans: HTMLElement[] = []
-    each((span) => spans.push(span))
-    for (const span of spans) {
-      const before = baselineAround(span.parentElement, root)
-      span.dataset.baseline = String(pct)
-      span.style.verticalAlign = pct > 0 ? 'super' : pct < 0 ? 'sub' : 'baseline'
-      // the size a super/subscript shows at comes from the stylesheet, so it is never read back
-      if (!before !== !pct) span.dataset.scriptShift = pct ? 'down' : 'up'
+  return withEditorUndo(root, () => {
+    const norm = parseFloat(root.dataset.norm ?? '') || 1
+    const release = (span: HTMLElement) => releaseFragment(span.closest('[data-layout-fragment]'))
+    let hit = false
+    const each = (dress: (span: HTMLElement) => void) => {
+      const spans = wrapRangeText(range, dress)
+      if (!spans.length) return
+      spans.forEach(release)
+      hit = true
+      // moving a whole text node into its span collapses the range past it
+      range.setStartBefore(spans[0]!)
+      range.setEndAfter(spans[spans.length - 1]!)
     }
-  }
-  if (marks.underlineStyle !== undefined || marks.underlineColor !== undefined) {
-    each((span) => {
-      if (marks.underlineStyle !== undefined) span.style.textDecoration = 'underline'
-      styleUnderline(
-        span,
-        marks.underlineStyle ?? markAround(span.parentElement, 'uStyle', root) ?? 'sng',
-        marks.underlineColor ?? '',
-      )
-      if (marks.underlineStyle !== undefined) span.dataset.uStyle = marks.underlineStyle
-      if (marks.underlineColor !== undefined) span.dataset.uColor = marks.underlineColor
-    })
-  }
-  if (marks.strikeStyle) {
-    each((span) => {
-      span.dataset.strikeStyle = marks.strikeStyle
-      span.style.textDecoration = 'line-through'
-      span.style.textDecorationStyle = marks.strikeStyle === 'dblStrike' ? 'double' : 'solid'
-    })
-  }
-  if (marks.lang || marks.noProof !== undefined) {
-    each((span) => styleProofing(span, marks.lang, marks.noProof))
-  }
-  if (marks.eaFont) {
-    const face = displayFontFamily(marks.eaFont)
-    each((span) => {
-      span.dataset.eaFont = marks.eaFont
-      const text = span.textContent ?? ''
-      if (![...text].some((ch) => isWideChar(ch.codePointAt(0) ?? 0))) return
-      // shown on the whole stretch when it holds East Asian text; never read back as a font change
-      span.style.fontFamily = face
-      span.dataset.shownFace = firstFontFamily(face)
-    })
-  }
-  if (hit) saveEditSelection()
-  return hit
+    if (marks.cap) each((span) => styleCap(span, marks.cap!))
+    if (marks.letterSpacingPt !== undefined) {
+      each((span) => {
+        span.dataset.spc = String(marks.letterSpacingPt)
+        span.style.letterSpacing = `${(marks.letterSpacingPt! * 96 * norm) / 72}px`
+      })
+    }
+    if (marks.kernPt !== undefined) each((span) => (span.dataset.kern = String(marks.kernPt)))
+    if (marks.baselinePct !== undefined) {
+      const pct = marks.baselinePct
+      const spans: HTMLElement[] = []
+      each((span) => spans.push(span))
+      for (const span of spans) {
+        const before = baselineAround(span.parentElement, root)
+        span.dataset.baseline = String(pct)
+        span.style.verticalAlign = pct > 0 ? 'super' : pct < 0 ? 'sub' : 'baseline'
+        // the size a super/subscript shows at comes from the stylesheet, so it is never read back
+        if (!before !== !pct) span.dataset.scriptShift = pct ? 'down' : 'up'
+      }
+    }
+    if (marks.underlineStyle !== undefined || marks.underlineColor !== undefined) {
+      each((span) => {
+        if (marks.underlineStyle !== undefined) span.style.textDecoration = 'underline'
+        styleUnderline(
+          span,
+          marks.underlineStyle ?? markAround(span.parentElement, 'uStyle', root) ?? 'sng',
+          marks.underlineColor ?? '',
+        )
+        if (marks.underlineStyle !== undefined) span.dataset.uStyle = marks.underlineStyle
+        if (marks.underlineColor !== undefined) span.dataset.uColor = marks.underlineColor
+      })
+    }
+    if (marks.strikeStyle) {
+      each((span) => {
+        span.dataset.strikeStyle = marks.strikeStyle
+        span.style.textDecoration = 'line-through'
+        span.style.textDecorationStyle = marks.strikeStyle === 'dblStrike' ? 'double' : 'solid'
+      })
+    }
+    if (marks.lang || marks.noProof !== undefined) {
+      each((span) => styleProofing(span, marks.lang, marks.noProof))
+    }
+    if (marks.eaFont) {
+      const face = displayFontFamily(marks.eaFont)
+      each((span) => {
+        span.dataset.eaFont = marks.eaFont
+        const text = span.textContent ?? ''
+        if (![...text].some((ch) => isWideChar(ch.codePointAt(0) ?? 0))) return
+        // shown on the whole stretch when it holds East Asian text; never read back as a font change
+        span.style.fontFamily = face
+        span.dataset.shownFace = firstFontFamily(face)
+      })
+    }
+    if (hit) saveEditSelection()
+    return hit
+  })
 }
 
 /** Tag the selection, just recoloured by foreColor, with the theme colour it was picked as. */
@@ -2180,25 +2227,27 @@ export function markSelectionColorScheme(hex: string, theme: ThemeColorPick): vo
 function unmarkRange(range: Range): boolean {
   const root = editorRootOf(range)
   if (!root) return false
-  const marked = Array.from(root.querySelectorAll<HTMLElement>('[data-redact]'))
-  let hit = false
-  for (const el of marked) {
-    if (!range.intersectsNode(el)) continue
-    hit = true
-    if (el.dataset.runContainer === 'true') {
-      delete el.dataset.redact
-      const rest = (el.style.textDecoration || '')
-        .split(/\s+/)
-        .filter((token) => token && token !== 'underline')
-      el.style.textDecoration = rest.join(' ')
-      continue
+  return withEditorUndo(root, () => {
+    const marked = Array.from(root.querySelectorAll<HTMLElement>('[data-redact]'))
+    let hit = false
+    for (const el of marked) {
+      if (!range.intersectsNode(el)) continue
+      hit = true
+      if (el.dataset.runContainer === 'true') {
+        delete el.dataset.redact
+        const rest = (el.style.textDecoration || '')
+          .split(/\s+/)
+          .filter((token) => token && token !== 'underline')
+        el.style.textDecoration = rest.join(' ')
+        continue
+      }
+      const parent = el.parentNode
+      if (!parent) continue
+      while (el.firstChild) parent.insertBefore(el.firstChild, el)
+      parent.removeChild(el)
     }
-    const parent = el.parentNode
-    if (!parent) continue
-    while (el.firstChild) parent.insertBefore(el.firstChild, el)
-    parent.removeChild(el)
-  }
-  return hit
+    return hit
+  })
 }
 
 /**
@@ -2255,107 +2304,115 @@ export function applySelectionParagraphFormat(patch: {
       el instanceof HTMLElement && el.tagName === 'DIV' && range.intersectsNode(el),
   )
   if (!blocks.length) return false
-  let bullet = patch.bullet
-  if (bullet && bullet !== 'none' && !patch.bulletChar && !patch.numType && !patch.bulletImage) {
-    const cur = blocks[0]!.dataset.bullet ?? blocks[0]!.dataset.hadBullet
-    if (cur === bullet) bullet = 'none'
-  }
-  for (const b of blocks) {
-    if (bullet) {
-      b.dataset.bullet = bullet
-      if (bullet === 'char' && patch.bulletChar) {
-        b.dataset.bulletChar = patch.bulletChar
-        if (patch.bulletFont) b.dataset.bulletFont = patch.bulletFont
-        else delete b.dataset.bulletFont
-      } else if (bullet !== 'char') {
-        delete b.dataset.bulletChar
-        delete b.dataset.bulletFont
-      }
-      if (bullet === 'number') {
+  return withEditorUndo(root, () => {
+    let bullet = patch.bullet
+    if (bullet && bullet !== 'none' && !patch.bulletChar && !patch.numType && !patch.bulletImage) {
+      const cur = blocks[0]!.dataset.bullet ?? blocks[0]!.dataset.hadBullet
+      if (cur === bullet) bullet = 'none'
+    }
+    for (const b of blocks) {
+      if (bullet) {
+        b.dataset.bullet = bullet
+        if (bullet === 'char' && patch.bulletChar) {
+          b.dataset.bulletChar = patch.bulletChar
+          if (patch.bulletFont) b.dataset.bulletFont = patch.bulletFont
+          else delete b.dataset.bulletFont
+        } else if (bullet !== 'char') {
+          delete b.dataset.bulletChar
+          delete b.dataset.bulletFont
+        }
+        if (bullet === 'number') {
+          if (patch.numType) b.dataset.numType = patch.numType
+          if (patch.startAt != null) b.dataset.startAt = String(patch.startAt)
+        } else {
+          delete b.dataset.numType
+          delete b.dataset.startAt
+        }
+        if (bullet === 'blip' && patch.bulletImage) {
+          const { base64, ext } = patch.bulletImage
+          b.dataset.bulletImgSrc = `data:${IMAGE_MIME[ext.toLowerCase()] ?? 'image/png'};base64,${base64}`
+          b.dataset.bulletImgExt = ext
+        } else if (bullet !== 'blip') {
+          delete b.dataset.bulletImgSrc
+          delete b.dataset.bulletImgExt
+        }
+        refreshEditorBullet(b, root)
+      } else if (
+        (patch.numType != null || patch.startAt != null) &&
+        (b.dataset.bullet ?? b.dataset.hadBullet) === 'number'
+      ) {
+        // Standalone scheme / start number: only numbered paragraphs, committed as a number mark
+        b.dataset.bullet = 'number'
         if (patch.numType) b.dataset.numType = patch.numType
         if (patch.startAt != null) b.dataset.startAt = String(patch.startAt)
-      } else {
-        delete b.dataset.numType
-        delete b.dataset.startAt
+        refreshEditorBullet(b, root)
       }
-      if (bullet === 'blip' && patch.bulletImage) {
-        const { base64, ext } = patch.bulletImage
-        b.dataset.bulletImgSrc = `data:${IMAGE_MIME[ext.toLowerCase()] ?? 'image/png'};base64,${base64}`
-        b.dataset.bulletImgExt = ext
-      } else if (bullet !== 'blip') {
-        delete b.dataset.bulletImgSrc
-        delete b.dataset.bulletImgExt
+      if (patch.lineSpacingPct != null) {
+        b.dataset.lineSpacingPct = String(patch.lineSpacingPct)
+        // Rough live preview; the canvas re-lays out with the real metrics on commit
+        b.style.lineHeight = String(patch.lineSpacingPct / 100)
       }
-      refreshEditorBullet(b, root)
-    } else if (
-      (patch.numType != null || patch.startAt != null) &&
-      (b.dataset.bullet ?? b.dataset.hadBullet) === 'number'
-    ) {
-      // Standalone scheme / start number: only numbered paragraphs, committed as a number mark
-      b.dataset.bullet = 'number'
-      if (patch.numType) b.dataset.numType = patch.numType
-      if (patch.startAt != null) b.dataset.startAt = String(patch.startAt)
-      refreshEditorBullet(b, root)
+      if (patch.lineSpacingPt != null) {
+        b.dataset.lineSpacingPt = String(patch.lineSpacingPt)
+        delete b.dataset.lineSpacingPct
+      } else if (patch.lineSpacingPct != null) delete b.dataset.lineSpacingPt
+      // indentation shows on the canvas once the edit is committed
+      if (patch.marLEmu != null) b.dataset.marLEmu = String(patch.marLEmu)
+      if (patch.indentEmu != null) b.dataset.indentEmu = String(patch.indentEmu)
+      if (patch.spaceBeforePt != null) b.dataset.spaceBeforePt = String(patch.spaceBeforePt)
+      if (patch.spaceAfterPt != null) b.dataset.spaceAfterPt = String(patch.spaceAfterPt)
+      if (patch.rtl != null) {
+        b.dataset.rtl = patch.rtl ? '1' : '0'
+        b.dir = patch.rtl ? 'rtl' : 'ltr' // live preview; the canvas re-lays out on commit
+      }
     }
-    if (patch.lineSpacingPct != null) {
-      b.dataset.lineSpacingPct = String(patch.lineSpacingPct)
-      // Rough live preview; the canvas re-lays out with the real metrics on commit
-      b.style.lineHeight = String(patch.lineSpacingPct / 100)
-    }
-    if (patch.lineSpacingPt != null) {
-      b.dataset.lineSpacingPt = String(patch.lineSpacingPt)
-      delete b.dataset.lineSpacingPct
-    } else if (patch.lineSpacingPct != null) delete b.dataset.lineSpacingPt
-    // indentation shows on the canvas once the edit is committed
-    if (patch.marLEmu != null) b.dataset.marLEmu = String(patch.marLEmu)
-    if (patch.indentEmu != null) b.dataset.indentEmu = String(patch.indentEmu)
-    if (patch.spaceBeforePt != null) b.dataset.spaceBeforePt = String(patch.spaceBeforePt)
-    if (patch.spaceAfterPt != null) b.dataset.spaceAfterPt = String(patch.spaceAfterPt)
-    if (patch.rtl != null) {
-      b.dataset.rtl = patch.rtl ? '1' : '0'
-      b.dir = patch.rtl ? 'rtl' : 'ltr' // live preview; the canvas re-lays out on commit
-    }
-  }
-  const touched = new Set(blocks)
-  // Start at belongs to the list, not the paragraph: PowerPoint stamps it on every consecutive
-  // numbered paragraph of the scheme (the layout counter restarts on a differing startAt), so a
-  // caret or partial selection extends it over the surrounding run
-  if (patch.startAt != null) {
-    const isNum = (el: Element | null): el is HTMLElement =>
-      el instanceof HTMLElement &&
-      el.tagName === 'DIV' &&
-      (el.dataset.bullet ?? el.dataset.hadBullet) === 'number'
-    const schemeOf = (el: HTMLElement) =>
-      el.dataset.numType ?? el.dataset.hadNumType ?? 'arabicPeriod'
-    const seeds = blocks.filter(isNum)
-    if (seeds.length) {
-      const scheme = schemeOf(seeds[0]!)
-      const extend = (from: HTMLElement, dir: 'previousElementSibling' | 'nextElementSibling') => {
-        for (let el = from[dir]; isNum(el) && schemeOf(el) === scheme; el = el[dir]) {
-          if (touched.has(el)) continue
-          el.dataset.bullet = 'number'
-          el.dataset.startAt = String(patch.startAt)
-          touched.add(el)
-          refreshEditorBullet(el, root)
+    const touched = new Set(blocks)
+    // Start at belongs to the list, not the paragraph: PowerPoint stamps it on every consecutive
+    // numbered paragraph of the scheme (the layout counter restarts on a differing startAt), so a
+    // caret or partial selection extends it over the surrounding run
+    if (patch.startAt != null) {
+      const isNum = (el: Element | null): el is HTMLElement =>
+        el instanceof HTMLElement &&
+        el.tagName === 'DIV' &&
+        (el.dataset.bullet ?? el.dataset.hadBullet) === 'number'
+      const schemeOf = (el: HTMLElement) =>
+        el.dataset.numType ?? el.dataset.hadNumType ?? 'arabicPeriod'
+      const seeds = blocks.filter(isNum)
+      if (seeds.length) {
+        const scheme = schemeOf(seeds[0]!)
+        const extend = (
+          from: HTMLElement,
+          dir: 'previousElementSibling' | 'nextElementSibling',
+        ) => {
+          for (let el = from[dir]; isNum(el) && schemeOf(el) === scheme; el = el[dir]) {
+            if (touched.has(el)) continue
+            el.dataset.bullet = 'number'
+            el.dataset.startAt = String(patch.startAt)
+            touched.add(el)
+            refreshEditorBullet(el, root)
+          }
         }
+        extend(seeds[0]!, 'previousElementSibling')
+        extend(seeds[seeds.length - 1]!, 'nextElementSibling')
+        // Each preview counts from the run's first sibling, which the walk may have just stamped
+        for (const el of touched) if (isNum(el)) refreshEditorBullet(el, root)
       }
-      extend(seeds[0]!, 'previousElementSibling')
-      extend(seeds[seeds.length - 1]!, 'nextElementSibling')
-      // Each preview counts from the run's first sibling, which the walk may have just stamped
-      for (const el of touched) if (isNum(el)) refreshEditorBullet(el, root)
     }
-  }
-  // Numbers count from earlier siblings, so a kind/scheme/start change re-numbers the
-  // numbered paragraphs below the selection too — only those that already preview a
-  // ::before (mirrored RTL / vertical paragraphs never got one and must not gain a margin)
-  if (bullet || patch.numType != null || patch.startAt != null) {
-    for (const el of Array.from(root.children)) {
-      if (!(el instanceof HTMLElement) || el.tagName !== 'DIV' || touched.has(el)) continue
-      if ((el.dataset.bullet ?? el.dataset.hadBullet) === 'number' && el.dataset.bulletText != null)
-        refreshEditorBullet(el, root)
+    // Numbers count from earlier siblings, so a kind/scheme/start change re-numbers the
+    // numbered paragraphs below the selection too — only those that already preview a
+    // ::before (mirrored RTL / vertical paragraphs never got one and must not gain a margin)
+    if (bullet || patch.numType != null || patch.startAt != null) {
+      for (const el of Array.from(root.children)) {
+        if (!(el instanceof HTMLElement) || el.tagName !== 'DIV' || touched.has(el)) continue
+        if (
+          (el.dataset.bullet ?? el.dataset.hadBullet) === 'number' &&
+          el.dataset.bulletText != null
+        )
+          refreshEditorBullet(el, root)
+      }
     }
-  }
-  return true
+    return true
+  })
 }
 
 /** Effective base direction at the editing selection, read from the overlay DOM (computed
@@ -2453,55 +2510,57 @@ export function liveAlign(): 'left' | 'center' | 'right' | 'justify' | null | un
 export function resizeSelectionFont(dir: 1 | -1, mode: FontSizeStep['mode'] = 'ladder'): void {
   const root = document.activeElement
   if (!(root instanceof HTMLElement) || !root.isContentEditable) return
-  const norm = parseFloat(root.dataset.norm ?? '') || 1
-  // When the selection exactly covers a sized span (our own product from the
-  // previous click), execCommand replaces that span with the <font> wrapper —
-  // the current size is gone before we can read it, and the parent computed
-  // style still holds the pre-step size, so every further click would restep
-  // from the same base. Snapshot each selected text node's size first: the
-  // wrap moves text nodes intact, so they key the snapshot across the reflow.
-  const selRange = (() => {
-    const sel = window.getSelection()
-    return sel && sel.rangeCount ? sel.getRangeAt(0) : null
-  })()
-  const preSizes = new Map<Node, number>()
-  if (selRange) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-    while (walker.nextNode()) {
-      const node = walker.currentNode
-      if (!selRange.intersectsNode(node) || !node.parentElement) continue
-      const px = parseFloat(window.getComputedStyle(node.parentElement).fontSize)
-      if (Number.isFinite(px)) preSizes.set(node, px)
-    }
-  }
-  document.execCommand('styleWithCSS', false, 'false')
-  document.execCommand('fontSize', false, '7')
-  const spans: HTMLElement[] = []
-  root.querySelectorAll('font[size="7"]').forEach((f) => {
-    const font = f as HTMLElement
-    let basePx: number | undefined
-    const walker = document.createTreeWalker(font, NodeFilter.SHOW_TEXT)
-    while (walker.nextNode()) {
-      const snap = preSizes.get(walker.currentNode)
-      if (snap !== undefined) {
-        basePx = snap
-        break
+  withEditorUndo(root, () => {
+    const norm = parseFloat(root.dataset.norm ?? '') || 1
+    // When the selection exactly covers a sized span (our own product from the
+    // previous click), execCommand replaces that span with the <font> wrapper —
+    // the current size is gone before we can read it, and the parent computed
+    // style still holds the pre-step size, so every further click would restep
+    // from the same base. Snapshot each selected text node's size first: the
+    // wrap moves text nodes intact, so they key the snapshot across the reflow.
+    const selRange = (() => {
+      const sel = window.getSelection()
+      return sel && sel.rangeCount ? sel.getRangeAt(0) : null
+    })()
+    const preSizes = new Map<Node, number>()
+    if (selRange) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        if (!selRange.intersectsNode(node) || !node.parentElement) continue
+        const px = parseFloat(window.getComputedStyle(node.parentElement).fontSize)
+        if (Number.isFinite(px)) preSizes.set(node, px)
       }
     }
-    basePx ??=
-      parseFloat(window.getComputedStyle(font.parentElement ?? root).fontSize) ||
-      (DEFAULT_FONT_SIZE_PT * 96) / 72
-    const pt = applyFontSizeStep(pxToPt(basePx, norm), { dir, mode })
-    const span = document.createElement('span')
-    span.style.fontSize = `${(pt * 96 * norm) / 72}px`
-    while (font.firstChild) span.appendChild(font.firstChild)
-    font.replaceWith(span)
-    // The resized text's canvas-measured advances are stale: free the enclosing/contained fragments
-    releaseFragment(span.closest('[data-layout-fragment]'))
-    span.querySelectorAll<HTMLElement>('[data-layout-fragment]').forEach(releaseFragment)
-    spans.push(span)
+    document.execCommand('styleWithCSS', false, 'false')
+    document.execCommand('fontSize', false, '7')
+    const spans: HTMLElement[] = []
+    root.querySelectorAll('font[size="7"]').forEach((f) => {
+      const font = f as HTMLElement
+      let basePx: number | undefined
+      const walker = document.createTreeWalker(font, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        const snap = preSizes.get(walker.currentNode)
+        if (snap !== undefined) {
+          basePx = snap
+          break
+        }
+      }
+      basePx ??=
+        parseFloat(window.getComputedStyle(font.parentElement ?? root).fontSize) ||
+        (DEFAULT_FONT_SIZE_PT * 96) / 72
+      const pt = applyFontSizeStep(pxToPt(basePx, norm), { dir, mode })
+      const span = document.createElement('span')
+      span.style.fontSize = `${(pt * 96 * norm) / 72}px`
+      while (font.firstChild) span.appendChild(font.firstChild)
+      font.replaceWith(span)
+      // The resized text's canvas-measured advances are stale: free the enclosing/contained fragments
+      releaseFragment(span.closest('[data-layout-fragment]'))
+      span.querySelectorAll<HTMLElement>('[data-layout-fragment]').forEach(releaseFragment)
+      spans.push(span)
+    })
+    reselectSpans(spans)
   })
-  reselectSpans(spans)
 }
 
 /** replaceWith kills the live selection — re-select the new spans so the highlight and repeated grow/shrink clicks survive */
@@ -2530,19 +2589,21 @@ export function firstFontFamily(cssList: string): string {
 export function applySelectionFontFamily(family: string): void {
   const root = document.activeElement
   if (!(root instanceof HTMLElement) || !root.isContentEditable) return
-  document.execCommand('styleWithCSS', false, 'true')
-  document.execCommand('fontName', false, family)
-  // Handle both products: <font face="…"> (path where styleWithCSS doesn't apply) and span style
-  root.querySelectorAll('font[face]').forEach((f) => {
-    const font = f as HTMLElement
-    const span = document.createElement('span')
-    span.style.fontFamily = displayFontFamily(font.getAttribute('face') || family)
-    while (font.firstChild) span.appendChild(font.firstChild)
-    font.replaceWith(span)
-  })
-  root.querySelectorAll('span').forEach((s) => {
-    if (s.style.fontFamily && firstFontFamily(s.style.fontFamily) === family)
-      s.style.fontFamily = displayFontFamily(family)
+  withEditorUndo(root, () => {
+    document.execCommand('styleWithCSS', false, 'true')
+    document.execCommand('fontName', false, family)
+    // Handle both products: <font face="…"> (path where styleWithCSS doesn't apply) and span style
+    root.querySelectorAll('font[face]').forEach((f) => {
+      const font = f as HTMLElement
+      const span = document.createElement('span')
+      span.style.fontFamily = displayFontFamily(font.getAttribute('face') || family)
+      while (font.firstChild) span.appendChild(font.firstChild)
+      font.replaceWith(span)
+    })
+    root.querySelectorAll('span').forEach((s) => {
+      if (s.style.fontFamily && firstFontFamily(s.style.fontFamily) === family)
+        s.style.fontFamily = displayFontFamily(family)
+    })
   })
 }
 
@@ -2550,20 +2611,460 @@ export function applySelectionFontFamily(family: string): void {
 export function setSelectionFontSizePt(pt: number): void {
   const root = document.activeElement
   if (!(root instanceof HTMLElement) || !root.isContentEditable) return
-  const norm = parseFloat(root.dataset.norm ?? '') || 1
-  const px = Math.min(400, Math.max(8, (pt * 96) / 72)) * norm
-  document.execCommand('styleWithCSS', false, 'false')
-  document.execCommand('fontSize', false, '7')
-  const spans: HTMLElement[] = []
-  root.querySelectorAll('font[size="7"]').forEach((f) => {
-    const font = f as HTMLElement
-    const span = document.createElement('span')
-    span.style.fontSize = `${px}px`
-    while (font.firstChild) span.appendChild(font.firstChild)
-    font.replaceWith(span)
-    spans.push(span)
+  withEditorUndo(root, () => {
+    const norm = parseFloat(root.dataset.norm ?? '') || 1
+    const px = Math.min(400, Math.max(8, (pt * 96) / 72)) * norm
+    document.execCommand('styleWithCSS', false, 'false')
+    document.execCommand('fontSize', false, '7')
+    const spans: HTMLElement[] = []
+    root.querySelectorAll('font[size="7"]').forEach((f) => {
+      const font = f as HTMLElement
+      const span = document.createElement('span')
+      span.style.fontSize = `${px}px`
+      while (font.firstChild) span.appendChild(font.firstChild)
+      font.replaceWith(span)
+      spans.push(span)
+    })
+    reselectSpans(spans)
   })
-  reselectSpans(spans)
+}
+
+// ── In-overlay undo/redo snapshot stack ──────────────────────────────────────
+// Programmatic DOM mutations (font size span replacement, wrapRangeText,
+// shiftIndentLevel, paragraph marks, Shift+Enter, case cycling) clear or
+// corrupt the browser's native contentEditable undo stack. Keeping an explicit
+// innerHTML + serialized selection offset stack per editor guarantees Ctrl/Cmd+Z
+// and Ctrl/Cmd+Y / Ctrl/Cmd+Shift+Z always work across both typing and formatting.
+
+interface SelectionOffsets {
+  start: number
+  end: number
+}
+
+interface EditorSnapshot {
+  html: string
+  sel: SelectionOffsets | null
+}
+
+interface EditorHistory {
+  undoStack: EditorSnapshot[]
+  redoStack: EditorSnapshot[]
+  current: EditorSnapshot
+  inputTimer: ReturnType<typeof setTimeout> | null
+  restoring: boolean
+  depth: number
+}
+
+const MAX_EDITOR_HISTORY = 200
+const INPUT_DEBOUNCE_MS = 400
+const editorHistories = new WeakMap<HTMLElement, EditorHistory>()
+
+function nodeOffsetToLinear(root: HTMLElement, targetNode: Node, targetOffset: number): number {
+  let acc = 0
+  let done = false
+
+  function walk(node: Node, isFirstTopDiv: boolean): void {
+    if (done) return
+    if (
+      node instanceof HTMLElement &&
+      node.parentElement === root &&
+      node.tagName === 'DIV' &&
+      !isFirstTopDiv
+    ) {
+      acc += 1
+    }
+    if (node === targetNode) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        acc += Math.min(targetOffset, (node as Text).data.length)
+        done = true
+        return
+      }
+      const children = node.childNodes
+      const limit = Math.min(targetOffset, children.length)
+      for (let i = 0; i < limit; i++) {
+        walk(children[i]!, node === root && i === 0)
+        if (done) return
+      }
+      done = true
+      return
+    }
+    if (node.nodeType === Node.TEXT_NODE) {
+      acc += (node as Text).data.length
+      return
+    }
+    if (node instanceof HTMLElement && node.tagName === 'BR') {
+      acc += 1
+      return
+    }
+    const children = node.childNodes
+    for (let i = 0; i < children.length; i++) {
+      walk(children[i]!, node === root && i === 0)
+      if (done) return
+    }
+  }
+
+  walk(root, true)
+  return acc
+}
+
+function linearToPoint(root: HTMLElement, target: number): { node: Node; offset: number } {
+  let acc = 0
+  let result: { node: Node; offset: number } | null = null
+  let lastText: Text | null = null
+
+  function walk(node: Node, isFirstTopDiv: boolean): void {
+    if (result) return
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node as Text
+      lastText = text
+      const len = text.data.length
+      if (target <= acc + len) {
+        result = { node: text, offset: Math.max(0, target - acc) }
+        return
+      }
+      acc += len
+      return
+    }
+    if (node instanceof HTMLElement) {
+      if (node.parentElement === root && node.tagName === 'DIV' && !isFirstTopDiv) {
+        acc += 1
+        if (target <= acc && node.childNodes.length === 0) {
+          result = { node, offset: 0 }
+          return
+        }
+      }
+      if (node.tagName === 'BR') {
+        if (target <= acc) {
+          const parent = node.parentNode ?? root
+          const idx = Array.prototype.indexOf.call(parent.childNodes, node)
+          result = { node: parent, offset: Math.max(0, idx) }
+          return
+        }
+        acc += 1
+        return
+      }
+    }
+    const children = node.childNodes
+    for (let i = 0; i < children.length; i++) {
+      walk(children[i]!, node === root && i === 0)
+      if (result) return
+    }
+  }
+
+  walk(root, true)
+  if (result) return result
+  if (lastText) return { node: lastText, offset: (lastText as Text).data.length }
+  return { node: root, offset: root.childNodes.length }
+}
+
+function serializeSelection(root: HTMLElement): SelectionOffsets | null {
+  const sel = window.getSelection()
+  const live = sel?.rangeCount ? sel.getRangeAt(0) : null
+  const range =
+    live && root.contains(live.startContainer) && root.contains(live.endContainer)
+      ? live
+      : savedSel?.root === root &&
+          root.contains(savedSel.range.startContainer) &&
+          root.contains(savedSel.range.endContainer)
+        ? savedSel.range
+        : null
+  if (!range) return null
+  return {
+    start: nodeOffsetToLinear(root, range.startContainer, range.startOffset),
+    end: nodeOffsetToLinear(root, range.endContainer, range.endOffset),
+  }
+}
+
+function restoreSelection(root: HTMLElement, offsets: SelectionOffsets | null): void {
+  if (!offsets) return
+  const sel = window.getSelection()
+  if (!sel) return
+  const s = linearToPoint(root, offsets.start)
+  const e = linearToPoint(root, offsets.end)
+  const range = document.createRange()
+  range.setStart(s.node, s.offset)
+  range.setEnd(e.node, e.offset)
+  sel.removeAllRanges()
+  sel.addRange(range)
+  saveEditSelection()
+}
+
+function captureSnapshot(root: HTMLElement): EditorSnapshot {
+  return { html: root.innerHTML, sel: serializeSelection(root) }
+}
+
+function ensureHistory(root: HTMLElement): EditorHistory {
+  let h = editorHistories.get(root)
+  if (!h) {
+    h = {
+      undoStack: [],
+      redoStack: [],
+      current: captureSnapshot(root),
+      inputTimer: null,
+      restoring: false,
+      depth: 0,
+    }
+    editorHistories.set(root, h)
+  }
+  return h
+}
+
+function pushUndoEntry(h: EditorHistory, entry: EditorSnapshot): void {
+  h.undoStack.push(entry)
+  if (h.undoStack.length > MAX_EDITOR_HISTORY) {
+    h.undoStack.splice(0, h.undoStack.length - MAX_EDITOR_HISTORY)
+  }
+}
+
+function flushTypingSnapshot(root: HTMLElement, h: EditorHistory): void {
+  if (h.inputTimer !== null) {
+    clearTimeout(h.inputTimer)
+    h.inputTimer = null
+  }
+  if (root.innerHTML !== h.current.html) {
+    pushUndoEntry(h, h.current)
+    h.current = captureSnapshot(root)
+    h.redoStack = []
+  }
+}
+
+/** Initialize (or reset) the in-overlay undo/redo stack for an editor element. */
+export function initEditorHistory(root: HTMLElement): void {
+  const existing = editorHistories.get(root)
+  if (existing?.inputTimer !== null && existing?.inputTimer !== undefined) {
+    clearTimeout(existing.inputTimer)
+  }
+  editorHistories.set(root, {
+    undoStack: [],
+    redoStack: [],
+    current: captureSnapshot(root),
+    inputTimer: null,
+    restoring: false,
+    depth: 0,
+  })
+}
+
+function cleanupEditorHistory(root: HTMLElement): void {
+  const h = editorHistories.get(root)
+  if (h?.inputTimer !== null && h?.inputTimer !== undefined) {
+    clearTimeout(h.inputTimer)
+    h.inputTimer = null
+  }
+}
+
+function onEditorBeforeInput(root: HTMLElement, inputType: string): void {
+  const h = ensureHistory(root)
+  if (h.restoring || h.depth > 0) return
+  const isBoundary =
+    inputType.startsWith('format') ||
+    inputType === 'insertParagraph' ||
+    inputType === 'insertLineBreak' ||
+    inputType === 'insertFromPaste' ||
+    inputType === 'deleteByCut'
+  if (isBoundary) {
+    flushTypingSnapshot(root, h)
+    h.current = { html: h.current.html, sel: serializeSelection(root) }
+  } else if (h.inputTimer === null && root.innerHTML === h.current.html) {
+    // Keep the caret position at the start of a typing burst so Undo restores it cleanly.
+    h.current = { html: h.current.html, sel: serializeSelection(root) }
+  }
+}
+
+function onEditorInput(root: HTMLElement, inputType: string): void {
+  const h = ensureHistory(root)
+  if (h.restoring || h.depth > 0) return
+  const immediate =
+    inputType.startsWith('format') ||
+    inputType === 'insertParagraph' ||
+    inputType === 'insertLineBreak' ||
+    inputType === 'insertFromPaste' ||
+    inputType === 'deleteByCut'
+  if (immediate) {
+    flushTypingSnapshot(root, h)
+    return
+  }
+  if (h.inputTimer !== null) clearTimeout(h.inputTimer)
+  h.inputTimer = setTimeout(() => {
+    h.inputTimer = null
+    if (!root.isConnected || h.restoring) return
+    if (root.innerHTML !== h.current.html) {
+      pushUndoEntry(h, h.current)
+      h.current = captureSnapshot(root)
+      h.redoStack = []
+    }
+  }, INPUT_DEBOUNCE_MS)
+}
+
+/**
+ * Execute a DOM mutation on the editor root inside a single re-entrant undo transaction.
+ * Flushes any pending typing burst first, captures the pre-mutation HTML + selection,
+ * and records an undo entry if the HTML changed.
+ */
+export function withEditorUndo<T>(root: HTMLElement, fn: () => T): T {
+  const h = ensureHistory(root)
+  if (h.depth > 0) return fn()
+  flushTypingSnapshot(root, h)
+  const before = captureSnapshot(root)
+  h.depth++
+  try {
+    return fn()
+  } finally {
+    h.depth--
+    if (root.innerHTML !== before.html) {
+      pushUndoEntry(h, before)
+      h.current = captureSnapshot(root)
+      h.redoStack = []
+    }
+  }
+}
+
+/** Step backward one snapshot in the editor's in-overlay undo stack. */
+export function undoEditor(root: HTMLElement): boolean {
+  const h = ensureHistory(root)
+  flushTypingSnapshot(root, h)
+  const prev = h.undoStack.pop()
+  if (!prev) return false
+  h.redoStack.push(h.current)
+  h.restoring = true
+  try {
+    root.innerHTML = prev.html
+    h.current = prev
+    restoreSelection(root, prev.sel)
+  } finally {
+    h.restoring = false
+  }
+  return true
+}
+
+/** Step forward one snapshot in the editor's in-overlay redo stack. */
+export function redoEditor(root: HTMLElement): boolean {
+  const h = ensureHistory(root)
+  if (h.inputTimer !== null) {
+    clearTimeout(h.inputTimer)
+    h.inputTimer = null
+  }
+  const next = h.redoStack.pop()
+  if (!next) return false
+  pushUndoEntry(h, h.current)
+  h.restoring = true
+  try {
+    root.innerHTML = next.html
+    h.current = next
+    restoreSelection(root, next.sel)
+  } finally {
+    h.restoring = false
+  }
+  return true
+}
+
+// ── Shift+F3 Change Case (PowerPoint 3-state cycle) ──────────────────────────
+
+export type CaseTarget = 'upper' | 'lower' | 'title'
+
+/** Determine the next case in PowerPoint's 3-state Shift+F3 cycle for a text sample. */
+export function nextCaseTarget(sample: string): CaseTarget | null {
+  const upper = sample.toUpperCase()
+  const lower = sample.toLowerCase()
+  if (upper === lower) return null
+  if (sample === upper) return 'lower'
+  if (sample === lower) return 'title'
+  return 'upper'
+}
+
+const WORD_SEP_RE = /[\s\-/([{"'\u2018\u201c]/
+
+/** Apply a case transform across a string, carrying word-start state across split runs. */
+export function transformCaseChunk(
+  text: string,
+  target: CaseTarget,
+  state: { atWordStart: boolean },
+): string {
+  if (target === 'upper') return text.toUpperCase()
+  if (target === 'lower') return text.toLowerCase()
+  let out = ''
+  for (const ch of text) {
+    if (WORD_SEP_RE.test(ch)) {
+      state.atWordStart = true
+      out += ch
+    } else if (state.atWordStart && /\p{L}/u.test(ch)) {
+      out += ch.toUpperCase()
+      state.atWordStart = false
+    } else {
+      out += ch.toLowerCase()
+      if (/\p{L}|\p{N}/u.test(ch)) state.atWordStart = false
+    }
+  }
+  return out
+}
+
+/** Cycle a single string through PowerPoint's Shift+F3 case cycle (Title -> UPPER -> lower). */
+export function cycleCaseText(text: string): string {
+  const target = nextCaseTarget(text)
+  if (!target) return text
+  return transformCaseChunk(text, target, { atWordStart: true })
+}
+
+/**
+ * Shift+F3 while editing text: cycle the case of the selected text (or the word at the
+ * caret when collapsed), preserving inline run spans and recording an in-overlay undo step.
+ */
+export function cycleSelectionCase(): boolean {
+  const sel = window.getSelection()
+  if (!sel?.rangeCount) return false
+  const range = sel.getRangeAt(0)
+  const root = editorRootOf(range)
+  if (!root) return false
+
+  return withEditorUndo(root, () => {
+    // Expand a collapsed caret to the surrounding word, matching PowerPoint
+    if (range.collapsed && range.startContainer.nodeType === Node.TEXT_NODE) {
+      const node = range.startContainer as Text
+      const text = node.data
+      const isWord = (ch: string | undefined) => !!ch && /[\p{L}\p{N}'\u2019-]/u.test(ch)
+      let start = range.startOffset
+      let end = range.startOffset
+      while (isWord(text[start - 1])) start--
+      while (isWord(text[end])) end++
+      if (end > start) {
+        range.setStart(node, start)
+        range.setEnd(node, end)
+        sel.removeAllRanges()
+        sel.addRange(range)
+      }
+    }
+    if (range.collapsed) return false
+
+    const sample = range.toString()
+    const target = nextCaseTarget(sample)
+    if (!target) return false
+
+    const offsets = serializeSelection(root)
+    const texts: Text[] = []
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const tNode = n as Text
+      if (!tNode.data.length) continue
+      if (!range.intersectsNode(tNode)) continue
+      if (tNode === range.startContainer && range.startOffset >= tNode.data.length) continue
+      if (tNode === range.endContainer && range.endOffset === 0) continue
+      texts.push(tNode)
+    }
+    if (!texts.length) return false
+
+    const state = { atWordStart: true }
+    for (const tNode of texts) {
+      const from = tNode === range.startContainer ? range.startOffset : 0
+      const to = tNode === range.endContainer ? range.endOffset : tNode.data.length
+      if (to <= from) continue
+      const before = tNode.data.slice(0, from)
+      const mid = tNode.data.slice(from, to)
+      const after = tNode.data.slice(to)
+      tNode.data = before + transformCaseChunk(mid, target, state) + after
+      releaseFragment(tNode.parentElement?.closest('[data-layout-fragment]') ?? null)
+    }
+    restoreSelection(root, offsets)
+    return true
+  })
 }
 
 // Viewport px font size → model pt (divide back by viewport scale × autofit fontScale).

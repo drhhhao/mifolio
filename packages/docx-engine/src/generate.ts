@@ -960,7 +960,7 @@ export type CellTextsPatch =
       pPrPatches?: readonly CellParagraphPropertiesPatch[]
       /** one cell grid per direct nested table (null = leave that nested table untouched) */
       nested?: ReadonlyArray<ReadonlyArray<
-        ReadonlyArray<readonly CellParaPatch[] | null | undefined> | null | undefined
+        ReadonlyArray<CellTextsPatch | null | undefined> | null | undefined
       > | null>
     }
 
@@ -1011,7 +1011,7 @@ function patchNestedInCell(
   tcXml: string,
   nested:
     | ReadonlyArray<ReadonlyArray<
-        ReadonlyArray<readonly CellParaPatch[] | null | undefined> | null | undefined
+        ReadonlyArray<CellTextsPatch | null | undefined> | null | undefined
       > | null>
     | undefined,
   originalCell?: TableCell,
@@ -3109,17 +3109,107 @@ function tableCellXml(
     )
     return `<w:p>${pPr}${marks.starts}${comments.starts}${runsXml(paragraph.runs, null, undefined, ctx ?? null)}${comments.ends}${marks.ends}</w:p>`
   })
-  // nested tables are regenerated from the model at their paragraph anchors (reverse
-  // insertion keeps anchor indexes valid); OOXML requires tc to end with w:p
+  // Emit each nested table at its paragraph anchor (reverse insertion keeps anchor
+  // indexes valid), preserving originalXml verbatim or with cell-text patches when
+  // available. OOXML requires every <w:tc> to end with a <w:p>.
   const nested = cell.nestedTables ?? []
   const items = paraXmls.map((xml) => ({ tbl: false, xml }))
   for (let i = nested.length - 1; i >= 0; i--) {
     const at = Math.min(cell.nestedTableAnchors?.[i] ?? paraXmls.length, paraXmls.length)
-    items.splice(at, 0, { tbl: true, xml: generateTableModelXml(nested[i], undefined, ctx) })
+    items.splice(at, 0, { tbl: true, xml: nestedTableXml(nested[i], ctx) })
   }
   const tail = items.length === 0 || items[items.length - 1].tbl ? '<w:p/>' : ''
   const content = items.map((item) => item.xml).join('')
   return `<w:tc><w:tcPr>${tcPr.join('')}</w:tcPr>${content}${tail}</w:tc>`
+}
+
+/**
+ * Diff a nested TableModel's cell texts (and deeper nested tables) against its
+ * parsed originalCellTexts snapshot:
+ * - 'unchanged': emit originalXml verbatim (byte-faithful)
+ * - grid: surgically patch originalXml via patchTableCellTexts
+ * - null: nested table structure changed or no snapshot; regenerate from model
+ */
+function nestedModelPatchGrid(
+  nested: TableModel,
+): 'unchanged' | (CellTextsPatch | null)[][] | null {
+  const orig = nested.originalCellTexts
+  if (!orig || nested.rows.length !== orig.length) return null
+  let changed = false
+  const grid: (CellTextsPatch | null)[][] = []
+  for (let r = 0; r < nested.rows.length; r++) {
+    const cells = nested.rows[r]!.filter((c) => !c.gridGap)
+    const origRow = orig[r]
+    if (!origRow || cells.length !== origRow.length) return null
+    const rowPatch: (CellTextsPatch | null)[] = []
+    for (let c = 0; c < cells.length; c++) {
+      const cell = cells[c]!
+      const origParas = origRow[c]!
+      if (cell.vMerge === 'continue') {
+        rowPatch.push(null)
+        continue
+      }
+      if (cell.nestedTables?.length) {
+        const subGrids: ((CellTextsPatch | null)[][] | null)[] = []
+        let subChanged = false
+        for (const sub of cell.nestedTables) {
+          const subDiff = nestedModelPatchGrid(sub)
+          if (subDiff === null) return null
+          if (subDiff === 'unchanged') {
+            subGrids.push(null)
+          } else {
+            subChanged = true
+            subGrids.push(subDiff)
+          }
+        }
+        if (subChanged) {
+          changed = true
+          rowPatch.push({ nested: subGrids })
+        } else {
+          rowPatch.push(null)
+        }
+        continue
+      }
+      if (
+        cell.paras.length === origParas.length &&
+        cell.paras.every((p, i) => p === origParas[i])
+      ) {
+        rowPatch.push(null)
+        continue
+      }
+      changed = true
+      const rich =
+        cell.richParas?.length === cell.paras.length &&
+        cell.richParas.every((p, i) => p.runs.map((run) => run.text).join('') === cell.paras[i])
+          ? cell.richParas
+          : null
+      const patch = (i: number): CellParaPatch => (rich ? { runs: rich[i].runs } : cell.paras[i])
+      if (cell.paras.length !== origParas.length) {
+        rowPatch.push(cell.paras.map((_, i) => patch(i)))
+      } else {
+        rowPatch.push(cell.paras.map((p, i) => (p === origParas[i] ? null : patch(i))))
+      }
+    }
+    grid.push(rowPatch)
+  }
+  return changed ? grid : 'unchanged'
+}
+
+/**
+ * Emit XML for a nested table inside an outer <w:tc>: keeps originalXml byte-for-byte
+ * when untouched, applies surgical cell-text patches when cells were edited, and falls
+ * back to full regeneration (preserving tblPr) only if no originalXml or structure changed.
+ */
+function nestedTableXml(
+  nested: TableModel,
+  ctx?: Pick<GenerateContext, 'allocateBookmarkId'>,
+): string {
+  const raw = nested.originalXml
+  if (!raw) return generateTableModelXml(nested, undefined, ctx)
+  const diff = nestedModelPatchGrid(nested)
+  if (diff === 'unchanged') return raw
+  if (diff !== null) return patchTableCellTexts(raw, diff)
+  return generateTableModelXml(nested, raw, ctx)
 }
 
 /**

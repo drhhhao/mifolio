@@ -1600,4 +1600,13 @@ export const ar = {
   appSpellUnavailable: 'التدقيق الإملائي غير متاح في هذه النافذة.',
   appSpellReplaceAll: 'استبدال الكل بـ «{suggestion}»',
   appSpellChangedAll: 'تم تصحيح {count} خلية تحتوي على «{word}».',
+
+  appModePoint: 'إشارة',
+  appCtxInsertCutCells: 'إدراج الخلايا المقصوصة…',
+  appCtxInsertCopiedCells: 'إدراج الخلايا المنسوخة…',
+  appTabFile: 'ملف',
+  appFileOpen: 'فتح…',
+  appFileSave: 'حفظ',
+  appFileExportCsv: 'تصدير كـ CSV',
+  appFilePrint: 'طباعة…',
 } satisfies Record<keyof typeof zh, string>

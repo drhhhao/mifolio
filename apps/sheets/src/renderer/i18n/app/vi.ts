@@ -1630,4 +1630,13 @@ export const vi = {
   appSpellUnavailable: 'Kiểm tra chính tả không khả dụng trong cửa sổ này.',
   appSpellReplaceAll: 'Thay tất cả bằng "{suggestion}"',
   appSpellChangedAll: 'Đã sửa {count} ô chứa "{word}".',
+
+  appModePoint: 'Trỏ',
+  appCtxInsertCutCells: 'Chèn ô đã cắt…',
+  appCtxInsertCopiedCells: 'Chèn ô đã sao chép…',
+  appTabFile: 'Tệp',
+  appFileOpen: 'Mở…',
+  appFileSave: 'Lưu',
+  appFileExportCsv: 'Xuất dưới dạng CSV',
+  appFilePrint: 'In…',
 } satisfies Record<keyof typeof zh, string>

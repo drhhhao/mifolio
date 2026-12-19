@@ -9,7 +9,7 @@ import { SheetsSelectionsService, getSheetCommandTarget } from '@univerjs/sheets
 import { isModalOpen } from './global-shortcuts'
 import type { UniverRuntime } from './univer-state'
 
-export type CellsMode = 'insert' | 'delete'
+export type CellsMode = 'insert' | 'delete' | 'insert-cut' | 'insert-copied'
 export type CellsChoice = 'shift-horizontal' | 'shift-vertical' | 'entire-row' | 'entire-column'
 
 export const CELLS_CHOICES: readonly CellsChoice[] = [
@@ -17,6 +17,11 @@ export const CELLS_CHOICES: readonly CellsChoice[] = [
   'shift-vertical',
   'entire-row',
   'entire-column',
+]
+
+export const CLIPBOARD_INSERT_CHOICES: readonly CellsChoice[] = [
+  'shift-horizontal',
+  'shift-vertical',
 ]
 
 export const DEFAULT_CELLS_CHOICE: CellsChoice = 'shift-vertical'
@@ -31,15 +36,16 @@ export const DELETE_RANGE_LEFT_COMMAND = 'sheet.command.delete-range-move-left'
 export const DELETE_RANGE_UP_COMMAND = 'sheet.command.delete-range-move-up'
 
 export function cellsCommandId(mode: CellsMode, choice: CellsChoice): string {
+  const isInsert = mode !== 'delete'
   switch (choice) {
     case 'entire-row':
-      return mode === 'insert' ? INSERT_ROWS_COMMAND : REMOVE_ROWS_COMMAND
+      return isInsert ? INSERT_ROWS_COMMAND : REMOVE_ROWS_COMMAND
     case 'entire-column':
-      return mode === 'insert' ? INSERT_COLS_COMMAND : REMOVE_COLS_COMMAND
+      return isInsert ? INSERT_COLS_COMMAND : REMOVE_COLS_COMMAND
     case 'shift-horizontal':
-      return mode === 'insert' ? INSERT_RANGE_RIGHT_COMMAND : DELETE_RANGE_LEFT_COMMAND
+      return isInsert ? INSERT_RANGE_RIGHT_COMMAND : DELETE_RANGE_LEFT_COMMAND
     case 'shift-vertical':
-      return mode === 'insert' ? INSERT_RANGE_DOWN_COMMAND : DELETE_RANGE_UP_COMMAND
+      return isInsert ? INSERT_RANGE_DOWN_COMMAND : DELETE_RANGE_UP_COMMAND
   }
 }
 

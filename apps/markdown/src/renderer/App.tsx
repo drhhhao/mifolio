@@ -1575,10 +1575,7 @@ export default function App() {
         />
       )}
       <ToastHost />
-      <ExternalReloadToast
-        reloadedAt={externalReloadedAt}
-        label={lang === 'zh' || lang === 'zh-TW' ? '已自动更新' : 'Auto-updated'}
-      />
+      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
       {graphOpen && (
         <GraphView
           current={filePath}

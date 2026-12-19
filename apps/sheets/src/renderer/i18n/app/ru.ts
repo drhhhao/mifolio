@@ -1659,4 +1659,13 @@ export const ru = {
   appSpellUnavailable: 'Проверка орфографии недоступна в этом окне.',
   appSpellReplaceAll: 'Заменить все на «{suggestion}»',
   appSpellChangedAll: 'Исправлено {count} ячеек со словом «{word}».',
+
+  appModePoint: 'Укажите',
+  appCtxInsertCutCells: 'Вставить вырезанные ячейки…',
+  appCtxInsertCopiedCells: 'Вставить скопированные ячейки…',
+  appTabFile: 'Файл',
+  appFileOpen: 'Открыть…',
+  appFileSave: 'Сохранить',
+  appFileExportCsv: 'Экспорт в CSV',
+  appFilePrint: 'Печать…',
 } satisfies Record<keyof typeof zh, string>

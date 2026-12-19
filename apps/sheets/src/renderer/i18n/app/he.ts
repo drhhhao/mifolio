@@ -1576,4 +1576,13 @@ export const he = {
   appSpellUnavailable: 'בדיקת האיות אינה זמינה בחלון זה.',
   appSpellReplaceAll: 'החלף הכול ב־«{suggestion}»',
   appSpellChangedAll: 'תוקנו {count} תאים של «{word}».',
+
+  appModePoint: 'הצבע',
+  appCtxInsertCutCells: 'הוסף תאים שנגזרו…',
+  appCtxInsertCopiedCells: 'הוסף תאים שהועתקו…',
+  appTabFile: 'קובץ',
+  appFileOpen: 'פתח…',
+  appFileSave: 'שמור',
+  appFileExportCsv: 'ייצא כ-CSV',
+  appFilePrint: 'הדפס…',
 } satisfies Record<keyof typeof zh, string>

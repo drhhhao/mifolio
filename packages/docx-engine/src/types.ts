@@ -1782,9 +1782,10 @@ export type ChartexLayout =
 
 /**
  * Display/edit model of an embedded chart, extracted from its chart part
- * (word/charts/chartN.xml). Edits patch only cached texts/numbers in that
- * part; the chart structure stays untouched. The embedded workbook is NOT
- * updated, so Word's "Edit Data" sheet will still show the pre-edit numbers.
+ * (word/charts/chartN.xml). Edits patch cached texts/numbers in that part
+ * while keeping the chart structure untouched; saveDocx also syncs the
+ * chart's embedded .xlsx workbook when referenced via c:externalData so
+ * Word's "Edit Data" sheet reflects the updated numbers.
  */
 export interface ChartDisplay {
   /** zip path of the chart part this model was read from */
@@ -2162,6 +2163,13 @@ export interface TableModel {
   rawTblPrExs?: Array<string | null>
   /** per-row tracked table-property exception change (tblPrEx w:tblPrExChange), aligned with rows */
   rowTblPrExChanges?: Array<PropChangeInfo | null>
+  /** raw <w:tbl>...</w:tbl> XML of a nested table, kept so outer-table structural
+   *  rebuilds emit its original bytes (with any nested cell-text edits patched in)
+   *  instead of lossily regenerating it from the display model */
+  originalXml?: string
+  /** parsed cell paragraph texts for a nested table (patchable non-gridGap cells),
+   *  used to detect cell-text edits when patching originalXml during outer-table rebuilds */
+  originalCellTexts?: string[][][]
 }
 
 /**

@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { editorExtensions } from '../src/renderer/editor/extensions'
+import { closeHistory } from '@tiptap/pm/history'
+import { editorExtensions, textboxSubExtensions } from '../src/renderer/editor/extensions'
 
 const makeEditor = (text: string) =>
   new Editor({
@@ -13,12 +14,17 @@ const makeEditor = (text: string) =>
     extensions: editorExtensions,
     content: {
       type: 'doc',
-      content: [{ type: 'docParagraph', content: [{ type: 'text', text }] }],
+      content: [{ type: 'docParagraph', ...(text ? { content: [{ type: 'text', text }] } : {}) }],
     },
   })
 
 const pressAtEnd = (editor: Editor, key: string) => {
   editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+  editor.view.dom.dispatchEvent(event)
+}
+
+const pressKey = (editor: Editor, key: string) => {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
   editor.view.dom.dispatchEvent(event)
 }
@@ -106,5 +112,86 @@ describe('auto-link on delimiter (r151)', () => {
     pressAtEnd(linked, ' ')
     expect(linkOf(linked)?.href).toBe('https://original.example.com')
     linked.destroy()
+  })
+
+  it('linkifies email addresses with mailto: on space and Enter and excludes punctuation', () => {
+    const e1 = makeEditor('contact user@example.com')
+    pressAtEnd(e1, ' ')
+    expect(linkOf(e1)?.href).toBe('mailto:user@example.com')
+    expect(e1.state.doc.textContent).toBe('contact user@example.com ')
+    e1.destroy()
+
+    const e2 = makeEditor('send to (first.last+tag@sub.domain.co.uk).')
+    pressAtEnd(e2, 'Enter')
+    expect(linkOf(e2)?.href).toBe('mailto:first.last+tag@sub.domain.co.uk')
+    e2.destroy()
+
+    for (const bad of ['foo@localhost', '@example.com', 'a@b.c', 'bad.@example.com']) {
+      const editor = makeEditor(bad)
+      pressAtEnd(editor, ' ')
+      expect(linkOf(editor), bad).toBeNull()
+      editor.destroy()
+    }
+  })
+
+  it('single Ctrl+Z unlinks only the auto-link mark on Space and Enter, leaving text intact', () => {
+    const onSpace = makeEditor('mail user@example.com')
+    pressAtEnd(onSpace, ' ')
+    expect(linkOf(onSpace)?.href).toBe('mailto:user@example.com')
+    expect(onSpace.commands.undo()).toBe(true)
+    expect(linkOf(onSpace)).toBeNull()
+    expect(onSpace.state.doc.textContent).toBe('mail user@example.com ')
+    onSpace.destroy()
+
+    const onEnter = makeEditor('visit https://example.com')
+    pressAtEnd(onEnter, 'Enter')
+    expect(linkOf(onEnter)?.href).toBe('https://example.com')
+    expect(onEnter.state.doc.childCount).toBe(2)
+    expect(onEnter.commands.undo()).toBe(true)
+    expect(linkOf(onEnter)).toBeNull()
+    // The URL text and newline split remain intact after the first undo
+    expect(onEnter.state.doc.childCount).toBe(2)
+    expect(onEnter.state.doc.firstChild?.textContent).toBe('visit https://example.com')
+    onEnter.destroy()
+  })
+
+  it('immediate Backspace after Space or Enter auto-link unlinks cleanly', () => {
+    const onSpace = makeEditor('see https://example.com')
+    pressAtEnd(onSpace, ' ')
+    expect(linkOf(onSpace)?.href).toBe('https://example.com')
+    pressKey(onSpace, 'Backspace')
+    expect(linkOf(onSpace)).toBeNull()
+    expect(onSpace.state.doc.textContent).toBe('see https://example.com ')
+    onSpace.destroy()
+
+    const onEnter = makeEditor('email bob@example.org')
+    pressAtEnd(onEnter, 'Enter')
+    expect(linkOf(onEnter)?.href).toBe('mailto:bob@example.org')
+    pressKey(onEnter, 'Backspace')
+    expect(linkOf(onEnter)).toBeNull()
+    expect(onEnter.state.doc.firstChild?.textContent).toBe('email bob@example.org')
+    onEnter.destroy()
+  })
+})
+
+describe('UndoRedo history depth configuration', () => {
+  it('configures UndoRedo depth to 1000 in both main and textbox editors', () => {
+    const mainUndo = editorExtensions.find((ext) => ext.name === 'undoRedo')
+    const boxUndo = textboxSubExtensions.find((ext) => ext.name === 'undoRedo')
+    expect((mainUndo?.options as { depth?: number } | undefined)?.depth).toBe(1000)
+    expect((boxUndo?.options as { depth?: number } | undefined)?.depth).toBe(1000)
+
+    // Functional check: more than the old 100-step cap (e.g. 150 distinct edits) can all be undone
+    const editor = makeEditor('')
+    for (let i = 0; i < 150; i++) {
+      const pos = editor.state.doc.content.size - 1
+      editor.view.dispatch(closeHistory(editor.state.tr.insertText('a', pos)))
+    }
+    expect(editor.state.doc.textContent.length).toBe(150)
+    for (let i = 0; i < 150; i++) {
+      expect(editor.commands.undo()).toBe(true)
+    }
+    expect(editor.state.doc.textContent).toBe('')
+    editor.destroy()
   })
 })

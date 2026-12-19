@@ -1687,4 +1687,13 @@ export const pt = {
   appSpellUnavailable: 'A verificação ortográfica não está disponível nesta janela.',
   appSpellReplaceAll: 'Substituir tudo por "{suggestion}"',
   appSpellChangedAll: 'Corrigidas {count} células de "{word}".',
+
+  appModePoint: 'Apontar',
+  appCtxInsertCutCells: 'Inserir células recortadas…',
+  appCtxInsertCopiedCells: 'Inserir células copiadas…',
+  appTabFile: 'Arquivo',
+  appFileOpen: 'Abrir…',
+  appFileSave: 'Salvar',
+  appFileExportCsv: 'Exportar como CSV',
+  appFilePrint: 'Imprimir…',
 } satisfies Record<keyof typeof zh, string>

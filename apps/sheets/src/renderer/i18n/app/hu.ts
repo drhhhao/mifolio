@@ -1668,4 +1668,13 @@ export const hu = {
   appSpellUnavailable: 'A helyesírás-ellenőrzés nem érhető el ebben az ablakban.',
   appSpellReplaceAll: 'Összes cseréje erre: „{suggestion}”',
   appSpellChangedAll: '{count} cella javítva: „{word}”.',
+
+  appModePoint: 'Kijelölés',
+  appCtxInsertCutCells: 'Kivágott cellák beszúrása…',
+  appCtxInsertCopiedCells: 'Másolt cellák beszúrása…',
+  appTabFile: 'Fájl',
+  appFileOpen: 'Megnyitás…',
+  appFileSave: 'Mentés',
+  appFileExportCsv: 'Exportálás CSV-ként',
+  appFilePrint: 'Nyomtatás…',
 } satisfies Record<keyof typeof zh, string>

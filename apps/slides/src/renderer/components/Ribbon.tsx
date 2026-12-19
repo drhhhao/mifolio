@@ -77,6 +77,7 @@ import {
   IconComment,
   IconBook,
   IconLock,
+  IconSpellcheck,
   IconTranslate,
   IconPen,
   IconCustomShow,
@@ -1229,9 +1230,16 @@ function ShapeFillMenu({
   )
 }
 
+type RibbonProps = Props & {
+  deckEncrypted?: boolean
+  onOpenPasswordDialog?: () => void
+}
+
 export function Ribbon({
   hasDoc,
   readOnlyRecommended,
+  deckEncrypted,
+  onOpenPasswordDialog,
   locked,
   deckEmpty,
   canUndo,
@@ -1453,8 +1461,19 @@ export function Ribbon({
   onFlip,
   onCommand,
   arrange,
-}: Props) {
-  const { t } = useI18n()
+}: RibbonProps) {
+  const { lang, t } = useI18n()
+  const passwordLabel = deckEncrypted
+    ? lang === 'zh'
+      ? '更改密码'
+      : lang === 'zh-TW'
+        ? '變更密碼'
+        : 'Change Password'
+    : lang === 'zh'
+      ? '用密码加密'
+      : lang === 'zh-TW'
+        ? '以密碼加密'
+        : 'Encrypt with Password'
   const contextTab = contextTabForElement(contextElementType ?? null)
   const autoContextTab = autoContextTabForElement(contextElementType ?? null)
   // a real diagram has SmartArt Design before its format tab, as PowerPoint does
@@ -2354,6 +2373,17 @@ export function Ribbon({
                 >
                   {t('ribbonFileSaveAs')} <span className="file-menu-key">Ctrl+Shift+S</span>
                 </button>
+                {onOpenPasswordDialog && (
+                  <button
+                    disabled={!hasDoc || locked}
+                    onClick={() => {
+                      setFileOpen(false)
+                      onOpenPasswordDialog()
+                    }}
+                  >
+                    {passwordLabel}
+                  </button>
+                )}
                 <button
                   disabled={!hasDoc}
                   onClick={() => {
@@ -3520,6 +3550,17 @@ export function Ribbon({
               <button
                 className="rb-big"
                 disabled={!hasDoc}
+                data-tip={`${t('ribbonSpellCheck')} (F7)`}
+                onClick={() => onCommand('spelling')}
+              >
+                <span className="rb-big-icon">
+                  <IconSpellcheck size={BIG} />
+                </span>
+                <span>{t('ribbonSpellCheck')}</span>
+              </button>
+              <button
+                className="rb-big"
+                disabled={!hasDoc}
                 data-keep-edit=""
                 data-tip={t('appThesaurusTitle')}
                 onMouseDown={(e) => e.preventDefault()}
@@ -3590,6 +3631,19 @@ export function Ribbon({
                 </span>
                 <span>{t('ribbonAlwaysReadOnly')}</span>
               </button>
+              {onOpenPasswordDialog && (
+                <button
+                  className={`rb-big ${deckEncrypted ? 'active' : ''}`}
+                  disabled={!hasDoc || locked}
+                  data-tip={passwordLabel}
+                  onClick={onOpenPasswordDialog}
+                >
+                  <span className="rb-big-icon">
+                    <IconLock size={BIG} />
+                  </span>
+                  <span>{passwordLabel}</span>
+                </button>
+              )}
             </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupInk')}>

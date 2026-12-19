@@ -1571,4 +1571,13 @@ export const zh = {
   appSpellUnavailable: '此窗口无法使用拼写检查。',
   appSpellReplaceAll: '全部替换为“{suggestion}”',
   appSpellChangedAll: '已更正 {count} 处“{word}”。',
+
+  appModePoint: '点',
+  appCtxInsertCutCells: '插入剪切的单元格…',
+  appCtxInsertCopiedCells: '插入复制的单元格…',
+  appTabFile: '文件',
+  appFileOpen: '打开…',
+  appFileSave: '保存',
+  appFileExportCsv: '导出为 CSV',
+  appFilePrint: '打印…',
 }

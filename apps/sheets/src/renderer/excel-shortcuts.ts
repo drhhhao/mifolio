@@ -29,6 +29,7 @@
  */
 import {
   CommandType,
+  Direction,
   EDITOR_ACTIVATED,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
@@ -38,9 +39,10 @@ import {
   IUniverInstanceService,
   RANGE_TYPE,
   Rectangle,
+  UniverInstanceType,
 } from '@univerjs/core'
-import type { IAccessor, ICommand, IRange, Worksheet } from '@univerjs/core'
-import { IShortcutService, KeyCode, MetaKeys } from '@univerjs/ui'
+import type { IAccessor, ICommand, IRange, Workbook, Worksheet } from '@univerjs/core'
+import { IShortcutService, KeyCode, MetaKeys, PasteCommand } from '@univerjs/ui'
 import type { IShortcutItem } from '@univerjs/ui'
 import {
   ScrollToCellOperation,
@@ -57,6 +59,11 @@ import {
   getSheetCommandTarget,
 } from '@univerjs/sheets'
 import {
+  EditingRenderController,
+  IEditorBridgeService,
+  IMarkSelectionService,
+  ISheetClipboardService,
+  MoveSelectionEnterAndTabCommand,
   SetCellEditVisibleOperation,
   SetRangeBoldCommand,
   SetRangeItalicCommand,
@@ -72,6 +79,7 @@ import type { UniverRuntime } from './univer-state'
 import { requestCellsAction } from './insert-delete-cells'
 import type { CellsMode } from './insert-delete-cells'
 import { excelCellHasValue } from './excel-jump-nav'
+import { SHELL_COMMAND_ID } from './cell-context-menu'
 
 // browser keycodes Univer's KeyCode enum doesn't name
 const KEY_PAGE_UP = 33
@@ -97,6 +105,79 @@ const EXPAND_ROW_HOME_ID = 'genoffice.command.expand-row-home'
 const EXPAND_SHEET_HOME_ID = 'genoffice.command.expand-sheet-home'
 const EXPAND_SHEET_END_ID = 'genoffice.command.expand-sheet-end'
 const SELECT_CURRENT_REGION_ID = 'genoffice.command.select-current-region'
+const ENTER_PASTE_OR_MOVE_ID = 'genoffice.command.enter-paste-or-move'
+const COMMIT_EDIT_REVERSE_ID = 'genoffice.command.commit-edit-reverse'
+const AUTOSUM_SHORTCUT_ID = 'genoffice.command.autosum-shortcut'
+
+export const SHIFT_ENTER_KEYCODE = KeyCode.ENTER | MetaKeys.SHIFT
+export const SHIFT_TAB_KEYCODE = KeyCode.TAB | MetaKeys.SHIFT
+
+interface ClipboardMarkInternals {
+  _copyMarkId?: string | null
+  removeMarkSelection?: () => void
+}
+
+/** True while an active Copy/Cut marching-ants border is drawn on the grid. */
+export function hasActiveClipboardMarchingAnts(accessor: IAccessor): boolean {
+  const clipboard = accessor.get(ISheetClipboardService) as unknown as ClipboardMarkInternals | null
+  const marks = accessor.get(IMarkSelectionService)
+  const copyMarkId = clipboard?._copyMarkId
+  return Boolean(copyMarkId && marks?.getShapeMap().has(copyMarkId))
+}
+
+/** Removes any active Copy/Cut marching-ants border from the grid. */
+export function clearClipboardMarchingAnts(accessor: IAccessor): void {
+  const clipboard = accessor.get(ISheetClipboardService) as unknown as ClipboardMarkInternals | null
+  const marks = accessor.get(IMarkSelectionService)
+  const copyMarkId = clipboard?._copyMarkId
+  clipboard?.removeMarkSelection?.()
+  if (copyMarkId && marks?.getShapeMap().has(copyMarkId)) {
+    marks.removeShape(copyMarkId)
+  }
+}
+
+/** Maps a reverse-commit keycode (Shift+Enter / Shift+Tab) to its selection move. */
+export function reverseMoveForEditCommitKeycode(
+  keycode: number | undefined,
+): { direction: Direction; keycode: KeyCode } | null {
+  if (keycode === SHIFT_ENTER_KEYCODE) {
+    return { direction: Direction.UP, keycode: KeyCode.ENTER }
+  }
+  if (keycode === SHIFT_TAB_KEYCODE) {
+    return { direction: Direction.LEFT, keycode: KeyCode.TAB }
+  }
+  return null
+}
+
+interface EditingMoveSelectionController {
+  _moveSelection: (keycode: number | undefined, currentUnitId: string, worksheetId: string) => void
+  _univerInstanceService: IUniverInstanceService
+  _commandService: ICommandService
+  __genofficeReverseCommitPatched?: boolean
+}
+
+function patchReverseCommitMove(controller: EditingMoveSelectionController): void {
+  if (controller.__genofficeReverseCommitPatched) return
+  controller.__genofficeReverseCommitPatched = true
+  const origMoveSelection = controller._moveSelection.bind(controller)
+  controller._moveSelection = (keycode, currentUnitId, worksheetId) => {
+    const rev = reverseMoveForEditCommitKeycode(keycode)
+    if (!rev) {
+      origMoveSelection(keycode, currentUnitId, worksheetId)
+      return
+    }
+    const currentUnit = controller._univerInstanceService.getCurrentUnitOfType<Workbook>(
+      UniverInstanceType.UNIVER_SHEET,
+    )
+    if (currentUnitId && currentUnit?.getUnitId() !== currentUnitId) {
+      controller._univerInstanceService.setCurrentUnitForType(currentUnitId)
+    }
+    void controller._commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
+      keycode: rev.keycode,
+      direction: rev.direction,
+    })
+  }
+}
 
 /** first visible line at or after `from` (hidden rows/columns are not landing spots) */
 function firstVisible(worksheet: Worksheet, axis: 'row' | 'column', from: number): number {
@@ -539,11 +620,83 @@ export function registerExcelShortcuts(
     },
   }
 
+  // Excel's #1 paste workflow: in Ready mode, plain Enter pastes when Copy/Cut
+  // marching ants are active and immediately exits copy mode; otherwise it
+  // moves down as usual.
+  const enterPasteOrMove: ICommand = {
+    id: ENTER_PASTE_OR_MOVE_ID,
+    type: CommandType.COMMAND,
+    handler: async (accessor) => {
+      const commandService = accessor.get(ICommandService)
+      if (hasActiveClipboardMarchingAnts(accessor)) {
+        const pasted = await commandService.executeCommand(PasteCommand.id)
+        if (pasted) {
+          clearClipboardMarchingAnts(accessor)
+          return true
+        }
+        return false
+      }
+      return commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
+        direction: Direction.DOWN,
+        keycode: KeyCode.ENTER,
+      })
+    },
+  }
+
+  // Shift+Enter / Shift+Tab while editing a cell: commit the edit and move
+  // active cell UP / LEFT (or previous cell within a multi-cell selection).
+  try {
+    const editingController = injector.get(
+      EditingRenderController,
+    ) as unknown as EditingMoveSelectionController
+    if (editingController && typeof editingController._moveSelection === 'function') {
+      patchReverseCommitMove(editingController)
+    }
+  } catch {
+    // EditingRenderController may be absent in minimal test harnesses
+  }
+
+  const commitEditReverse: ICommand<{ keycode: number }> = {
+    id: COMMIT_EDIT_REVERSE_ID,
+    type: CommandType.OPERATION,
+    handler: (accessor, params) => {
+      if (!params) return false
+      const bridge = accessor.get(IEditorBridgeService)
+      if (!bridge.isVisible().visible) return false
+      if (bridge.isForceKeepVisible()) bridge.disableForceKeepVisible()
+      const unitId =
+        bridge.getEditLocation()?.unitId ??
+        accessor
+          .get(IUniverInstanceService)
+          .getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)
+          ?.getUnitId()
+      return accessor.get(ICommandService).syncExecuteCommand(SetCellEditVisibleOperation.id, {
+        visible: false,
+        eventType: DeviceInputEventType.Keyboard,
+        keycode: params.keycode,
+        ...(unitId ? { unitId } : {}),
+      })
+    },
+  }
+
+  // Route Alt+= (and Mac Cmd+Alt+=) to our Excel-parity AutoSum handler so
+  // single-cell detection + edit preview works on Windows/Linux/macOS instead
+  // of Univer's QuickSumCommand (which no-ops on an empty single cell).
+  const autoSumShortcut: ICommand = {
+    id: AUTOSUM_SHORTCUT_ID,
+    type: CommandType.COMMAND,
+    handler: (accessor) =>
+      accessor.get(ICommandService).executeCommand(SHELL_COMMAND_ID, { command: 'autofn:SUM' }),
+  }
+
   for (const command of [
     expandRowHome,
     expandSheetHome,
     expandSheetEnd,
     selectCurrentRegion,
+    enterPasteOrMove,
+    commitEditReverse,
+    autoSumShortcut,
     activateAdjacentSheet,
     selectSheetHome,
     selectSheetEnd,
@@ -746,6 +899,37 @@ export function registerExcelShortcuts(
       mac: KeyCode.T | MetaKeys.CTRL_COMMAND,
       preconditions: whenSheetEditorActivated,
     },
+    // Outrank Univer's MoveSelectionEnterShortcutItem (priority 100) so plain
+    // Enter pastes & clears active Copy/Cut marching ants in Ready mode.
+    {
+      id: ENTER_PASTE_OR_MOVE_ID,
+      priority: 110,
+      binding: KeyCode.ENTER,
+      preconditions: whenSheetEditorFocused,
+    },
+    // Commit active cell edit and move UP / LEFT (or previous cell in selection).
+    {
+      id: COMMIT_EDIT_REVERSE_ID,
+      priority: 1000,
+      binding: SHIFT_ENTER_KEYCODE,
+      preconditions: whenSheetEditorActivated,
+      staticParameters: { keycode: SHIFT_ENTER_KEYCODE },
+    },
+    {
+      id: COMMIT_EDIT_REVERSE_ID,
+      priority: 1000,
+      binding: SHIFT_TAB_KEYCODE,
+      preconditions: whenSheetEditorActivated,
+      staticParameters: { keycode: SHIFT_TAB_KEYCODE },
+    },
+    // Outrank Univer's QuickSumShortcut so Alt+= supports single-cell AutoSum preview.
+    {
+      id: AUTOSUM_SHORTCUT_ID,
+      priority: 100,
+      binding: KeyCode.EQUAL | MetaKeys.ALT,
+      mac: KeyCode.EQUAL | MetaKeys.CTRL_COMMAND | MetaKeys.ALT,
+      preconditions: whenSheetEditorFocused,
+    },
   ]
   for (const item of items) shortcutService.registerShortcut(item)
 }
@@ -780,5 +964,8 @@ export const _shortcutInternals = {
   EXPAND_SHEET_HOME_ID,
   EXPAND_SHEET_END_ID,
   SELECT_CURRENT_REGION_ID,
+  ENTER_PASTE_OR_MOVE_ID,
+  COMMIT_EDIT_REVERSE_ID,
+  AUTOSUM_SHORTCUT_ID,
   unfrozenOrigin,
 }

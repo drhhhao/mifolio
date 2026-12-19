@@ -1,14 +1,37 @@
 import { useEffect, useState } from 'react'
+import { getCommonStrings, normalizeLang, type Lang } from '@genoffice/i18n'
+
+const LEGACY_DEFAULT_LABELS = new Set(['已自动更新', 'Auto-updated'])
 
 export interface ExternalReloadToastProps {
   /** Monotonic timestamp (ms) of the last clean external reload, or null/0 when idle. */
   reloadedAt: number | null
-  /** Primary short message (<= 12 chars), e.g. "Synced external edit". */
-  label: string
+  /** Active UI language; drives the built-in 23-locale default label. */
+  lang?: Lang
+  /** Optional override for the primary short message (e.g. "Synced external edit"). */
+  label?: string
   /** Optional short recency label, e.g. "Just now". */
   meta?: string
   /** Auto-hide duration in milliseconds (default 3000ms). */
   durationMs?: number
+}
+
+/**
+ * Resolve the toast's primary label using the explicit override when provided,
+ * falling back to the 23-locale `externalAutoUpdated` string for `lang` (or
+ * `document.documentElement.lang`). Legacy binary hardcoded strings passed
+ * without `lang` are automatically upgraded to the active document locale.
+ */
+export function resolveExternalReloadLabel(lang?: Lang, label?: string): string {
+  const docLang =
+    typeof document !== 'undefined' && document.documentElement?.lang
+      ? normalizeLang(document.documentElement.lang)
+      : undefined
+  const effectiveLang: Lang = lang ?? docLang ?? 'en'
+  if (label && !(lang === undefined && docLang !== undefined && LEGACY_DEFAULT_LABELS.has(label))) {
+    return label
+  }
+  return getCommonStrings(effectiveLang).externalAutoUpdated
 }
 
 /**
@@ -17,6 +40,7 @@ export interface ExternalReloadToastProps {
  */
 export function ExternalReloadToast({
   reloadedAt,
+  lang,
   label,
   meta,
   durationMs = 3000,
@@ -35,6 +59,8 @@ export function ExternalReloadToast({
 
   if (!visible) return null
 
+  const resolvedLabel = resolveExternalReloadLabel(lang, label)
+
   return (
     <div className="external-reload-toast" role="status" aria-live="polite">
       <span className="external-reload-toast-icon" aria-hidden="true">
@@ -48,7 +74,7 @@ export function ExternalReloadToast({
           />
         </svg>
       </span>
-      <span>{label}</span>
+      <span>{resolvedLabel}</span>
       {meta ? <span className="external-reload-toast-meta">{meta}</span> : null}
     </div>
   )

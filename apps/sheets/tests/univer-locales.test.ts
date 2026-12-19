@@ -18,10 +18,44 @@ describe('univerLocaleFor', () => {
     expect(univerLocaleFor('ar')).toBe(LocaleType.AR_SA)
   })
 
-  it('falls back to English where Univer ships no pack', () => {
-    for (const lang of ['en', 'th', 'nl', 'ms', 'he', 'hi', 'tr', 'hu']) {
-      expect(univerLocaleFor(lang)).toBeNull()
+  it('provides localized Univer packs for all 8 fallback languages (cs/he/hi/hu/ms/nl/th/tr) while en boots directly', () => {
+    expect(univerLocaleFor('en')).toBeNull()
+    for (const lang of ['cs', 'he', 'hi', 'hu', 'ms', 'nl', 'th', 'tr']) {
+      expect(univerLocaleFor(lang)).not.toBeNull()
     }
+  })
+
+  it('localizes visible Univer UI strings across all 8 fallback languages', async () => {
+    const en = flatten(await loadUniverLocale('cs', false))
+    for (const lang of ['cs', 'he', 'hi', 'hu', 'ms', 'nl', 'th', 'tr']) {
+      const flat = flatten(await loadUniverLocale(lang))
+      expect(flat['/sheets-ui/rightClick/copy']).not.toBe(en['/sheets-ui/rightClick/copy'])
+      expect(flat['/sheets-ui/rightClick/cut']).not.toBe(en['/sheets-ui/rightClick/cut'])
+      expect(flat['/sheets-ui/rightClick/paste']).not.toBe(en['/sheets-ui/rightClick/paste'])
+      expect(flat['/sheets-ui/statusbar/sum']).not.toBe(en['/sheets-ui/statusbar/sum'])
+      expect(flat['/sheets-ui/statusbar/average']).not.toBe(en['/sheets-ui/statusbar/average'])
+      expect(flat['/sheets-filter-ui/panel/clear-filter']).not.toBe(
+        en['/sheets-filter-ui/panel/clear-filter'],
+      )
+      expect(flat['/sheets-sort-ui/general/sort']).not.toBe(en['/sheets-sort-ui/general/sort'])
+      expect(flat['/sheets-conditional-formatting-ui/title']).not.toBe(
+        en['/sheets-conditional-formatting-ui/title'],
+      )
+      expect(flat['/sheets-data-validation-ui/title']).not.toBe(
+        en['/sheets-data-validation-ui/title'],
+      )
+      expect(flat['/find-replace/toolbar']).not.toBe(en['/find-replace/toolbar'])
+    }
+  })
+
+  it('uses Traditional Chinese (Taiwan) Excel terminology for zh-TW', async () => {
+    const tw = flatten(await loadUniverLocale('zh-TW'))
+    expect(tw['/sheets-ui/statusbar/sum']).toBe('加總')
+    expect(tw['/sheets-conditional-formatting-ui/title']).toBe('條件式格式設定')
+    expect(tw['/sheets-data-validation-ui/title']).toBe('資料驗證')
+    expect(tw['/find-replace/toolbar']).toBe('尋找與取代')
+    expect(tw['/sheets/tabs/sheet']).toBe('工作表')
+    expect(tw['/sheets-ui/rightClick/insertCell']).toBe('插入儲存格')
   })
 
   it('zh packs resolve and localize the DV rule name', async () => {

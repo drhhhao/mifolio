@@ -49,8 +49,8 @@ afterEach(() => {
 const paragraphText = (index = 0) => editor.state.doc.child(index).textContent
 
 describe('the chords', () => {
-  it('run their commands from the document key table on the Mac only', () => {
-    const expected: [string, string][] = [
+  it('run their commands from the document key table on Mac and Windows', () => {
+    const macExpected: [string, string][] = [
       ['Alt+Shift+Clear', 'style-normal'],
       ['Ctrl+Shift+R', 'hf-link-previous'],
       ['Ctrl+Shift+F', 'insert-merge-field'],
@@ -58,22 +58,33 @@ describe('the chords', () => {
       ['Alt+F7', 'spell-next'],
       ['Shift+F2', 'copy-text'],
     ]
-    for (const [chord, cmd] of expected) {
+    for (const [chord, cmd] of macExpected) {
       expect(documentKeyCommand({}, chord, true), chord).toEqual({ cmd })
-      expect(documentKeyCommand({}, chord, false), chord).toBe(null)
     }
-    // F2 alone stays Cut, F7 alone Spelling and Grammar
+    const winExpected: [string, string][] = [
+      ['Ctrl+Shift+N', 'style-normal'],
+      ['Alt+Shift+R', 'hf-link-previous'],
+      ['Alt+Shift+F', 'insert-merge-field'],
+      ['Alt+Shift+O', 'mark-toc-entry'],
+      ['Alt+F7', 'spell-next'],
+      ['Shift+F2', 'copy-text'],
+    ]
+    for (const [chord, cmd] of winExpected) {
+      expect(documentKeyCommand({}, chord, false), chord).toEqual({ cmd })
+    }
+    // F2 alone stays Cut on Mac, F7 alone Spelling and Grammar on both platforms
     expect(documentKeyCommand({}, 'F2', true)).toEqual({ cmd: 'edit-text', payload: 'cut' })
     expect(documentKeyCommand({}, 'F7', true)).toEqual({ cmd: 'tools-spelling' })
+    expect(documentKeyCommand({}, 'F7', false)).toEqual({ cmd: 'tools-spelling' })
   })
 
-  it('make Normal style a command whose three keys Customize Keyboard can move', () => {
+  it('make Normal style a command whose keys Customize Keyboard can move', () => {
     expect(defaultChords('style-normal', true)).toEqual([
       'Shift+Cmd+N',
       'Alt+Cmd+0',
       'Alt+Shift+Clear',
     ])
-    expect(defaultChords('style-normal', false)).toEqual(['Ctrl+Alt+0'])
+    expect(defaultChords('style-normal', false)).toEqual(['Ctrl+Shift+N'])
     const moved = assignChord({}, 'word-count', 'Shift+Cmd+N', true)!
     expect(moved['style-normal']).toEqual(['Alt+Cmd+0', 'Alt+Shift+Clear'])
     expect(keyVerdict(buildKeyTable(moved, true), 'Shift+Cmd+N', true)).toEqual({

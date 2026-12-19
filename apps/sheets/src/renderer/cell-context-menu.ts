@@ -34,16 +34,23 @@ import {
   getMenuHiddenObservable,
 } from '@univerjs/ui'
 import type { IMenuButtonItem, IMenuSelectorItem, MenuSchemaType } from '@univerjs/ui'
+import { Observable, combineLatest, distinctUntilChanged, map } from 'rxjs'
 
 import { getLang, t, tFor, type StringKey } from './i18n/locale'
+import {
+  readActiveClipboardSource,
+  requestInsertClipboardCells,
+  type ClipboardCopyKind,
+} from './insert-clipboard-cells'
 import { NUMBER_FORMAT_LABEL, numberFormatCategories } from './number-format'
 import { collectPickListValues, filterCriteriaForText } from './pick-from-list'
 import type { UniverRuntime } from './univer-state'
 import { visualPasteDisabled$ } from './visual-arrange-actions'
-import type { Observable } from 'rxjs'
 
 export const SHELL_COMMAND_ID = 'genoffice.ctx.shell-command'
 export const PASTE_SPECIAL_OPEN_COMMAND_ID = 'sheets.paste-special.open'
+export const INSERT_CUT_CELLS_COMMAND_ID = 'genoffice.ctx.insert-cut-cells'
+export const INSERT_COPIED_CELLS_COMMAND_ID = 'genoffice.ctx.insert-copied-cells'
 export const FILTER_BY_COMMAND_ID = 'genoffice.ctx.filter-by'
 export const PICK_FROM_LIST_COMMAND_ID = 'genoffice.ctx.pick-from-list'
 export const FILTER_MENU_ID = 'genoffice.ctx.filter'
@@ -70,6 +77,7 @@ export interface ContextMenuNode {
   readonly params?: Record<string, unknown>
   readonly children?: readonly ContextMenuLeaf[]
   readonly disabled$?: Observable<boolean>
+  readonly clipboardKind?: ClipboardCopyKind
 }
 
 const shell = (
@@ -115,6 +123,24 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
         1.6,
       ),
       disabled$: visualPasteDisabled$,
+    },
+    {
+      id: INSERT_CUT_CELLS_COMMAND_ID,
+      title: t('appCtxInsertCutCells'),
+      titleKey: 'appCtxInsertCutCells',
+      group: ContextMenuGroup.LAYOUT,
+      order: 0.5,
+      commandId: INSERT_CUT_CELLS_COMMAND_ID,
+      clipboardKind: 'cut',
+    },
+    {
+      id: INSERT_COPIED_CELLS_COMMAND_ID,
+      title: t('appCtxInsertCopiedCells'),
+      titleKey: 'appCtxInsertCopiedCells',
+      group: ContextMenuGroup.LAYOUT,
+      order: 0.6,
+      commandId: INSERT_COPIED_CELLS_COMMAND_ID,
+      clipboardKind: 'copy',
     },
     {
       id: FILTER_MENU_ID,
@@ -222,9 +248,27 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
   ]
 }
 
-/** Row/column header menus only gain Format Cells…, between Clear and Row Height / Column Width. */
+/** Row/column header menus gain Insert Cut/Copied Cells (when active) and Format Cells…. */
 export function headerContextMenuLayout(): readonly ContextMenuNode[] {
   return [
+    {
+      id: INSERT_CUT_CELLS_COMMAND_ID,
+      title: t('appCtxInsertCutCells'),
+      titleKey: 'appCtxInsertCutCells',
+      group: ContextMenuGroup.LAYOUT,
+      order: 0.5,
+      commandId: INSERT_CUT_CELLS_COMMAND_ID,
+      clipboardKind: 'cut',
+    },
+    {
+      id: INSERT_COPIED_CELLS_COMMAND_ID,
+      title: t('appCtxInsertCopiedCells'),
+      titleKey: 'appCtxInsertCopiedCells',
+      group: ContextMenuGroup.LAYOUT,
+      order: 0.6,
+      commandId: INSERT_COPIED_CELLS_COMMAND_ID,
+      clipboardKind: 'copy',
+    },
     shell(
       'genoffice.ctx.format-cells',
       'appCtxFormatCells',
@@ -237,6 +281,7 @@ export function headerContextMenuLayout(): readonly ContextMenuNode[] {
 
 let commandSink: ((command: string) => void) | null = null
 let pasteSpecialOpener: (() => void) | null = null
+let insertClipboardCellsOpener: ((kind: ClipboardCopyKind) => void) | null = null
 
 /** ExcelShell owns the dialogs; it registers its dispatcher here. */
 export function setContextMenuCommandSink(sink: ((command: string) => void) | null): void {
@@ -247,6 +292,15 @@ export function registerPasteSpecialOpener(open: () => void): () => void {
   pasteSpecialOpener = open
   return () => {
     if (pasteSpecialOpener === open) pasteSpecialOpener = null
+  }
+}
+
+export function registerInsertClipboardCellsOpener(
+  open: (kind: ClipboardCopyKind) => void,
+): () => void {
+  insertClipboardCellsOpener = open
+  return () => {
+    if (insertClipboardCellsOpener === open) insertClipboardCellsOpener = null
   }
 }
 
@@ -367,11 +421,42 @@ function loadMenuLocale(localeService: LocaleService, lang: Lang): void {
   } as unknown as ILocales)
 }
 
+type MenuScope = 'main' | 'row' | 'col'
+
+function clipboardInsertHidden$(
+  accessor: IAccessor,
+  kind: ClipboardCopyKind,
+  scope: MenuScope,
+): Observable<boolean> {
+  const baseHidden$ = getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)
+  const commandService = accessor.get(ICommandService)
+  const tick$ = new Observable<void>((subscriber) => {
+    subscriber.next()
+    const sub = commandService.onCommandExecuted(() => subscriber.next())
+    return () => sub.dispose()
+  })
+  return combineLatest([baseHidden$, tick$]).pipe(
+    map(([baseHidden]) => {
+      if (baseHidden) return true
+      const source = readActiveClipboardSource(accessor)
+      if (!source || source.kind !== kind) return true
+      if (scope === 'row') return source.shape !== 'rows'
+      if (scope === 'col') return source.shape !== 'columns'
+      return false
+    }),
+    distinctUntilChanged(),
+  )
+}
+
 function toMenuItem(
   accessor: IAccessor,
   node: ContextMenuNode | ContextMenuLeaf,
+  scope: MenuScope,
 ): IMenuButtonItem | IMenuSelectorItem {
-  const hidden$ = getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)
+  const hidden$ =
+    'clipboardKind' in node && node.clipboardKind
+      ? clipboardInsertHidden$(accessor, node.clipboardKind, scope)
+      : getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)
   if ('children' in node && node.children) {
     return { id: node.id, type: MenuItemType.SUBITEMS, title: localeKey(node.titleKey), hidden$ }
   }
@@ -386,16 +471,19 @@ function toMenuItem(
   }
 }
 
-function schemaFor(nodes: readonly ContextMenuNode[]): Record<string, MenuSchemaType> {
+function schemaFor(
+  nodes: readonly ContextMenuNode[],
+  scope: MenuScope,
+): Record<string, MenuSchemaType> {
   const groups: Record<string, Record<string, MenuSchemaType>> = {}
   for (const node of nodes) {
     const entry: Record<string, MenuSchemaType> = {}
     for (const child of node.children ?? []) {
-      entry[child.id] = { menuItemFactory: (accessor) => toMenuItem(accessor, child) }
+      entry[child.id] = { menuItemFactory: (accessor) => toMenuItem(accessor, child, scope) }
     }
     ;(groups[node.group] ??= {})[node.id] = {
       order: node.order,
-      menuItemFactory: (accessor: IAccessor) => toMenuItem(accessor, node),
+      menuItemFactory: (accessor: IAccessor) => toMenuItem(accessor, node, scope),
       ...entry,
     }
   }
@@ -438,6 +526,18 @@ export function installCellContextMenu(runtime: UniverRuntime): IDisposable {
       type: CommandType.COMMAND,
       handler: (accessor) => pickFromList(accessor, runtime),
     },
+    {
+      id: INSERT_CUT_CELLS_COMMAND_ID,
+      type: CommandType.COMMAND,
+      handler: () =>
+        requestInsertClipboardCells(runtime, (kind) => insertClipboardCellsOpener?.(kind)),
+    },
+    {
+      id: INSERT_COPIED_CELLS_COMMAND_ID,
+      type: CommandType.COMMAND,
+      handler: () =>
+        requestInsertClipboardCells(runtime, (kind) => insertClipboardCellsOpener?.(kind)),
+    },
   ]
   const disposables = commands.map((command) => commandService.registerCommand(command))
   const localeService = injector.get(LocaleService)
@@ -450,11 +550,10 @@ export function installCellContextMenu(runtime: UniverRuntime): IDisposable {
     { dispose: () => localeSubscription.unsubscribe() },
     { dispose: window.desktopApi.onLanguageChanged((lang) => loadMenuLocale(localeService, lang)) },
   )
-  const header = schemaFor(headerContextMenuLayout())
   injector.get(IMenuManagerService).mergeMenu({
-    [ContextMenuPosition.MAIN_AREA]: schemaFor(cellContextMenuLayout()),
-    [ContextMenuPosition.ROW_HEADER]: header,
-    [ContextMenuPosition.COL_HEADER]: header,
+    [ContextMenuPosition.MAIN_AREA]: schemaFor(cellContextMenuLayout(), 'main'),
+    [ContextMenuPosition.ROW_HEADER]: schemaFor(headerContextMenuLayout(), 'row'),
+    [ContextMenuPosition.COL_HEADER]: schemaFor(headerContextMenuLayout(), 'col'),
   })
   return {
     dispose() {

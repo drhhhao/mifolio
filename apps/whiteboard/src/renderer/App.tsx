@@ -1981,10 +1981,7 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
       ]
   return (
     <main className={`whiteboard${present ? ' presenting' : ''}`}>
-      <ExternalReloadToast
-        reloadedAt={externalReloadedAt}
-        label={lang.startsWith('zh') ? '已自动更新' : 'Auto-updated'}
-      />
+      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
       <header className="board-header">
         <div className="header-actions">
           <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>

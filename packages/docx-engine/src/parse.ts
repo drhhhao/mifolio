@@ -6511,7 +6511,43 @@ function rowRevisionOf(trPr: XNode): ({ kind: 'ins' | 'del' } & RevisionInfo) | 
  * not misalign; gives up when row/column counts disagree with the parse result
  * (conservative — never attach to the wrong cell).
  */
-function attachRawTablePr(xml: string, model: TableModel, rawTrPrs: Array<string | null>): void {
+/** Direct XML children with `name`, walking through transparent w:sdt / w:customXml wrappers (mirrors childrenThroughSdt). */
+function directXmlChildrenThroughSdt(innerXml: string, name: string): string[] {
+  const out: string[] = []
+  const visit = (xml: string): void => {
+    for (const child of splitXmlChildren(xml)) {
+      if (child.name === name) {
+        out.push(child.xml)
+      } else if (child.name === 'w:sdt') {
+        const openEnd = child.xml.indexOf('>') + 1
+        const closeStart = child.xml.lastIndexOf('</w:sdt>')
+        if (openEnd > 0 && closeStart > openEnd) {
+          const content = splitXmlChildren(child.xml.slice(openEnd, closeStart)).find(
+            (c) => c.name === 'w:sdtContent',
+          )
+          if (content) {
+            const cOpen = content.xml.indexOf('>') + 1
+            const cClose = content.xml.lastIndexOf('</w:sdtContent>')
+            if (cOpen > 0 && cClose > cOpen) visit(content.xml.slice(cOpen, cClose))
+          }
+        }
+      } else if (child.name === 'w:customXml') {
+        const openEnd = child.xml.indexOf('>') + 1
+        const closeStart = child.xml.lastIndexOf('</w:customXml>')
+        if (openEnd > 0 && closeStart > openEnd) visit(child.xml.slice(openEnd, closeStart))
+      }
+    }
+  }
+  visit(innerXml)
+  return out
+}
+
+function attachRawTablePr(
+  xml: string,
+  model: TableModel,
+  rawTrPrs: Array<string | null>,
+  depth = 1,
+): void {
   const rows = model.rows
   const open = /<w:tbl[\s>]/.exec(xml)
   if (!open) return
@@ -6553,12 +6589,33 @@ function attachRawTablePr(xml: string, model: TableModel, rawTrPrs: Array<string
       const tcOpenEnd = tc.xml.indexOf('>') + 1
       const tcInner = tc.xml.slice(tcOpenEnd, tc.xml.lastIndexOf('</w:tc>'))
       const tcPr = splitXmlChildren(tcInner).find((k) => k.name === 'w:tcPr')
-      if (!tcPr) return
-      targets[ci].rawTcPr = tcPr.xml
-      const tcPrChange = propChangeInfo(tcPr.xml, 'w:tcPrChange')
-      if (tcPrChange) targets[ci].tcPrChange = tcPrChange
-      const cellMerge = propChangeInfo(tcPr.xml, 'w:cellMerge')
-      if (cellMerge) targets[ci].cellMerge = cellMerge
+      if (tcPr) {
+        targets[ci].rawTcPr = tcPr.xml
+        const tcPrChange = propChangeInfo(tcPr.xml, 'w:tcPrChange')
+        if (tcPrChange) targets[ci].tcPrChange = tcPrChange
+        const cellMerge = propChangeInfo(tcPr.xml, 'w:cellMerge')
+        if (cellMerge) targets[ci].cellMerge = cellMerge
+      }
+      // Preserve each nested table's raw <w:tbl> XML so outer-table structural rebuilds
+      // keep unmodeled nested properties/content verbatim and patch cell-text edits cleanly.
+      const nestedTables = targets[ci].nestedTables
+      if (nestedTables?.length) {
+        const nestedXmls = directXmlChildrenThroughSdt(tcInner, 'w:tbl')
+        if (nestedXmls.length === nestedTables.length) {
+          nestedTables.forEach((nestedModel, ni) => {
+            const nestedXml = nestedXmls[ni]!
+            nestedModel.originalXml = nestedXml
+            nestedModel.originalCellTexts = nestedModel.rows.map((r) =>
+              r.filter((c) => !c.gridGap).map((c) => [...c.paras]),
+            )
+            if (depth < MAX_TABLE_NEST_DEPTH) {
+              const nestedRawTrPrs: Array<string | null> = nestedModel.rows.map(() => null)
+              attachRawTablePr(nestedXml, nestedModel, nestedRawTrPrs, depth + 1)
+              if (nestedRawTrPrs.some((r) => r !== null)) nestedModel.rawTrPrs = nestedRawTrPrs
+            }
+          })
+        }
+      }
     })
   })
   if (rowPrChanges.some(Boolean)) model.rowPrChanges = rowPrChanges

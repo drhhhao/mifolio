@@ -355,7 +355,8 @@ import { installCtrlDragFill } from './ctrl-drag-fill'
 import { installContextSubmenuReopenFix } from './context-submenu-reopen-fix'
 import { installContextSubmenuSwitch } from './context-submenu-switch'
 import { installMenuInputEnter } from './menu-input-enter'
-import { installCellContextMenu } from './cell-context-menu'
+import { installCellContextMenu, registerInsertClipboardCellsOpener } from './cell-context-menu'
+import { applyInsertClipboardCells } from './insert-clipboard-cells'
 import { installClipboardAnchorTile } from './clipboard-anchor-tile'
 import { installSelectionWrapGuard } from './selection-wrap-fix'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
@@ -1780,6 +1781,9 @@ export function App({
     // width) runs the row's action instead of only committing the number.
     installMenuInputEnter(runtime)
     const cellContextMenuDisposable = installCellContextMenu(runtime)
+    const unregisterInsertClipboardOpener = registerInsertClipboardCellsOpener((kind) =>
+      setCellsDialog(kind === 'cut' ? 'insert-cut' : 'insert-copied'),
+    )
     // Pasting into an anchor-shaped target (rows a multiple, columns
     // narrower than the copy — or vice versa) repeats like Excel.
     installClipboardAnchorTile(runtime)
@@ -3338,6 +3342,7 @@ export function App({
       contextSubmenuSwitchDisposable.dispose()
       multiRowAutofitDisposable.dispose()
       cellContextMenuDisposable.dispose()
+      unregisterInsertClipboardOpener()
       formatPainterDisposable.dispose()
       cfFormulaFoldDisposable.dispose()
       cfDisplayKeyDisposable.dispose()
@@ -5088,10 +5093,7 @@ export function App({
 
   return (
     <>
-      <ExternalReloadToast
-        reloadedAt={externalReloadedAt}
-        label={getLang().startsWith('zh') ? '已自动更新' : 'Auto-updated'}
-      />
+      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={getLang()} />
       <ToastHost />
       {recoveryPrompt && (
         <RecoveryDialog
@@ -5261,6 +5263,13 @@ export function App({
         onSave={() => void handleSave('save')}
         canSaveAs={workbookFile !== null}
         onSaveAs={() => void handleSave('save-as')}
+        onExportPdf={() => void handleExportPdfImpl(pageLayoutContext())}
+        onExportCsv={() =>
+          void handleExportCsvImpl(csvExportContext(), undefined, {
+            neutralizeFormulas: csvNeutralizeFormulasEnabled(),
+          })
+        }
+        onPrint={() => void openPrintPreviewHost(pageLayoutContext()).then(setPrintHost)}
         onRedo={handleRedo}
         autoSave={autoSave}
         onAutoSaveChange={setAutoSave}
@@ -5430,7 +5439,15 @@ export function App({
           mode={cellsDialog}
           onApply={(choice) => {
             const runtime = univerRef.current
-            if (runtime) runCellsChoice(runtime, cellsDialog, choice)
+            if (!runtime) return
+            if (cellsDialog === 'insert-cut' || cellsDialog === 'insert-copied') {
+              void applyInsertClipboardCells(
+                runtime,
+                choice === 'shift-horizontal' ? 'shift-horizontal' : 'shift-vertical',
+              )
+            } else {
+              runCellsChoice(runtime, cellsDialog, choice)
+            }
           }}
           onClose={() => setCellsDialog(null)}
         />

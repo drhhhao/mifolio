@@ -84,4 +84,77 @@ describe('nested table editing (surgical text patch + regeneration)', () => {
       .map((b) => ({ kind: 'original', docxIndex: b.docxIndex! }))
     expect(await saveDocx(doc, blocks)).toBe(bytes)
   })
+
+  it('adding an outer row preserves nested table raw OOXML (unmodeled tblPr/fields) and valid trailing w:p', async () => {
+    const richInner =
+      '<w:tbl><w:tblPr><w:tblStyle w:val="NestedCustomStyle"/><w:tblW w:w="0" w:type="auto"/>' +
+      '<w:tblCaption w:val="InnerCap"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:p><w:r><w:t>InnerA</w:t></w:r></w:p></w:tc>' +
+      '<w:tc><w:p><w:fldSimple w:instr=" DATE "><w:r><w:t>2026-01-01</w:t></w:r></w:fldSimple></w:p></w:tc></w:tr></w:tbl>'
+    const outerXml =
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr><w:tc><w:p><w:r><w:t>Outer</w:t></w:r></w:p>${richInner}<w:p/></w:tc>` +
+      '<w:tc><w:p><w:r><w:t>Right</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+
+    const doc = await parseDocx(await buildDocx({ bodyXml: outerXml }))
+    const model = doc.blocks[0].table!
+    // Structural edit: add a second row to the outer table
+    const withNewRow = {
+      ...model,
+      rows: [...model.rows, [{ paras: ['NewRowLeft'] }, { paras: ['NewRowRight'] }]],
+    }
+    const xml = generateTableModelXml(withNewRow, doc.blocks[0].originalXml ?? undefined)
+    // Raw nested OOXML preserved verbatim, followed by a valid w:p before </w:tc>
+    expect(xml).toContain('w:tblStyle w:val="NestedCustomStyle"')
+    expect(xml).toContain('w:tblCaption w:val="InnerCap"')
+    expect(xml).toContain('<w:fldSimple w:instr=" DATE ">')
+    expect(/<\/w:tbl><w:p(?:\/>|><\/w:p>)<\/w:tc>/.test(xml)).toBe(true)
+
+    const saved = await saveDocx(doc, [{ kind: 'xml', xml }])
+    const reparsed = await parseDocx(saved)
+    const outer = reparsed.blocks[0].table!
+    expect(outer.rows).toHaveLength(2)
+    expect(outer.rows[1].map((c) => c.paras[0])).toEqual(['NewRowLeft', 'NewRowRight'])
+    const nested = outer.rows[0][0].nestedTables![0]
+    expect(nested.rows[0].map((c) => c.paras[0])).toEqual(['InnerA', '2026-01-01'])
+  })
+
+  it('adding an outer row after editing nested cell text patches the nested originalXml cleanly', async () => {
+    const richInner =
+      '<w:tbl><w:tblPr><w:tblStyle w:val="NestedCustomStyle"/><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
+      '<w:tr><w:tc><w:p><w:r><w:t>InnerA</w:t></w:r></w:p></w:tc>' +
+      '<w:tc><w:p><w:fldSimple w:instr=" DATE "><w:r><w:t>2026-01-01</w:t></w:r></w:fldSimple></w:p></w:tc></w:tr></w:tbl>'
+    const outerXml =
+      '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr><w:tc><w:p><w:r><w:t>Outer</w:t></w:r></w:p>${richInner}<w:p/></w:tc>` +
+      '<w:tc><w:p><w:r><w:t>Right</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'
+
+    const doc = await parseDocx(await buildDocx({ bodyXml: outerXml }))
+    const model = doc.blocks[0].table!
+    const nested = model.rows[0][0].nestedTables![0]
+    const editedNested = {
+      ...nested,
+      rows: [[{ ...nested.rows[0][0], paras: ['UpdatedInnerA'] }, nested.rows[0][1]]],
+    }
+    const editedOuter = {
+      ...model,
+      rows: [
+        [{ ...model.rows[0][0], nestedTables: [editedNested] }, model.rows[0][1]],
+        [{ paras: ['AddedRowA'] }, { paras: ['AddedRowB'] }],
+      ],
+    }
+    const xml = generateTableModelXml(editedOuter, doc.blocks[0].originalXml ?? undefined)
+    expect(xml).toContain('UpdatedInnerA')
+    expect(xml).toContain('w:tblStyle w:val="NestedCustomStyle"')
+    expect(xml).toContain('<w:fldSimple w:instr=" DATE ">')
+    const reparsed = await parseDocx(await saveDocx(doc, [{ kind: 'xml', xml }]))
+    expect(reparsed.blocks[0].table!.rows).toHaveLength(2)
+    expect(
+      reparsed.blocks[0].table!.rows[0][0].nestedTables![0].rows[0].map((c) => c.paras[0]),
+    ).toEqual(['UpdatedInnerA', '2026-01-01'])
+  })
 })

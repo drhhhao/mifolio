@@ -105,6 +105,15 @@ export class StylesheetEditor {
     return internElement(this.dxfs, dxfXml)
   }
 
+  /// Returns the resolved `<dxf>` XML at `dxfId` (unwrapping
+  /// `mc:AlternateContent` via its Fallback/Choice branch), or undefined when
+  /// out of range.
+  readDxf(dxfId: number): string | undefined {
+    const slot = this.dxfs[dxfId]
+    if (slot === undefined) return undefined
+    return resolveStyleEntry(slot, 'dxf')
+  }
+
   /// Returns the cellXfs index of a format equal to the base format with the
   /// delta applied, appending new numFmt/font/fill/xf entries as needed.
   resolveStyle(baseXfIndex: number, delta: WorkbookStyleEdit): number {

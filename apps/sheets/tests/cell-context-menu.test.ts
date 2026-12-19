@@ -5,6 +5,8 @@ import {
   CLEAR_FILTER_MENU_ID,
   FILTER_BY_COMMAND_ID,
   FILTER_MENU_ID,
+  INSERT_COPIED_CELLS_COMMAND_ID,
+  INSERT_CUT_CELLS_COMMAND_ID,
   NUMBER_FORMAT_MENU_ID,
   PASTE_SPECIAL_OPEN_COMMAND_ID,
   PICK_FROM_LIST_COMMAND_ID,
@@ -88,13 +90,27 @@ describe('cellContextMenuLayout', () => {
       'insert-function-open',
     ])
   })
+  it('includes Insert Cut Cells and Insert Copied Cells in LAYOUT group', () => {
+    const cutNode = byId(INSERT_CUT_CELLS_COMMAND_ID)
+    const copyNode = byId(INSERT_COPIED_CELLS_COMMAND_ID)
+    expect(cutNode?.group).toBe(ContextMenuGroup.LAYOUT)
+    expect(cutNode?.clipboardKind).toBe('cut')
+    expect(copyNode?.group).toBe(ContextMenuGroup.LAYOUT)
+    expect(copyNode?.clipboardKind).toBe('copy')
+  })
 })
 
 describe('headerContextMenuLayout', () => {
-  it('adds only Format Cells… to the row/column header menus', () => {
+  it('adds Insert Cut/Copied Cells and Format Cells… to the row/column header menus', () => {
     const nodes = headerContextMenuLayout()
-    expect(nodes).toHaveLength(1)
-    expect(nodes[0]?.group).toBe(ContextMenuGroup.LAYOUT)
-    expect(nodes[0]?.params?.command).toBe('format-cells')
+    expect(nodes.map((node) => node.id)).toEqual([
+      INSERT_CUT_CELLS_COMMAND_ID,
+      INSERT_COPIED_CELLS_COMMAND_ID,
+      'genoffice.ctx.format-cells',
+    ])
+    for (const node of nodes) {
+      expect(node.group).toBe(ContextMenuGroup.LAYOUT)
+    }
+    expect(nodes[2]?.params?.command).toBe('format-cells')
   })
 })

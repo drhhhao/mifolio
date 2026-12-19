@@ -227,5 +227,9 @@ export type { RedactLabelField } from './use-redact-label'
 export { useScrollWindow } from './scroll-window'
 export { createImeEnterGuard, useImeEnterGuard, type ImeEnterGuard } from './ime-enter'
 export { IS_MAC_PLATFORM, isCommandKey } from './command-key'
-export { ExternalReloadToast, type ExternalReloadToastProps } from './ExternalReloadToast'
+export {
+  ExternalReloadToast,
+  resolveExternalReloadLabel,
+  type ExternalReloadToastProps,
+} from './ExternalReloadToast'
 export { BUILTIN_AI_ENABLED } from './builtin-ai'

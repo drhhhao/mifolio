@@ -4,7 +4,10 @@
  * The handler reads the latest App state through ActionCtx, so App attaches it
  * once with an empty dependency list.
  */
+import { flushSync } from 'react-dom'
 import { isCommandKey } from '@genoffice/ui/command-key'
+import type { ShapeRenderNode } from '@genoffice/pptx-render'
+import type { CommandId } from '../shared/commands'
 import { nextTabStop, tabStops } from './tab-walk'
 import { cellAt, stepRange, type RangeStep } from './table-range'
 import { deleteSelectedVertex } from './edit-points-actions'
@@ -12,23 +15,25 @@ import { moveBack, type Matrix } from './crop-frame'
 import { groupsMatrix, inFlippedGroup, memberSlideBox } from './group-members'
 import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
 import type { ActionCtx, EditingState } from './action-context'
-import type { EditTransformMultiOp } from '../shared/ipc'
+import type { EditParagraph, EditRun, EditTransformMultiOp } from '../shared/ipc'
 import { FIT_WIDTH } from './app-constants'
 import { arrowMove, scaleAboutCenter, type KeyBox } from './arrow-keys'
 import { isConnectorNode, isEditableText } from './konva-adapter'
 import * as clipboardActions from './clipboard-actions'
 import * as arrangeActions from './arrange-actions'
+import * as insertActions from './insert-actions'
 import * as slideActions from './slide-actions'
 import * as showActions from './show-actions'
 import * as styleActions from './style-actions'
 import { canSmartArtAction, diagramOf, smartArtNodeAction } from './smartart-design'
 import * as tableActions from './table-actions'
-import { deleteAnimations, selectedAnimRows } from './animation-actions'
+import { deleteAnimations, selectedAnimRows, toggleAnimPainter } from './animation-actions'
 import { flushActiveEdit } from './file-actions'
 import { inSmartArtItem } from './active-edit'
 import { shouldRouteHistoryToDeck } from './undo-routing'
 import { rangeSelection } from '../shared/slide-selection'
 import { nextPreset, prevPreset } from './zoom-steps'
+import { cycleSelectionCase, nextCaseTarget, transformCaseChunk } from './TextEditOverlay'
 
 /** Whether focus is in a text input (input/textarea/contentEditable) — these cases use native undo/delete */
 export function inTextField(): boolean {
@@ -86,14 +91,111 @@ const ARROW_STEPS: Record<string, RangeStep | undefined> = {
 /**
  * How a key pressed on a lone selected text shape opens the edit session (PowerPoint):
  * a printable character replaces the whole text, Enter selects all of it, F2 leaves the
- * caret after it. IME start key is 'Process' with length>1 and naturally excluded.
+ * caret after it. An IME start key ('Process' or isComposing) also enters edit mode
+ * immediately without calling preventDefault so the IME composition lands inside the shape.
  */
-function editEntry(e: KeyboardEvent, ctx: ActionCtx): Partial<EditingState> | null {
+function editEntry(
+  e: KeyboardEvent,
+  ctx: ActionCtx,
+): { state: Partial<EditingState>; preventDefault: boolean } | null {
   if (e.metaKey || e.ctrlKey || e.altKey) return null
-  if (e.key.length === 1) return { replaceWith: e.key }
+  if (e.defaultPrevented || ctx.masterItems || ctx.viewMode === 'reading' || ctx.readOnly)
+    return null
+  if (e.key === 'Process' || e.isComposing)
+    return { state: { selectAll: true }, preventDefault: false }
+  if (e.key.length === 1) return { state: { replaceWith: e.key }, preventDefault: true }
   if (e.key !== 'Enter' && e.key !== 'F2') return null
-  if (e.shiftKey || e.defaultPrevented || ctx.masterItems || ctx.viewMode === 'reading') return null
-  return e.key === 'Enter' ? { selectAll: true } : {}
+  if (e.shiftKey) return null
+  return { state: e.key === 'Enter' ? { selectAll: true } : {}, preventDefault: true }
+}
+
+/** Shift+F3 on selected shape(s): cycle text case of all runs while preserving run formatting. */
+async function cycleSelectedShapeCase(ctx: ActionCtx): Promise<void> {
+  if (!ctx.slide || ctx.selectedIds.length === 0) return
+  const updates: Array<{ sourceId: string; groupId?: string; paragraphs: EditParagraph[] }> = []
+
+  for (const id of ctx.selectedIds) {
+    const resolved = ctx.findNodeCtx(id)
+    const node = resolved?.node
+    if (!node || (node.type !== 'shape' && node.type !== 'text')) continue
+    const shape = node as ShapeRenderNode
+    const lines = shape.text?.lines ?? []
+    if (!lines.length) continue
+
+    const fullText = lines
+      .flatMap((l) => l.runs.filter((r) => !r.isBullet).map((r) => r.text))
+      .join('\n')
+    const target = nextCaseTarget(fullText)
+    if (!target) continue
+
+    const paraGroups: (typeof lines)[number][][] = []
+    for (const line of lines) {
+      if (line.paraStart !== false || paraGroups.length === 0) paraGroups.push([line])
+      else paraGroups[paraGroups.length - 1]!.push(line)
+    }
+
+    const paragraphs: EditParagraph[] = paraGroups.map((group, pi) => {
+      const firstLine = group[0]!
+      const state = { atWordStart: true }
+      const runs: EditRun[] = []
+      for (const line of group) {
+        for (const r of line.runs) {
+          if (r.isBullet) continue
+          const run: EditRun = {
+            text: transformCaseChunk(r.text, target, state),
+            ...(r.bold != null ? { bold: r.bold } : {}),
+            ...(r.italic != null ? { italic: r.italic } : {}),
+            ...(r.underline != null ? { underline: r.underline } : {}),
+            ...(r.fontFamily ? { fontFamily: r.fontFamily } : {}),
+            ...(r.fontSizePx
+              ? { fontSize: Math.round(((r.fontSizePx * 72) / 96) * 100) / 100 }
+              : {}),
+            ...(r.color ? { color: r.color } : {}),
+            ...(r.srcRunIdx != null ? { srcRun: r.srcRunIdx } : {}),
+          }
+          runs.push(run)
+        }
+      }
+      if (runs.length === 0) runs.push({ text: '' })
+      return {
+        runs,
+        ...(firstLine.align ? { align: firstLine.align } : {}),
+        srcPara: pi,
+      }
+    })
+
+    updates.push({
+      sourceId: id,
+      ...(resolved.groupId ? { groupId: resolved.groupId } : {}),
+      paragraphs,
+    })
+  }
+
+  if (!updates.length) return
+  const opened = updates.length > 1 ? await window.slidesApi.beginHistoryBatch?.() : false
+  let latest = null
+  try {
+    for (const u of updates) {
+      const updated = await window.slidesApi.editText({
+        slideIndex: ctx.current,
+        sourceId: u.sourceId,
+        paragraphs: u.paragraphs,
+        ...(u.groupId ? { groupId: u.groupId } : {}),
+      })
+      if (updated) latest = updated
+    }
+  } finally {
+    if (opened) await window.slidesApi.endHistoryBatch?.()
+  }
+  if (latest) ctx.applySlide(ctx.current, latest)
+}
+
+function openFindOrReplace(ctx: ActionCtx): void {
+  if (ctx.editing || ctx.editingCell) {
+    void flushActiveEdit(ctx).then(() => ctx.setFindOpen(true))
+  } else {
+    ctx.setFindOpen(true)
+  }
 }
 
 // Shortcuts: ⌘/Ctrl+Z undo, ⇧⌘Z / Ctrl+Y redo, ⌘/Ctrl+=/-/0 zoom,
@@ -102,6 +204,7 @@ export function handleGlobalKeydown(
   ctx: ActionCtx,
   e: KeyboardEvent,
   platform = navigator.platform,
+  onCommand?: (id: CommandId) => void,
 ): void {
   if (ctx.slideShow || ctx.presenter) return // In show/presenter view: navigation keys are handled by those views
   const mac = /mac/i.test(platform)
@@ -163,20 +266,125 @@ export function handleGlobalKeydown(
     void ctx.redo()
     return
   }
-  // ⌘F find/replace
+  // ⌘F / Ctrl+F find (also allowed while editing text — commits active edit first)
   // ⇧⌘F is the menu bar's Bring to Front on macOS
   if (mod && !e.altKey && !(mac && e.shiftKey) && (e.key === 'f' || e.key === 'F')) {
-    if (editing) return
+    if (ctx.masterItems) return
     e.preventDefault()
-    ctx.setFindOpen(true)
+    openFindOrReplace(ctx)
     return
   }
-  // ⌘K: annotate the selection with an AI edit
-  if (mod && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
-    if (editing || inField || selectedIds.length === 0) return
+  // Ctrl+H (Windows) / ⇧⌘H (macOS): Find & Replace
+  if (
+    mod &&
+    !e.altKey &&
+    ((!mac && !e.shiftKey) || (mac && e.shiftKey)) &&
+    (e.key === 'h' || e.key === 'H')
+  ) {
+    if (ctx.masterItems) return
     e.preventDefault()
-    ctx.openAskPopover()
+    openFindOrReplace(ctx)
     return
+  }
+  // Ctrl+K / Cmd+K: Insert or Edit Hyperlink (in text editor or on a selected shape)
+  if (mod && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+    const inEditor = !!(editing || ctx.editingCell) && inEditorOverlay()
+    if (
+      e.defaultPrevented ||
+      ctx.masterItems ||
+      ctx.viewMode === 'reading' ||
+      ctx.cropTarget ||
+      ctx.readOnly
+    )
+      return
+    if (!inEditor && (inField || selectedIds.length === 0)) return
+    e.preventDefault()
+    void insertActions.openLinkDialog(ctx)
+    return
+  }
+  // Alt+F9: toggle Guides; Shift+F9: toggle Gridlines (Windows PowerPoint shortcuts)
+  if (!mod && e.key === 'F9' && ctx.slide && !ctx.masterItems) {
+    if (e.altKey && !e.shiftKey) {
+      e.preventDefault()
+      ctx.toggleGuides()
+      return
+    }
+    if (e.shiftKey && !e.altKey) {
+      e.preventDefault()
+      ctx.toggleGrid()
+      return
+    }
+  }
+  // Alt+F10: toggle Selection Pane
+  if (!mod && e.altKey && !e.shiftKey && e.key === 'F10' && ctx.slide && !ctx.masterItems) {
+    e.preventDefault()
+    onCommand?.('selection-pane')
+    return
+  }
+  // Ctrl+Alt+O: Fit to Window
+  if (
+    mod &&
+    e.altKey &&
+    !e.shiftKey &&
+    (e.key === 'o' || e.key === 'O') &&
+    ctx.slide &&
+    !ctx.masterItems
+  ) {
+    e.preventDefault()
+    onCommand?.('zoom-fit')
+    return
+  }
+  // Ctrl+Alt+V: Paste Special
+  if (
+    mod &&
+    e.altKey &&
+    !e.shiftKey &&
+    (e.key === 'v' || e.key === 'V') &&
+    ctx.slide &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly
+  ) {
+    e.preventDefault()
+    onCommand?.('paste-special')
+    return
+  }
+  // F7: Spelling; Shift+F7: Thesaurus
+  if (!mod && !e.altKey && e.key === 'F7' && ctx.slide && !ctx.masterItems) {
+    if (e.shiftKey) {
+      e.preventDefault()
+      onCommand?.('thesaurus')
+      return
+    }
+    if (ctx.viewMode !== 'reading' && !ctx.cropTarget && !ctx.readOnly) {
+      e.preventDefault()
+      onCommand?.('spelling')
+      return
+    }
+  }
+  // Shift+F3: Change Case (in active text editor or on selected shapes)
+  if (
+    !mod &&
+    !e.altKey &&
+    e.shiftKey &&
+    e.key === 'F3' &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly
+  ) {
+    const inEditor = !!(editing || ctx.editingCell) && inEditorOverlay()
+    if (inEditor) {
+      e.preventDefault()
+      cycleSelectionCase()
+      return
+    }
+    if (!inField && selectedIds.length > 0) {
+      e.preventDefault()
+      void cycleSelectedShapeCase(ctx)
+      return
+    }
   }
   // ⌘P print
   if (mod && !e.altKey && !e.shiftKey && (e.key === 'p' || e.key === 'P')) {
@@ -184,6 +392,37 @@ export function handleGlobalKeydown(
     e.preventDefault()
     ctx.setPrintDlgOpen(true)
     return
+  }
+  // Windows PowerPoint z-order shortcuts when objects are selected on canvas (not while editing text):
+  // Ctrl+Shift+] Bring to Front, Ctrl+Shift+[ Send to Back, Ctrl+] Bring Forward, Ctrl+[ Send Backward
+  if (
+    !mac &&
+    mod &&
+    !e.altKey &&
+    !e.defaultPrevented &&
+    !editing &&
+    !ctx.editingCell &&
+    !inField &&
+    selectedIds.length > 0 &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly
+  ) {
+    const isRightBracket = e.key === ']' || e.key === '}' || e.code === 'BracketRight'
+    const isLeftBracket = e.key === '[' || e.key === '{' || e.code === 'BracketLeft'
+    if (isRightBracket || isLeftBracket) {
+      e.preventDefault()
+      const dir = isRightBracket
+        ? e.shiftKey
+          ? 'front'
+          : 'forward'
+        : e.shiftKey
+          ? 'back'
+          : 'backward'
+      void arrangeActions.reorderSelected(ctx, selectedIds[0]!, dir)
+      return
+    }
   }
   // PowerPoint text formatting: ⌘L/E/R/J align, ⌘]/⌘[ ±1 pt, ⇧⌘>/⇧⌘< grow/shrink
   // font, ⌘B/I/U. Inside the edit overlay they hit the selection (B/I/U stay
@@ -237,6 +476,38 @@ export function handleGlobalKeydown(
     return
   }
   if (editing || inField) return
+  // Alt+Shift+C: Animation Painter (Windows PowerPoint shortcut)
+  if (
+    !mod &&
+    e.altKey &&
+    e.shiftKey &&
+    (e.key === 'c' || e.key === 'C') &&
+    ctx.slide &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly
+  ) {
+    e.preventDefault()
+    toggleAnimPainter(ctx)
+    return
+  }
+  // Ctrl+Shift+J: Regroup (Windows PowerPoint shortcut)
+  if (
+    mod &&
+    !e.altKey &&
+    e.shiftKey &&
+    (e.key === 'j' || e.key === 'J') &&
+    ctx.slide &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly
+  ) {
+    e.preventDefault()
+    void arrangeActions.regroupSelected(ctx)
+    return
+  }
   // ⌘C/⌘X with text dragged in plain DOM (e.g. AI panel, focus on body): let the
   // native copy run instead of hijacking it for the slide/element clipboard
   if (mod && !e.altKey && !e.shiftKey && ['c', 'C', 'x', 'X'].includes(e.key)) {
@@ -355,7 +626,7 @@ export function handleGlobalKeydown(
     if (ctx.enteredGroupId) ctx.setEnteredGroupId(null)
     return
   }
-  // Typing / Enter / F2 directly on a selected text shape enters editing
+  // Typing / Enter / F2 / CJK IME directly on a selected text shape enters editing
   if (selectedIds.length === 1 && document.activeElement === document.body) {
     const entry = editEntry(e, ctx)
     const ctx0 = entry && ctx.findNodeCtx(selectedIds[0]!)
@@ -363,12 +634,18 @@ export function handleGlobalKeydown(
     // the text overlay cannot follow a flipped group
     const upright = !ctx0?.groups || !inFlippedGroup(ctx0.groups)
     if (entry && n0 && isEditableText(n0) && upright) {
-      e.preventDefault()
-      ctx.setEditing({
+      if (entry.preventDefault) e.preventDefault()
+      const nextEditing: EditingState = {
         sourceId: n0.sourceId,
-        ...entry,
+        ...entry.state,
         ...(ctx0.groupId ? { groupId: ctx0.groupId } : {}),
-      })
+      }
+      if (!entry.preventDefault) {
+        // IME start: flush synchronously so TextEditOverlay mounts and takes focus before compositionstart
+        flushSync(() => ctx.setEditing(nextEditing))
+      } else {
+        ctx.setEditing(nextEditing)
+      }
       return
     }
   }
@@ -494,6 +771,10 @@ export function handleGlobalKeydown(
     } else if (mod && !e.altKey && !e.shiftKey && (e.key === 'x' || e.key === 'X')) {
       e.preventDefault()
       void slideActions.cutSlides(ctx, ctx.selectedSlides)
+    } else if (mod && !e.altKey && !e.shiftKey && (e.key === 'd' || e.key === 'D')) {
+      if (ctx.masterItems || ctx.viewMode === 'reading' || ctx.cropTarget || ctx.readOnly) return
+      e.preventDefault()
+      void slideActions.duplicateSlides(ctx, ctx.selectedSlides)
     }
     return
   }
@@ -513,9 +794,15 @@ export function handleGlobalKeydown(
     void clipboardActions.cutSelected(ctx)
     return
   }
-  // ⌘D duplicate in place
+  // ⌘D / Ctrl+D duplicate in place (or duplicate slide when thumbnail rail is focused)
   // ⇧⌘D is the menu bar's Duplicate Slide on macOS
   if (mod && !e.altKey && !(mac && e.shiftKey) && (e.key === 'd' || e.key === 'D')) {
+    if (!e.shiftKey && slideRailHasFocus()) {
+      if (ctx.masterItems || ctx.viewMode === 'reading' || ctx.cropTarget || ctx.readOnly) return
+      e.preventDefault()
+      void slideActions.duplicateSlides(ctx, ctx.selectedSlides)
+      return
+    }
     e.preventDefault()
     void clipboardActions.duplicateSelected(ctx, selectedIds)
     return

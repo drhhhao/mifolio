@@ -998,7 +998,7 @@ function undoAutocorrect(state: EditorState, dispatch?: (tr: Transaction) => voi
     if (record.text) {
       const marks = tr.doc.resolve(record.from).marks()
       tr.replaceWith(record.from, record.to, state.schema.text(record.text, marks))
-    } else {
+    } else if (record.from !== record.to) {
       tr.delete(record.from, record.to)
     }
     // its own history event, so Cmd+Z after the revert restores exactly the correction
@@ -1042,12 +1042,37 @@ export const AutoCorrectExtension = Extension.create<Record<string, never>, Auto
             const ctx: Ctx = { state, $from, from, text, before, hooks: storage.hooks }
             for (const [pref, rule] of RULES) {
               if (!autocorrectEnabled(pref)) continue
-              const tr = rule(ctx)
-              if (!tr) continue
-              tr.setMeta(autocorrectKey, { transform: tr, from, to, text })
-              const fix = fixOf(ctx, tr, pref)
-              if (fix) tr.setMeta(fixesKey, { add: fix })
-              view.dispatch(tr)
+              const ruleTr = rule(ctx)
+              if (!ruleTr) continue
+              const fix = fixOf(ctx, ruleTr, pref)
+              // Step 1: commit the user's raw typed character in the current typing undo group.
+              const rawTr = state.tr.insert(from, state.schema.text(text, caretMarks(ctx)))
+              view.dispatch(rawTr)
+              if (ruleTr.doc.eq(view.state.doc)) {
+                // Rule only adjusted storedMarks (e.g. listStart delimiter); no separate doc undo step needed.
+                if (ruleTr.storedMarksSet) {
+                  view.dispatch(view.state.tr.setStoredMarks(ruleTr.storedMarks))
+                }
+                return true
+              }
+              // Step 2: start a separate history event for the AutoCorrect transform so one
+              // Ctrl+Z reverts ONLY the correction and leaves the raw typed text intact.
+              const acTr = closeHistory(view.state.tr)
+              for (let i = rawTr.steps.length - 1; i >= 0; i--) {
+                acTr.step(rawTr.steps[i].invert(rawTr.docs[i]))
+              }
+              for (const step of ruleTr.steps) acTr.step(step)
+              acTr.setSelection(
+                TextSelection.create(acTr.doc, ruleTr.selection.anchor, ruleTr.selection.head),
+              )
+              if (ruleTr.storedMarksSet) acTr.setStoredMarks(ruleTr.storedMarks)
+              const at = acTr.selection.from
+              acTr.setMeta(autocorrectKey, { transform: acTr, from: at, to: at, text: '' })
+              if (fix) acTr.setMeta(fixesKey, { add: fix })
+              view.dispatch(acTr)
+              // Close the correction's history group so subsequent typing does not merge into it;
+              // a step-less transaction preserves autocorrectKey and storedMarks.
+              view.dispatch(closeHistory(view.state.tr))
               return true
             }
             return false
@@ -1059,8 +1084,14 @@ export const AutoCorrectExtension = Extension.create<Record<string, never>, Auto
             const record = (tr: Transaction) => {
               const at = state.selection.from
               view.dispatch(
-                tr.setMeta(autocorrectKey, { transform: tr, from: at, to: at, text: '' }),
+                closeHistory(tr).setMeta(autocorrectKey, {
+                  transform: tr,
+                  from: at,
+                  to: at,
+                  text: '',
+                }),
               )
+              view.dispatch(closeHistory(view.state.tr))
               return true
             }
             const tip = autoCompleteKey.getState(state)
@@ -1111,13 +1142,19 @@ export const AutoCorrectExtension = Extension.create<Record<string, never>, Auto
               const tr = state.selection.empty
                 ? closingBelow(state.tr, $from, $from.parent.textContent)
                 : null
-              if (tr) view.dispatch(tr)
+              if (tr) {
+                view.dispatch(closeHistory(tr))
+                view.dispatch(closeHistory(view.state.tr))
+              }
             }
             if (autocorrectEnabled('indentSpaces')) {
               const size =
                 effectiveSizeHalfPoints(editor, numbering?.styles, numbering?.docDefaults) ?? 20
               const tr = indentFromSpaces(view.state, size)
-              if (tr) view.dispatch(tr)
+              if (tr) {
+                view.dispatch(closeHistory(tr))
+                view.dispatch(closeHistory(view.state.tr))
+              }
             }
             return false
           },

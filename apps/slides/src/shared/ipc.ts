@@ -197,6 +197,56 @@ export interface OpenResult {
   size: { cx: number; cy: number }
   /** Theme body default font (fallback shown in the font box when the selection has no text element) */
   defaultFont?: string
+  /** True when the deck is protected by an ECMA-376 open password. */
+  encrypted?: boolean
+  /**
+   * Set to `'ENCRYPTED'` when opening a password-protected deck without a
+   * password. `slides` is empty and the renderer should prompt via
+   * `EncryptedDeckPasswordDialog` and retry through `openWithPassword`.
+   */
+  errorCode?: 'ENCRYPTED'
+  /** File basename shown in the password prompt when `errorCode === 'ENCRYPTED'`. */
+  fileName?: string
+}
+
+export interface OpenWithPasswordOp {
+  path: string
+  password: string
+  fitWidthPx: number
+}
+
+export type OpenWithPasswordResult =
+  | ({ ok: true } & OpenResult)
+  | {
+      ok: false
+      errorCode: 'WRONG_PASSWORD' | 'UNSUPPORTED' | 'INVALID' | 'NOT_FOUND' | 'ERROR'
+      error: string
+    }
+
+export interface DeckEncryptionState {
+  /** True when the deck is encrypted or has a password staged for the next save. */
+  encrypted: boolean
+  /** True when the file's bytes currently on disk are encrypted. */
+  diskEncrypted: boolean
+  /** True when a password change/removal has been staged and not yet saved to disk. */
+  pendingChange: boolean
+}
+
+export interface SetDeckPasswordOp {
+  /** New open password for the deck, or `null` to remove password protection. */
+  password: string | null
+  /**
+   * When true and the deck already has an on-disk path, rewrites the file
+   * immediately with the new password state. Otherwise stages the change for
+   * the next Save and marks the session dirty.
+   */
+  saveNow?: boolean
+}
+
+export interface SetDeckPasswordResult {
+  ok: boolean
+  state?: DeckEncryptionState
+  error?: string
 }
 
 /** a file of the templates folder, as the New from Template gallery shows it */
@@ -462,10 +512,14 @@ export interface EditPictureOpacityOp {
   opacity: number
 }
 
+/** Scaling strategy when slide aspect ratio changes (default: `'ensureFit'`). */
+export type SlideSizeScaleMode = 'ensureFit' | 'maximize' | 'stretch'
+
 /** Slide size (EMU; 16:9=12192000×6858000, 4:3=9144000×6858000). */
 export interface SetSlideSizeOp {
   cx: number
   cy: number
+  scaleMode?: SlideSizeScaleMode
 }
 
 /** Switch the layout of an existing page; omitted layoutPath = reset layout (placeholder geometry restored). */
@@ -2393,6 +2447,8 @@ export interface SlidesApi {
   setShowFullScreen: (on: boolean) => Promise<void>
   openPptx: (fitWidthPx: number) => Promise<OpenResult | null>
   openPptxPath: (path: string, fitWidthPx: number) => Promise<OpenResult | null>
+  /** Unlock and open a password-protected .pptx after an `errorCode: 'ENCRYPTED'` open result. */
+  openWithPassword: (op: OpenWithPasswordOp) => Promise<OpenWithPasswordResult>
   /** Office-private faces referenced by layouts so far; the renderer registers them as FontFaces
    *  (files invisible to Chromium — DFonts/cloud fonts), so drawing uses the measuring font. */
   privateFontFaces: () => Promise<
@@ -2836,11 +2892,21 @@ export interface SlidesApi {
   setReadOnlyRecommended: (on: boolean) => Promise<boolean>
   /** The reader's answer to the recommendation, or Edit Anyway */
   setReadOnly: (on: boolean) => Promise<void>
+  /** Set, change, or remove (null) the open password for the current presentation. */
+  setPassword: (op: SetDeckPasswordOp) => Promise<SetDeckPasswordResult>
+  /** Current session's encryption status (never returns the password itself). */
+  getEncryptionState: () => Promise<DeckEncryptionState>
   renameFile: (name: string) => Promise<FileMoveResult>
   /** null when the folder dialog was cancelled */
   moveFile: () => Promise<FileMoveResult | null>
   /** The languages of the text being edited, for the spelling check; null puts back what was set before */
   setSpellLanguages: (langs: string[] | null) => Promise<void>
+  /** Check whether a word is misspelled using Electron's offline native spellchecker. */
+  isWordMisspelled?: (word: string) => boolean
+  /** Return spelling suggestions for a misspelled word from Electron's offline spellchecker. */
+  getWordSuggestions?: (word: string) => string[]
+  /** Persist a custom word into Electron's spellchecker dictionary. */
+  addSpellWord?: (word: string) => Promise<boolean>
   getShowSetup: () => Promise<ShowSetup | null>
   /** One undo step; false when nothing changed */
   setShowSetup: (setup: ShowSetup) => Promise<boolean>

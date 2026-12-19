@@ -1102,3 +1102,77 @@ describe('autocorrect: Date style and styles defined from formatting', () => {
     expect(defined).toHaveLength(1)
   })
 })
+
+describe('autocorrect: single-step Ctrl+Z undo reverts only the correction', () => {
+  it('reverts smart quote to the typed straight quote, then a second undo removes the typing', async () => {
+    const editor = await createEditor()
+    type(editor, 'x "')
+    expect(text(editor)).toBe('x \u201c')
+    expect(editor.commands.undo()).toBe(true)
+    expect(text(editor)).toBe('x "')
+    expect(editor.commands.undo()).toBe(true)
+    expect(text(editor)).toBe('')
+  })
+
+  it('reverts em dash to "--" while keeping the typed words and trailing space intact', async () => {
+    const editor = await createEditor()
+    type(editor, 'red--blue ')
+    expect(text(editor)).toBe('red\u2014blue ')
+    expect(editor.commands.undo()).toBe(true)
+    expect(text(editor)).toBe('red--blue ')
+    expect(editor.commands.undo()).toBe(true)
+    expect(text(editor)).toBe('')
+  })
+
+  it('reverts auto bullet and numbered lists back to the typed prefix', async () => {
+    const bullet = await createEditor()
+    type(bullet, '- ')
+    expect(firstBlock(bullet).type.name).toBe('docListItem')
+    expect(bullet.commands.undo()).toBe(true)
+    expect(firstBlock(bullet).type.name).toBe('docParagraph')
+    expect(text(bullet)).toBe('- ')
+    expect(bullet.commands.undo()).toBe(true)
+    expect(text(bullet)).toBe('')
+
+    const numbered = await createEditor()
+    type(numbered, '1. ')
+    expect(firstBlock(numbered).type.name).toBe('docListItem')
+    expect(numbered.commands.undo()).toBe(true)
+    expect(firstBlock(numbered).type.name).toBe('docParagraph')
+    expect(text(numbered)).toBe('1. ')
+    expect(numbered.commands.undo()).toBe(true)
+    expect(text(numbered)).toBe('')
+  })
+
+  it('reverts fraction and ordinal superscript while leaving the typed text intact', async () => {
+    const frac = await createEditor()
+    type(frac, '1/2 ')
+    expect(text(frac)).toBe('\u00bd ')
+    expect(frac.commands.undo()).toBe(true)
+    expect(text(frac)).toBe('1/2 ')
+
+    const ord = await createEditor()
+    type(ord, '1st ')
+    const hasSuperscript = () => {
+      let found = false
+      ord.state.doc.descendants((n) => {
+        if (n.isText && n.marks.some((m) => m.attrs.vertAlign === 'superscript')) found = true
+      })
+      return found
+    }
+    expect(hasSuperscript()).toBe(true)
+    expect(ord.commands.undo()).toBe(true)
+    expect(hasSuperscript()).toBe(false)
+    expect(text(ord)).toBe('1st ')
+  })
+
+  it('reverts border line AutoFormat on Enter back to the typed hyphens', async () => {
+    const editor = await createEditor()
+    type(editor, '---')
+    expect(enter(editor)).toBe(true)
+    expect(firstBlock(editor).attrs.borders).toBe('b')
+    expect(editor.commands.undo()).toBe(true)
+    expect(firstBlock(editor).attrs.borders).toBeNull()
+    expect(text(editor)).toBe('---')
+  })
+})

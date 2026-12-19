@@ -50,7 +50,7 @@ export function SmartArtInlineEdit({
       data-smartart-inline={target.path.join('.')}
       data-smartart-source={target.sourceId}
       defaultValue={target.text}
-      spellCheck={false}
+      spellCheck={true}
       style={{
         left: x,
         top: y,

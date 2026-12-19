@@ -156,6 +156,7 @@ import {
   readHeaderFooter,
   createBlankPptx,
   setSlideSize,
+  syncDiagramFrames,
   copySlide,
   type SlideBundle,
   listSlideLayouts,
@@ -272,6 +273,25 @@ import { compressOps } from './picture-compress'
 import { actionFilePath, opensAsProgram } from './action-file'
 import { refineComplexWidths, shapedMetricsReady } from './shaped-metrics'
 import { cfbKind, isCfbHeader } from './cfb-sniff'
+import {
+  clearPendingDecrypt,
+  commitDeckPasswordSave,
+  deckDiskPassword,
+  decryptPptx,
+  effectiveDeckPassword,
+  forgetDeckPassword,
+  getDeckEncryptionState,
+  isDeckDiskEncrypted,
+  isEncryptedPptx,
+  isPendingDecrypt,
+  PptxDecryptError,
+  prepareRecoveryPptx,
+  rememberDeckPassword,
+  rememberPendingDecrypt,
+  setDeckPassword,
+  snapshotDeckPassword,
+  writeDeckFileWithPassword,
+} from './pptx-encryption'
 import { unplayableAudioCodec } from './mp4-audio-sniff'
 import { audioFrame, videoFrame, videoSize, type Point, type Size } from './video-size'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/media-kinds'
@@ -381,6 +401,11 @@ import type {
   ExportPdfOp,
   ExportPdfResult,
   OpenResult,
+  OpenWithPasswordOp,
+  OpenWithPasswordResult,
+  DeckEncryptionState,
+  SetDeckPasswordOp,
+  SetDeckPasswordResult,
   PasteElementsOp,
   PastedElements,
   DuplicateElementsOp,
@@ -690,6 +715,8 @@ function trackSlidesWebContents(wc: WebContents): void {
     if (s && !sessionDirty(s)) dropUntitledRecovery(wc.id)
     else untitledRecovery.delete(wc.id)
     sessions.delete(wc.id)
+    clearPendingDecrypt(wc.id)
+    if (s && attachedIds(s).length === 0) forgetDeckPassword(s)
     disposeSessionWatcherIfOrphaned(s)
     syncHandlerDisposers.get(wc.id)?.()
     syncHandlerDisposers.delete(wc.id)
@@ -788,7 +815,10 @@ function emitSessionExternalSync(
 function attachSessionToWc(wcId: number, session: Session): void {
   const prev = sessions.get(wcId)
   sessions.set(wcId, session)
-  if (prev && prev !== session) disposeSessionWatcherIfOrphaned(prev)
+  if (prev && prev !== session) {
+    if (attachedIds(prev).length === 0) forgetDeckPassword(prev)
+    disposeSessionWatcherIfOrphaned(prev)
+  }
   const watcher = ensureSessionWatcher(session)
   void watcher.watch(session.path || null)
   syncHandlerDisposers.get(wcId)?.()
@@ -853,7 +883,14 @@ async function reloadSessionFromDisk(session: Session, force: boolean): Promise<
     try {
       const opened = await retryOnTransientReadError(async () => {
         const raw = await readFile(targetPath)
-        const bytes = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+        let bytes: Uint8Array = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+        if (isEncryptedPptx(raw)) {
+          const pwd = deckDiskPassword(session)
+          if (!pwd) {
+            throw new PptxDecryptError('wrong-password', 'missing password for encrypted reload')
+          }
+          bytes = new Uint8Array(await decryptPptx(raw, pwd))
+        }
         return openPptx(bytes)
       })
       const allIds = attachedIds(session)
@@ -880,6 +917,7 @@ async function reloadSessionFromDisk(session: Session, force: boolean): Promise<
         slides,
         size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
         defaultFont: deckDefaultFont(opened),
+        encrypted: getDeckEncryptionState(session).encrypted,
       }
       await session.watcher?.acknowledge()
       syncSlidesDirtyState(session)
@@ -916,8 +954,10 @@ async function keepMineSession(session: Session): Promise<void> {
  * the app killed, power lost — leaves the previous deck on disk, not a
  * cut-off one. The password path already gets this from atomicWriteFile.
  */
-const writeDeckFile = (opened: OpenedPptx, filePath: string) =>
-  atomicWriteVia(filePath, (tmp) => savePptxToFile(opened, tmp))
+const writeDeckFile = (opened: OpenedPptx, filePath: string, password: string | null = null) =>
+  password === null
+    ? atomicWriteVia(filePath, (tmp) => savePptxToFile(opened, tmp))
+    : writeDeckFileWithPassword(opened, filePath, password)
 
 /**
  * MCP save: write a visible session's deck to an explicit path with no dialogs
@@ -930,9 +970,11 @@ export async function saveSessionDeckTo(session: Session, filePath: string): Pro
   // yet (the dialog-driven paths always land in an existing folder)
   await mkdir(dirname(filePath), { recursive: true })
   const metaRevAtSave = session.metaRev ?? 0
+  const pwdSnapshot = snapshotDeckPassword(session)
   await runSessionOwnWrite(session, filePath, async () => {
-    await writeDeckFile(session.opened, filePath)
+    await writeDeckFile(session.opened, filePath, pwdSnapshot.password)
   })
+  commitDeckPasswordSave(session, pwdSnapshot)
   session.path = filePath
   autosaveBackoff.delete(filePath)
   // mirror slides:save-as: a saved deck is no longer an unsaved untitled draft
@@ -1070,8 +1112,16 @@ setInterval(() => {
         continue
       }
       try {
-        await mkdir(dirname(target), { recursive: true })
-        await writeDeckFile(session.opened, target)
+        if (isDeckDiskEncrypted(session) || effectiveDeckPassword(session) !== null) {
+          const plainBytes = Buffer.from(await savePptx(session.opened))
+          const recoveryBytes = prepareRecoveryPptx(session, plainBytes)
+          if (!recoveryBytes) continue
+          await mkdir(dirname(target), { recursive: true })
+          await atomicWriteFile(target, recoveryBytes)
+        } else {
+          await mkdir(dirname(target), { recursive: true })
+          await writeDeckFile(session.opened, target)
+        }
         autosaveBackoff.delete(backoffKey)
       } catch (error) {
         autosaveBackoff.set(backoffKey, AUTOSAVE_BACKOFF_TICKS)
@@ -1290,9 +1340,10 @@ async function preparePresentationForOpen(filePath: string): Promise<string | nu
 }
 
 /**
- * .ppt (97-2003 binary compound document) and encrypted OOXML are unsupported: show an actionable message instead of a parse error.
- * Detection uses the magic number rather than the extension -- a binary ppt with a renamed suffix is caught too. A CFB containing an
- * EncryptedPackage stream is a password-protected pptx and gets dedicated copy (instead of being mislabeled as the legacy format).
+ * Legacy .ppt (97-2003 binary compound document) disguised under a .pptx extension
+ * is unsupported: show an actionable message instead of a parse error. Encrypted
+ * OOXML (.pptx wrapped in a CFB container with an EncryptedPackage stream) is
+ * handled by `openAndBuild` + `slides:open-with-password`, so it passes through.
  */
 async function rejectLegacyPpt(path: string): Promise<boolean> {
   let head: Buffer
@@ -1314,12 +1365,13 @@ async function rejectLegacyPpt(path: string): Promise<boolean> {
   } catch {
     // on read failure, fall back to the legacy-format message
   }
+  if (kind === 'encrypted') return false
   const parent = dialogParent()
   const options = {
     type: 'warning' as const,
     buttons: [tm('legacyPptOk')],
-    message: tm(kind === 'encrypted' ? 'encryptedPptxTitle' : 'legacyPptTitle'),
-    detail: tm(kind === 'encrypted' ? 'encryptedPptxBody' : 'legacyPptBody'),
+    message: tm('legacyPptTitle'),
+    detail: tm('legacyPptBody'),
   }
   if (parent) await dialog.showMessageBox(parent, options)
   else await dialog.showMessageBox(options)
@@ -1355,6 +1407,7 @@ async function openAndBuild(
   path: string,
   fitWidthPx: number,
   prefetchedRaw?: Buffer,
+  password?: string,
 ): Promise<OpenResult> {
   // Same file already open in another window: attach to that session instead of
   // opening an independent copy (which would silently lose the loser's edits on
@@ -1372,15 +1425,51 @@ async function openAndBuild(
       slides: buildAllRenderSlides(existing.opened, fitWidthPx),
       size: { cx: existing.opened.deck.size.cx, cy: existing.opened.deck.size.cy },
       defaultFont: deckDefaultFont(existing.opened),
+      encrypted: getDeckEncryptionState(existing).encrypted,
     }
   }
   const raw = prefetchedRaw ?? (await readFile(path))
-  // a 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
-  // under the file's own path so Save writes back to it
-  const { bytes, recovered } = await maybeRecoverBytes(
-    path,
-    raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw),
-  )
+  const encrypted = isEncryptedPptx(raw)
+  let plainBytes: Uint8Array
+  if (encrypted) {
+    // Password check runs before crash-recovery prompt so a wrong password never
+    // offers to restore or discard a recovery copy.
+    if (!password) {
+      rememberPendingDecrypt(wc.id, path)
+      return {
+        path,
+        slides: [],
+        size: { cx: 0, cy: 0 },
+        encrypted: true,
+        errorCode: 'ENCRYPTED',
+        fileName: basename(path),
+      }
+    }
+    plainBytes = new Uint8Array(await decryptPptx(raw, password))
+  } else {
+    // A 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
+    // under the file's own path so Save writes back to it.
+    plainBytes = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+  }
+  clearPendingDecrypt(wc.id)
+
+  const recovery = await maybeRecoverBytes(path, plainBytes)
+  let bytes = recovery.bytes
+  let recovered = recovery.recovered
+  if (recovered && isEncryptedPptx(Buffer.from(bytes))) {
+    if (password) {
+      try {
+        bytes = new Uint8Array(await decryptPptx(Buffer.from(bytes), password))
+      } catch {
+        bytes = plainBytes
+        recovered = false
+      }
+    } else {
+      bytes = plainBytes
+      recovered = false
+    }
+  }
+
   await shapedMetricsReady() // Lay out only after complex-script shaped metrics are ready, avoiding an init race falling back to estimation
   const opened = await openPptx(bytes)
   adoptEmbeddedFonts(opened)
@@ -1392,6 +1481,7 @@ async function openAndBuild(
     redoStack: [],
     ...(recovered ? { metaDirty: true } : {}),
   }
+  rememberDeckPassword(newSession, encrypted ? password! : null)
   attachSessionToWc(wc.id, newSession)
   scheduleHistoryNotify(newSession)
   await pushRecent(path)
@@ -1404,6 +1494,7 @@ async function openAndBuild(
     slides,
     size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
     defaultFont: deckDefaultFont(opened),
+    encrypted,
   }
 }
 
@@ -2092,6 +2183,47 @@ export function registerSlidesIpc(): void {
     return openAndBuild(e.sender, prepared, fitWidthPx)
   })
 
+  ipcMain.handle(
+    'slides:open-with-password',
+    async (e, op: OpenWithPasswordOp): Promise<OpenWithPasswordResult> => {
+      if (
+        !op ||
+        typeof op.path !== 'string' ||
+        !op.path ||
+        typeof op.password !== 'string' ||
+        op.password.length === 0 ||
+        typeof op.fitWidthPx !== 'number' ||
+        !Number.isFinite(op.fitWidthPx) ||
+        op.fitWidthPx <= 0
+      ) {
+        return { ok: false, errorCode: 'INVALID', error: 'Invalid password open arguments.' }
+      }
+      if (!existsSync(op.path)) {
+        return { ok: false, errorCode: 'NOT_FOUND', error: 'The presentation file does not exist.' }
+      }
+      const authorized =
+        isPendingDecrypt(e.sender.id, op.path) ||
+        process.env.GENOFFICE_E2E === '1' ||
+        sharedPathGrants().has(e.sender.id, op.path)
+      if (!authorized) {
+        return { ok: false, errorCode: 'INVALID', error: 'Path is not authorized for decryption.' }
+      }
+      try {
+        const result = await openAndBuild(e.sender, op.path, op.fitWidthPx, undefined, op.password)
+        return { ok: true, ...result }
+      } catch (err) {
+        if (err instanceof PptxDecryptError) {
+          return {
+            ok: false,
+            errorCode: err.reason === 'wrong-password' ? 'WRONG_PASSWORD' : 'UNSUPPORTED',
+            error: err.message,
+          }
+        }
+        return { ok: false, errorCode: 'ERROR', error: String(err) }
+      }
+    },
+  )
+
   ipcMain.handle('slides:consume-pending-open', async (e, fitWidthPx: number) => {
     // renderer app just mounted: safe to reveal the vibrancy material behind
     // the (now painted) page without flashing raw desktop during load
@@ -2132,6 +2264,7 @@ export function registerSlidesIpc(): void {
         slides: buildAllRenderSlides(session.opened, fitWidthPx),
         size: { cx: session.opened.deck.size.cx, cy: session.opened.deck.size.cy },
         defaultFont: deckDefaultFont(session.opened),
+        encrypted: getDeckEncryptionState(session).encrypted,
       } satisfies OpenResult
     }
     return null
@@ -4177,8 +4310,34 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:set-slide-size', (e, op: SetSlideSizeOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    const r = sessionTxn(session, { ops: [{ op: 'setSlideSize', cx: op.cx, cy: op.cy }] })
-    if (!r) return null
+    if (
+      typeof op?.cx !== 'number' ||
+      typeof op?.cy !== 'number' ||
+      !Number.isFinite(op.cx) ||
+      !Number.isFinite(op.cy) ||
+      op.cx <= 0 ||
+      op.cy <= 0
+    ) {
+      return null
+    }
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    const mode =
+      op.scaleMode === 'maximize' || op.scaleMode === 'stretch' || op.scaleMode === 'ensureFit'
+        ? op.scaleMode
+        : 'ensureFit'
+    pushHistory(session)
+    if (!setSlideSize(session.opened, op.cx, op.cy, mode)) {
+      session.undoStack.pop()
+      return null
+    }
+    syncDiagramFrames(session.opened)
+    journalOps(session, 'edit', [
+      { op: { op: 'setSlideSize', cx: op.cx, cy: op.cy, scaleMode: mode } },
+    ])
+    scheduleDeckBroadcast(session)
     markMetaDirty(session)
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
   })
@@ -7104,6 +7263,51 @@ export function registerSlidesIpc(): void {
     }
   })
 
+  ipcMain.handle('slides:get-encryption-state', (e): DeckEncryptionState => {
+    return getDeckEncryptionState(sessions.get(e.sender.id))
+  })
+
+  ipcMain.handle(
+    'slides:set-password',
+    async (e, op: SetDeckPasswordOp): Promise<SetDeckPasswordResult> => {
+      const session = sessions.get(e.sender.id)
+      if (!session) return { ok: false, error: 'no file open' }
+      if (session.readOnly) {
+        notifyReadOnlyBlocked(session)
+        return { ok: false, error: READ_ONLY_ERROR }
+      }
+      const password = op?.password ?? null
+      if (
+        password !== null &&
+        (typeof password !== 'string' || password.length === 0 || password.length > 1024)
+      ) {
+        return { ok: false, error: 'Password must be 1 to 1024 characters, or null to remove.' }
+      }
+      setDeckPassword(session, password)
+      if (op?.saveNow && session.path) {
+        try {
+          const metaRevAtSave = session.metaRev ?? 0
+          const pwdSnapshot = snapshotDeckPassword(session)
+          await runSessionOwnWrite(session, session.path, async () => {
+            await writeDeckFileWithPassword(session.opened, session.path, pwdSnapshot.password)
+          })
+          commitDeckPasswordSave(session, pwdSnapshot)
+          autosaveBackoff.delete(session.path)
+          void rm(autosavePathFor(session.path), { force: true }).catch(() => {})
+          commitSaved(session.opened)
+          if ((session.metaRev ?? 0) === metaRevAtSave) session.metaDirty = false
+          syncSlidesDirtyState(session)
+          emitSessionExternalSync(session, 'resolved', session.path)
+          return { ok: true, state: getDeckEncryptionState(session) }
+        } catch (err) {
+          return { ok: false, error: String(err) }
+        }
+      }
+      markMetaDirty(session)
+      return { ok: true, state: getDeckEncryptionState(session) }
+    },
+  )
+
   // File > Rename… / Move…: the deck's own file takes a new name or folder
   const moveOpenDeck = async (
     e: Electron.IpcMainInvokeEvent,
@@ -7169,6 +7373,17 @@ export function registerSlidesIpc(): void {
       }
     } catch {
       /* a language the checker refuses leaves it as it was */
+    }
+  })
+
+  ipcMain.handle('slides:add-spell-word', (e, word: unknown): boolean => {
+    if (typeof word !== 'string') return false
+    const trimmed = word.trim()
+    if (!trimmed || trimmed.length > 128) return false
+    try {
+      return e.sender.session.addWordToSpellCheckerDictionary(trimmed)
+    } catch {
+      return false
     }
   })
 
@@ -7804,9 +8019,11 @@ export function registerSlidesIpc(): void {
     }
     try {
       const metaRevAtSave = session.metaRev ?? 0
+      const pwdSnapshot = snapshotDeckPassword(session)
       await runSessionOwnWrite(session, targetPath, async () => {
-        await writeDeckFile(session.opened, targetPath)
+        await writeDeckFile(session.opened, targetPath, pwdSnapshot.password)
       })
+      commitDeckPasswordSave(session, pwdSnapshot)
       if (!hadExistingPath) {
         session.path = targetPath
         await pushRecent(session.path)
@@ -7845,9 +8062,11 @@ export function registerSlidesIpc(): void {
     if (r.canceled || !r.filePath) return { ok: false }
     try {
       const metaRevAtSave = session.metaRev ?? 0
+      const pwdSnapshot = snapshotDeckPassword(session)
       await runSessionOwnWrite(session, r.filePath, async () => {
-        await writeDeckFile(session.opened, r.filePath!)
+        await writeDeckFile(session.opened, r.filePath!, pwdSnapshot.password)
       })
+      commitDeckPasswordSave(session, pwdSnapshot)
       session.path = r.filePath
       autosaveBackoff.delete(r.filePath)
       dropUntitledRecovery(e.sender.id)

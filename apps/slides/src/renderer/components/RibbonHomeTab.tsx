@@ -996,534 +996,553 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
       </Group>
       <div className="ribbon-sep" />
       <Group label={t('ribbonGroupParagraph')}>
-        <div className="rb-drop-wrap">
-          <button
-            className={`rb-big ${paraOpen ? 'active' : ''}`}
-            disabled={!hasDoc}
-            data-tip={t('ribbonGroupParagraph')}
-            data-keep-edit=""
-            onMouseDown={(e) => {
-              e.stopPropagation()
-              closeSiblingPanels(e, closePanels, 'para')
-              if (editing) saveEditSelection()
-            }}
-            onClick={() => setParaOpen((v) => !v)}
-          >
-            <span className="rb-big-icon">
-              <IconAlignLeft size={BIG} />
-              <RbCaret />
-            </span>
-            <span>{t('ribbonGroupParagraph')}</span>
-          </button>
-          {paraOpen && (
-            <div
-              className="rb-drop rb-para-drop"
+        <div className="rb-col rb-para-strip">
+          <div className="rb-row">
+            <button
+              className={`rb-icon ${curBulletChar && !curBulletChar.startsWith('#num:') ? 'active' : ''}`}
+              disabled={!hasSelection}
+              data-tip={t('ribbonBullets')}
+              aria-label={t('ribbonBullets')}
               data-keep-edit=""
-              onMouseDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                if (hasSelection) onParagraphFormat({ bullet: 'char' })
+              }}
             >
-              <div className="rb-col">
-                <div className="rb-row">
-                  <button
-                    className="rb-icon"
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonBullets')}
-                    aria-label={t('ribbonBullets')}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      if (hasSelection) onParagraphFormat({ bullet: 'char' })
-                    }}
-                  >
-                    <IconBullets size={20} />
-                  </button>
-                  <button
-                    className="rb-icon"
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonNumbering')}
-                    aria-label={t('ribbonNumbering')}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      if (hasSelection) onParagraphFormat({ bullet: 'number' })
-                    }}
-                  >
-                    <IconNumbered size={20} />
-                  </button>
-                  <button
-                    className="rb-icon"
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonIndentDec')}
-                    aria-label={t('ribbonIndentDec')}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      if (hasSelection) onParagraphFormat({ indentDelta: -1 })
-                    }}
-                  >
-                    <IconIndentDec size={20} />
-                  </button>
-                  <button
-                    className="rb-icon"
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonIndentInc')}
-                    aria-label={t('ribbonIndentInc')}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      if (hasSelection) onParagraphFormat({ indentDelta: 1 })
-                    }}
-                  >
-                    <IconIndentInc size={20} />
-                  </button>
-                </div>
-                <div className="rb-para-label">{t('ribbonBulletChar')}</div>
-                <div className="rb-bullet-grid">
-                  <button
-                    className={`rb-bullet-tile rb-bullet-tile-none ${curBulletChar === '' ? 'on' : ''}`}
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonNone')}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      if (hasSelection) onParagraphFormat({ bullet: 'none' })
-                    }}
-                  >
-                    {t('ribbonNone')}
-                  </button>
-                  {BULLET_PRESETS.map((p) => (
-                    <button
-                      key={p.glyph}
-                      className={`rb-bullet-tile ${curBulletChar === bulletRunText(p.char, p.font) ? 'on' : ''}`}
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonBulletChar')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (hasSelection)
-                          onParagraphFormat({
-                            bullet: 'char',
-                            bulletChar: p.char,
-                            bulletFont: p.font,
-                          })
-                      }}
-                    >
-                      {[0, 1, 2].map((i) => (
-                        <span key={i} className="rb-bullet-tile-row">
-                          <span className="rb-bullet-tile-glyph">{p.glyph}</span>
-                          <span className="rb-bullet-tile-bar" />
-                        </span>
-                      ))}
-                    </button>
-                  ))}
-                </div>
-                <div className="rb-row rb-bullet-custom">
-                  {EXTRA_BULLET_SYMBOLS.map((ch) => (
-                    <button
-                      key={ch}
-                      className={`rb-bullet-sym ${curBulletChar === ch ? 'on' : ''}`}
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonBulletCustom')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (hasSelection) onParagraphFormat({ bullet: 'char', bulletChar: ch })
-                      }}
-                    >
-                      {ch}
-                    </button>
-                  ))}
-                  <input
-                    className="rb-bullet-hang rb-bullet-sym-input"
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonBulletCustomTip')}
-                    placeholder={t('ribbonBulletCustom')}
-                    value={symDraft}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => setSymDraft(e.target.value)}
-                    onKeyDown={draftKeys(commitSymDraft)}
-                  />
-                  <button
-                    className={`rb-bullet-hang ${curBulletChar === '#img' ? 'on' : ''}`}
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonBulletPicture')}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      if (hasSelection) void pickBulletPicture()
-                    }}
-                  >
-                    {t('ribbonBulletPicture')}
-                  </button>
-                </div>
-                <div className="rb-para-label">{t('ribbonNumberStyle')}</div>
-                <div className="rb-bullet-grid">
-                  {NUMBER_PRESETS.map((p) => (
-                    <button
-                      key={p.numType}
-                      className={`rb-bullet-tile ${curBulletChar === `#num:${p.numType}` ? 'on' : ''}`}
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonNumberStyle')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (hasSelection)
-                          onParagraphFormat({ bullet: 'number', numType: p.numType })
-                      }}
-                    >
-                      {p.sample.map((s, i) => (
-                        <span key={i} className="rb-bullet-tile-row">
-                          <span className="rb-bullet-tile-glyph rb-bullet-tile-num">{s}</span>
-                          <span className="rb-bullet-tile-bar" />
-                        </span>
-                      ))}
-                    </button>
-                  ))}
-                  <input
-                    className="rb-bullet-hang rb-bullet-start-input"
-                    type="number"
-                    min={1}
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonNumberStartAtTip')}
-                    placeholder={t('ribbonNumberStartAt')}
-                    value={startDraft}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => setStartDraft(e.target.value)}
-                    onKeyDown={draftKeys(commitStartDraft)}
-                  />
-                </div>
-                <div className="rb-para-label">{t('ribbonBulletHang')}</div>
-                <div className="rb-row">
-                  {BULLET_HANG_PRESETS.map(([key, emu]) => (
-                    <button
-                      key={key}
-                      className="rb-bullet-hang"
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonBulletHang')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (hasSelection) onParagraphFormat({ bulletHangEmu: emu })
-                      }}
-                    >
-                      {t(key)}
-                    </button>
-                  ))}
-                  <input
-                    className="rb-bullet-hang rb-bullet-hang-input"
-                    disabled={!hasSelection}
-                    data-tip={t('ribbonBulletHangCustomTip', {
-                      unit: lengthSuffixes[lengthUnit],
-                    })}
-                    placeholder={lengthSuffixes[lengthUnit]}
-                    value={hangDraft}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onChange={(e) => setHangDraft(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        commitHangDraft()
-                      } else if (e.key === 'Escape') {
-                        e.preventDefault()
-                        e.currentTarget.blur()
-                      }
-                    }}
-                  />
-                </div>
-                <div className="rb-para-label">{t('ribbonBulletSize')}</div>
-                <div className="rb-row">
-                  {[75, 90, 100, 125, 150].map((pct) => (
+              <IconBullets size={18} />
+            </button>
+            <button
+              className={`rb-icon ${curBulletChar?.startsWith('#num:') ? 'active' : ''}`}
+              disabled={!hasSelection}
+              data-tip={t('ribbonNumbering')}
+              aria-label={t('ribbonNumbering')}
+              data-keep-edit=""
+              onMouseDown={(e) => {
+                e.preventDefault()
+                if (hasSelection) onParagraphFormat({ bullet: 'number' })
+              }}
+            >
+              <IconNumbered size={18} />
+            </button>
+            <button
+              className="rb-icon"
+              disabled={!hasSelection}
+              data-tip={t('ribbonIndentDec')}
+              aria-label={t('ribbonIndentDec')}
+              data-keep-edit=""
+              onMouseDown={(e) => {
+                e.preventDefault()
+                if (hasSelection) onParagraphFormat({ indentDelta: -1 })
+              }}
+            >
+              <IconIndentDec size={18} />
+            </button>
+            <button
+              className="rb-icon"
+              disabled={!hasSelection}
+              data-tip={t('ribbonIndentInc')}
+              aria-label={t('ribbonIndentInc')}
+              data-keep-edit=""
+              onMouseDown={(e) => {
+                e.preventDefault()
+                if (hasSelection) onParagraphFormat({ indentDelta: 1 })
+              }}
+            >
+              <IconIndentInc size={18} />
+            </button>
+            <span className="rb-mini-sep" />
+            <div className="rb-drop-wrap">
+              <button
+                className={`rb-icon ${lineSpacingOpen ? 'active' : ''}`}
+                disabled={!hasSelection}
+                data-tip={t('ribbonLineSpacing')}
+                aria-label={t('ribbonLineSpacing')}
+                data-keep-edit=""
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (hasSelection) {
+                    closeSiblingPanels(e, closePanels, 'lineSpacing')
+                    if (editing) saveEditSelection()
+                    setLineSpacingOpen((v) => !v)
+                  }
+                }}
+              >
+                <IconLineSpacing size={18} />
+              </button>
+              {lineSpacingOpen && (
+                <div
+                  className="rb-drop rb-menu"
+                  data-keep-edit=""
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+                  {(
+                    [
+                      [100, '1.0'],
+                      [115, '1.15'],
+                      [150, '1.5'],
+                      [200, '2.0'],
+                      [250, '2.5'],
+                      [300, '3.0'],
+                    ] as const
+                  ).map(([pct, label]) => (
                     <button
                       key={pct}
-                      className="rb-bullet-hang"
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonBulletSize')}
                       onMouseDown={(e) => {
                         e.preventDefault()
-                        if (hasSelection) onParagraphFormat({ bulletSizePct: pct })
+                        onParagraphFormat({ lineSpacingPct: pct })
+                        setLineSpacingOpen(false)
                       }}
                     >
-                      {pct}%
+                      {label}
                     </button>
                   ))}
-                </div>
-                <div className="rb-para-label">{t('ribbonBulletColor')}</div>
-                <div className="rb-row rb-bullet-colors">
-                  {TEXT_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      className="rb-swatch"
-                      style={{ background: c }}
-                      disabled={!hasSelection}
-                      data-tip={c}
-                      aria-label={c}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (hasSelection) onParagraphFormat({ bulletColor: c })
-                      }}
-                    />
-                  ))}
-                  <label
-                    className="rb-color-more rb-bullet-color-more"
-                    data-tip={t('ribbonMoreColors')}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <input
-                      type="color"
-                      value={lastBulletColor}
-                      onPointerDown={(e) => armColorInput(e.currentTarget)}
-                      onChange={(e) => {
-                        if (hasSelection) onCustomBulletColor(e.target.value)
-                      }}
-                    />
-                    {t('ribbonMoreColors')}
-                  </label>
-                </div>
-                <div className="rb-row">
+                  <div className="rb-menu-sep" />
+                  {/* free pt values: the op plumbing has carried
+                      spaceBeforePt/spaceAfterPt all along */}
                   {(
                     [
-                      ['left', <IconAlignLeft key="l" size={20} />, t('ribbonAlignLeft')],
-                      ['center', <IconAlignCenter key="c" size={20} />, t('ribbonAlignCenter')],
-                      ['right', <IconAlignRight key="r" size={20} />, t('ribbonAlignRight')],
-                      ['justify', <IconAlignJustify key="j" size={20} />, t('ribbonAlignJustify')],
+                      ['ribbonSpaceBefore', 'spaceBeforePt'],
+                      ['ribbonSpaceAfter', 'spaceAfterPt'],
                     ] as const
-                  ).map(([align, icon, label]) => (
-                    <button
-                      key={align}
-                      className={`rb-icon ${curAlign === align ? 'active' : ''}`}
-                      disabled={!editing && !hasSelection}
-                      data-tip={label}
-                      aria-label={label}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (editing || hasSelection) onAlign(align)
-                      }}
-                    >
-                      {icon}
-                    </button>
+                  ).map(([labelKey, field]) => (
+                    <label key={field} className="rb-menu-input">
+                      <span>{t(labelKey)}</span>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="pt"
+                        aria-label={t(labelKey)}
+                        onMouseDown={() => {
+                          if (editing) saveEditSelection()
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter') return
+                          const pt = Number(e.currentTarget.value.trim().replace(',', '.'))
+                          if (!Number.isFinite(pt) || pt < 0 || pt > 500) return
+                          onParagraphFormat({ [field]: pt })
+                          setLineSpacingOpen(false)
+                        }}
+                      />
+                    </label>
                   ))}
-                  <span className="rb-mini-sep" />
-                  {(
-                    [
-                      [false, <IconDirLtr key="ltr" size={20} />, t('ribbonDirLtr')],
-                      [true, <IconDirRtl key="rtl" size={20} />, t('ribbonDirRtl')],
-                    ] as const
-                  ).map(([rtl, icon, label]) => (
-                    <button
-                      key={rtl ? 'rtl' : 'ltr'}
-                      className={`rb-icon ${curRtl === rtl ? 'active' : ''}`}
-                      disabled={!editing && !hasSelection}
-                      data-tip={label}
-                      aria-label={label}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (editing || hasSelection) onDirection(rtl)
-                      }}
-                    >
-                      {icon}
-                    </button>
-                  ))}
-                  <span className="rb-mini-sep" />
-                  <div className="rb-drop-wrap">
-                    <button
-                      className={`rb-icon ${lineSpacingOpen ? 'active' : ''}`}
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonLineSpacing')}
-                      aria-label={t('ribbonLineSpacing')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        if (hasSelection) {
-                          closeSiblingPanels(e, closePanels, 'lineSpacing')
-                          setLineSpacingOpen((v) => !v)
-                        }
-                      }}
-                    >
-                      <IconLineSpacing size={20} />
-                    </button>
-                    {lineSpacingOpen && (
-                      <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                        {(
-                          [
-                            [100, '1.0'],
-                            [115, '1.15'],
-                            [150, '1.5'],
-                            [200, '2.0'],
-                            [250, '2.5'],
-                            [300, '3.0'],
-                          ] as const
-                        ).map(([pct, label]) => (
-                          <button
-                            key={pct}
-                            onMouseDown={(e) => {
-                              e.preventDefault()
-                              onParagraphFormat({ lineSpacingPct: pct })
-                              setLineSpacingOpen(false)
-                            }}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                        <div className="rb-menu-sep" />
-                        {/* free pt values: the op plumbing has carried
-                            spaceBeforePt/spaceAfterPt all along */}
-                        {(
-                          [
-                            ['ribbonSpaceBefore', 'spaceBeforePt'],
-                            ['ribbonSpaceAfter', 'spaceAfterPt'],
-                          ] as const
-                        ).map(([labelKey, field]) => (
-                          <label key={field} className="rb-menu-input">
-                            <span>{t(labelKey)}</span>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              placeholder="pt"
-                              aria-label={t(labelKey)}
-                              onMouseDown={() => {
-                                if (editing) saveEditSelection()
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key !== 'Enter') return
-                                const pt = Number(e.currentTarget.value.trim().replace(',', '.'))
-                                if (!Number.isFinite(pt) || pt < 0 || pt > 500) return
-                                onParagraphFormat({ [field]: pt })
-                                setLineSpacingOpen(false)
-                              }}
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <div className="rb-drop-wrap">
-                    <button
-                      className={`rb-icon ${homeDrop === 'columns' ? 'active' : ''}`}
-                      disabled={!hasSelection}
-                      data-tip={t('ribbonTdColumns')}
-                      aria-label={t('ribbonTdColumns')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        if (!hasSelection) return
-                        closeSiblingPanels(e, closePanels, 'insert')
-                        setInsertDrop((v) => (v === 'columns' ? null : 'columns'))
-                      }}
-                    >
-                      <IconColumns size={20} />
-                    </button>
-                    {homeDrop === 'columns' && (
-                      <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
-                        {(
-                          [
-                            ['1', 'ribbonTdColOne'],
-                            ['2', 'ribbonTdColTwo'],
-                            ['3', 'ribbonTdColThree'],
-                          ] as const
-                        ).map(([count, labelKey]) => (
-                          <button
-                            key={count}
-                            onMouseDown={(e) => {
-                              e.preventDefault()
-                              setInsertDrop(null)
-                              onCommand('columns', count)
-                            }}
-                          >
-                            {t(labelKey)}
-                          </button>
-                        ))}
-                        <div className="rb-menu-sep" />
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="rb-row">
+            {(
+              [
+                ['left', <IconAlignLeft key="l" size={18} />, t('ribbonAlignLeft')],
+                ['center', <IconAlignCenter key="c" size={18} />, t('ribbonAlignCenter')],
+                ['right', <IconAlignRight key="r" size={18} />, t('ribbonAlignRight')],
+                ['justify', <IconAlignJustify key="j" size={18} />, t('ribbonAlignJustify')],
+              ] as const
+            ).map(([align, icon, label]) => (
+              <button
+                key={align}
+                className={`rb-icon ${curAlign === align ? 'active' : ''}`}
+                disabled={!editing && !hasSelection}
+                data-tip={label}
+                aria-label={label}
+                data-keep-edit=""
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  if (editing || hasSelection) onAlign(align)
+                }}
+              >
+                {icon}
+              </button>
+            ))}
+            <span className="rb-mini-sep" />
+            <div className="rb-drop-wrap">
+              <button
+                className={`rb-icon rb-para-more ${paraOpen ? 'active' : ''}`}
+                disabled={!hasDoc}
+                data-tip={t('ribbonGroupParagraph')}
+                aria-label={t('ribbonGroupParagraph')}
+                data-keep-edit=""
+                onMouseDown={(e) => {
+                  e.stopPropagation()
+                  closeSiblingPanels(e, closePanels, 'para')
+                  if (editing) saveEditSelection()
+                }}
+                onClick={() => setParaOpen((v) => !v)}
+              >
+                <IconTextDirection size={16} />
+                <RbCaret />
+              </button>
+              {paraOpen && (
+                <div
+                  className="rb-drop rb-para-drop"
+                  data-keep-edit=""
+                  onMouseDown={(e) => e.stopPropagation()}
+                >
+                  <div className="rb-col">
+                    <div className="rb-para-label">{t('ribbonBulletChar')}</div>
+                    <div className="rb-bullet-grid">
+                      <button
+                        className={`rb-bullet-tile rb-bullet-tile-none ${curBulletChar === '' ? 'on' : ''}`}
+                        disabled={!hasSelection}
+                        data-tip={t('ribbonNone')}
+                        onMouseDown={(e) => {
+                          e.preventDefault()
+                          if (hasSelection) onParagraphFormat({ bullet: 'none' })
+                        }}
+                      >
+                        {t('ribbonNone')}
+                      </button>
+                      {BULLET_PRESETS.map((p) => (
                         <button
+                          key={p.glyph}
+                          className={`rb-bullet-tile ${curBulletChar === bulletRunText(p.char, p.font) ? 'on' : ''}`}
+                          disabled={!hasSelection}
+                          data-tip={t('ribbonBulletChar')}
                           onMouseDown={(e) => {
                             e.preventDefault()
-                            setInsertDrop(null)
-                            onCommand('columns-dialog')
+                            if (hasSelection)
+                              onParagraphFormat({
+                                bullet: 'char',
+                                bulletChar: p.char,
+                                bulletFont: p.font,
+                              })
                           }}
                         >
-                          {t('ribbonTdMoreColumns')}
+                          {[0, 1, 2].map((i) => (
+                            <span key={i} className="rb-bullet-tile-row">
+                              <span className="rb-bullet-tile-glyph">{p.glyph}</span>
+                              <span className="rb-bullet-tile-bar" />
+                            </span>
+                          ))}
                         </button>
-                      </div>
-                    )}
-                  </div>
-                  {(
-                    [
-                      [
-                        'textDirection',
-                        'ribbonTextDirection',
-                        <IconTextDirection key="d" size={20} />,
-                      ],
-                      ['alignText', 'ribbonAlignText', <IconAlignText key="a" size={20} />],
-                    ] as const
-                  ).map(([key, labelKey, icon]) => {
-                    const pick = (payload: string) => {
-                      setInsertDrop(null)
-                      // the pane it opens sits under this panel
-                      if (payload === 'options') setParaOpen(false)
-                      onCommand(key === 'textDirection' ? 'text-direction' : 'text-anchor', payload)
-                    }
-                    return (
-                      <div key={key} className="rb-drop-wrap">
+                      ))}
+                    </div>
+                    <div className="rb-row rb-bullet-custom">
+                      {EXTRA_BULLET_SYMBOLS.map((ch) => (
                         <button
-                          className={`rb-icon ${homeDrop === key ? 'active' : ''}`}
-                          disabled={!textBody?.has}
-                          data-tip={t(labelKey)}
-                          aria-label={t(labelKey)}
+                          key={ch}
+                          className={`rb-bullet-sym ${curBulletChar === ch ? 'on' : ''}`}
+                          disabled={!hasSelection}
+                          data-tip={t('ribbonBulletCustom')}
                           onMouseDown={(e) => {
                             e.preventDefault()
-                            e.stopPropagation()
-                            if (!textBody?.has) return
-                            closeSiblingPanels(e, closePanels, 'insert')
-                            setInsertDrop((v) => (v === key ? null : key))
+                            if (hasSelection) onParagraphFormat({ bullet: 'char', bulletChar: ch })
+                          }}
+                        >
+                          {ch}
+                        </button>
+                      ))}
+                      <input
+                        className="rb-bullet-hang rb-bullet-sym-input"
+                        disabled={!hasSelection}
+                        data-tip={t('ribbonBulletCustomTip')}
+                        placeholder={t('ribbonBulletCustom')}
+                        value={symDraft}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onChange={(e) => setSymDraft(e.target.value)}
+                        onKeyDown={draftKeys(commitSymDraft)}
+                      />
+                      <button
+                        className={`rb-bullet-hang ${curBulletChar === '#img' ? 'on' : ''}`}
+                        disabled={!hasSelection}
+                        data-tip={t('ribbonBulletPicture')}
+                        onMouseDown={(e) => {
+                          e.preventDefault()
+                          if (hasSelection) void pickBulletPicture()
+                        }}
+                      >
+                        {t('ribbonBulletPicture')}
+                      </button>
+                    </div>
+                    <div className="rb-para-label">{t('ribbonNumberStyle')}</div>
+                    <div className="rb-bullet-grid">
+                      {NUMBER_PRESETS.map((p) => (
+                        <button
+                          key={p.numType}
+                          className={`rb-bullet-tile ${curBulletChar === `#num:${p.numType}` ? 'on' : ''}`}
+                          disabled={!hasSelection}
+                          data-tip={t('ribbonNumberStyle')}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            if (hasSelection)
+                              onParagraphFormat({ bullet: 'number', numType: p.numType })
+                          }}
+                        >
+                          {p.sample.map((s, i) => (
+                            <span key={i} className="rb-bullet-tile-row">
+                              <span className="rb-bullet-tile-glyph rb-bullet-tile-num">{s}</span>
+                              <span className="rb-bullet-tile-bar" />
+                            </span>
+                          ))}
+                        </button>
+                      ))}
+                      <input
+                        className="rb-bullet-hang rb-bullet-start-input"
+                        type="number"
+                        min={1}
+                        disabled={!hasSelection}
+                        data-tip={t('ribbonNumberStartAtTip')}
+                        placeholder={t('ribbonNumberStartAt')}
+                        value={startDraft}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onChange={(e) => setStartDraft(e.target.value)}
+                        onKeyDown={draftKeys(commitStartDraft)}
+                      />
+                    </div>
+                    <div className="rb-para-label">{t('ribbonBulletHang')}</div>
+                    <div className="rb-row">
+                      {BULLET_HANG_PRESETS.map(([key, emu]) => (
+                        <button
+                          key={key}
+                          className="rb-bullet-hang"
+                          disabled={!hasSelection}
+                          data-tip={t('ribbonBulletHang')}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            if (hasSelection) onParagraphFormat({ bulletHangEmu: emu })
+                          }}
+                        >
+                          {t(key)}
+                        </button>
+                      ))}
+                      <input
+                        className="rb-bullet-hang rb-bullet-hang-input"
+                        disabled={!hasSelection}
+                        data-tip={t('ribbonBulletHangCustomTip', {
+                          unit: lengthSuffixes[lengthUnit],
+                        })}
+                        placeholder={lengthSuffixes[lengthUnit]}
+                        value={hangDraft}
+                        onMouseDown={(e) => e.stopPropagation()}
+                        onChange={(e) => setHangDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault()
+                            commitHangDraft()
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault()
+                            e.currentTarget.blur()
+                          }
+                        }}
+                      />
+                    </div>
+                    <div className="rb-para-label">{t('ribbonBulletSize')}</div>
+                    <div className="rb-row">
+                      {[75, 90, 100, 125, 150].map((pct) => (
+                        <button
+                          key={pct}
+                          className="rb-bullet-hang"
+                          disabled={!hasSelection}
+                          data-tip={t('ribbonBulletSize')}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            if (hasSelection) onParagraphFormat({ bulletSizePct: pct })
+                          }}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                    </div>
+                    <div className="rb-para-label">{t('ribbonBulletColor')}</div>
+                    <div className="rb-row rb-bullet-colors">
+                      {TEXT_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          className="rb-swatch"
+                          style={{ background: c }}
+                          disabled={!hasSelection}
+                          data-tip={c}
+                          aria-label={c}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            if (hasSelection) onParagraphFormat({ bulletColor: c })
+                          }}
+                        />
+                      ))}
+                      <label
+                        className="rb-color-more rb-bullet-color-more"
+                        data-tip={t('ribbonMoreColors')}
+                        onMouseDown={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="color"
+                          value={lastBulletColor}
+                          onPointerDown={(e) => armColorInput(e.currentTarget)}
+                          onChange={(e) => {
+                            if (hasSelection) onCustomBulletColor(e.target.value)
+                          }}
+                        />
+                        {t('ribbonMoreColors')}
+                      </label>
+                    </div>
+                    <div className="rb-row">
+                      {(
+                        [
+                          [false, <IconDirLtr key="ltr" size={20} />, t('ribbonDirLtr')],
+                          [true, <IconDirRtl key="rtl" size={20} />, t('ribbonDirRtl')],
+                        ] as const
+                      ).map(([rtl, icon, label]) => (
+                        <button
+                          key={rtl ? 'rtl' : 'ltr'}
+                          className={`rb-icon ${curRtl === rtl ? 'active' : ''}`}
+                          disabled={!editing && !hasSelection}
+                          data-tip={label}
+                          aria-label={label}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            if (editing || hasSelection) onDirection(rtl)
                           }}
                         >
                           {icon}
                         </button>
-                        {homeDrop === key && (
-                          <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
-                            {key === 'textDirection' ? (
-                              <TextDirectionMenu vert={textBody?.vert ?? null} onPick={pick} />
-                            ) : (
-                              <AlignTextMenu anchor={textBody?.anchor ?? null} onPick={pick} />
-                            )}
+                      ))}
+                      <span className="rb-mini-sep" />
+                      <div className="rb-drop-wrap">
+                        <button
+                          className={`rb-icon ${homeDrop === 'columns' ? 'active' : ''}`}
+                          disabled={!hasSelection}
+                          data-tip={t('ribbonTdColumns')}
+                          aria-label={t('ribbonTdColumns')}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            if (!hasSelection) return
+                            closeSiblingPanels(e, closePanels, 'insert')
+                            setInsertDrop((v) => (v === 'columns' ? null : 'columns'))
+                          }}
+                        >
+                          <IconColumns size={20} />
+                        </button>
+                        {homeDrop === 'columns' && (
+                          <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
+                            {(
+                              [
+                                ['1', 'ribbonTdColOne'],
+                                ['2', 'ribbonTdColTwo'],
+                                ['3', 'ribbonTdColThree'],
+                              ] as const
+                            ).map(([count, labelKey]) => (
+                              <button
+                                key={count}
+                                onMouseDown={(e) => {
+                                  e.preventDefault()
+                                  setInsertDrop(null)
+                                  onCommand('columns', count)
+                                }}
+                              >
+                                {t(labelKey)}
+                              </button>
+                            ))}
+                            <div className="rb-menu-sep" />
+                            <button
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                setInsertDrop(null)
+                                onCommand('columns-dialog')
+                              }}
+                            >
+                              {t('ribbonTdMoreColumns')}
+                            </button>
                           </div>
                         )}
                       </div>
-                    )
-                  })}
-                  <div className="rb-drop-wrap">
-                    <button
-                      className={`rb-icon ${homeDrop === 'convertSmartArt' ? 'active' : ''}`}
-                      disabled={!canConvertSmartArt}
-                      data-tip={t('ribbonConvertToSmartArt')}
-                      aria-label={t('ribbonConvertToSmartArt')}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        if (!canConvertSmartArt) return
-                        closeSiblingPanels(e, closePanels, 'insert')
-                        setInsertDrop((v) => (v === 'convertSmartArt' ? null : 'convertSmartArt'))
-                      }}
-                    >
-                      <IconConvertSmartArt size={20} />
-                    </button>
-                    {homeDrop === 'convertSmartArt' && (
-                      <div
-                        className="rb-drop rb-menu rb-menu-wide rb-convert-smartart"
-                        onMouseDown={(e) => e.stopPropagation()}
-                      >
-                        {CONVERT_SMARTART.map((def) => (
-                          <button
-                            key={def.layout}
-                            data-layout={def.layout}
-                            onMouseDown={(e) => {
-                              e.preventDefault()
-                              setInsertDrop(null)
-                              setParaOpen(false)
-                              onCommand('convert-to-smartart', def.layout)
-                            }}
+                      {(
+                        [
+                          [
+                            'textDirection',
+                            'ribbonTextDirection',
+                            <IconTextDirection key="d" size={20} />,
+                          ],
+                          ['alignText', 'ribbonAlignText', <IconAlignText key="a" size={20} />],
+                        ] as const
+                      ).map(([key, labelKey, icon]) => {
+                        const pick = (payload: string) => {
+                          setInsertDrop(null)
+                          // the pane it opens sits under this panel
+                          if (payload === 'options') setParaOpen(false)
+                          onCommand(
+                            key === 'textDirection' ? 'text-direction' : 'text-anchor',
+                            payload,
+                          )
+                        }
+                        return (
+                          <div key={key} className="rb-drop-wrap">
+                            <button
+                              className={`rb-icon ${homeDrop === key ? 'active' : ''}`}
+                              disabled={!textBody?.has}
+                              data-tip={t(labelKey)}
+                              aria-label={t(labelKey)}
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                e.stopPropagation()
+                                if (!textBody?.has) return
+                                closeSiblingPanels(e, closePanels, 'insert')
+                                setInsertDrop((v) => (v === key ? null : key))
+                              }}
+                            >
+                              {icon}
+                            </button>
+                            {homeDrop === key && (
+                              <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
+                                {key === 'textDirection' ? (
+                                  <TextDirectionMenu vert={textBody?.vert ?? null} onPick={pick} />
+                                ) : (
+                                  <AlignTextMenu anchor={textBody?.anchor ?? null} onPick={pick} />
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                      <div className="rb-drop-wrap">
+                        <button
+                          className={`rb-icon ${homeDrop === 'convertSmartArt' ? 'active' : ''}`}
+                          disabled={!canConvertSmartArt}
+                          data-tip={t('ribbonConvertToSmartArt')}
+                          aria-label={t('ribbonConvertToSmartArt')}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            if (!canConvertSmartArt) return
+                            closeSiblingPanels(e, closePanels, 'insert')
+                            setInsertDrop((v) =>
+                              v === 'convertSmartArt' ? null : 'convertSmartArt',
+                            )
+                          }}
+                        >
+                          <IconConvertSmartArt size={20} />
+                        </button>
+                        {homeDrop === 'convertSmartArt' && (
+                          <div
+                            className="rb-drop rb-menu rb-menu-wide rb-convert-smartart"
+                            onMouseDown={(e) => e.stopPropagation()}
                           >
-                            <span className="rb-menu-glyph rb-menu-thumb">
-                              <SmartArtPreview layout={def.layout} width={40} />
-                            </span>
-                            {t(def.key)}
-                          </button>
-                        ))}
+                            {CONVERT_SMARTART.map((def) => (
+                              <button
+                                key={def.layout}
+                                data-layout={def.layout}
+                                onMouseDown={(e) => {
+                                  e.preventDefault()
+                                  setInsertDrop(null)
+                                  setParaOpen(false)
+                                  onCommand('convert-to-smartart', def.layout)
+                                }}
+                              >
+                                <span className="rb-menu-glyph rb-menu-thumb">
+                                  <SmartArtPreview layout={def.layout} width={40} />
+                                </span>
+                                {t(def.key)}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </Group>
       <div className="ribbon-sep" />

@@ -1599,4 +1599,13 @@ export const th = {
   appSpellUnavailable: 'การตรวจการสะกดไม่พร้อมใช้งานในหน้าต่างนี้',
   appSpellReplaceAll: 'แทนที่ทั้งหมดด้วย "{suggestion}"',
   appSpellChangedAll: 'แก้ไขแล้ว {count} เซลล์ของ "{word}"',
+
+  appModePoint: 'ชี้',
+  appCtxInsertCutCells: 'แทรกเซลล์ที่ตัด…',
+  appCtxInsertCopiedCells: 'แทรกเซลล์ที่คัดลอก…',
+  appTabFile: 'ไฟล์',
+  appFileOpen: 'เปิด…',
+  appFileSave: 'บันทึก',
+  appFileExportCsv: 'ส่งออกเป็น CSV',
+  appFilePrint: 'พิมพ์…',
 } satisfies Record<keyof typeof zh, string>

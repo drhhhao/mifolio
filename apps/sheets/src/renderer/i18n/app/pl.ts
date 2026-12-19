@@ -1670,4 +1670,13 @@ export const pl = {
   appSpellUnavailable: 'Sprawdzanie pisowni jest niedostępne w tym oknie.',
   appSpellReplaceAll: 'Zamień wszystkie na „{suggestion}”',
   appSpellChangedAll: 'Poprawiono {count} komórek ze słowem „{word}”.',
+
+  appModePoint: 'Wskaż',
+  appCtxInsertCutCells: 'Wstaw wycięte komórki…',
+  appCtxInsertCopiedCells: 'Wstaw skopiowane komórki…',
+  appTabFile: 'Plik',
+  appFileOpen: 'Otwórz…',
+  appFileSave: 'Zapisz',
+  appFileExportCsv: 'Eksportuj jako CSV',
+  appFilePrint: 'Drukuj…',
 } satisfies Record<keyof typeof zh, string>

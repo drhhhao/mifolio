@@ -5006,7 +5006,11 @@ body.vib .slide-list {
     --ribbon-accent-warm: #f0a05c;
   }
 }
-/* collapsed Paragraph group (MS-style): big button opens a two-row tool panel */
+/* Home ribbon Paragraph group: two-row core controls + compact more-options popover */
+.rb-para-strip .rb-para-more {
+  gap: 2px;
+  padding: 0 5px;
+}
 .rb-para-drop {
   padding: 12px 14px;
   /* a short window: the panel scrolls instead of running past the bottom edge */

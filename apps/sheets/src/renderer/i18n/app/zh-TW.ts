@@ -1543,4 +1543,13 @@ export const zhTW = {
   appSpellUnavailable: '此視窗無法使用拼字檢查。',
   appSpellReplaceAll: '全部取代為「{suggestion}」',
   appSpellChangedAll: '已更正 {count} 處「{word}」。',
+
+  appModePoint: '點',
+  appCtxInsertCutCells: '插入剪下的儲存格…',
+  appCtxInsertCopiedCells: '插入複製的儲存格…',
+  appTabFile: '檔案',
+  appFileOpen: '開啟…',
+  appFileSave: '儲存',
+  appFileExportCsv: '匯出為 CSV',
+  appFilePrint: '列印…',
 } satisfies Record<keyof typeof zh, string>

@@ -1,26 +1,14 @@
 /**
- * Word-style continuous text selection across table cells (genspark-ai/genoffice#2329).
+ * Table mouse-drag selection and cross-cell text editing helpers.
  *
- * prosemirror-tables hijacks every drag that starts inside a cell: its
- * document-level mousemove listener dispatches a `CellSelection` the moment
- * the pointer enters another cell, and even a drag aimed *out* of the table
- * collapses into a one-cell selection. The text selection therefore "stops at
- * the cell boundary" and jumps to whole cells. Word instead extends the text
- * selection continuously — partial content of each crossed cell, structure
- * untouched.
- *
- * Chromium extends a native text selection across cell boundaries on its own;
- * the only thing in the way is that hijack. This extension tracks drags that
- * start inside a cell's text and, once the pointer leaves that cell,
- * `stopImmediatePropagation()`s the document-level mousemove in the capture
- * phase, before it reaches prosemirror-tables' bubble listener, with a
- * `posAtCoords` dispatch as the clamp-proof fallback. Drags that stay inside
- * the anchor cell pass through untouched, as do shift-clicks (prosemirror-
- * tables' extend-to-cell flow) and ctrl/⌘ clicks (multi-select).
- *
- * A cross-cell selection then behaves like Word's: deleting or typing over it
- * clears the covered text per cell and keeps every cell it crossed, and an
- * IME composition over it starts on a collapsed caret.
+ * Dragging across two or more cells in the same table creates a ProseMirror
+ * `CellSelection` (so Merge Cells, Shading, Borders, Delete Rows/Cols, Copy,
+ * Cut, and Delete all operate on the selected cells, matching Word). Drags that
+ * stay inside the anchor cell keep normal `TextSelection`. Drags that start in
+ * a cell and leave the table extend a continuous `TextSelection` across the
+ * table boundary instead of collapsing into a one-cell selection, with
+ * structure-preserving delete/type/cut/paste/IME helpers when a `TextSelection`
+ * spans a cell boundary.
  */
 import { Extension } from '@tiptap/core'
 import type { Node as PmNode, ResolvedPos } from '@tiptap/pm/model'
@@ -32,7 +20,7 @@ import {
   type Transaction,
 } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { CellSelection, columnResizingPluginKey } from '@tiptap/pm/tables'
+import { CellSelection, columnResizingPluginKey, tableEditingKey } from '@tiptap/pm/tables'
 
 /** the nearest table cell (or header cell) a resolved position sits in */
 function cellAncestor($pos: ResolvedPos): PmNode | null {
@@ -40,6 +28,20 @@ function cellAncestor($pos: ResolvedPos): PmNode | null {
     const node = $pos.node(depth)
     const role = node.type.spec.tableRole
     if (role === 'cell' || role === 'header_cell') return node
+  }
+  return null
+}
+
+/** Position of the nearest cell node containing `pos` and its owning table's content start. */
+function cellPosAt(doc: PmNode, pos: number): { cellPos: number; tableStart: number } | null {
+  if (pos < 0 || pos > doc.content.size) return null
+  const $pos = doc.resolve(pos)
+  for (let depth = $pos.depth; depth > 0; depth--) {
+    const role = $pos.node(depth).type.spec.tableRole
+    if (role === 'cell' || role === 'header_cell') {
+      if (depth < 2) return null
+      return { cellPos: $pos.before(depth), tableStart: $pos.start(depth - 2) }
+    }
   }
   return null
 }
@@ -147,6 +149,7 @@ export const CrossCellDrag = Extension.create({
     /// the drag this extension owns, armed by a plain mousedown inside a
     /// cell; null whenever no drag is in flight
     let drag: {
+      view: EditorView
       anchorCell: Element
       anchorPos: number
       onMove: (event: MouseEvent) => void
@@ -156,9 +159,13 @@ export const CrossCellDrag = Extension.create({
 
     const cleanup = (): void => {
       if (!drag) return
-      drag.root.removeEventListener('mousemove', drag.onMove, true)
-      drag.root.removeEventListener('mouseup', drag.onUp, true)
+      const { view, root, onMove, onUp } = drag
+      root.removeEventListener('mousemove', onMove, true)
+      root.removeEventListener('mouseup', onUp, true)
       drag = null
+      if (!view.isDestroyed && tableEditingKey.getState(view.state) != null) {
+        view.dispatch(view.state.tr.setMeta(tableEditingKey, -1))
+      }
     }
 
     const cellFromTarget = (view: EditorView, target: EventTarget | null): Element | null => {
@@ -175,7 +182,7 @@ export const CrossCellDrag = Extension.create({
             mousedown: (view, event) => {
               const mouse = event as MouseEvent
               if (holdCellSelectionOnRightPress(view, mouse)) return true
-              // ctrl/⌘ is multi-select, shift-click is prosemirror-tables'
+              // ctrl/Cmd is multi-select, shift-click is prosemirror-tables'
               // extend-to-cell — both keep their existing flows
               if (mouse.button !== 0 || mouse.ctrlKey || mouse.metaKey || mouse.shiftKey) {
                 return false
@@ -193,28 +200,78 @@ export const CrossCellDrag = Extension.create({
               const root = view.dom.ownerDocument ?? document
               const onMove = (move: MouseEvent): void => {
                 if (!(move.buttons & 1)) return cleanup()
-                // pass the event through while the pointer stays in the cell
-                // the drag started in; once it crosses into another cell (or
-                // the gutter, or outside the table) stop it before it reaches
-                // prosemirror-tables' bubble listener, which would otherwise
-                // swap the text selection for a cell-selection rectangle
-                if (cellFromTarget(view, move.target) === anchorCell) return
+                const targetCell = cellFromTarget(view, move.target)
+                // Stay out of the way while the drag remains inside the anchor
+                // cell as a normal TextSelection; if the pointer returned after
+                // entering another cell, collapse back to a TextSelection in it.
+                if (targetCell === anchorCell) {
+                  if (!(view.state.selection instanceof CellSelection)) return
+                  move.stopImmediatePropagation()
+                  const hit = view.posAtCoords({ left: move.clientX, top: move.clientY })
+                  if (!hit || anchorPos > view.state.doc.content.size) return
+                  const tr = view.state.tr
+                    .setSelection(TextSelection.create(view.state.doc, anchorPos, hit.pos))
+                    .setMeta(tableEditingKey, -1)
+                  view.dispatch(tr)
+                  return
+                }
                 move.stopImmediatePropagation()
-                // keep the selection crossing even where the native drag would
-                // clamp: the head follows the pointer, the anchor stays put
-                const coords = view.posAtCoords({ left: move.clientX, top: move.clientY })
-                if (!coords || coords.pos === anchorPos) return
-                if (anchorPos > view.state.doc.content.size) return
+                const doc = view.state.doc
+                if (anchorPos > doc.content.size) return
+                const hit = view.posAtCoords({ left: move.clientX, top: move.clientY })
+                const anchorCellInfo = cellPosAt(doc, anchorPos)
+                let headCellInfo = hit ? cellPosAt(doc, hit.pos) : null
+                if (!headCellInfo && targetCell) {
+                  try {
+                    const domPos = view.posAtDOM(targetCell, 0)
+                    headCellInfo = cellPosAt(doc, domPos)
+                  } catch {
+                    // targetCell is not mapped to a ProseMirror node
+                  }
+                }
+                // Dragging across two or more cells in the same table produces a
+                // CellSelection so table commands (Merge, Shading, Borders, Delete)
+                // act on all selected cells.
+                if (
+                  anchorCellInfo &&
+                  headCellInfo &&
+                  anchorCellInfo.tableStart === headCellInfo.tableStart &&
+                  anchorCellInfo.cellPos !== headCellInfo.cellPos
+                ) {
+                  move.preventDefault()
+                  root.getSelection?.()?.removeAllRanges()
+                  const sel = CellSelection.create(
+                    doc,
+                    anchorCellInfo.cellPos,
+                    headCellInfo.cellPos,
+                  )
+                  if (
+                    !view.state.selection.eq(sel) ||
+                    tableEditingKey.getState(view.state) !== anchorCellInfo.cellPos
+                  ) {
+                    view.dispatch(
+                      view.state.tr
+                        .setSelection(sel)
+                        .setMeta(tableEditingKey, anchorCellInfo.cellPos),
+                    )
+                  }
+                  return
+                }
+                // Dragging from a cell out of the table (or into a different table)
+                // keeps a continuous TextSelection across the boundary.
+                if (!hit || hit.pos === anchorPos) return
                 const { anchor, head } =
-                  coords.pos >= anchorPos
-                    ? { anchor: anchorPos, head: coords.pos }
-                    : { anchor: coords.pos, head: anchorPos }
-                view.dispatch(
-                  view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor, head)),
-                )
+                  hit.pos >= anchorPos
+                    ? { anchor: anchorPos, head: hit.pos }
+                    : { anchor: hit.pos, head: anchorPos }
+                const tr = view.state.tr.setSelection(TextSelection.create(doc, anchor, head))
+                if (tableEditingKey.getState(view.state) != null) {
+                  tr.setMeta(tableEditingKey, -1)
+                }
+                view.dispatch(tr)
               }
               const onUp = (): void => cleanup()
-              drag = { anchorCell, anchorPos, onMove, onUp, root }
+              drag = { view, anchorCell, anchorPos, onMove, onUp, root }
               root.addEventListener('mousemove', onMove, true)
               root.addEventListener('mouseup', onUp, true)
               return false

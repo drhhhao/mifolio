@@ -1686,4 +1686,13 @@ export const it = {
   appSpellUnavailable: 'Il controllo ortografico non è disponibile in questa finestra.',
   appSpellReplaceAll: 'Sostituisci tutto con «{suggestion}»',
   appSpellChangedAll: 'Corrette {count} celle di «{word}».',
+
+  appModePoint: 'Punta',
+  appCtxInsertCutCells: 'Inserisci celle tagliate…',
+  appCtxInsertCopiedCells: 'Inserisci celle copiate…',
+  appTabFile: 'File',
+  appFileOpen: 'Apri…',
+  appFileSave: 'Salva',
+  appFileExportCsv: 'Esporta come CSV',
+  appFilePrint: 'Stampa…',
 } satisfies Record<keyof typeof zh, string>

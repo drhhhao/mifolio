@@ -1,12 +1,28 @@
 import { useState } from 'react'
 
 import { useI18n } from './i18n/locale'
-import { CELLS_CHOICES, DEFAULT_CELLS_CHOICE } from './insert-delete-cells'
+import {
+  CELLS_CHOICES,
+  CLIPBOARD_INSERT_CHOICES,
+  DEFAULT_CELLS_CHOICE,
+} from './insert-delete-cells'
 import type { CellsChoice, CellsMode } from './insert-delete-cells'
 import { useModalDialog } from './modal-dialog'
 
 const LABEL_KEYS = {
   insert: {
+    'shift-horizontal': 'dlgCellsShiftRight',
+    'shift-vertical': 'dlgCellsShiftDown',
+    'entire-row': 'dlgCellsEntireRow',
+    'entire-column': 'dlgCellsEntireColumn',
+  },
+  'insert-cut': {
+    'shift-horizontal': 'dlgCellsShiftRight',
+    'shift-vertical': 'dlgCellsShiftDown',
+    'entire-row': 'dlgCellsEntireRow',
+    'entire-column': 'dlgCellsEntireColumn',
+  },
+  'insert-copied': {
     'shift-horizontal': 'dlgCellsShiftRight',
     'shift-vertical': 'dlgCellsShiftDown',
     'entire-row': 'dlgCellsEntireRow',
@@ -32,7 +48,9 @@ export function InsertDeleteCellsDialog({
   const { t } = useI18n()
   const modal = useModalDialog(onClose)
   const [choice, setChoice] = useState<CellsChoice>(DEFAULT_CELLS_CHOICE)
-  const title = t(mode === 'insert' ? 'dlgInsertCellsTitle' : 'dlgDeleteCellsTitle')
+  const isClipboardInsert = mode === 'insert-cut' || mode === 'insert-copied'
+  const choices = isClipboardInsert ? CLIPBOARD_INSERT_CHOICES : CELLS_CHOICES
+  const title = t(mode === 'delete' ? 'dlgDeleteCellsTitle' : 'dlgInsertCellsTitle')
 
   const apply = (): void => {
     onApply(choice)
@@ -59,7 +77,7 @@ export function InsertDeleteCellsDialog({
       >
         <header>{title}</header>
         <section className="dialog-body cells-dialog-body" role="radiogroup" aria-label={title}>
-          {CELLS_CHOICES.map((option) => (
+          {choices.map((option) => (
             <label key={option} className="dialog-check">
               <input
                 type="radio"

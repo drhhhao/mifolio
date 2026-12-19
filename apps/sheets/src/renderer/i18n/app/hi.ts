@@ -1641,4 +1641,13 @@ export const hi = {
   appSpellUnavailable: 'इस विंडो में वर्तनी जाँच उपलब्ध नहीं है।',
   appSpellReplaceAll: 'सबको "{suggestion}" से बदलें',
   appSpellChangedAll: '"{word}" वाले {count} सेल ठीक किए गए।',
+
+  appModePoint: 'इंगित',
+  appCtxInsertCutCells: 'कट किए गए सेल सम्मिलित करें…',
+  appCtxInsertCopiedCells: 'कॉपी किए गए सेल सम्मिलित करें…',
+  appTabFile: 'फ़ाइल',
+  appFileOpen: 'खोलें…',
+  appFileSave: 'सहेजें',
+  appFileExportCsv: 'CSV के रूप में निर्यात करें',
+  appFilePrint: 'प्रिंट करें…',
 } satisfies Record<keyof typeof zh, string>

@@ -5,7 +5,7 @@
  */
 import type { ActionCtx } from './action-context'
 import { flushActiveEdit } from './active-edit'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
 import type { PasteSlideMode, PasteSlideResult, PastedElements } from '../shared/ipc'
 import { groupsMatrix, inFlippedGroup, memberSlideBox } from './group-members'
 import { rangeSelection } from '../shared/slide-selection'
@@ -22,7 +22,86 @@ import { t } from './i18n/locale'
 import { SLIDE_PASTE_MODE, type PasteFormat } from './paste-special'
 import { restoreEditSelection } from './TextEditOverlay'
 
+/**
+ * Step-and-repeat state for Ctrl/Cmd+D: remembers the last duplicated node IDs,
+ * the slide index, and the source position before that duplication. If the user
+ * moves the duplicate before pressing Ctrl/Cmd+D again, the next duplicate applies
+ * the new offset (currentPos - prevSourcePos) and keeps chaining evenly.
+ */
+interface StepRepeatState {
+  slideIndex: number
+  lastIds: string[]
+  prevSourcePos: { x: number; y: number }
+}
+
+let stepRepeat: StepRepeatState | null = null
+
+export function resetStepRepeat(): void {
+  stepRepeat = null
+}
+
+/** Reset step-and-repeat when the user changes selection away from the last duplicate. */
+export function notifySelectionChanged(selectedIds: readonly string[]): void {
+  if (!stepRepeat) return
+  if (!sameIdList(selectedIds, stepRepeat.lastIds)) {
+    stepRepeat = null
+  }
+}
+
+function sameIdList(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+/** Recursively find a node by sourceId, tracking the top-level groupId when nested. */
+function findNodeRecursive(
+  nodes: readonly RenderNode[],
+  id: string,
+  topGroupId?: string,
+): { node: RenderNode; groupId?: string } | null {
+  for (const n of nodes) {
+    if (n.sourceId === id) {
+      return topGroupId ? { node: n, groupId: topGroupId } : { node: n }
+    }
+    if (n.type === 'group') {
+      const found = findNodeRecursive((n as GroupRenderNode).children, id, topGroupId ?? n.sourceId)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+/** Resolve a node and optional top-level groupId via ctx.findNodeCtx or recursive slide lookup. */
+function resolveNodeCtx(ctx: ActionCtx, id: string): { node: RenderNode; groupId?: string } | null {
+  const viaCtx = ctx.findNodeCtx?.(id)
+  if (viaCtx) return viaCtx
+  if (!ctx.slide?.nodes) return null
+  return findNodeRecursive(ctx.slide.nodes, id)
+}
+
+/** Compute the anchor position (top-left of selection bounding box) for step-and-repeat. */
+function selectionAnchorPos(
+  ctx: ActionCtx,
+  ids: readonly string[],
+): { x: number; y: number } | null {
+  let minX = Infinity
+  let minY = Infinity
+  let found = false
+  for (const id of ids) {
+    const resolved = resolveNodeCtx(ctx, id)
+    if (!resolved?.node?.box) continue
+    found = true
+    if (resolved.node.box.x < minX) minX = resolved.node.box.x
+    if (resolved.node.box.y < minY) minY = resolved.node.box.y
+  }
+  return found ? { x: minX, y: minY } : null
+}
+
 export async function deleteSelected(ctx: ActionCtx): Promise<void> {
+  resetStepRepeat()
   if (ctx.selectedIds.length) {
     const groupId = ctx.enteredGroupId ? ctx.groupIdOf(ctx.selectedIds[0]!) : undefined
     const updated = await window.slidesApi.deleteElements({
@@ -56,6 +135,7 @@ function slideOfMembers(ctx: ActionCtx, slide: RenderSlide, ids: readonly string
 
 export async function copySelected(ctx: ActionCtx): Promise<void> {
   if (ctx.selectedIds.length === 0) return
+  resetStepRepeat()
   const clipboardToken = crypto.randomUUID()
   const sourceIds = [...ctx.selectedIds]
   const member = memberGroupOf(ctx, sourceIds)
@@ -82,6 +162,7 @@ export async function copySelected(ctx: ActionCtx): Promise<void> {
 
 export async function cutSelected(ctx: ActionCtx): Promise<void> {
   if (ctx.selectedIds.length === 0) return
+  resetStepRepeat()
   const n = await window.slidesApi.copyElements({
     slideIndex: ctx.current,
     sourceIds: ctx.selectedIds,
@@ -102,6 +183,7 @@ export async function insertExternalImage(
   ext: string,
   atPx?: { x: number; y: number },
 ): Promise<void> {
+  resetStepRepeat()
   const naturalPx = await new Promise<{ width: number; height: number }>((resolve) => {
     const img = new Image()
     img.onload = () => resolve({ width: img.naturalWidth || 320, height: img.naturalHeight || 240 })
@@ -160,6 +242,7 @@ export async function pasteSlideAfter(
   index: number,
   mode: PasteSlideMode = 'theme',
 ): Promise<void> {
+  resetStepRepeat()
   const r = await window.slidesApi.pasteSlide({ afterIndex: index, fitWidthPx: FIT_WIDTH, mode })
   if (!r) {
     ctx.setStatus(t('appStatusSlidePasteFailed'))
@@ -245,6 +328,7 @@ const pasteSlideHere = (ctx: ActionCtx, mode?: PasteSlideMode): Promise<void> =>
   pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current), mode)
 
 export async function pasteClipboard(ctx: ActionCtx): Promise<void> {
+  resetStepRepeat()
   const external = await window.slidesApi.clipboardExternal()
   if (external.kind === 'slide') return pasteSlideHere(ctx)
   if (external.kind === 'image') return insertExternalImage(ctx, external.base64, external.ext)
@@ -254,6 +338,7 @@ export async function pasteClipboard(ctx: ActionCtx): Promise<void> {
 
 /** Paste Special: the clipboard taken as the one format picked, through the same paths a plain paste uses */
 export async function pasteAs(ctx: ActionCtx, format: PasteFormat): Promise<void> {
+  resetStepRepeat()
   const editing = !!(ctx.editing || ctx.editingCell)
   // what lands on the slide waits for the text edit left open under the dialog to commit
   if (editing && format !== 'html' && format !== 'text' && restoreEditSelection())
@@ -280,35 +365,121 @@ export async function pasteAs(ctx: ActionCtx, format: PasteFormat): Promise<void
  * Duplicate in place (⌘D / Option+drag copy): doesn't touch the app clipboard, the copy becomes
  * selected. A member's copy joins its group. The step is on the slide; a drag inside a group
  * was measured along the axes of the groups above the dragged member and is turned to it.
+ * When invoked without an explicit offset (`by`), tracks PowerPoint-style step-and-repeat:
+ * moving the just-duplicated selection before pressing Ctrl/Cmd+D again repeats that spacing.
  */
 export async function duplicateSelected(
   ctx: ActionCtx,
   ids: string[],
-  by: { dxPx: number; dyPx: number; dragged?: boolean } = { dxPx: 16, dyPx: 16 },
+  by?: { dxPx: number; dyPx: number; dragged?: boolean },
 ): Promise<void> {
   if (!ids.length) return
+  const srcPos = !by ? selectionAnchorPos(ctx, ids) : null
+  let step: { dxPx: number; dyPx: number; dragged?: boolean }
+  if (by) {
+    resetStepRepeat()
+    step = by
+  } else if (
+    stepRepeat &&
+    stepRepeat.slideIndex === ctx.current &&
+    sameIdList(ids, stepRepeat.lastIds) &&
+    srcPos
+  ) {
+    step = {
+      dxPx: srcPos.x - stepRepeat.prevSourcePos.x,
+      dyPx: srcPos.y - stepRepeat.prevSourcePos.y,
+    }
+  } else {
+    step = { dxPx: 16, dyPx: 16 }
+  }
   const member = memberGroupOf(ctx, ids)
-  const groups = member.groupId && by.dragged ? ctx.findNodeCtx(ids[0]!)?.groups : undefined
+  const groups = member.groupId && step.dragged ? ctx.findNodeCtx(ids[0]!)?.groups : undefined
   const m = groupsMatrix(groups ?? [])
   const r = await window.slidesApi.duplicateElements({
     slideIndex: ctx.current,
     sourceIds: ids,
-    dxPx: m[0] * by.dxPx + m[2] * by.dyPx,
-    dyPx: m[1] * by.dxPx + m[3] * by.dyPx,
+    dxPx: m[0] * step.dxPx + m[2] * step.dyPx,
+    dyPx: m[1] * step.dxPx + m[3] * step.dyPx,
     fitWidthPx: FIT_WIDTH,
     ...member,
   })
-  if (r) applyPasted(ctx, r)
+  if (r) {
+    applyPasted(ctx, r)
+    if (!by && srcPos && r.sourceIds.length > 0) {
+      stepRepeat = {
+        slideIndex: ctx.current,
+        lastIds: [...r.sourceIds],
+        prevSourcePos: srcPos,
+      }
+    } else if (!by) {
+      resetStepRepeat()
+    }
+  }
 }
 
 // ── Format painter operations ───────────────────────────────────────────────
 
+/** Run an async callback inside a single undo history batch when supported by slidesApi. */
+async function withHistoryBatch<T>(fn: () => Promise<T>): Promise<T> {
+  const opened = await window.slidesApi.beginHistoryBatch?.()
+  try {
+    return await fn()
+  } finally {
+    if (opened) await window.slidesApi.endHistoryBatch?.()
+  }
+}
+
+/** Apply a BrushFormat plan to a single resolved target node, returning the latest RenderSlide. */
+async function applyBrushToNode(
+  ctx: ActionCtx,
+  targetId: string,
+  node: RenderNode,
+  groupId?: string,
+): Promise<RenderSlide | null> {
+  if (!ctx.brushFormat) return null
+  const plan = computeBrushApply(ctx.brushFormat, node)
+  const groupOpt = groupId ? { groupId } : {}
+  let latest: RenderSlide | null = null
+
+  if (plan.fillColor !== undefined) {
+    const updated = await window.slidesApi.editFill({
+      slideIndex: ctx.current,
+      sourceId: targetId,
+      fill: plan.fillColor,
+      ...groupOpt,
+    })
+    if (updated) latest = updated
+  }
+  if (plan.stroke !== undefined) {
+    const updated = await window.slidesApi.editStroke({
+      slideIndex: ctx.current,
+      sourceId: targetId,
+      stroke: plan.stroke,
+      ...groupOpt,
+    })
+    if (updated) latest = updated
+  }
+  if ((plan.runFormat || plan.align) && (node.type === 'shape' || node.type === 'text')) {
+    const paras = buildEditParagraphsWithFormat(node, plan.runFormat, plan.align)
+    if (paras) {
+      const updated = await window.slidesApi.editText({
+        slideIndex: ctx.current,
+        sourceId: targetId,
+        paragraphs: paras,
+        ...groupOpt,
+      })
+      if (updated) latest = updated
+    }
+  }
+  return latest
+}
+
 /** ⌘⇧C: copy the selected single element's format to the clipboard (without entering paste mode) */
 export function copyFormat(ctx: ActionCtx): void {
   if (ctx.selectedIds.length !== 1 || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === ctx.selectedIds[0])
-  if (!node) return
-  const fmt = extractBrushFormat(node)
+  const resolved = resolveNodeCtx(ctx, ctx.selectedIds[0]!)
+  if (!resolved) return
+  const fmt = extractBrushFormat(resolved.node)
   if (fmt) {
     ctx.setBrushFormat(fmt)
     ctx.setStatus(t('appStatusFormatCopied'))
@@ -318,58 +489,32 @@ export function copyFormat(ctx: ActionCtx): void {
 /** ⌘⇧V: paste format onto selected elements (format must have been copied first) */
 export async function pasteFormat(ctx: ActionCtx): Promise<void> {
   if (!ctx.brushFormat || ctx.selectedIds.length === 0 || !ctx.slide) return
-  for (const id of ctx.selectedIds) {
-    const node = ctx.slide.nodes.find((n) => n.sourceId === id)
-    if (!node) continue
-    const plan = computeBrushApply(ctx.brushFormat, node)
-    // Apply fill
-    if (plan.fillColor !== undefined) {
-      await window.slidesApi.editFill({
-        slideIndex: ctx.current,
-        sourceId: id,
-        fill: plan.fillColor,
-      })
+  resetStepRepeat()
+  const targets = ctx.selectedIds
+    .map((id) => {
+      const resolved = resolveNodeCtx(ctx, id)
+      return resolved ? { id, node: resolved.node, groupId: resolved.groupId } : null
+    })
+    .filter((item): item is { id: string; node: RenderNode; groupId: string | undefined } => !!item)
+  if (targets.length === 0) return
+
+  let latest: RenderSlide | null = null
+  await withHistoryBatch(async () => {
+    for (const target of targets) {
+      const updated = await applyBrushToNode(ctx, target.id, target.node, target.groupId)
+      if (updated) latest = updated
     }
-    // Apply stroke
-    if (plan.stroke !== undefined) {
-      await window.slidesApi.editStroke({
-        slideIndex: ctx.current,
-        sourceId: id,
-        stroke: plan.stroke,
-      })
-    }
-    // Apply text format (runs + alignment)
-    if ((plan.runFormat || plan.align) && (node.type === 'shape' || node.type === 'text')) {
-      const paras = buildEditParagraphsWithFormat(node, plan.runFormat, plan.align)
-      if (paras) {
-        const updated = await window.slidesApi.editText({
-          slideIndex: ctx.current,
-          sourceId: id,
-          paragraphs: paras,
-        })
-        if (updated) ctx.applySlide(ctx.current, updated)
-      }
-    } else if (plan.fillColor !== undefined || plan.stroke !== undefined) {
-      // fill/stroke were applied; re-render to get the latest page
-      const updated = await window.slidesApi.editFill({
-        slideIndex: ctx.current,
-        sourceId: id,
-        fill: plan.fillColor ?? 'none',
-      })
-      if (updated) ctx.applySlide(ctx.current, updated)
-    }
-  }
-  // Fetch the latest page again
-  // (each operation above already called applySlide; pull once more at the end to be sure it's fresh)
+  })
+  if (latest) ctx.applySlide(ctx.current, latest)
   ctx.setStatus(t('appStatusFormatPasted'))
 }
 
 /** Format painter button single click: copy current format + enter single-paste mode */
 export function onFormatBrushClick(ctx: ActionCtx): void {
   if (ctx.selectedIds.length !== 1 || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === ctx.selectedIds[0])
-  if (!node) return
-  const fmt = extractBrushFormat(node)
+  const resolved = resolveNodeCtx(ctx, ctx.selectedIds[0]!)
+  if (!resolved) return
+  const fmt = extractBrushFormat(resolved.node)
   if (!fmt) return
   ctx.setBrushFormat(fmt)
   ctx.setBrushMode('once')
@@ -379,9 +524,9 @@ export function onFormatBrushClick(ctx: ActionCtx): void {
 /** Format painter button double click: enter continuous mode */
 export function onFormatBrushDoubleClick(ctx: ActionCtx): void {
   if (ctx.selectedIds.length !== 1 || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === ctx.selectedIds[0])
-  if (!node) return
-  const fmt = extractBrushFormat(node)
+  const resolved = resolveNodeCtx(ctx, ctx.selectedIds[0]!)
+  if (!resolved) return
+  const fmt = extractBrushFormat(resolved.node)
   if (!fmt) return
   ctx.setBrushFormat(fmt)
   ctx.setBrushMode('continuous')
@@ -391,37 +536,15 @@ export function onFormatBrushDoubleClick(ctx: ActionCtx): void {
 /** Apply format when an element is clicked in format painter mode */
 export async function applyBrushToElement(ctx: ActionCtx, targetId: string): Promise<void> {
   if (!ctx.brushFormat || !ctx.slide) return
-  const node = ctx.slide.nodes.find((n) => n.sourceId === targetId)
-  if (!node) return
-  const plan = computeBrushApply(ctx.brushFormat, node)
+  const resolved = resolveNodeCtx(ctx, targetId)
+  if (!resolved) return
+  resetStepRepeat()
 
-  if (plan.fillColor !== undefined) {
-    const updated = await window.slidesApi.editFill({
-      slideIndex: ctx.current,
-      sourceId: targetId,
-      fill: plan.fillColor,
-    })
-    if (updated) ctx.applySlide(ctx.current, updated)
-  }
-  if (plan.stroke !== undefined) {
-    const updated = await window.slidesApi.editStroke({
-      slideIndex: ctx.current,
-      sourceId: targetId,
-      stroke: plan.stroke,
-    })
-    if (updated) ctx.applySlide(ctx.current, updated)
-  }
-  if ((plan.runFormat || plan.align) && (node.type === 'shape' || node.type === 'text')) {
-    const paras = buildEditParagraphsWithFormat(node, plan.runFormat, plan.align)
-    if (paras) {
-      const updated = await window.slidesApi.editText({
-        slideIndex: ctx.current,
-        sourceId: targetId,
-        paragraphs: paras,
-      })
-      if (updated) ctx.applySlide(ctx.current, updated)
-    }
-  }
+  let latest: RenderSlide | null = null
+  await withHistoryBatch(async () => {
+    latest = await applyBrushToNode(ctx, targetId, resolved.node, resolved.groupId)
+  })
+  if (latest) ctx.applySlide(ctx.current, latest)
 
   if (ctx.brushMode === 'once') {
     ctx.setBrushMode(null)

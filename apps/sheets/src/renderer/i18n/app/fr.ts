@@ -1717,4 +1717,13 @@ export const fr = {
   appSpellUnavailable: "La correction orthographique n'est pas disponible dans cette fenêtre.",
   appSpellReplaceAll: 'Tout remplacer par « {suggestion} »',
   appSpellChangedAll: '{count} cellules de « {word} » corrigées.',
+
+  appModePoint: 'Pointer',
+  appCtxInsertCutCells: 'Insérer les cellules coupées…',
+  appCtxInsertCopiedCells: 'Insérer les cellules copiées…',
+  appTabFile: 'Fichier',
+  appFileOpen: 'Ouvrir…',
+  appFileSave: 'Enregistrer',
+  appFileExportCsv: 'Exporter en CSV',
+  appFilePrint: 'Imprimer…',
 } satisfies Record<keyof typeof zh, string>

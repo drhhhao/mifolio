@@ -46,6 +46,7 @@ import { wrapGroupCss, type WrapPicture } from './wrap-group'
 import { linkMarkPairing } from './link-mark-pairing'
 import type { ChainedCommands, RawCommands } from '@tiptap/core'
 import { UndoRedo } from '@tiptap/extensions'
+import { closeHistory } from '@tiptap/pm/history'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { underlineDecls } from './run-typography'
 import type { DOMOutputSpec, Mark as PmMark, Node as PmNode } from '@tiptap/pm/model'
@@ -311,7 +312,7 @@ import { CellFitTextExtension } from './cell-fit-text'
 import { FrameGroupExtension } from './frame-group'
 import { FrameMoveExtension } from './frame-move'
 import { AutoDirectionExtension, firstStrongDir } from './direction'
-import { AutoCorrectExtension } from './autocorrect'
+import { AutoCorrectExtension, autocorrectKey } from './autocorrect'
 import { LanguageDetectExtension } from './language-detect'
 import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
@@ -4150,8 +4151,9 @@ export const DocCellBoxes = Node.create({
   },
 })
 
-/** Nested table inside a cell: read-only atomic child table (editing the outer cell's text
- *  doesn't affect it; saving is byte-faithful via the outer table's originalXml, dropped on structural rebuild — matching old behavior) */
+/** Nested table inside a cell: atomic child table with in-place cell editing.
+ *  Untouched outer tables keep its bytes via originalXml; outer-table structural
+ *  rebuilds carry the nested table's originalXml (patching any nested cell-text edits). */
 export const DocNestedTable = Node.create({
   name: 'docNestedTable',
   atom: true,
@@ -9082,7 +9084,7 @@ export const textboxSubExtensions = [
   InsMark,
   DelMark,
   TextboxListRenumber,
-  UndoRedo,
+  UndoRedo.configure({ depth: 1000 }),
   HyphenationExtension.configure({ followDocument: true }),
   RtlSeparatorExtension,
   SpellIgnoreOnceExtension,
@@ -9105,47 +9107,111 @@ export interface SearchHighlight {
 }
 
 /**
- * Word's AutoFormat-as-you-type for links: a URL followed
- * by a space or Enter turns into a hyperlink. Runs on keydown BEFORE the key
- * itself applies (marks the URL, then lets the key proceed), matching Word's
- * behavior of linkifying the word just completed. Trailing punctuation stays
- * outside the link, and existing links are left alone.
+ * Word's AutoFormat-as-you-type for links: a URL or email address followed
+ * by a space or Enter turns into a hyperlink. The delimiter is committed first,
+ * then a closeHistory() boundary isolates the link mark as its own undo step
+ * (and registers it with autocorrectKey) so a single Ctrl+Z or immediate
+ * Backspace unlinks ONLY the auto-link while keeping the typed text intact.
+ * Trailing punctuation stays outside the link, and existing links are left alone.
  */
 // \ufffc is textBetween's stand-in for inline leaves (breaks, images, note refs):
-// a URL must stop there or the match would swallow the atom and the text after it
+// a URL/email must stop there or the match would swallow the atom and the text after it
 const AUTOLINK_URL = /(?:https?:\/\/|www\.)[^\s\ufffc]+$/i
+const AUTOLINK_EMAIL =
+  /(?:^|[\s\ufffc([{<'"\u2018\u201c])([a-zA-Z0-9._%+-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*\.[a-zA-Z]{2,})[.,;:!?)\]}'"\u00bb\u203a]*$/
 const AUTOLINK_TRAILING = /[.,;:!?)\]}'"\u00bb\u203a]+$/
+
+function matchAutoLink(before: string): { index: number; length: number; href: string } | null {
+  const urlMatch = AUTOLINK_URL.exec(before)
+  if (urlMatch) {
+    let url = urlMatch[0]
+    const trailing = AUTOLINK_TRAILING.exec(url)
+    if (trailing) url = url.slice(0, -trailing[0].length)
+    if (url.length >= 5) {
+      const href = /^www\./i.test(url) ? `http://${url}` : url
+      return { index: urlMatch.index, length: url.length, href }
+    }
+  }
+  const emailMatch = AUTOLINK_EMAIL.exec(before)
+  if (emailMatch) {
+    const email = emailMatch[1]
+    const local = email.slice(0, email.indexOf('@'))
+    if (!local.startsWith('.') && !local.endsWith('.') && !local.includes('..')) {
+      const index = emailMatch.index + emailMatch[0].indexOf(email)
+      return { index, length: email.length, href: `mailto:${email}` }
+    }
+  }
+  return null
+}
+
+function applyAutoLinkMark(view: EditorView, start: number, end: number, href: string): void {
+  const next = view.state
+  const linkType = next.schema.marks.link
+  if (!linkType) return
+  const linkTr = closeHistory(next.tr.addMark(start, end, linkType.create({ href, rId: null })))
+  const at = next.selection.from
+  linkTr.setMeta(autocorrectKey, { transform: linkTr, from: at, to: at, text: '' })
+  view.dispatch(linkTr)
+  // Start a new history group for subsequent typing without clearing autocorrectKey
+  view.dispatch(closeHistory(view.state.tr))
+}
 
 export const AutoLinkOnDelimiter = Extension.create({
   name: 'autoLinkOnDelimiter',
   addProseMirrorPlugins() {
+    const editor = this.editor
     return [
       new Plugin({
         key: new PluginKey('autoLinkOnDelimiter'),
         props: {
+          handleTextInput(view, from, to, text) {
+            if (text !== ' ' || view.composing || !view.editable || from !== to) return false
+            if (!autocorrectEnabled('hyperlinks')) return false
+            const { state } = view
+            const $from = state.doc.resolve(from)
+            if (!$from.parent.isTextblock) return false
+            const linkType = state.schema.marks.link
+            if (!linkType) return false
+            const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
+            const matched = matchAutoLink(before)
+            if (!matched) return false
+            const start = $from.pos - ($from.parentOffset - matched.index)
+            const end = start + matched.length
+            if (state.doc.rangeHasMark(start, end, linkType)) return false
+            const marks = (state.storedMarks ?? $from.marks()).filter((m) => m.type !== linkType)
+            view.dispatch(state.tr.insert(from, state.schema.text(' ', marks)))
+            applyAutoLinkMark(view, start, end, matched.href)
+            return true
+          },
           handleKeyDown(view, event) {
             if (event.key !== ' ' && event.key !== 'Enter') return false
             if (event.altKey || event.ctrlKey || event.metaKey) return false
-            if (!autocorrectEnabled('hyperlinks')) return false
+            if (event.key === 'Enter' && event.shiftKey) return false
+            if (view.composing || !autocorrectEnabled('hyperlinks')) return false
             const { state } = view
             const { $from, empty } = state.selection
             if (!empty || !view.editable || !$from.parent.isTextblock) return false
             const linkType = state.schema.marks.link
             if (!linkType) return false
             const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc')
-            const match = AUTOLINK_URL.exec(before)
-            if (!match) return false
-            let url = match[0]
-            const trailing = AUTOLINK_TRAILING.exec(url)
-            if (trailing) url = url.slice(0, -trailing[0].length)
-            if (url.length < 5) return false
-            const start = $from.pos - ($from.parentOffset - match.index)
-            const end = start + url.length
+            const matched = matchAutoLink(before)
+            if (!matched) return false
+            const start = $from.pos - ($from.parentOffset - matched.index)
+            const end = start + matched.length
             // already inside a link (typing after one, or re-delimiting): leave it
             if (state.doc.rangeHasMark(start, end, linkType)) return false
-            const href = /^www\./i.test(url) ? `http://${url}` : url
-            view.dispatch(state.tr.addMark(start, end, linkType.create({ href, rId: null })))
-            return false // the space/Enter itself proceeds normally
+            if (event.key === ' ') {
+              const marks = (state.storedMarks ?? $from.marks()).filter((m) => m.type !== linkType)
+              view.dispatch(state.tr.insert($from.pos, state.schema.text(' ', marks)))
+            } else {
+              if ($from.parent.type.name === 'docListItem') {
+                ;(editor.commands as unknown as DocListCommands).continueDocList()
+              } else {
+                editor.commands.splitBlock()
+              }
+            }
+            applyAutoLinkMark(view, start, end, matched.href)
+            return true
           },
         },
       }),
@@ -9197,7 +9263,7 @@ const declaredExtensions = [
   CommentMark,
   InsMark,
   DelMark,
-  UndoRedo,
+  UndoRedo.configure({ depth: 1000 }),
   MultiSelect,
   SearchHighlightExtension,
   FormattingMarksExtension,

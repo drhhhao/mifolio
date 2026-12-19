@@ -103,6 +103,8 @@ import {
   buildChartPartXml,
   buildChartWorkbookXlsxBase64,
   CHART_WORKBOOK_REL_TYPE,
+  parseChartPartXml,
+  patchChartWorkbookXlsxBase64,
   scatterXValues,
 } from './chart'
 import type {
@@ -866,10 +868,60 @@ const IMAGE_EXT: Record<NewImage['mime'], string> = {
 }
 
 /**
- * Given the original docx bytes and a chart part path (e.g.
- * "word/charts/chart1.xml"), returns the zip-relative path of the embedded
- * workbook (e.g. "word/charts/embeddings/workbook1.xlsx") by reading the
- * chart's rels file, or null when no workbook relationship exists.
+ * Resolve the zip-relative path of a chart's embedded workbook from a loaded zip.
+ * Prefers the exact relationship referenced by `<c:externalData r:id="..."/>` in
+ * the chart XML, falling back to a `/package` relationship in the chart's rels.
+ */
+async function resolveChartWorkbookPathFromZip(
+  zip: JSZip,
+  chartPath: string,
+  chartXml?: string,
+): Promise<string | null> {
+  // chart path: word/charts/chart1.xml -> rels: word/charts/_rels/chart1.xml.rels
+  const slash = chartPath.lastIndexOf('/')
+  const dir = slash >= 0 ? chartPath.substring(0, slash) : ''
+  const file = slash >= 0 ? chartPath.substring(slash + 1) : chartPath
+  const relsPath = dir ? `${dir}/_rels/${file}.rels` : `_rels/${file}.rels`
+  const relsFile = zip.file(relsPath)
+  if (!relsFile) return null
+  const relsXml = await relsFile.async('text')
+  const relTags = relsXml.match(/<Relationship\b[^>]*>/g) ?? []
+
+  // First resolve the exact r:id declared by <c:externalData r:id="..."/>
+  let xml = chartXml
+  if (xml === undefined) {
+    const chartFile = zip.file(chartPath)
+    if (chartFile) xml = await chartFile.async('text')
+  }
+  const externalRId = xml
+    ? /<c:externalData\b[^>]*\br:id=(["'])([^"']+)\1/.exec(xml)?.[2]
+    : undefined
+  if (externalRId) {
+    for (const tag of relTags) {
+      if (RELATIONSHIP_ID.exec(tag)?.[2] !== externalRId) continue
+      if (/\bTargetMode\s*=\s*(["'])External\1/i.test(tag)) return null
+      const target = RELATIONSHIP_TARGET.exec(tag)?.[2]
+      if (target) return resolveRelationshipTargetPath(chartPath, target)
+    }
+  }
+
+  // Fallback: find Relationship with Type ending in /package
+  for (const tag of relTags) {
+    if (/\bTargetMode\s*=\s*(["'])External\1/i.test(tag)) continue
+    const type = RELATIONSHIP_TYPE.exec(tag)?.[2]
+    if (!type?.endsWith('/package')) continue
+    const target = RELATIONSHIP_TARGET.exec(tag)?.[2]
+    if (target) return resolveRelationshipTargetPath(chartPath, target)
+  }
+  return null
+}
+
+/**
+ * Given a docx buffer and a chart part path (e.g. "word/charts/chart1.xml"),
+ * returns the zip-relative path of the embedded workbook (e.g.
+ * "word/embeddings/Microsoft_Excel_Worksheet1.xlsx") by resolving
+ * `<c:externalData r:id="..."/>` against the chart's rels file, or null
+ * when no embedded workbook relationship exists.
  */
 export async function findChartWorkbookPath(
   docxBytes: Uint8Array,
@@ -877,22 +929,7 @@ export async function findChartWorkbookPath(
 ): Promise<string | null> {
   try {
     const zip = await loadDocxZip(docxBytes)
-    // chart path: word/charts/chart1.xml → rels: word/charts/_rels/chart1.xml.rels
-    const dir = chartPath.substring(0, chartPath.lastIndexOf('/'))
-    const file = chartPath.substring(chartPath.lastIndexOf('/') + 1)
-    const relsPath = `${dir}/_rels/${file}.rels`
-    const relsFile = zip.file(relsPath)
-    if (!relsFile) return null
-    const relsXml = await relsFile.async('text')
-    // find Relationship with Type ending in /package; attribute order is the
-    // producer's choice, so Type and Target are read off the tag separately
-    for (const tag of relsXml.match(RELATIONSHIP_TAG) ?? []) {
-      const type = RELATIONSHIP_TYPE.exec(tag)?.[2]
-      if (!type?.endsWith('/package')) continue
-      const target = RELATIONSHIP_TARGET.exec(tag)?.[2]
-      if (target) return resolveRelationshipTargetPath(chartPath, target)
-    }
-    return null
+    return await resolveChartWorkbookPathFromZip(zip, chartPath)
   } catch {
     return null
   }
@@ -3000,6 +3037,46 @@ export async function saveDocx(
   if (numberingXmlOut !== null) numberingXmlOut = bind(numberingXmlOut)
   if (stylesXmlOut !== null) stylesXmlOut = bind(stylesXmlOut)
 
+  // Sync embedded .xlsx workbooks for any edited chart part in options.partXml
+  // (when the caller did not already provide an explicit partBinary override).
+  const syncedChartWorkbooks: Record<string, string> = {}
+  if (options.partXml) {
+    for (const [partPath, patchedXml] of Object.entries(options.partXml)) {
+      if (!patchedXml.includes('<c:chartSpace')) continue
+      const origChartFile = zip.file(partPath)
+      if (!origChartFile) continue
+      const origChartXml = await origChartFile.async('string')
+      if (origChartXml === patchedXml) continue
+      const wbPath = await resolveChartWorkbookPathFromZip(zip, partPath, patchedXml)
+      if (!wbPath || !wbPath.toLowerCase().endsWith('.xlsx')) continue
+      if (options.partBinary && options.partBinary[wbPath] !== undefined) continue
+      const wbFile = zip.file(wbPath)
+      if (!wbFile) continue
+      const display = parseChartPartXml(patchedXml, partPath)
+      if (!display) continue
+      const wbBytes = await wbFile.async('uint8array')
+      let wbBin = ''
+      for (let i = 0; i < wbBytes.length; i++) wbBin += String.fromCharCode(wbBytes[i])
+      const existingBase64 = btoa(wbBin)
+      const namedSeries = display.series.map((s, i) => ({
+        name: s.name ?? `Series${i + 1}`,
+        values: s.values,
+      }))
+      const xVals = display.kind === 'scatter' ? display.series[0]?.xValues : undefined
+      const updated =
+        (await patchChartWorkbookXlsxBase64(existingBase64, display.categories, namedSeries, {
+          chartXml: patchedXml,
+          ...(xVals ? { xValues: xVals } : {}),
+        })) ??
+        (await buildChartWorkbookXlsxBase64(
+          display.categories,
+          namedSeries,
+          xVals ? xVals.map((v, i) => v ?? i + 1) : undefined,
+        ))
+      if (updated) syncedChartWorkbooks[wbPath] = updated
+    }
+  }
+
   const out = new JSZip()
   for (const [name, entry] of Object.entries(zip.files)) {
     // source folder entries are not copied over: Word does not write them and
@@ -3050,6 +3127,8 @@ export async function saveDocx(
       out.file(name, bind(options.partXml[name]), { date: entry.date })
     } else if (options.partBinary && options.partBinary[name] !== undefined) {
       out.file(name, options.partBinary[name], { base64: true, date: entry.date })
+    } else if (syncedChartWorkbooks[name] !== undefined) {
+      out.file(name, syncedChartWorkbooks[name], { base64: true, date: entry.date })
     } else {
       out.file(name, await entry.async('uint8array'), { date: entry.date })
     }

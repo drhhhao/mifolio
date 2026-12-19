@@ -76,6 +76,7 @@ import {
   IconZoom100,
   IconZoomIn,
   IconZoomOut,
+  IconBook,
   IconWordCount,
   IconGlobe,
   IconResolveComment,
@@ -906,6 +907,9 @@ export function ReviewTab({
               <IconSpellcheck size={14} />
               <span className="rb-small-label">{t('ribbonSpellcheckBtn')}</span>
             </button>
+            <RbCommand cmd="tools-thesaurus" look="small">
+              <IconBook size={14} />
+            </RbCommand>
             <RbCommand cmd="word-count" look="small">
               <IconWordCount size={14} />
             </RbCommand>

@@ -1,4 +1,5 @@
 import type { WorkbookChartEdit } from '../shared/edit-schemas'
+import { childElements } from './xlsx-style-entries'
 
 /// Surgical edits to a chart part (xl/charts/chartN.xml): title text, chart
 /// type conversion within the axis-based family, and series solid colors.
@@ -465,9 +466,12 @@ const REPLACEABLE_PLOTS: readonly string[] = [
   'scatterChart',
 ]
 
-/// Full series replacement (Select Data) on a single-plot chart: every
-/// existing c:ser (with its dPt/trendline baggage) drops, the new set is
-/// written in order at the old series slot, other plot children stay.
+/// Full series replacement (Select Data) on a single-plot chart: the new
+/// series set is written in order at the old series slot while surgically
+/// preserving unmodeled per-series baggage (`c:trendline`, `c:errBars`,
+/// `c:dPt`, `c:marker`, `c:dLbls`, `c:spPr`, `c:smooth`, `c:explosion`,
+/// `c:invertIfNegative`, `c:pictureOptions`, `c:shape`, `c:extLst`) from the
+/// matching existing series in strict OOXML element order.
 /// Tagged entries (combo Select Data) regroup the plotArea instead.
 function replaceSeries(
   chartXml: string,
@@ -488,11 +492,12 @@ function replaceSeries(
   const inner = plotMatch.inner
   const firstSer = inner.search(/<c:ser>/)
   if (firstSer === -1) throw new ChartEditError('This chart has no series.')
+  const existingSeries = [...inner.matchAll(/<c:ser>[\s\S]*?<\/c:ser>/g)].map((m) => m[0])
   const built = entries
     .map((entry, index) =>
       plot === 'scatterChart'
-        ? buildScatterSeriesReplacement(entry, index)
-        : buildSeriesReplacement(entry, index),
+        ? buildScatterSeriesReplacement(entry, index, existingSeries[index])
+        : buildSeriesReplacement(entry, index, plot, existingSeries[index]),
     )
     .join('')
   const nextInner =
@@ -586,6 +591,7 @@ function replaceComboSeries(
     for (const plot of plots) if (plot.family === family) inner = plot.inner
     return inner
   }
+  const existingSeries = collectComboExistingSeries(plots)
   const builtGroups = groupKeys
     .map((group) => {
       const sers = entries
@@ -595,7 +601,9 @@ function replaceComboSeries(
             (entry.plot ?? defaultFamily) === group.family &&
             (entry.secondaryAxis === true) === group.secondary,
         )
-        .map(({ entry, index }) => buildSeriesReplacement(entry, index))
+        .map(({ entry, index }) =>
+          buildSeriesReplacement(entry, index, group.family, existingSeries[index]),
+        )
         .join('')
       const inner = familyInner(group.family)
       const labels = /<\/c:ser>(<c:dLbls>[\s\S]*?<\/c:dLbls>)/.exec(inner)?.[1] ?? ''
@@ -631,16 +639,152 @@ function replaceComboSeries(
   )
 }
 
+interface SeriesBaggage {
+  readonly spPr: string
+  readonly invertIfNegative: string
+  readonly pictureOptions: string
+  readonly marker: string
+  readonly explosion: string
+  readonly dPts: string
+  readonly dLbls: string
+  readonly trendlines: string
+  readonly errBars: string
+  readonly shape: string
+  readonly smooth: string
+  readonly extLst: string
+}
+
+const EMPTY_SERIES_BAGGAGE: SeriesBaggage = {
+  spPr: '',
+  invertIfNegative: '',
+  pictureOptions: '',
+  marker: '',
+  explosion: '',
+  dPts: '',
+  dLbls: '',
+  trendlines: '',
+  errBars: '',
+  shape: '',
+  smooth: '',
+  extLst: '',
+}
+
+/// Collects existing `<c:ser>` elements across combo plot groups ordered by
+/// their global `<c:order>` when they form a clean 0..N-1 permutation, falling
+/// back to document order otherwise.
+function collectComboExistingSeries(plots: readonly PlotMatch[]): string[] {
+  const raw = plots.flatMap((plot) =>
+    [...plot.inner.matchAll(/<c:ser>[\s\S]*?<\/c:ser>/g)].map((m) => m[0]),
+  )
+  if (raw.length <= 1) return raw
+  const ordered = new Array<string | undefined>(raw.length)
+  for (const ser of raw) {
+    const orderRaw = /<c:order\b[^>]*\bval="([0-9]+)"/.exec(ser)?.[1]
+    if (orderRaw === undefined) return raw
+    const order = Number(orderRaw)
+    if (
+      !Number.isInteger(order) ||
+      order < 0 ||
+      order >= raw.length ||
+      ordered[order] !== undefined
+    ) {
+      return raw
+    }
+    ordered[order] = ser
+  }
+  return ordered as string[]
+}
+
+/// Extracts direct-child series baggage from an existing `<c:ser>` element
+/// without capturing identically named elements nested inside `c:dPt`,
+/// `c:trendline`, `c:errBars`, `c:marker`, or `c:dLbls`.
+function extractSeriesBaggage(serXml: string | undefined): SeriesBaggage {
+  if (serXml === undefined) return EMPTY_SERIES_BAGGAGE
+  const inner = /<c:ser\b[^>]*>([\s\S]*?)<\/c:ser>/.exec(serXml)?.[1] ?? ''
+  let spPr = ''
+  let invertIfNegative = ''
+  let pictureOptions = ''
+  let marker = ''
+  let explosion = ''
+  const dPts: string[] = []
+  let dLbls = ''
+  const trendlines: string[] = []
+  const errBars: string[] = []
+  let shape = ''
+  let smooth = ''
+  let extLst = ''
+  for (const child of childElements(inner)) {
+    const local = child.name.slice(child.name.indexOf(':') + 1)
+    switch (local) {
+      case 'spPr':
+        if (spPr === '') spPr = child.xml
+        break
+      case 'invertIfNegative':
+        if (invertIfNegative === '') invertIfNegative = child.xml
+        break
+      case 'pictureOptions':
+        if (pictureOptions === '') pictureOptions = child.xml
+        break
+      case 'marker':
+        if (marker === '') marker = child.xml
+        break
+      case 'explosion':
+        if (explosion === '') explosion = child.xml
+        break
+      case 'dPt':
+        dPts.push(child.xml)
+        break
+      case 'dLbls':
+        if (dLbls === '') dLbls = child.xml
+        break
+      case 'trendline':
+        trendlines.push(child.xml)
+        break
+      case 'errBars':
+        errBars.push(child.xml)
+        break
+      case 'shape':
+        if (shape === '') shape = child.xml
+        break
+      case 'smooth':
+        if (smooth === '') smooth = child.xml
+        break
+      case 'extLst':
+        if (extLst === '') extLst = child.xml
+        break
+    }
+  }
+  return {
+    spPr,
+    invertIfNegative,
+    pictureOptions,
+    marker,
+    explosion,
+    dPts: dPts.join(''),
+    dLbls,
+    trendlines: trendlines.join(''),
+    errBars: errBars.join(''),
+    shape,
+    smooth,
+    extLst,
+  }
+}
+
 /// Same cache structure buildSeriesXml (xlsx-drawing-add) produces: refs get
 /// strRef/numRef with caches, ref-less data becomes strLit/numLit.
+/// Preserves valid unmodeled child elements from `existingSerXml` in strict
+/// ECMA-376 CT_*Ser schema order for `plot`.
 function buildSeriesReplacement(
   entry: NonNullable<WorkbookChartEdit['seriesSet']>[number],
   index: number,
+  plot: string,
+  existingSerXml?: string,
 ): string {
+  const baggage = extractSeriesBaggage(existingSerXml)
   const spPr =
-    entry.color === undefined
-      ? ''
-      : `<c:spPr><a:solidFill><a:srgbClr val="${entry.color.slice(1).toUpperCase()}"/></a:solidFill></c:spPr>`
+    entry.color !== undefined
+      ? `<c:spPr><a:solidFill><a:srgbClr val="${entry.color.slice(1).toUpperCase()}"/></a:solidFill></c:spPr>`
+      : baggage.spPr
   const categories = entry.categories?.slice(0, entry.values.length)
   const catPoints = (categories ?? [])
     .map((value, idx) => `<c:pt idx="${idx}"><c:v>${escapeXmlText(value)}</c:v></c:pt>`)
@@ -655,9 +799,29 @@ function buildSeriesReplacement(
           : `<c:strLit><c:ptCount val="${categories.length}"/>${catPoints}</c:strLit>`) +
         '</c:cat>'
   const val = `<c:val>${numDataXml(entry.valuesRef, entry.values)}</c:val>`
+  const isBar = plot === 'barChart'
+  const isLine = plot === 'lineChart'
+  const isArea = plot === 'areaChart'
+  const isPie = plot === 'pieChart' || plot === 'doughnutChart'
+  const isRadar = plot === 'radarChart'
+  // Strict ECMA-376 CT_*Ser child element order per plot family:
+  //   bar:   idx, order, tx, spPr, invertIfNegative, pictureOptions, dPt*, dLbls, trendline*, errBars, cat, val, shape, extLst
+  //   line:  idx, order, tx, spPr, marker, dPt*, dLbls, trendline*, errBars, cat, val, smooth, extLst
+  //   area:  idx, order, tx, spPr, pictureOptions, dPt*, dLbls, trendline*, errBars*, cat, val, extLst
+  //   pie:   idx, order, tx, spPr, explosion, dPt*, dLbls, cat, val, extLst
+  //   radar: idx, order, tx, spPr, marker, dPt*, dLbls, cat, val, extLst
+  const preDataOptions =
+    (isBar ? `${baggage.invertIfNegative}${baggage.pictureOptions}` : '') +
+    (isArea ? baggage.pictureOptions : '') +
+    (isLine || isRadar ? baggage.marker : '') +
+    (isPie ? baggage.explosion : '')
+  const analytics = isBar || isLine || isArea ? `${baggage.trendlines}${baggage.errBars}` : ''
+  const postDataOptions = (isBar ? baggage.shape : '') + (isLine ? baggage.smooth : '')
   return (
     `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>` +
-    `<c:tx><c:v>${escapeXmlText(entry.name)}</c:v></c:tx>${spPr}${cat}${val}</c:ser>`
+    `<c:tx><c:v>${escapeXmlText(entry.name)}</c:v></c:tx>` +
+    `${spPr}${preDataOptions}${baggage.dPts}${baggage.dLbls}${analytics}` +
+    `${cat}${val}${postDataOptions}${baggage.extLst}</c:ser>`
   )
 }
 
@@ -674,16 +838,19 @@ function numDataXml(ref: string | undefined, values: readonly number[]): string 
 
 /// Scatter rebuild, mirroring buildScatterSeriesXml (xlsx-drawing-add):
 /// all-numeric categories become the X values, otherwise ordinals 0..n-1.
-/// CT_ScatterSer: idx, order, tx, spPr, …, xVal, yVal, smooth.
+/// Strict ECMA-376 CT_ScatterSer order:
+///   idx, order, tx, spPr, marker, dPt*, dLbls, trendline*, errBars*, xVal, yVal, smooth, extLst.
 function buildScatterSeriesReplacement(
   entry: NonNullable<WorkbookChartEdit['seriesSet']>[number],
   index: number,
+  existingSerXml?: string,
 ): string {
+  const baggage = extractSeriesBaggage(existingSerXml)
   const spPr =
-    entry.color === undefined
-      ? ''
-      : '<c:spPr><a:ln><a:solidFill>' +
+    entry.color !== undefined
+      ? '<c:spPr><a:ln><a:solidFill>' +
         `<a:srgbClr val="${entry.color.slice(1).toUpperCase()}"/></a:solidFill></a:ln></c:spPr>`
+      : baggage.spPr
   const categories = entry.categories?.slice(0, entry.values.length) ?? []
   const numericCategories = categories.map((value) => Number(value))
   const categoriesAreNumeric =
@@ -693,10 +860,12 @@ function buildScatterSeriesReplacement(
   const xValues = categoriesAreNumeric ? numericCategories : entry.values.map((_, idx) => idx)
   const xVal = `<c:xVal>${numDataXml(categoriesAreNumeric ? entry.categoriesRef : undefined, xValues)}</c:xVal>`
   const yVal = `<c:yVal>${numDataXml(entry.valuesRef, entry.values)}</c:yVal>`
+  const smooth = baggage.smooth !== '' ? baggage.smooth : '<c:smooth val="0"/>'
   return (
     `<c:ser><c:idx val="${index}"/><c:order val="${index}"/>` +
-    `<c:tx><c:v>${escapeXmlText(entry.name)}</c:v></c:tx>${spPr}${xVal}${yVal}` +
-    '<c:smooth val="0"/></c:ser>'
+    `<c:tx><c:v>${escapeXmlText(entry.name)}</c:v></c:tx>` +
+    `${spPr}${baggage.marker}${baggage.dPts}${baggage.dLbls}` +
+    `${baggage.trendlines}${baggage.errBars}${xVal}${yVal}${smooth}${baggage.extLst}</c:ser>`
   )
 }
 

@@ -7,7 +7,8 @@ import { zh } from '../src/main/i18n/menu/zh'
 
 const TOPS: readonly MenuTop[] = MENU_LAYOUT
 const MENU_COMMANDS = (Object.entries(COMMANDS) as [CommandId, CommandDef][]).filter(
-  ([id, def]) => def.menuKey && (BUILTIN_AI_ENABLED || id !== 'name-with-ai'),
+  ([id, def]) =>
+    def.menuKey && (BUILTIN_AI_ENABLED || (id !== 'name-with-ai' && id !== 'translate')),
 )
 const HOST_LABELS = ['menuWindow', 'menuSelectAll', 'menuNameWithAi']
 
@@ -92,7 +93,7 @@ describe('slides menu layout', () => {
     }
   })
 
-  it('keeps every non-mac chord the menu had before the layout table', () => {
+  it('binds Windows / non-mac PowerPoint shortcuts without collisions', () => {
     const chords = (Object.keys(COMMANDS) as CommandId[])
       .map((id) => [id, acceleratorFor(id, false)] as const)
       .filter(([, chord]) => chord)
@@ -106,11 +107,39 @@ describe('slides menu layout', () => {
       cut: 'CmdOrCtrl+X',
       copy: 'CmdOrCtrl+C',
       paste: 'CmdOrCtrl+V',
-      // PowerPoint for Windows' Replace
+      'paste-special': 'Ctrl+Alt+V',
+      duplicate: 'Ctrl+D',
+      find: 'Ctrl+F',
       replace: 'Ctrl+H',
+      'toggle-guides': 'Alt+F9',
+      'toggle-gridlines': 'Shift+F9',
+      'zoom-fit': 'Ctrl+Alt+O',
       'zoom-in': 'CmdOrCtrl+=',
       'zoom-out': 'CmdOrCtrl+-',
       'zoom-reset': 'CmdOrCtrl+0',
+      'new-slide': 'Ctrl+M',
+      'new-comment': 'Ctrl+Alt+M',
+      hyperlink: 'Ctrl+K',
+      'font-dialog': 'Ctrl+T',
+      'align-left': 'Ctrl+L',
+      'align-center': 'Ctrl+E',
+      'align-right': 'Ctrl+R',
+      'align-justify': 'Ctrl+J',
+      'pick-up-style': 'Ctrl+Shift+C',
+      'apply-style': 'Ctrl+Shift+V',
+      'animation-painter': 'Alt+Shift+C',
+      'bring-to-front': 'Ctrl+Shift+]',
+      'send-to-back': 'Ctrl+Shift+[',
+      'bring-forward': 'Ctrl+]',
+      'send-backward': 'Ctrl+[',
+      group: 'Ctrl+G',
+      ungroup: 'Ctrl+Shift+G',
+      regroup: 'Ctrl+Shift+J',
+      'selection-pane': 'Alt+F10',
+      spelling: 'F7',
+      thesaurus: 'Shift+F7',
+      'play-from-start': 'F5',
+      'play-from-current': 'Shift+F5',
     })
   })
 
@@ -167,7 +196,7 @@ describe('slides menu layout', () => {
     expect(itemsOf('menuTools')).toEqual([
       'spelling',
       'thesaurus',
-      'translate',
+      ...(BUILTIN_AI_ENABLED ? ['translate'] : []),
       'proofing-language',
       'autocorrect-options',
     ])

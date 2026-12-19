@@ -1640,4 +1640,13 @@ export const cs = {
   appSpellUnavailable: 'Kontrola pravopisu není v tomto okně k dispozici.',
   appSpellReplaceAll: 'Nahradit vše za „{suggestion}“',
   appSpellChangedAll: 'Opraveno {count} buněk se slovem „{word}“.',
+
+  appModePoint: 'Vybrat',
+  appCtxInsertCutCells: 'Vložit vyjmuté buňky…',
+  appCtxInsertCopiedCells: 'Vložit zkopírované buňky…',
+  appTabFile: 'Soubor',
+  appFileOpen: 'Otevřít…',
+  appFileSave: 'Uložit',
+  appFileExportCsv: 'Exportovat jako CSV',
+  appFilePrint: 'Tisk…',
 } satisfies Record<keyof typeof zh, string>

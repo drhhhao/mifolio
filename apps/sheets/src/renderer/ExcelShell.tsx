@@ -123,8 +123,9 @@ import type { CellMode } from './cell-mode'
 import { SHEET_ZOOM_MAX, SHEET_ZOOM_MIN, clampZoomPercent } from './zoom-range'
 import { ZoomDialog } from './ZoomDialog'
 
-// No File tab: file commands live in the macOS
-// application menu (File → Open/Save/Save As) and the toolbar icons.
+// On macOS, file commands live in the native application menu; on Windows and
+// Linux, a File dropdown tab sits at the start of the ribbon tab strip (matching
+// Docs and Slides).
 const ribbonTabs = ['Home', 'Insert', 'Page Layout', 'Formulas', 'Data', 'Review', 'View'] as const
 
 /// 'Chart Design' is contextual: it exists only while a chart is selected,
@@ -247,6 +248,9 @@ interface ExcelShellProps {
   /// file-backed session (the in-memory demo workbook has nowhere to copy).
   readonly canSaveAs: boolean
   readonly onSaveAs: () => void
+  readonly onExportPdf?: () => void
+  readonly onExportCsv?: () => void
+  readonly onPrint?: () => void
   /// QAT redo (workbook history, same path as the app menu's ⇧⌘Z).
   readonly onRedo: () => void
   /// Undo/redo stack occupancy: the QAT buttons grey out when there is nothing to apply.
@@ -492,6 +496,9 @@ export function ExcelShell({
   onSave,
   canSaveAs,
   onSaveAs,
+  onExportPdf,
+  onExportCsv,
+  onPrint,
   onRedo,
   canUndo,
   canRedo,
@@ -605,6 +612,12 @@ export function ExcelShell({
   const [showQueries, setShowQueries] = useState(false)
   const [pasteSpecialSource, setPasteSpecialSource] = useState<PasteSpecialSource | null>(null)
   const [showZoomDialog, setShowZoomDialog] = useState(false)
+  const [fileMenuOpen, setFileMenuOpen] = useState(false)
+  const fileMenuWrapRef = useRef<HTMLDivElement>(null)
+  useDismissablePopover(fileMenuOpen, () => setFileMenuOpen(false), {
+    inside: () => [fileMenuWrapRef.current],
+  })
+  useEscapeClose(fileMenuOpen, () => setFileMenuOpen(false))
   const [statsMenuAt, setStatsMenuAt] = useState<{ x: number; y: number } | null>(null)
   const openStatsMenu = (event: { clientX: number; clientY: number; preventDefault(): void }) => {
     event.preventDefault()
@@ -822,6 +835,95 @@ export function ExcelShell({
           aria-label={t('appScopeWorkbook')}
           onDoubleClick={collapse.onTabsDoubleClick}
         >
+          {!IS_MAC && (
+            <div ref={fileMenuWrapRef} className="file-tab-wrap">
+              <button
+                type="button"
+                className={`ribbon-tab-file ${fileMenuOpen ? 'open' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={fileMenuOpen}
+                onClick={() => setFileMenuOpen((v) => !v)}
+              >
+                {t('appTabFile')}
+              </button>
+              {fileMenuOpen && (
+                <div className="file-menu" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      onOpenWorkbook()
+                    }}
+                  >
+                    {t('appFileOpen')} <span className="file-menu-key">Ctrl+O</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!canSave}
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      onSave()
+                    }}
+                  >
+                    {t('appFileSave')} <span className="file-menu-key">Ctrl+S</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={!canSaveAs}
+                    onClick={() => {
+                      setFileMenuOpen(false)
+                      onSaveAs()
+                    }}
+                  >
+                    {t('appSaveAs')} <span className="file-menu-key">Ctrl+Shift+S</span>
+                  </button>
+                  <div className="file-menu-sep" role="separator" />
+                  {onExportPdf && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setFileMenuOpen(false)
+                        onExportPdf()
+                      }}
+                    >
+                      {t('appExportPdfTitle')}
+                    </button>
+                  )}
+                  {onExportCsv && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setFileMenuOpen(false)
+                        onExportCsv()
+                      }}
+                    >
+                      {t('appFileExportCsv')}
+                    </button>
+                  )}
+                  {onPrint && (
+                    <>
+                      <div className="file-menu-sep" role="separator" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setFileMenuOpen(false)
+                          onPrint()
+                        }}
+                      >
+                        {t('appFilePrint')} <span className="file-menu-key">Ctrl+P</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <button
             type="button"
             className="qa-btn"
@@ -1075,8 +1177,7 @@ export function ExcelShell({
                 className="zoom-value"
                 data-tip={t('appZoomLevel')}
                 aria-label={t('appZoomLevel')}
-                onClick={() => onCommand('zoom-reset')}
-                onDoubleClick={() => setShowZoomDialog(true)}
+                onClick={() => setShowZoomDialog(true)}
               >
                 {zoomPercent}%
               </button>
@@ -4007,6 +4108,7 @@ const CELL_MODE_LABEL: Record<CellMode, StringKey> = {
   ready: 'appModeReady',
   enter: 'appModeEnter',
   edit: 'appModeEdit',
+  point: 'appModePoint',
 }
 
 const STAT_LABEL: Record<StatusBarFunc, StringKey> = {
