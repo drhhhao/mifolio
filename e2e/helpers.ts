@@ -8,10 +8,10 @@
  */
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 
@@ -258,6 +258,37 @@ export function screenshotPath(name: string): string {
   return join(ARTIFACTS_DIR, 'screenshots', `${name}.png`)
 }
 
+function wrapSilentScreenshot(app: ElectronApplication, page: Page, urlPart: string): Page {
+  if (process.env.GENOFFICE_E2E_SILENT !== '1') return page
+  const marker = '__genofficeSilentScreenshotWrapped'
+  if ((page as unknown as Record<string, unknown>)[marker]) return page
+  ;(page as unknown as Record<string, unknown>)[marker] = true
+  const orig = page.screenshot.bind(page)
+  page.screenshot = (async (options?: Parameters<Page['screenshot']>[0]) => {
+    try {
+      return await orig({ timeout: 6_000, ...options })
+    } catch (err) {
+      if (!(err instanceof Error) || !err.message.includes('Timeout')) throw err
+      // Hidden show:false windows on Windows may not emit a fresh compositor frame
+      // for an idle child WebContentsView; fall back to Electron's capturePage().
+      const b64 = await app.evaluate(async ({ webContents }, part: string) => {
+        const wc = webContents.getAllWebContents().find((w) => w.getURL().includes(part))
+        if (!wc) return null
+        const img = await wc.capturePage()
+        return img.toPNG().toString('base64')
+      }, urlPart)
+      if (!b64) throw err
+      const buf = Buffer.from(b64, 'base64')
+      if (options?.path) {
+        await mkdir(dirname(options.path), { recursive: true })
+        await writeFile(options.path, buf)
+      }
+      return buf
+    }
+  }) as Page['screenshot']
+  return page
+}
+
 /**
  * Wait for a page whose URL contains `urlPart` (e.g. an editor WebContentsView).
  * Checks windows that already exist before listening, so it never races the
@@ -271,10 +302,10 @@ export async function waitForPageWithUrl(
   const deadline = Date.now() + timeoutMs
   for (;;) {
     for (const candidate of app.windows()) {
-      if (candidate.url().includes(urlPart)) return candidate
+      if (candidate.url().includes(urlPart)) return wrapSilentScreenshot(app, candidate, urlPart)
       // page.url() stays empty when attach raced navigation; ask the document
       const href = await candidate.evaluate(() => window.location.href).catch(() => '')
-      if (href.includes(urlPart)) return candidate
+      if (href.includes(urlPart)) return wrapSilentScreenshot(app, candidate, urlPart)
     }
     const remaining = deadline - Date.now()
     if (remaining <= 0) throw new Error(`No window with URL containing "${urlPart}"`)
