@@ -275,3 +275,80 @@ describe('printPageSizeIn', () => {
     expect(html).toContain('@page { size: 13.333in 7.5in; margin: 0; }')
   })
 })
+
+describe('vector SVG print and Color / Grayscale / Pure B&W modes', () => {
+  const sampleSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text x="20" y="40">Vector Title</text></svg>'
+
+  it('inlines vector SVG slides with fontCss and supports mixed PNG fallback across full, handout, and notes layouts', () => {
+    const full = buildPrintDocumentHtml({
+      srcs: [],
+      pages: [{ svg: sampleSvg }, { png: 'AAAA' }],
+      fontCss:
+        "@font-face{font-family:'Inter';src:url(data:font/woff2;base64,AA)}</style><script>x</script>",
+      ratio: 16 / 9,
+      layout: 'full',
+      frame: true,
+    })
+    expect(full).toContain(`<div class="page full">${sampleSvg}</div>`)
+    expect(full).toContain('<div class="page full"><img src="data:image/png;base64,AAAA"></div>')
+    expect(full).toContain("@font-face{font-family:'Inter'")
+    expect(full).not.toContain('</style><script>')
+    expect(full).toContain('.page.full > svg { border: 1px solid #bbb; }')
+
+    const handout = buildPrintDocumentHtml({
+      srcs: [],
+      pages: [{ svg: sampleSvg }, { svg: sampleSvg }],
+      ratio: 16 / 9,
+      layout: 'handout2',
+      frame: true,
+      numbers: [1, 2],
+    })
+    expect(handout).toContain(`<div class="thumb">${sampleSvg}<span class="num">1</span></div>`)
+    expect(handout).toContain('.page.handout .cell svg')
+
+    const notes = buildPrintDocumentHtml({
+      srcs: [],
+      pages: [{ svg: sampleSvg }],
+      notes: ['Speaker note'],
+      ratio: 16 / 9,
+      layout: 'notes',
+    })
+    expect(notes).toContain(
+      `<div class="page notes">${sampleSvg}<div class="note">Speaker note</div></div>`,
+    )
+  })
+
+  it('applies grayscale and pure black-and-white filters when selected', () => {
+    const color = buildPrintDocumentHtml({
+      srcs: [],
+      pages: [{ svg: sampleSvg }],
+      ratio: 16 / 9,
+      layout: 'full',
+      colorMode: 'color',
+    })
+    expect(color).not.toContain('print-color-grayscale')
+    expect(color).not.toContain('print-color-purebw')
+
+    const gray = buildPrintDocumentHtml({
+      srcs: [],
+      pages: [{ svg: sampleSvg }],
+      ratio: 16 / 9,
+      layout: 'full',
+      colorMode: 'grayscale',
+    })
+    expect(gray).toContain('<body class="print-color-grayscale">')
+    expect(gray).toContain('filter: grayscale(100%);')
+
+    const bw = buildPrintDocumentHtml({
+      srcs: [],
+      pages: [{ svg: sampleSvg }],
+      ratio: 16 / 9,
+      layout: 'full',
+      colorMode: 'pureBW',
+    })
+    expect(bw).toContain('<body class="print-color-purebw">')
+    expect(bw).toContain('id="genoffice-pure-bw"')
+    expect(bw).toContain('filter: url(#genoffice-pure-bw)')
+  })
+})

@@ -1,56 +1,338 @@
 /**
- * Speaker notes that hold an equation: the text is edited in place as plain text, and
- * each equation stands in it as one thing drawn as an equation. What is stored is the
- * same plain text a text box would give (an equation is its reading), so the notes are
- * saved exactly as when they are typed in a plain box.
+ * Rich speaker notes editor: supports lightweight rich formatting (Bold Ctrl/Cmd+B,
+ * Italic Ctrl/Cmd+I, Underline Ctrl/Cmd+U, Bullets) with a compact inline toolbar,
+ * while keeping equations as atomic MathML units and serializing/deserializing cleanly
+ * to backwards-compatible plain-text notes IPC strings.
  */
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { notesSegments, type NotesMath } from '../../shared/notes-math'
-import { notesBoxText } from '../notes-math'
+import '../w2a-enhancements.css'
 
-function fill(box: HTMLElement, text: string, maths: readonly NotesMath[]): void {
+const BULLET_PREFIX_RE = /^[\u2022•]\s+/
+
+/** Convert serialized rich notes text into plain text without inline formatting markers. */
+export function stripRichNotesFormatting(text: string): string {
+  return text
+    .replace(/\*\*([\s\S]+?)\*\*/g, '$1')
+    .replace(/__([\s\S]+?)__/g, '$1')
+    .replace(/\*([^*]+?)\*/g, '$1')
+}
+
+/** Append inline-formatted DOM nodes for a single string segment (supporting **bold**, *italic*, __underline__). */
+export function appendFormattedText(parent: Node, segment: string): void {
+  const tokenRe = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*)/g
+  let lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = tokenRe.exec(segment)) !== null) {
+    if (match.index > lastIndex) {
+      parent.appendChild(document.createTextNode(segment.slice(lastIndex, match.index)))
+    }
+    const token = match[0]!
+    if (token.startsWith('**') && token.endsWith('**')) {
+      const strong = document.createElement('strong')
+      appendFormattedText(strong, token.slice(2, -2))
+      parent.appendChild(strong)
+    } else if (token.startsWith('__') && token.endsWith('__')) {
+      const u = document.createElement('u')
+      appendFormattedText(u, token.slice(2, -2))
+      parent.appendChild(u)
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      const em = document.createElement('em')
+      appendFormattedText(em, token.slice(1, -1))
+      parent.appendChild(em)
+    }
+    lastIndex = match.index + token.length
+  }
+  if (lastIndex < segment.length) {
+    parent.appendChild(document.createTextNode(segment.slice(lastIndex)))
+  }
+}
+
+/** Populate the notes contentEditable box from serialized text + MathML equations. */
+export function fillRichNotes(box: HTMLElement, text: string, maths: readonly NotesMath[]): void {
   box.replaceChildren()
-  notesSegments(text, maths).forEach((line, i) => {
-    if (i > 0) box.append('\n')
-    for (const seg of line) {
+  if (!text && maths.length === 0) return
+
+  const lines = notesSegments(text, maths)
+  lines.forEach((lineSegs) => {
+    const lineDiv = document.createElement('div')
+    lineDiv.className = 'notes-line'
+
+    let firstSeg = true
+    for (const seg of lineSegs) {
       if (typeof seg === 'string') {
-        if (seg) box.append(seg)
+        let content = seg
+        if (firstSeg && BULLET_PREFIX_RE.test(content)) {
+          lineDiv.dataset.bullet = '1'
+          lineDiv.classList.add('notes-bullet')
+          content = content.replace(BULLET_PREFIX_RE, '')
+        }
+        firstSeg = false
+        if (content) appendFormattedText(lineDiv, content)
         continue
       }
+      firstSeg = false
       const eq = document.createElement('span')
       eq.className = 'notes-eq'
       eq.contentEditable = 'false'
       eq.dataset.reading = seg.reading
       eq.innerHTML = seg.mathml
-      box.append(eq)
+      lineDiv.appendChild(eq)
     }
+    if (!lineDiv.childNodes.length) {
+      lineDiv.appendChild(document.createElement('br'))
+    }
+    box.appendChild(lineDiv)
   })
-  if (text.endsWith('\n')) box.append('\n')
+}
+
+/** Serialize an inline subtree inside one notes line back into lightweight markers. */
+function serializeInline(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? ''
+  if (node.nodeType !== Node.ELEMENT_NODE) return ''
+  const el = node as HTMLElement
+  if (el.dataset.reading != null) return el.dataset.reading
+  if (el.tagName === 'BR') return ''
+
+  let inner = ''
+  for (const child of Array.from(el.childNodes)) {
+    inner += serializeInline(child)
+  }
+  if (!inner) return ''
+
+  const tag = el.tagName
+  const style = el.style
+  const isBold =
+    tag === 'STRONG' ||
+    tag === 'B' ||
+    style.fontWeight === 'bold' ||
+    Number(style.fontWeight) >= 600
+  const isItalic = tag === 'EM' || tag === 'I' || style.fontStyle === 'italic'
+  const isUnderline =
+    tag === 'U' ||
+    style.textDecoration.includes('underline') ||
+    style.textDecorationLine.includes('underline')
+
+  let out = inner
+  if (isUnderline) out = `__${out}__`
+  if (isItalic) out = `*${out}*`
+  if (isBold) out = `**${out}**`
+  return out
+}
+
+/** Serialize the entire notes editor DOM back into a plain-text-compatible string. */
+export function serializeRichNotes(root: HTMLElement): string {
+  const lines: string[] = []
+  let inlineBuf = ''
+
+  const flushInline = () => {
+    if (inlineBuf.length > 0) {
+      lines.push(inlineBuf)
+      inlineBuf = ''
+    }
+  }
+
+  const walkBlock = (el: HTMLElement) => {
+    const tag = el.tagName
+    if (tag === 'UL' || tag === 'OL') {
+      flushInline()
+      for (const child of Array.from(el.children)) {
+        if (child instanceof HTMLElement) walkBlock(child)
+      }
+      return
+    }
+    const isBlock = tag === 'DIV' || tag === 'P' || tag === 'LI'
+    if (!isBlock) {
+      inlineBuf += serializeInline(el)
+      return
+    }
+    flushInline()
+    let lineText = ''
+    for (const child of Array.from(el.childNodes)) {
+      if (child instanceof HTMLElement && (child.tagName === 'DIV' || child.tagName === 'P')) {
+        if (lineText) {
+          lines.push(lineText)
+          lineText = ''
+        }
+        walkBlock(child)
+      } else {
+        lineText += serializeInline(child)
+      }
+    }
+    const isBullet = el.dataset.bullet === '1' || tag === 'LI'
+    lines.push(isBullet ? `• ${lineText}` : lineText)
+  }
+
+  for (const child of Array.from(root.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      inlineBuf += child.nodeValue ?? ''
+    } else if (child instanceof HTMLElement) {
+      if (child.tagName === 'BR') {
+        lines.push(inlineBuf)
+        inlineBuf = ''
+      } else {
+        walkBlock(child)
+      }
+    }
+  }
+  flushInline()
+
+  return lines.join('\n')
+}
+
+/** Toggle a tag wrapper (strong / em / u) on the current selection, with DOM fallback when execCommand is unavailable. */
+function toggleInlineFormat(box: HTMLElement, cmd: 'bold' | 'italic' | 'underline'): boolean {
+  const sel = window.getSelection()
+  if (!sel?.rangeCount) return false
+  const range = sel.getRangeAt(0)
+  if (!box.contains(range.commonAncestorContainer)) return false
+
+  // Try native execCommand first for real browser undo/selection support
+  if (typeof document.execCommand === 'function') {
+    try {
+      const ok = document.execCommand(cmd, false)
+      if (ok) return true
+    } catch {
+      // Fall through to manual DOM toggle (e.g. jsdom)
+    }
+  }
+
+  if (range.collapsed) return false
+  const tagMap = { bold: 'STRONG', italic: 'EM', underline: 'U' } as const
+  const tagName = tagMap[cmd]
+  const ancestor =
+    range.commonAncestorContainer instanceof HTMLElement
+      ? range.commonAncestorContainer
+      : range.commonAncestorContainer.parentElement
+  const existing = ancestor?.closest(tagName.toLowerCase())
+  if (existing instanceof HTMLElement && box.contains(existing)) {
+    const parent = existing.parentNode
+    if (parent) {
+      while (existing.firstChild) parent.insertBefore(existing.firstChild, existing)
+      parent.removeChild(existing)
+      return true
+    }
+  }
+
+  const wrapper = document.createElement(tagName.toLowerCase())
+  const contents = range.extractContents()
+  wrapper.appendChild(contents)
+  range.insertNode(wrapper)
+  const nextRange = document.createRange()
+  nextRange.selectNodeContents(wrapper)
+  sel.removeAllRanges()
+  sel.addRange(nextRange)
+  return true
+}
+
+/** Ensure direct text nodes are wrapped into .notes-line blocks so bullet toggling operates per line. */
+function ensureLineBlocks(box: HTMLElement): HTMLElement[] {
+  const existing = Array.from(box.children).filter(
+    (el): el is HTMLElement =>
+      el instanceof HTMLElement && (el.tagName === 'DIV' || el.tagName === 'P'),
+  )
+  if (existing.length > 0 && existing.length === box.childNodes.length) return existing
+
+  const div = document.createElement('div')
+  div.className = 'notes-line'
+  while (box.firstChild) div.appendChild(box.firstChild)
+  if (!div.childNodes.length) div.appendChild(document.createElement('br'))
+  box.appendChild(div)
+  return [div]
+}
+
+/** Toggle bullet marker on all line blocks covered by the current selection (or active line). */
+export function toggleNotesBullets(box: HTMLElement): boolean {
+  const lines = ensureLineBlocks(box)
+  const sel = window.getSelection()
+  const range = sel?.rangeCount ? sel.getRangeAt(0) : null
+  const targets =
+    range && box.contains(range.commonAncestorContainer)
+      ? lines.filter((line) => range.intersectsNode(line))
+      : lines.slice(0, 1)
+  if (!targets.length) return false
+  const allBulleted = targets.every((line) => line.dataset.bullet === '1')
+  for (const line of targets) {
+    if (allBulleted) {
+      delete line.dataset.bullet
+      line.classList.remove('notes-bullet')
+    } else {
+      line.dataset.bullet = '1'
+      line.classList.add('notes-bullet')
+    }
+  }
+  return true
+}
+
+interface ActiveFormats {
+  bold: boolean
+  italic: boolean
+  underline: boolean
+  bullet: boolean
+}
+
+function readActiveFormats(box: HTMLElement): ActiveFormats {
+  const sel = window.getSelection()
+  const range = sel?.rangeCount ? sel.getRangeAt(0) : null
+  if (!range || !box.contains(range.startContainer)) {
+    return { bold: false, italic: false, underline: false, bullet: false }
+  }
+  let el: HTMLElement | null =
+    range.startContainer instanceof HTMLElement
+      ? range.startContainer
+      : range.startContainer.parentElement
+  let bold = false
+  let italic = false
+  let underline = false
+  let bullet = false
+  while (el && el !== box) {
+    const tag = el.tagName
+    if (tag === 'STRONG' || tag === 'B' || el.style.fontWeight === 'bold') bold = true
+    if (tag === 'EM' || tag === 'I' || el.style.fontStyle === 'italic') italic = true
+    if (tag === 'U' || el.style.textDecoration.includes('underline')) underline = true
+    if (el.dataset.bullet === '1' || tag === 'LI') bullet = true
+    el = el.parentElement
+  }
+  return { bold, italic, underline, bullet }
 }
 
 export function NotesText({
   text,
-  maths,
+  maths = [],
   className,
   style,
   placeholder,
   label,
   readOnly,
+  hideToolbar,
   onChange,
   onBlur,
 }: {
   text: string
-  maths: readonly NotesMath[]
+  maths?: readonly NotesMath[]
   className?: string
   style?: React.CSSProperties
   placeholder?: string
   label?: string
   readOnly?: boolean
+  /** Hide the mini rich-formatting toolbar (e.g. for compact read-only previews) */
+  hideToolbar?: boolean
   onChange?: (text: string) => void
   onBlur?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  // the box is only filled again when what it should hold is not what it holds: typing keeps its caret
+  const [formats, setFormats] = useState<ActiveFormats>({
+    bold: false,
+    italic: false,
+    underline: false,
+    bullet: false,
+  })
+
+  const refreshFormats = useCallback(() => {
+    if (ref.current) setFormats(readActiveFormats(ref.current))
+  }, [])
+
+  // Only re-populate DOM when external text or equations diverge from what the box currently holds
   useEffect(() => {
     const box = ref.current
     if (!box) return
@@ -58,22 +340,120 @@ export function NotesText({
     const due = notesSegments(text, maths)
       .flat()
       .filter((s) => typeof s !== 'string').length
-    if (notesBoxText(box) !== text || drawn !== due) fill(box, text, maths)
+    if (serializeRichNotes(box) !== text || drawn !== due) {
+      fillRichNotes(box, text, maths)
+    }
   }, [text, maths])
-  return (
+
+  const emitChange = useCallback(() => {
+    const box = ref.current
+    if (!box) return
+    refreshFormats()
+    onChange?.(serializeRichNotes(box))
+  }, [onChange, refreshFormats])
+
+  const applyFormat = (cmd: 'bold' | 'italic' | 'underline' | 'bullet') => {
+    const box = ref.current
+    if (!box || readOnly) return
+    box.focus()
+    const changed = cmd === 'bullet' ? toggleNotesBullets(box) : toggleInlineFormat(box, cmd)
+    if (changed) emitChange()
+    else refreshFormats()
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (readOnly) return
+    const mod = e.ctrlKey || e.metaKey
+    if (!mod || e.altKey) return
+    const key = e.key.toLowerCase()
+    if (!e.shiftKey && key === 'b') {
+      e.preventDefault()
+      applyFormat('bold')
+    } else if (!e.shiftKey && key === 'i') {
+      e.preventDefault()
+      applyFormat('italic')
+    } else if (!e.shiftKey && key === 'u') {
+      e.preventDefault()
+      applyFormat('underline')
+    } else if (e.shiftKey && key === '8') {
+      e.preventDefault()
+      applyFormat('bullet')
+    }
+  }
+
+  const showBar = !readOnly && !hideToolbar
+
+  const editor = (
     <div
       ref={ref}
-      className={`notes-rich${className ? ` ${className}` : ''}`}
-      style={style}
+      className={`notes-rich${showBar ? ' notes-rich-editor' : ''}${!showBar && className ? ` ${className}` : ''}`}
+      style={!showBar ? style : undefined}
       role="textbox"
       aria-multiline="true"
       aria-label={label}
       data-placeholder={placeholder}
-      contentEditable={readOnly ? false : 'plaintext-only'}
+      contentEditable={readOnly ? false : true}
       suppressContentEditableWarning
       spellCheck={true}
-      onInput={(e) => onChange?.(notesBoxText(e.currentTarget))}
+      onInput={emitChange}
+      onKeyDown={handleKeyDown}
+      onKeyUp={refreshFormats}
+      onMouseUp={refreshFormats}
       onBlur={onBlur}
     />
+  )
+
+  if (!showBar) return editor
+
+  return (
+    <div className={`notes-rich-wrap${className ? ` ${className}` : ''}`} style={style}>
+      <div className="notes-rich-bar" role="toolbar" aria-label="Notes formatting">
+        <button
+          type="button"
+          className={`notes-rich-btn${formats.bold ? ' active' : ''}`}
+          aria-label="Bold"
+          aria-pressed={formats.bold}
+          title="Bold (Ctrl+B)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyFormat('bold')}
+        >
+          B
+        </button>
+        <button
+          type="button"
+          className={`notes-rich-btn${formats.italic ? ' active' : ''}`}
+          aria-label="Italic"
+          aria-pressed={formats.italic}
+          title="Italic (Ctrl+I)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyFormat('italic')}
+        >
+          <em>I</em>
+        </button>
+        <button
+          type="button"
+          className={`notes-rich-btn${formats.underline ? ' active' : ''}`}
+          aria-label="Underline"
+          aria-pressed={formats.underline}
+          title="Underline (Ctrl+U)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyFormat('underline')}
+        >
+          <u>U</u>
+        </button>
+        <button
+          type="button"
+          className={`notes-rich-btn${formats.bullet ? ' active' : ''}`}
+          aria-label="Bullets"
+          aria-pressed={formats.bullet}
+          title="Bullets (Ctrl+Shift+8)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyFormat('bullet')}
+        >
+          •
+        </button>
+      </div>
+      {editor}
+    </div>
   )
 }

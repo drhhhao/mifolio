@@ -1,13 +1,17 @@
+/** @vitest-environment jsdom */
 import { CellValueType, type IStyleData } from '@univerjs/core'
-import { describe, expect, it } from 'vitest'
+import { ISheetClipboardService } from '@univerjs/sheets-ui'
+import { describe, expect, it, vi } from 'vitest'
 import {
   applyOperation,
   buildPasteGrid,
+  installPastePopupShortcuts,
   isBlankSourceCell,
   linkFormula,
   needsOwnLayer,
   parseClipboardText,
   pasteSpecialAvailability,
+  relocateFormulaA1,
   textCell,
   transformCell,
   transposeGrid,
@@ -15,6 +19,7 @@ import {
   type SourceCell,
   type SourceGridCell,
 } from '../src/renderer/paste-special'
+import type { UniverRuntime } from '../src/renderer/univer-state'
 
 const num = (v: number) => ({ v, t: CellValueType.NUMBER })
 const str = (v: string) => ({ v, t: CellValueType.STRING })
@@ -59,15 +64,92 @@ describe('applyOperation', () => {
     expect(applyOperation(num(1), null, 'multiply')).toBeNull()
     expect(applyOperation(num(1), num(2), 'none')).toBeNull()
   })
-  it('divides by zero into #DIV/0! and clears any target formula', () => {
-    const r = applyOperation({ v: 8, f: '=A1', t: CellValueType.NUMBER }, num(0), 'divide')
+  it('divides static numbers by zero into #DIV/0!', () => {
+    const r = applyOperation(num(8), num(0), 'divide')
     expect(r).toEqual({ v: '#DIV/0!', t: CellValueType.STRING, f: null, si: null })
+  })
+  it('wraps target and/or source formulas into live formulas instead of stripping them', () => {
     expect(applyOperation({ v: 8, f: '=A1', t: CellValueType.NUMBER }, num(2), 'add')).toEqual({
-      v: 10,
-      t: CellValueType.NUMBER,
-      f: null,
+      f: '=(A1)+2',
       si: null,
+      v: null,
+      p: null,
     })
+    expect(
+      applyOperation(
+        { v: 8, f: '=A1+B1', t: CellValueType.NUMBER },
+        { v: 3, f: '=C1*2' },
+        'multiply',
+      ),
+    ).toEqual({
+      f: '=(A1+B1)*(C1*2)',
+      si: null,
+      v: null,
+      p: null,
+    })
+    expect(applyOperation(num(10), { v: 4, f: '=B2' }, 'subtract')).toEqual({
+      f: '=10-(B2)',
+      si: null,
+      v: null,
+      p: null,
+    })
+    expect(applyOperation(null, { v: 4, f: '=B2' }, 'subtract')).toEqual({
+      f: '=0-(B2)',
+      si: null,
+      v: null,
+      p: null,
+    })
+    expect(
+      applyOperation({ v: 8, f: '=A1', t: CellValueType.NUMBER }, num(-5), 'subtract'),
+    ).toEqual({
+      f: '=(A1)-(-5)',
+      si: null,
+      v: null,
+      p: null,
+    })
+    expect(applyOperation({ v: 8, f: '=A1', t: CellValueType.NUMBER }, num(0), 'divide')).toEqual({
+      f: '=(A1)/0',
+      si: null,
+      v: null,
+      p: null,
+    })
+  })
+  it('relocates source formula before wrapping during Paste Special operation', () => {
+    const cell = transformCell(
+      {
+        source: { v: 5, f: '=A1+1', t: CellValueType.NUMBER },
+        target: { v: 10, f: '=SUM(C1:C5)', t: CellValueType.NUMBER },
+        rowDelta: 2,
+        columnDelta: 1,
+      },
+      { ...base, type: 'all', operation: 'add' },
+      relocateFormulaA1,
+    )
+    expect(cell).toEqual({ f: '=(SUM(C1:C5))+(B3+1)', si: null, v: null, p: null })
+
+    // Paste Values + Operation uses source's numeric value while preserving target's formula.
+    const valuesAdd = transformCell(
+      {
+        source: { v: 5, f: '=A1+1', t: CellValueType.NUMBER },
+        target: { v: 10, f: '=SUM(C1:C5)', t: CellValueType.NUMBER },
+        rowDelta: 2,
+        columnDelta: 1,
+      },
+      { ...base, type: 'values', operation: 'add' },
+      relocateFormulaA1,
+    )
+    expect(valuesAdd).toEqual({ f: '=(SUM(C1:C5))+5', si: null, v: null, p: null })
+  })
+})
+
+describe('relocateFormulaA1', () => {
+  it('shifts relative refs, respects $ locks, skips strings and collapses out-of-bounds to #REF!', () => {
+    expect(relocateFormulaA1('=A1+B1', 2, 1)).toBe('=B3+C3')
+    expect(relocateFormulaA1('=SUM($A$1:B2)', 3, 2)).toBe('=SUM($A$1:D5)')
+    expect(relocateFormulaA1("='Q1 Data'!$A1+B$1", 2, 3)).toBe("='Q1 Data'!$A3+E$1")
+    expect(relocateFormulaA1('="A1"&A1', 1, 1)).toBe('="A1"&B2')
+    expect(relocateFormulaA1('=LOG10(A1)', 1, 0)).toBe('=LOG10(A2)')
+    expect(relocateFormulaA1('=A1+B2', -1, 0)).toBe('=#REF!+B1')
   })
 })
 
@@ -121,7 +203,7 @@ describe('transformCell', () => {
     expect(noBorders?.s).toEqual({ bl: 1, n: { pattern: '0.00' } })
     expect(transformCell(input(styled), { ...base, type: 'col-widths' }, noRelocate)).toBeNull()
   })
-  it('relocates formulas by the paste offset and keeps values for Formulas paste', () => {
+  it('relocates formulas by the paste offset for both plain and transposed pastes', () => {
     const relocate = (f: string, dr: number, dc: number) => `${f}@${dr},${dc}`
     expect(
       transformCell(input({ v: 5, f: '=A1' }), { ...base, type: 'formulas' }, relocate),
@@ -134,6 +216,13 @@ describe('transformCell', () => {
       transformCell(
         input({ v: 5, f: '=A1' }),
         { ...base, type: 'formulas', transpose: true },
+        relocate,
+      ),
+    ).toEqual({ f: '=A1@1,0', si: null, v: null, p: null })
+    expect(
+      transformCell(
+        input({ v: 5, f: '=A1' }),
+        { ...base, type: 'values', transpose: true },
         relocate,
       ),
     ).toMatchObject({ v: 5, f: null })
@@ -245,6 +334,121 @@ describe('buildPasteGrid', () => {
       null,
     )
     expect(seen).toEqual([[8, 2]])
+  })
+  it('relocates relative A1 references accurately when transposing formulas', () => {
+    // 1x2 source row at (0,0) and (0,1) transposed to (3,2) -> (3,2) and (4,2).
+    const formulaSource: SourceGridCell[][] = [
+      [
+        { cell: { v: 3, f: '=A1+B1' }, row: 0, column: 0 },
+        { cell: { v: 5, f: '=B1+$C$1' }, row: 0, column: 1 },
+      ],
+    ]
+    const grid = buildPasteGrid(
+      formulaSource,
+      { ...base, type: 'all', transpose: true },
+      { startRow: 3, startColumn: 2, rows: 1, columns: 1, cellAt: () => null },
+      relocateFormulaA1,
+      null,
+    )
+    expect([grid.rows, grid.columns]).toEqual([2, 1])
+    // (0,0) -> (3,2): dr=+3, dc=+2 => A1->C4, B1->D4
+    expect(grid.cells[0]![0]?.f).toBe('=C4+D4')
+    // (0,1) -> (4,2): dr=+4, dc=+1 => B1->C5, $C$1 unchanged
+    expect(grid.cells[1]![0]?.f).toBe('=C5+$C$1')
+  })
+})
+
+describe('installPastePopupShortcuts', () => {
+  function makeRuntime(menuVisible: () => boolean) {
+    const executed: Array<{ id: string; params?: unknown }> = []
+    const setShowMenu = vi.fn()
+    const clipboardService = {
+      getPasteMenuVisible: menuVisible,
+      setShowMenu,
+      showMenu$: { subscribe: () => ({ unsubscribe: () => {} }) },
+    }
+    const runtime = {
+      univer: {
+        __getInjector: () => ({
+          get: (token: unknown) => (token === ISheetClipboardService ? clipboardService : null),
+        }),
+      },
+      univerAPI: {
+        executeCommand: vi.fn(async (id: string, params?: unknown) => {
+          executed.push({ id, params })
+          return true
+        }),
+      },
+    } as unknown as UniverRuntime
+    return { runtime, executed, setShowMenu }
+  }
+
+  it('focuses/opens the floating popup on Ctrl tap and runs V/F/R/W/T immediately', async () => {
+    let visible = true
+    const { runtime, executed } = makeRuntime(() => visible)
+    const onTranspose = vi.fn(async () => {})
+    const root = document.createElement('div')
+    const trigger = document.createElement('button')
+    const icon = document.createElement('span')
+    icon.className = 'univerjs-icon-paste-special-double-icon'
+    trigger.append(icon)
+    const clicked = vi.fn()
+    trigger.addEventListener('click', clicked)
+    root.append(trigger)
+    document.body.append(root)
+
+    const dispose = installPastePopupShortcuts(runtime, {
+      eventTarget: window,
+      root,
+      onTranspose,
+    })
+
+    const tapCtrl = () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', bubbles: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }))
+    }
+
+    // Pressing V without tapping Ctrl does not intercept.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }))
+    expect(executed).toHaveLength(0)
+
+    // Ctrl+C combo does not arm the popup.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }))
+    expect(executed).toHaveLength(0)
+
+    // Tapping Ctrl alone focuses/clicks the popup trigger and arms V/F/R/W/T.
+    for (const [key, expectedType] of [
+      ['v', 'SPECIAL_PASTE_VALUE'],
+      ['f', 'SPECIAL_PASTE_FORMULA'],
+      ['r', 'SPECIAL_PASTE_FORMAT'],
+      ['w', 'SPECIAL_PASTE_COL_WIDTH'],
+    ] as const) {
+      tapCtrl()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+      expect(executed.at(-1)).toEqual({
+        id: 'sheet.command.optional-paste',
+        params: { type: expectedType },
+      })
+    }
+    expect(clicked).toHaveBeenCalled()
+
+    // T runs Transpose.
+    tapCtrl()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true }))
+    await Promise.resolve()
+    expect(onTranspose).toHaveBeenCalledTimes(1)
+
+    // Hidden popup does not trigger shortcuts.
+    visible = false
+    root.remove()
+    tapCtrl()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true }))
+    expect(executed).toHaveLength(4)
+
+    dispose()
   })
 })
 

@@ -20,6 +20,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   GradientFillSpec,
   PictureFormatPatch,
@@ -28,8 +29,13 @@ import type {
 } from '../../shared/ipc'
 import type { ChartStyleInfo } from '@genoffice/pptx-render'
 import {
+  CommandSearchBox,
+  KeyTipBadge,
+  QatBar,
   useDismissablePopover,
   useEscapeLayer,
+  useKeyTips,
+  useQatPrefs,
   useRibbonCollapse,
   RibbonEdgeScroll,
   ColorPicker,
@@ -38,6 +44,9 @@ import {
   THEME_COLORS,
   THEME_COLOR_SHADES,
   STANDARD_COLORS,
+  type CommandSearchItem,
+  type KeyTipItem,
+  type QatCommand,
   type ThemeColorPick,
   type ThemePaletteCell,
 } from '@genoffice/ui'
@@ -98,12 +107,10 @@ import {
   IconReadMode,
   IconRecord,
   IconRemoveBg,
-  IconRedo,
   IconRehearse,
   IconSave,
   IconSetupShow,
   IconSparkle,
-  IconUndo,
   IconFitWindow,
   IconZoom100,
   IconZoomIn,
@@ -229,6 +236,11 @@ import {
 } from './RibbonPictureMenus'
 import { RibbonInsertTab } from './RibbonInsertTab'
 import { RibbonSmartArtTab } from './RibbonSmartArtTab'
+import {
+  DEFAULT_MEDIA_PLAYBACK_CONFIG,
+  RibbonMediaTab,
+  type MediaPlaybackConfig,
+} from './RibbonMediaTab'
 import { ShapeGalleryContent } from './ShapeGalleryPopover'
 import {
   autoContextTabForElement,
@@ -293,7 +305,7 @@ const TABS: readonly MainTab[] = IS_MAC
       'view',
     ]
 
-const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
+const TAB_LABEL: Record<MainTab | Exclude<ContextTab, 'mediaPlayback'>, StringKey> = {
   file: 'ribbonTabFile',
   home: 'ribbonTabHome',
   insert: 'ribbonTabInsert',
@@ -312,6 +324,74 @@ const TAB_LABEL: Record<MainTab | ContextTab, StringKey> = {
   model3dFormat: 'ribbonTabModel3d',
   smartArtDesign: 'ribbonTabSmartArtDesign',
   shapeFormat: 'ribbonTabShapeFormat',
+}
+
+const tabDisplayLabel = (
+  tb: MainTab | ContextTab,
+  translate: (key: StringKey) => string,
+): string => (tb === 'mediaPlayback' ? 'Playback' : translate(TAB_LABEL[tb]))
+
+/** PowerPoint Alt KeyTips for top-level ribbon tabs. */
+const MAIN_TAB_KEYTIPS: Record<MainTab, string> = {
+  file: 'F',
+  home: 'H',
+  insert: 'N',
+  draw: 'JI',
+  design: 'G',
+  transitions: 'K',
+  animations: 'A',
+  slideShow: 'S',
+  record: 'C',
+  review: 'R',
+  view: 'W',
+}
+
+/** Group dialog launcher button rendered in the bottom-right corner of Home tab groups. */
+function DialogLauncherBtn({
+  group,
+  label,
+  keyTip,
+  showKeyTip,
+  keyTipPrefix,
+  disabled,
+  onClick,
+}: {
+  group: 'font' | 'paragraph' | 'drawing'
+  label: string
+  keyTip: string
+  showKeyTip: boolean
+  keyTipPrefix: string
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="rb-dialog-launcher"
+      data-dialog-launcher={group}
+      aria-label={label}
+      data-tip={label}
+      disabled={disabled}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+    >
+      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+        <path
+          d="M2 2h7v2M2 2v7h2M4.5 4.5 10 10M7 10h3V7"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <KeyTipBadge
+        tip={keyTip}
+        visible={showKeyTip}
+        prefix={keyTipPrefix}
+        position="bottom-right"
+      />
+    </button>
+  )
 }
 
 // display names only — tp.name stays as written into theme*.xml
@@ -1233,6 +1313,17 @@ function ShapeFillMenu({
 type RibbonProps = Props & {
   deckEncrypted?: boolean
   onOpenPasswordDialog?: () => void
+  /** Multi-step undo/redo stacks and step-count handlers for the QAT dropdown. */
+  undoStack?: readonly string[]
+  redoStack?: readonly string[]
+  onUndoSteps?: (steps: number) => void
+  onRedoSteps?: (steps: number) => void
+  /** Contextual media playback tab props (when a video/audio node is selected). */
+  mediaKind?: 'audio' | 'video' | null
+  mediaPlayback?: MediaPlaybackConfig | null
+  mediaPreviewPlaying?: boolean
+  onToggleMediaPreview?: () => void
+  onMediaPlaybackChange?: (patch: Partial<MediaPlaybackConfig>) => void
 }
 
 export function Ribbon({
@@ -1240,6 +1331,15 @@ export function Ribbon({
   readOnlyRecommended,
   deckEncrypted,
   onOpenPasswordDialog,
+  undoStack,
+  redoStack,
+  onUndoSteps,
+  onRedoSteps,
+  mediaKind,
+  mediaPlayback,
+  mediaPreviewPlaying,
+  onToggleMediaPreview,
+  onMediaPlaybackChange,
   locked,
   deckEmpty,
   canUndo,
@@ -1714,10 +1814,787 @@ export function Ribbon({
     setTab((cur) => (cur === 'pictureFormat' ? (autoContextTab ?? 'home') : cur))
   }, [pictureTabOffered, autoContextTab])
 
+  const mediaTabOffered = contextTabs.includes('mediaPlayback')
+  useEffect(() => {
+    if (mediaTabOffered) return
+    setTab((cur) => (cur === 'mediaPlayback' ? (autoContextTab ?? 'home') : cur))
+  }, [mediaTabOffered, autoContextTab])
+
   const hasSmartArt = !!smartArt
   useEffect(() => {
     if (!hasSmartArt) setTab((cur) => (cur === 'smartArtDesign' ? 'home' : cur))
   }, [hasSmartArt])
+
+  // Quick Access Toolbar customizable pins persisted per app
+  const qatPrefs = useQatPrefs('genoffice-slides-qat', ['save', 'play-from-start'])
+  const [recentCommandIds, setRecentCommandIds] = useState<string[]>([])
+
+  const openFontLauncher = useCallback(() => {
+    if (onCommand) onCommand('font-dialog')
+    else onToggleFormat()
+  }, [onCommand, onToggleFormat])
+
+  const openParagraphLauncher = useCallback(() => {
+    if (onCommand) onCommand('paragraph-dialog')
+    else setParaOpen(true)
+  }, [onCommand])
+
+  const openDrawingLauncher = useCallback(() => {
+    if (onCommand) onCommand('format-object')
+    else onToggleFormat()
+  }, [onCommand, onToggleFormat])
+
+  // Group dialog launcher portal targets inside Home tab (Font, Paragraph, Drawing)
+  const [launcherTargets, setLauncherTargets] = useState<{
+    font: HTMLElement | null
+    paragraph: HTMLElement | null
+    drawing: HTMLElement | null
+  }>({ font: null, paragraph: null, drawing: null })
+
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!body || tab !== 'home') {
+      setLauncherTargets({ font: null, paragraph: null, drawing: null })
+      return
+    }
+    const fontGroup = body.querySelector<HTMLElement>('.ribbon-group[data-rbgroup="font"]')
+    const drawingGroup = body.querySelector<HTMLElement>('.ribbon-group[data-rbgroup="drawing"]')
+    const groups = Array.from(body.querySelectorAll<HTMLElement>('.ribbon-group'))
+    const fontIdx = fontGroup ? groups.indexOf(fontGroup) : -1
+    const paragraphGroup = fontIdx >= 0 ? (groups[fontIdx + 1] ?? null) : null
+    setLauncherTargets({
+      font: fontGroup,
+      paragraph: paragraphGroup,
+      drawing: drawingGroup,
+    })
+  }, [tab, hasDoc])
+
+  const qatCommands: QatCommand[] = [
+    {
+      id: 'save',
+      label: t('ribbonSaveTip'),
+      icon: <IconSave size={15} />,
+      shortcut: IS_MAC ? '⌘S' : 'Ctrl+S',
+      disabled: !dirty,
+      keyTip: '1',
+      onClick: onSave,
+    },
+    {
+      id: 'play-from-start',
+      label: t('ribbonFromBeginning'),
+      icon: <IconPlayFromStart size={15} />,
+      shortcut: 'F5',
+      disabled: !hasDoc,
+      keyTip: '4',
+      onClick: () => onSlideShow(true),
+    },
+    {
+      id: 'new-slide',
+      label: t('ribbonNewSlide'),
+      icon: <IconPlus size={15} />,
+      shortcut: IS_MAC ? '⇧⌘N' : 'Ctrl+M',
+      disabled: !hasDoc || locked,
+      onClick: onAddSlide,
+    },
+    {
+      id: 'print',
+      label: t('ribbonFilePrint'),
+      icon: <IconPrintLayout size={15} />,
+      shortcut: IS_MAC ? '⌘P' : 'Ctrl+P',
+      disabled: !hasDoc,
+      onClick: onPrint,
+    },
+    {
+      id: 'presenter-view',
+      label: t('ribbonPresenterView'),
+      icon: <IconPresenterView size={15} />,
+      disabled: !hasDoc,
+      onClick: () => onPresenterView(true),
+    },
+  ]
+
+  const invokeUndoSteps = useCallback(
+    (steps: number) => {
+      if (onUndoSteps) onUndoSteps(steps)
+      else onUndo()
+    },
+    [onUndo, onUndoSteps],
+  )
+
+  const invokeRedoSteps = useCallback(
+    (steps: number) => {
+      if (onRedoSteps) onRedoSteps(steps)
+      else onRedo()
+    },
+    [onRedo, onRedoSteps],
+  )
+
+  const selectTabWithPeek = useCallback(
+    (nextTab: MainTab | ContextTab) => {
+      setFileOpen(false)
+      if (collapse.collapsed) {
+        setTab(nextTab)
+        collapse.openPeek(nextTab)
+      } else {
+        setTab(nextTab)
+      }
+    },
+    [collapse],
+  )
+
+  // PowerPoint Alt KeyTips: root level (File + Tabs + QAT) and level-1 tab commands
+  const keyTipItems: KeyTipItem[] = [
+    ...(!IS_MAC
+      ? [
+          {
+            id: 'tab-file',
+            tip: MAIN_TAB_KEYTIPS.file,
+            scope: 'root',
+            onSelect: () => setFileOpen(true),
+          },
+        ]
+      : []),
+    ...(TABS.filter((tb) => tb !== 'file') as MainTab[]).map((tb) => ({
+      id: `tab-${tb}`,
+      tip: MAIN_TAB_KEYTIPS[tb],
+      scope: 'root',
+      targetScope: tb,
+      onSelect: () => selectTabWithPeek(tb),
+    })),
+    {
+      id: 'qat-save',
+      tip: '1',
+      scope: 'root',
+      disabled: !dirty,
+      onSelect: onSave,
+    },
+    {
+      id: 'qat-undo',
+      tip: '2',
+      scope: 'root',
+      disabled: !hasDoc || (!canUndo && !editing),
+      onSelect: () => invokeUndoSteps(1),
+    },
+    {
+      id: 'qat-redo',
+      tip: '3',
+      scope: 'root',
+      disabled: !hasDoc || (!canRedo && !editing),
+      onSelect: () => invokeRedoSteps(1),
+    },
+    {
+      id: 'qat-play-from-start',
+      tip: '4',
+      scope: 'root',
+      disabled: !hasDoc,
+      onSelect: () => onSlideShow(true),
+    },
+    // Home level-1 KeyTips
+    {
+      id: 'home-new-slide',
+      tip: 'I',
+      scope: 'home',
+      disabled: !hasDoc || locked,
+      onSelect: onAddSlide,
+    },
+    {
+      id: 'home-paste',
+      tip: 'V',
+      scope: 'home',
+      disabled: !hasDoc || locked || !canPaste,
+      onSelect: onPaste,
+    },
+    { id: 'home-cut', tip: 'X', scope: 'home', disabled: !hasSelection || locked, onSelect: onCut },
+    { id: 'home-copy', tip: 'C', scope: 'home', disabled: !hasSelection, onSelect: onCopy },
+    {
+      id: 'home-bold',
+      tip: '1',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => (editing ? onFormat('bold') : onTextToggle('bold')),
+    },
+    {
+      id: 'home-italic',
+      tip: '2',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => (editing ? onFormat('italic') : onTextToggle('italic')),
+    },
+    {
+      id: 'home-underline',
+      tip: '3',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => (editing ? onFormat('underline') : onTextToggle('underline')),
+    },
+    {
+      id: 'home-grow',
+      tip: 'FG',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onFormat('fontSizeUp'),
+    },
+    {
+      id: 'home-shrink',
+      tip: 'FK',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onFormat('fontSizeDown'),
+    },
+    {
+      id: 'home-bullets',
+      tip: 'U',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onParagraphFormat({ bullet: curBulletChar ? 'none' : 'char' }),
+    },
+    {
+      id: 'home-align-l',
+      tip: 'AL',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onAlign('left'),
+    },
+    {
+      id: 'home-align-c',
+      tip: 'AC',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onAlign('center'),
+    },
+    {
+      id: 'home-align-r',
+      tip: 'AR',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onAlign('right'),
+    },
+    { id: 'home-find', tip: 'FD', scope: 'home', disabled: !hasDoc, onSelect: onFindReplace },
+    {
+      id: 'home-font-dlg',
+      tip: 'FN',
+      scope: 'home',
+      disabled: !hasDoc || locked,
+      onSelect: openFontLauncher,
+    },
+    {
+      id: 'home-para-dlg',
+      tip: 'PG',
+      scope: 'home',
+      disabled: !hasDoc || locked,
+      onSelect: openParagraphLauncher,
+    },
+    {
+      id: 'home-draw-dlg',
+      tip: 'DR',
+      scope: 'home',
+      disabled: !hasDoc || locked,
+      onSelect: openDrawingLauncher,
+    },
+    // Insert level-1 KeyTips
+    {
+      id: 'insert-table',
+      tip: 'T',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: () => onInsertTable(3, 3),
+    },
+    {
+      id: 'insert-picture',
+      tip: 'P',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: onInsertImage,
+    },
+    {
+      id: 'insert-textbox',
+      tip: 'X',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: () => onPickShape('textbox'),
+    },
+    {
+      id: 'insert-equation',
+      tip: 'E',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: onOpenEquation,
+    },
+    {
+      id: 'insert-video',
+      tip: 'V',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: () => onInsertMedia('video'),
+    },
+    {
+      id: 'insert-audio',
+      tip: 'O',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: () => onInsertMedia('audio'),
+    },
+    // Design level-1 KeyTips
+    {
+      id: 'design-bg',
+      tip: 'B',
+      scope: 'design',
+      disabled: !hasDoc || locked,
+      onSelect: onFormatBackground,
+    },
+    {
+      id: 'design-size',
+      tip: 'S',
+      scope: 'design',
+      disabled: !hasDoc || locked,
+      onSelect: onCustomSlideSize,
+    },
+    // Transitions & Animations level-1 KeyTips
+    {
+      id: 'trans-apply-all',
+      tip: 'T',
+      scope: 'transitions',
+      disabled: !hasDoc || locked,
+      onSelect: onTransitionApplyAll,
+    },
+    {
+      id: 'anim-pane',
+      tip: 'C',
+      scope: 'animations',
+      disabled: !hasDoc,
+      onSelect: onToggleAnimPane,
+    },
+    {
+      id: 'anim-preview',
+      tip: 'P',
+      scope: 'animations',
+      disabled: !hasDoc,
+      onSelect: onAnimPreview,
+    },
+    // Slide Show level-1 KeyTips
+    {
+      id: 'show-begin',
+      tip: 'B',
+      scope: 'slideShow',
+      disabled: !hasDoc,
+      onSelect: () => onSlideShow(true),
+    },
+    {
+      id: 'show-current',
+      tip: 'C',
+      scope: 'slideShow',
+      disabled: !hasDoc,
+      onSelect: () => onSlideShow(false),
+    },
+    {
+      id: 'show-hide',
+      tip: 'H',
+      scope: 'slideShow',
+      disabled: !hasDoc || locked,
+      onSelect: onToggleHidden,
+    },
+    { id: 'show-rehearse', tip: 'T', scope: 'slideShow', disabled: !hasDoc, onSelect: onRehearse },
+    // Record & Review level-1 KeyTips
+    {
+      id: 'record-start',
+      tip: 'R',
+      scope: 'record',
+      disabled: !hasDoc,
+      onSelect: () => onRecord(false),
+    },
+    {
+      id: 'record-screen',
+      tip: 'S',
+      scope: 'record',
+      disabled: !hasDoc,
+      onSelect: onToggleScreenRecord,
+    },
+    {
+      id: 'review-comment',
+      tip: 'C',
+      scope: 'review',
+      disabled: !hasDoc || locked,
+      onSelect: onNewComment,
+    },
+    // View level-1 KeyTips
+    {
+      id: 'view-normal',
+      tip: 'N',
+      scope: 'view',
+      disabled: !hasDoc,
+      onSelect: () => onViewMode('normal'),
+    },
+    {
+      id: 'view-outline',
+      tip: 'O',
+      scope: 'view',
+      disabled: !hasDoc,
+      onSelect: () => onViewMode('outline'),
+    },
+    {
+      id: 'view-sorter',
+      tip: 'D',
+      scope: 'view',
+      disabled: !hasDoc,
+      onSelect: () => onViewMode('sorter'),
+    },
+    {
+      id: 'view-notes',
+      tip: 'P',
+      scope: 'view',
+      disabled: !hasDoc,
+      onSelect: () => onViewMode('notes'),
+    },
+    {
+      id: 'view-reading',
+      tip: 'V',
+      scope: 'view',
+      disabled: !hasDoc,
+      onSelect: () => onViewMode('reading'),
+    },
+    {
+      id: 'view-master',
+      tip: 'M',
+      scope: 'view',
+      disabled: !hasDoc || locked,
+      onSelect: onSlideMaster,
+    },
+    { id: 'view-ruler', tip: 'R', scope: 'view', disabled: !hasDoc, onSelect: onToggleRuler },
+    { id: 'view-grid', tip: 'G', scope: 'view', disabled: !hasDoc, onSelect: onToggleGrid },
+  ]
+
+  const keyTips = useKeyTips({
+    items: keyTipItems,
+    activeScope: tab,
+  })
+
+  // Global Alt+Q Tell Me command search registry across Slides commands
+  const searchCommandItems: CommandSearchItem[] = [
+    {
+      id: 'save',
+      label: t('ribbonFileSave'),
+      category: t('ribbonTabFile'),
+      shortcut: IS_MAC ? '⌘S' : 'Ctrl+S',
+      keywords: ['save', 'file'],
+      disabled: !hasDoc,
+      run: onSave,
+    },
+    {
+      id: 'save-as',
+      label: t('ribbonFileSaveAs'),
+      category: t('ribbonTabFile'),
+      shortcut: IS_MAC ? '⇧⌘S' : 'Ctrl+Shift+S',
+      keywords: ['save as', 'copy'],
+      disabled: !hasDoc,
+      run: onSaveAs,
+    },
+    {
+      id: 'export-pdf',
+      label: t('ribbonFileExportPdf'),
+      category: t('ribbonTabFile'),
+      keywords: ['pdf', 'export', 'handout'],
+      disabled: !hasDoc,
+      run: onExportPdf,
+    },
+    {
+      id: 'print',
+      label: t('ribbonFilePrint'),
+      category: t('ribbonTabFile'),
+      shortcut: IS_MAC ? '⌘P' : 'Ctrl+P',
+      keywords: ['print', 'printer'],
+      disabled: !hasDoc,
+      run: onPrint,
+    },
+    {
+      id: 'export-video',
+      label: t('ribbonFileExportVideo'),
+      category: t('ribbonTabFile'),
+      keywords: ['video', 'mp4', '4k', 'export'],
+      disabled: !hasDoc,
+      run: onExportVideo,
+    },
+    {
+      id: 'undo',
+      label: t('ribbonUndo'),
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⌘Z' : 'Ctrl+Z',
+      keywords: ['undo'],
+      disabled: !hasDoc || (!canUndo && !editing),
+      run: () => invokeUndoSteps(1),
+    },
+    {
+      id: 'redo',
+      label: t('ribbonRedo'),
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⇧⌘Z' : 'Ctrl+Y',
+      keywords: ['redo'],
+      disabled: !hasDoc || (!canRedo && !editing),
+      run: () => invokeRedoSteps(1),
+    },
+    {
+      id: 'new-slide',
+      label: t('ribbonNewSlide'),
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⇧⌘N' : 'Ctrl+M',
+      keywords: ['slide', 'add', 'insert'],
+      disabled: !hasDoc || locked,
+      run: onAddSlide,
+    },
+    {
+      id: 'bold',
+      label: 'Bold',
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⌘B' : 'Ctrl+B',
+      keywords: ['font', 'weight'],
+      disabled: !hasSelection && !editing,
+      run: () => (editing ? onFormat('bold') : onTextToggle('bold')),
+    },
+    {
+      id: 'italic',
+      label: 'Italic',
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⌘I' : 'Ctrl+I',
+      keywords: ['font', 'slant'],
+      disabled: !hasSelection && !editing,
+      run: () => (editing ? onFormat('italic') : onTextToggle('italic')),
+    },
+    {
+      id: 'underline',
+      label: 'Underline',
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⌘U' : 'Ctrl+U',
+      keywords: ['font'],
+      disabled: !hasSelection && !editing,
+      run: () => (editing ? onFormat('underline') : onTextToggle('underline')),
+    },
+    {
+      id: 'bullets',
+      label: 'Bullets',
+      category: t('ribbonTabHome'),
+      keywords: ['list', 'paragraph'],
+      disabled: !hasSelection && !editing,
+      run: () => onParagraphFormat({ bullet: curBulletChar ? 'none' : 'char' }),
+    },
+    {
+      id: 'find-replace',
+      label: t('ribbonFindReplace'),
+      category: t('ribbonTabHome'),
+      shortcut: IS_MAC ? '⌘F' : 'Ctrl+F',
+      keywords: ['find', 'search', 'replace'],
+      disabled: !hasDoc,
+      run: onFindReplace,
+    },
+    {
+      id: 'insert-table',
+      label: t('ribbonGroupTable'),
+      category: t('ribbonTabInsert'),
+      keywords: ['table', 'grid'],
+      disabled: !hasDoc || locked,
+      run: () => onInsertTable(3, 3),
+    },
+    {
+      id: 'insert-image',
+      label: t('ribbonPicture'),
+      category: t('ribbonTabInsert'),
+      keywords: ['picture', 'image', 'photo'],
+      disabled: !hasDoc || locked,
+      run: onInsertImage,
+    },
+    {
+      id: 'insert-textbox',
+      label: t('ribbonTextBox'),
+      category: t('ribbonTabInsert'),
+      keywords: ['text', 'box'],
+      disabled: !hasDoc || locked,
+      run: () => onPickShape('textbox'),
+    },
+    {
+      id: 'insert-equation',
+      label: t('ribbonEquation'),
+      category: t('ribbonTabInsert'),
+      keywords: ['math', 'latex', 'equation'],
+      disabled: !hasDoc || locked,
+      run: onOpenEquation,
+    },
+    {
+      id: 'insert-video',
+      label: t('ribbonVideo'),
+      category: t('ribbonTabInsert'),
+      keywords: ['media', 'movie', 'video'],
+      disabled: !hasDoc || locked,
+      run: () => onInsertMedia('video'),
+    },
+    {
+      id: 'insert-audio',
+      label: t('ribbonAudio'),
+      category: t('ribbonTabInsert'),
+      keywords: ['media', 'sound', 'audio'],
+      disabled: !hasDoc || locked,
+      run: () => onInsertMedia('audio'),
+    },
+    {
+      id: 'format-background',
+      label: t('ribbonFormatBackground'),
+      category: t('ribbonTabDesign'),
+      keywords: ['background', 'gradient', 'color'],
+      disabled: !hasDoc || locked,
+      run: onFormatBackground,
+    },
+    {
+      id: 'slide-size',
+      label: t('ribbonSlideSize'),
+      category: t('ribbonTabDesign'),
+      keywords: ['aspect', 'widescreen', 'size'],
+      disabled: !hasDoc || locked,
+      run: onCustomSlideSize,
+    },
+    {
+      id: 'format-pane',
+      label: t('ribbonFormatPane'),
+      category: t('ribbonTabHome'),
+      keywords: ['format', 'shape', 'shadow', 'fill'],
+      disabled: !hasDoc,
+      run: onToggleFormat,
+    },
+    {
+      id: 'animation-pane',
+      label: t('ribbonAnimPane'),
+      category: t('ribbonTabAnimations'),
+      keywords: ['animation', 'motion'],
+      disabled: !hasDoc,
+      run: onToggleAnimPane,
+    },
+    {
+      id: 'play-from-start',
+      label: t('ribbonFromBeginning'),
+      category: t('ribbonTabSlideShow'),
+      shortcut: 'F5',
+      keywords: ['present', 'slideshow', 'play'],
+      disabled: !hasDoc,
+      run: () => onSlideShow(true),
+    },
+    {
+      id: 'play-from-current',
+      label: t('ribbonFromCurrent'),
+      category: t('ribbonTabSlideShow'),
+      shortcut: 'Shift+F5',
+      keywords: ['present', 'slideshow', 'play'],
+      disabled: !hasDoc,
+      run: () => onSlideShow(false),
+    },
+    {
+      id: 'presenter-view',
+      label: t('ribbonPresenterView'),
+      category: t('ribbonTabSlideShow'),
+      keywords: ['presenter', 'notes', 'dual'],
+      disabled: !hasDoc,
+      run: () => onPresenterView(true),
+    },
+    {
+      id: 'rehearse',
+      label: t('ribbonRehearse'),
+      category: t('ribbonTabSlideShow'),
+      keywords: ['timing', 'rehearse'],
+      disabled: !hasDoc,
+      run: onRehearse,
+    },
+    {
+      id: 'record',
+      label: t('ribbonRecord'),
+      category: t('ribbonRecord'),
+      keywords: ['narration', 'record', 'audio'],
+      disabled: !hasDoc,
+      run: () => onRecord(false),
+    },
+    {
+      id: 'new-comment',
+      label: t('ribbonNewComment'),
+      category: t('ribbonTabReview'),
+      keywords: ['comment', 'review'],
+      disabled: !hasDoc || locked,
+      run: onNewComment,
+    },
+    {
+      id: 'view-normal',
+      label: t('ribbonViewNormal'),
+      category: t('ribbonTabView'),
+      keywords: ['view', 'edit'],
+      disabled: !hasDoc,
+      run: () => onViewMode('normal'),
+    },
+    {
+      id: 'view-outline',
+      label: t('ribbonViewOutline'),
+      category: t('ribbonTabView'),
+      keywords: ['outline', 'text'],
+      disabled: !hasDoc,
+      run: () => onViewMode('outline'),
+    },
+    {
+      id: 'view-sorter',
+      label: t('ribbonViewSorter'),
+      category: t('ribbonTabView'),
+      keywords: ['sorter', 'grid', 'thumbnails'],
+      disabled: !hasDoc,
+      run: () => onViewMode('sorter'),
+    },
+    {
+      id: 'view-notes',
+      label: t('ribbonViewNotesPage'),
+      category: t('ribbonTabView'),
+      keywords: ['notes', 'page'],
+      disabled: !hasDoc,
+      run: () => onViewMode('notes'),
+    },
+    {
+      id: 'view-reading',
+      label: t('ribbonViewReading'),
+      category: t('ribbonTabView'),
+      keywords: ['reading', 'preview'],
+      disabled: !hasDoc,
+      run: () => onViewMode('reading'),
+    },
+    {
+      id: 'slide-master',
+      label: t('ribbonViewMaster'),
+      category: t('ribbonTabView'),
+      keywords: ['master', 'layout'],
+      disabled: !hasDoc || locked,
+      run: onSlideMaster,
+    },
+    {
+      id: 'toggle-ruler',
+      label: t('ribbonRuler'),
+      category: t('ribbonTabView'),
+      keywords: ['ruler', 'guides'],
+      disabled: !hasDoc,
+      run: onToggleRuler,
+    },
+    {
+      id: 'toggle-grid',
+      label: t('ribbonGridlines'),
+      category: t('ribbonTabView'),
+      keywords: ['grid', 'snap'],
+      disabled: !hasDoc,
+      run: onToggleGrid,
+    },
+    {
+      id: 'toggle-notes',
+      label: t('ribbonNotes'),
+      category: t('ribbonTabView'),
+      keywords: ['speaker notes'],
+      disabled: !hasDoc,
+      run: onToggleNotes,
+    },
+    {
+      id: 'zoom-fit',
+      label: t('ribbonFitWindow'),
+      category: t('ribbonTabView'),
+      keywords: ['zoom', 'fit'],
+      disabled: !hasDoc,
+      run: onZoomFit,
+    },
+  ]
 
   const handledTabRequest = useRef(0)
   useEffect(() => {
@@ -2344,6 +3221,11 @@ export function Ribbon({
               onClick={() => setFileOpen((v) => !v)}
             >
               {t('ribbonTabFile')}
+              <KeyTipBadge
+                tip={MAIN_TAB_KEYTIPS.file}
+                visible={keyTips.isTipVisible('root', MAIN_TAB_KEYTIPS.file)}
+                prefix={keyTips.prefix}
+              />
             </button>
             {fileOpen && (
               <div className="file-menu">
@@ -2433,47 +3315,27 @@ export function Ribbon({
             )}
           </div>
         )}
-        <button
-          className="qa-btn"
-          data-tip={t('ribbonSaveTip')}
-          aria-label={t('ribbonSaveTip')}
-          disabled={!dirty}
-          onClick={onSave}
-        >
-          <IconSave size={16} />
-        </button>
-        {/* onMouseDown+preventDefault like the format buttons: keep contentEditable focus so undo/redo reaches
-            the active text edit. onClick with detail===0 covers keyboard activation (Enter/Space emit only click). */}
-        <button
-          className="qa-btn"
-          data-tip={t('ribbonUndo')}
-          aria-label={t('ribbonUndo')}
-          disabled={!hasDoc || (!canUndo && !editing)}
-          onMouseDown={(e) => {
-            e.preventDefault()
-            onUndo()
+        <QatBar
+          className="ribbon-qat"
+          commands={qatCommands}
+          pinnedIds={qatPrefs.pinnedIds}
+          onTogglePin={qatPrefs.togglePinned}
+          onResetPins={qatPrefs.reset}
+          undoStack={undoStack}
+          redoStack={redoStack}
+          canUndo={hasDoc && (canUndo || editing)}
+          canRedo={hasDoc && (canRedo || editing)}
+          onUndo={invokeUndoSteps}
+          onRedo={invokeRedoSteps}
+          undoKeyTip="2"
+          redoKeyTip="3"
+          showKeyTips={keyTips.active && keyTips.level === 0}
+          keyTipPrefix={keyTips.prefix}
+          labels={{
+            undo: t('ribbonUndo'),
+            redo: t('ribbonRedo'),
           }}
-          onClick={(e) => {
-            if (e.detail === 0) onUndo()
-          }}
-        >
-          <IconUndo size={16} />
-        </button>
-        <button
-          className="qa-btn"
-          data-tip={t('ribbonRedo')}
-          aria-label={t('ribbonRedo')}
-          disabled={!hasDoc || (!canRedo && !editing)}
-          onMouseDown={(e) => {
-            e.preventDefault()
-            onRedo()
-          }}
-          onClick={(e) => {
-            if (e.detail === 0) onRedo()
-          }}
-        >
-          <IconRedo size={16} />
-        </button>
+        />
         <label
           className={`autosave-toggle ${autoSave ? 'on' : ''}`}
           data-tip={t('ribbonAutoSaveTip')}
@@ -2496,12 +3358,16 @@ export function Ribbon({
               // a tab never takes focus: the text or cell being edited stays open
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                collapse.onTabPress(tab === tb)
-                setTab(tb)
+                collapse.onTabClick(tb, tab, setTab)
                 setFileOpen(false)
               }}
             >
-              {t(TAB_LABEL[tb])}
+              {tabDisplayLabel(tb, t)}
+              <KeyTipBadge
+                tip={MAIN_TAB_KEYTIPS[tb]}
+                visible={keyTips.isTipVisible('root', MAIN_TAB_KEYTIPS[tb])}
+                prefix={keyTips.prefix}
+              />
             </button>
           ))}
           {contextTabs.map((ctxTab) => (
@@ -2510,16 +3376,27 @@ export function Ribbon({
               className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(tab === ctxTab)}`}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                collapse.onTabPress(tab === ctxTab)
-                setTab(ctxTab)
+                collapse.onTabClick(ctxTab, tab, setTab)
+                setFileOpen(false)
               }}
-              data-tip={collapse.tabTip(tab === ctxTab) ?? t(TAB_LABEL[ctxTab])}
+              data-tip={collapse.tabTip(tab === ctxTab) ?? tabDisplayLabel(ctxTab, t)}
             >
-              {t(TAB_LABEL[ctxTab])}
+              {tabDisplayLabel(ctxTab, t)}
             </button>
           ))}
         </div>
         <span className="ribbon-tabs-spacer" />
+        <div className="ribbon-search-wrap" onMouseDown={(e) => e.stopPropagation()}>
+          <CommandSearchBox
+            commands={searchCommandItems}
+            recentIds={recentCommandIds}
+            onExecute={(item) =>
+              setRecentCommandIds((prev) =>
+                [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 8),
+              )
+            }
+          />
+        </div>
       </div>
 
       <div className="ribbon-body" data-ribbon-body="" ref={bodyRef} inert={locked}>
@@ -5018,6 +5895,15 @@ export function Ribbon({
               </button>
             </Group>
           </>
+        ) : tab === 'mediaPlayback' ? (
+          <RibbonMediaTab
+            kind={mediaKind ?? 'video'}
+            playback={mediaPlayback ?? DEFAULT_MEDIA_PLAYBACK_CONFIG}
+            previewPlaying={mediaPreviewPlaying}
+            disabled={!hasDoc || locked}
+            onTogglePreview={() => onToggleMediaPreview?.()}
+            onChange={(patch) => onMediaPlaybackChange?.(patch)}
+          />
         ) : tab === 'model3dFormat' ? (
           <Group label={t('ribbonModel3dViews')}>
             <button
@@ -5379,7 +6265,66 @@ export function Ribbon({
           </>
         ) : null}
       </div>
+      {tab === 'home' &&
+        launcherTargets.font &&
+        createPortal(
+          <DialogLauncherBtn
+            group="font"
+            label={t('ribbonGroupFont')}
+            keyTip="FN"
+            showKeyTip={keyTips.isTipVisible('home', 'FN')}
+            keyTipPrefix={keyTips.prefix}
+            disabled={!hasDoc || locked}
+            onClick={openFontLauncher}
+          />,
+          launcherTargets.font,
+        )}
+      {tab === 'home' &&
+        launcherTargets.paragraph &&
+        createPortal(
+          <DialogLauncherBtn
+            group="paragraph"
+            label={t('ribbonGroupParagraph')}
+            keyTip="PG"
+            showKeyTip={keyTips.isTipVisible('home', 'PG')}
+            keyTipPrefix={keyTips.prefix}
+            disabled={!hasDoc || locked}
+            onClick={openParagraphLauncher}
+          />,
+          launcherTargets.paragraph,
+        )}
+      {tab === 'home' &&
+        launcherTargets.drawing &&
+        createPortal(
+          <DialogLauncherBtn
+            group="drawing"
+            label={t('ribbonGroupDrawing')}
+            keyTip="DR"
+            showKeyTip={keyTips.isTipVisible('home', 'DR')}
+            keyTipPrefix={keyTips.prefix}
+            disabled={!hasDoc || locked}
+            onClick={openDrawingLauncher}
+          />,
+          launcherTargets.drawing,
+        )}
       <RibbonEdgeScroll />
+      {keyTips.active && keyTips.level === 1 && (
+        <div className="ribbon-keytips-bar" role="status" aria-live="polite">
+          {keyTipItems
+            .filter((item) => item.scope === keyTips.scope && !item.disabled)
+            .map((item) => (
+              <span key={item.id} className="ribbon-keytips-chip">
+                <KeyTipBadge
+                  tip={item.tip}
+                  visible={keyTips.isTipVisible(item.scope, item.tip)}
+                  prefix={keyTips.prefix}
+                  position="inline"
+                />
+                <span>{item.id.replace(/^[a-z]+-/, '').replace(/-/g, ' ')}</span>
+              </span>
+            ))}
+        </div>
+      )}
     </div>
   )
 }

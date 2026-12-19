@@ -1637,6 +1637,17 @@ const headerFooterPartsSchema = z
   })
   .strict()
 
+const customMarginsSchema = z
+  .object({
+    left: z.number().finite().min(0).max(10),
+    right: z.number().finite().min(0).max(10),
+    top: z.number().finite().min(0).max(10),
+    bottom: z.number().finite().min(0).max(10),
+    header: z.number().finite().min(0).max(10),
+    footer: z.number().finite().min(0).max(10),
+  })
+  .strict()
+
 /// Page Layout settings the user changed this session for one sheet; absent
 /// fields stay verbatim in the file. Margin presets use the standard
 /// normal/wide/narrow values.
@@ -1650,9 +1661,15 @@ export const workbookPageSetupStateSchema = z
     fitToWidth: z.number().int().min(0).max(1_000).optional(),
     fitToHeight: z.number().int().min(0).max(1_000).optional(),
     fitToPage: z.boolean().optional(),
+    pageOrder: z.enum(['downThenOver', 'overThenDown']).optional(),
     margins: z.enum(['normal', 'wide', 'narrow']).optional(),
+    customMargins: customMarginsSchema.optional(),
     printGridlines: z.boolean().optional(),
     printHeadings: z.boolean().optional(),
+    centerHorizontally: z.boolean().optional(),
+    centerVertically: z.boolean().optional(),
+    blackAndWhite: z.boolean().optional(),
+    draft: z.boolean().optional(),
     showGridlines: z.boolean().optional(),
     /// sheetView/@zoomScale, normal-view zoom percent.
     zoomScale: z.number().int().min(10).max(400).optional(),
@@ -1662,6 +1679,9 @@ export const workbookPageSetupStateSchema = z
     rightToLeft: z.boolean().optional(),
     printArea: z.union([z.string().min(1).max(255), z.null()]).optional(),
     printTitles: z.union([z.string().regex(/^\d{1,7}:\d{1,7}$/), z.null()]).optional(),
+    printTitleColumns: z
+      .union([z.string().regex(/^[A-Za-z]{1,3}:[A-Za-z]{1,3}$/), z.null()])
+      .optional(),
     /// Frozen pane counts; both present together, 0/0 removes the pane.
     frozenRows: z.number().int().min(0).max(1_048_575).optional(),
     frozenColumns: z.number().int().min(0).max(16_383).optional(),
@@ -2284,10 +2304,17 @@ export const externalLinkOpsSchema = z
   .strict()
 export type ExternalLinkOps = z.infer<typeof externalLinkOpsSchema>
 
+const copyEmfBorderSchema = z
+  .object({
+    s: z.enum(['thin', 'medium', 'thick', 'dashed', 'dotted', 'double']),
+    c: hexColorSchema.optional(),
+  })
+  .strict()
+
 /// A copied range as the Windows clipboard helper consumes it: displayed text
-/// plus per-cell alignment, geometry in the grid's pixel units (genoffice#1985
-/// stage 1 — the helper turns this into an EMF so CAD paste dialogs offer a
-/// "Picture (Enhanced Metafile)" entry).
+/// plus per-cell alignment, visual styling, and geometry in the grid's pixel
+/// units (genoffice#1985 — the helper turns this into an EMF so CAD paste
+/// dialogs offer a "Picture (Enhanced Metafile)" entry).
 export const copyEmfRequestSchema = z
   .object({
     colWidths: z.array(z.number().finite().min(0)).min(1).max(16_384),
@@ -2299,6 +2326,17 @@ export const copyEmfRequestSchema = z
             z.object({
               v: z.string().max(32_000),
               a: z.enum(['l', 'r', 'c']),
+              bg: hexColorSchema.optional(),
+              fg: hexColorSchema.optional(),
+              font: z.string().min(1).max(64).optional(),
+              size: z.number().finite().min(4).max(144).optional(),
+              bold: z.boolean().optional(),
+              italic: z.boolean().optional(),
+              underline: z.boolean().optional(),
+              bt: copyEmfBorderSchema.optional(),
+              br: copyEmfBorderSchema.optional(),
+              bb: copyEmfBorderSchema.optional(),
+              bl: copyEmfBorderSchema.optional(),
             }),
           )
           .max(16_384),

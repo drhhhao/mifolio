@@ -2026,6 +2026,112 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--docs-table-handle-hover);
 }
 
+/* Word-style circular + insert row/column buttons, preview lines, column ↓ and cell ↗ selectors */
+.doc-table-insert-btn {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  box-shadow: var(--docs-shadow-chip);
+}
+
+.doc-table-insert-btn:hover {
+  background: var(--accent);
+  color: var(--docs-on-accent);
+}
+
+.doc-table-insert-line {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  background: var(--accent);
+}
+
+.doc-table-insert-line-h {
+  height: 2px;
+}
+
+.doc-table-insert-line-v {
+  width: 2px;
+}
+
+.doc-table-col-select {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: s-resize;
+}
+
+.doc-table-col-select:hover {
+  color: var(--accent);
+}
+
+.doc-table-cell-select {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  cursor: ne-resize;
+}
+
+.doc-table-cell-select:hover {
+  color: var(--accent);
+}
+
+.doc-table-alt-readout {
+  position: fixed;
+  z-index: 1001;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  box-shadow: var(--docs-shadow-chip);
+  font-size: 10px;
+  color: var(--text);
+}
+
+.doc-table-alt-readout-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  border-right: 1px solid var(--border);
+  padding: 0 2px;
+  box-sizing: border-box;
+}
+
+.doc-table-alt-readout-seg:last-child {
+  border-right: none;
+}
+
 .table-cell {
   width: 18px;
   height: 16px;
@@ -5888,6 +5994,66 @@ th[data-rev-fmt] {
   z-index: 1000;
 }
 
+/* Word Move Table Column markers on the horizontal ruler */
+.ruler-table-col-marker {
+  position: absolute;
+  top: 2px;
+  width: 12px;
+  height: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--docs-ruler-btn-ink);
+  background: var(--docs-ruler-btn-bg);
+  border: 1px solid var(--docs-ruler-btn-border);
+  border-radius: 2px;
+  cursor: col-resize;
+  z-index: 3;
+  user-select: none;
+}
+
+.ruler-table-col-marker:hover {
+  background: var(--docs-ruler-btn-hover);
+  color: var(--accent);
+}
+
+.ruler-table-col-marker:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Live numeric segment distance readouts on the horizontal ruler while Alt is held */
+.ruler-alt-readout {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: var(--docs-ruler-bg);
+}
+
+.ruler-alt-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text);
+  border-right: 1px solid var(--docs-ruler-border);
+  box-sizing: border-box;
+}
+
+.ruler-alt-seg:last-child {
+  border-right: none;
+}
+
 /* Rulers (View ▸ Ruler) are chrome around the document view, as in Word:
    the horizontal bar sits above the scrolling pages and the vertical strip at
    their left; only their scales follow the page (components/RulerBar.tsx,
@@ -6003,6 +6169,36 @@ th[data-rev-fmt] {
   height: 0;
   border-left: none;
   border-top: 1px dotted var(--docs-ruler-ink);
+}
+
+/* Live numeric segment distance readouts on the vertical ruler while Alt is held */
+.vruler-alt-readout {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: var(--docs-ruler-bg);
+}
+
+.vruler-alt-seg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text);
+  border-bottom: 1px solid var(--docs-ruler-border);
+  box-sizing: border-box;
+}
+
+.vruler-alt-seg:last-child {
+  border-bottom: none;
 }
 
 /* contextual Header & Footer tab */
@@ -11096,6 +11292,20 @@ body.docs-crop-active
   color: HighlightText;
 }
 
+/* Alt+Drag rectangular / columnar text selection slices and drag marquee */
+.doc-column-select-range {
+  background: Highlight;
+  color: HighlightText;
+}
+
+.doc-column-select-marquee {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+}
+
 /* floating Ask-AI entry that follows the text selection */
 .ai-ask-trigger {
   position: fixed;
@@ -14943,13 +15153,65 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   white-space: nowrap;
 }
 
-.ctx-item:hover:not(:disabled) {
+.ctx-item:hover:not(:disabled),
+.ctx-item.ctx-item-active:not(:disabled) {
   background: var(--word-blue);
   color: var(--docs-on-accent);
 }
 
-.ctx-item:hover:not(:disabled) .ctx-key {
+.ctx-item:hover:not(:disabled) .ctx-key,
+.ctx-item.ctx-item-active:not(:disabled) .ctx-key,
+.ctx-item:hover:not(:disabled) .ctx-arrow,
+.ctx-item.ctx-item-active:not(:disabled) .ctx-arrow {
   color: var(--docs-on-accent-dim);
+}
+
+/* Word-style Paste Options icon row inside the right-click menu */
+.ctx-paste-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 14px;
+}
+
+.ctx-paste-row-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.ctx-paste-row-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ctx-paste-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.ctx-paste-btn:hover:not(:disabled),
+.ctx-paste-btn.ctx-item-active:not(:disabled) {
+  background: var(--word-blue);
+  border-color: var(--word-blue);
+  color: var(--docs-on-accent);
+}
+
+.ctx-paste-btn:disabled {
+  color: var(--text-dim);
+  opacity: 0.55;
+  cursor: default;
 }
 
 .ctx-item:disabled {
@@ -16930,6 +17192,27 @@ tr > .page-gap-cut {
 
 .paste-chip-caret {
   font-size: 9px;
+  color: var(--text-secondary);
+}
+
+.paste-chip-hint {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.paste-chip-ico {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.paste-chip-label {
+  flex: 1;
+}
+
+.paste-chip-shortcut {
+  margin-left: 12px;
+  font-size: 11px;
   color: var(--text-secondary);
 }
 
@@ -22184,4 +22467,119 @@ span[data-ea-brackets='curly']::after {
 .ribbon-compact .ribbon-body .table-style-options {
   grid-template-rows: none;
   column-gap: 10px;
+}
+
+/* ---- Wave 2B: KeyTips anchor, CommandSearchBox, QAT, Group Dialog Launchers & Status Bar ---- */
+.ribbon-tab {
+  position: relative;
+}
+
+.ribbon-tabs .gs-qat {
+  margin-right: 4px;
+}
+
+.ribbon-cmd-search {
+  width: 184px;
+  margin-right: 8px;
+  flex-shrink: 1;
+}
+
+.ribbon-tabs[data-squeeze='2'] .ribbon-cmd-search {
+  width: 132px;
+}
+
+.ribbon-group {
+  position: relative;
+}
+
+.ribbon-dialog-launcher {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.ribbon-dialog-launcher:hover:not(:disabled) {
+  background: var(--toolbar-hover);
+  color: var(--text);
+}
+
+.ribbon-dialog-launcher:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ribbon-compact .ribbon-dialog-launcher {
+  display: none;
+}
+
+.status-proofing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.status-proofing.on {
+  color: var(--accent);
+}
+
+.status-ctx-menu {
+  position: fixed;
+  z-index: 220;
+  min-width: 196px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-menu);
+  font-size: 12px;
+}
+
+.status-ctx-menu-header {
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.status-ctx-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.status-ctx-menu-item:hover {
+  background: var(--hover);
+}
+
+.status-ctx-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  color: var(--accent);
+  font-weight: 700;
 }

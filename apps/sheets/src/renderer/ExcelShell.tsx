@@ -1,13 +1,27 @@
 import type { IFunctionInfo } from '@univerjs/engine-formula'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { platformShortcuts } from '@genoffice/i18n'
 import {
-  Dropdown,
+  ColorPicker,
+  CommandSearchBox,
+  KeyTipBadge,
+  MiniToolbar,
+  QatBar,
   SHAPE_GALLERY_GROUPS,
   ShapePreview,
   RibbonEdgeScroll,
   useDismissablePopover,
+  useKeyTips,
+  usePaneCycle,
+  useQatPrefs,
   useRibbonCollapse,
+  type CommandSearchItem,
+  type KeyTipItem,
+  type MiniToolbarAction,
+  type MiniToolbarAnchorRect,
+  type PaneCycleZone,
+  type QatCommand,
+  type UseKeyTipsResult,
 } from '@genoffice/ui'
 
 import {
@@ -21,21 +35,24 @@ import {
   BorderTopIcon,
   CaretIcon,
   RIBBON_GLYPH_ICONS,
-  RedoIcon,
   SaveAsIcon,
   SaveIcon,
-  UndoIcon,
 } from './ribbon-icons'
 import { sheetContextMenuAction } from './sheet-context-menu'
 
 import { ColorDropdown } from './ColorDropdown'
+import {
+  CustomSortDialog,
+  type CustomSortAxisOption,
+  type CustomSortSpec,
+} from './CustomSortDialog'
 import { FormatCellsDialog } from './FormatCellsDialog'
 import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
 
 import { AllowEditRangesDialog } from './AllowEditRangesDialog'
 import { ProtectSheetDialog } from './ProtectSheetDialog'
 import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
-import { GoToDialog } from './GoToDialog'
+import { GoToDialog, type GoToSpecialCriteria } from './GoToDialog'
 import { QueriesDialog } from './QueriesDialog'
 import { SheetTabContextMenu } from './SheetTabContextMenu'
 import type { SheetTabActions } from './sheet-tab-actions'
@@ -220,6 +237,25 @@ function ToolSymbol({ symbol }: { readonly symbol: string }): React.JSX.Element 
   )
 }
 
+const TAB_KEYTIP: Partial<Record<RibbonTab, string>> = {
+  Home: 'H',
+  Insert: 'N',
+  'Page Layout': 'P',
+  Formulas: 'M',
+  Data: 'A',
+  Review: 'R',
+  View: 'W',
+}
+
+type FormatCellsInitialTab = 'Number' | 'Alignment' | 'Font'
+const FORMAT_CELLS_TAB_INDEX: Record<FormatCellsInitialTab, number> = {
+  Number: 0,
+  Alignment: 1,
+  Font: 2,
+}
+
+const DEFAULT_QAT_PINS = ['save', 'save-as', 'print'] as const
+
 interface ExcelShellProps {
   readonly openingWorkbook: boolean
   readonly selectionFormat: SelectionFormat | null
@@ -252,10 +288,13 @@ interface ExcelShellProps {
   readonly onExportCsv?: () => void
   readonly onPrint?: () => void
   /// QAT redo (workbook history, same path as the app menu's ⇧⌘Z).
-  readonly onRedo: () => void
+  readonly onRedo: (steps?: number) => void
   /// Undo/redo stack occupancy: the QAT buttons grey out when there is nothing to apply.
   readonly canUndo: boolean
   readonly canRedo: boolean
+  /// Recent undo/redo action labels for the QAT history dropdown (index 0 = most recent).
+  readonly undoStack?: readonly string[]
+  readonly redoStack?: readonly string[]
   /// AutoSave toggle in the tab row (docs/slides parity).
   readonly autoSave: boolean
   readonly onAutoSaveChange: (on: boolean) => void
@@ -273,8 +312,13 @@ interface ExcelShellProps {
   readonly tableCreatedSeq: number
   /// Default range for the Ctrl+T dialog (selection widened to its data block).
   readonly onGetCreateTableRange: () => string
-  /// Column choices of the active selection, read when the Sort dialog opens.
-  readonly onGetSortColumns: () => { label: string; colIndex: number }[]
+  /// Column/row choices and detected colors of the active selection, read when Custom Sort opens.
+  readonly onGetCustomSortContext: () => {
+    readonly columns: readonly CustomSortAxisOption[]
+    readonly rows: readonly CustomSortAxisOption[]
+  }
+  /// Applies a multi-level Custom Sort spec onto the active range.
+  readonly onApplyCustomSort: (spec: CustomSortSpec) => void
   /// Effective protection of the active sheet (null = unknown / demo).
   readonly onGetSheetProtection: () => { protected: boolean; hasPassword: boolean } | null
   /// Protect Sheet dialog result; resolve to an error message or null.
@@ -346,6 +390,8 @@ interface ExcelShellProps {
   readonly activeCellA1: string
   /// Name Box / Go To jump; returns an error message, or null on success.
   readonly onGoToReference: (ref: string) => string | null
+  /// Go To Special selection; returns an error message, or null on success.
+  readonly onGoToSpecial: (criteria: GoToSpecialCriteria) => string | null
   readonly onListDefinedNames: () => readonly { name: string; ref: string }[]
   /// Data › Queries & Connections: the open workbook's connections (read-only).
   readonly onReadWorkbookQueries: () => Promise<WorkbookQueriesResult>
@@ -433,7 +479,8 @@ const PIVOT_MODEL_ERRORS: Record<PivotModelError, StringKey> = {
 export function ExcelShell({
   selectionFormat,
   formatPainterActive,
-  onGetSortColumns,
+  onGetCustomSortContext,
+  onApplyCustomSort,
   onGetSheetProtection,
   onProtectSheet,
   onUnprotectSheet,
@@ -468,6 +515,7 @@ export function ExcelShell({
   onGetAnchorValue,
   activeCellA1,
   onGoToReference,
+  onGoToSpecial,
   onListDefinedNames,
   onReadWorkbookQueries,
   onReadPasteSpecialSource,
@@ -502,6 +550,8 @@ export function ExcelShell({
   onRedo,
   canUndo,
   canRedo,
+  undoStack,
+  redoStack,
   autoSave,
   onAutoSaveChange,
   selectedChart,
@@ -542,7 +592,31 @@ export function ExcelShell({
     const header = ribbonRoot.current
     return header ? installRibbonFit(header) : undefined
   }, [ribbonRoot])
-  const [showFormatCells, setShowFormatCells] = useState(false)
+  const [formatCellsTab, setFormatCellsTab] = useState<FormatCellsInitialTab | null>(null)
+  const openFormatCellsAt = useCallback((tab: FormatCellsInitialTab = 'Number') => {
+    setFormatCellsTab(tab)
+  }, [])
+  useEffect(() => {
+    if (!formatCellsTab || formatCellsTab === 'Number') return
+    const idx = FORMAT_CELLS_TAB_INDEX[formatCellsTab]
+    const tabs = document.querySelectorAll<HTMLButtonElement>(
+      '.format-cells-dialog .dialog-tabs button',
+    )
+    tabs[idx]?.click()
+  }, [formatCellsTab])
+  const [miniToolbarAnchor, setMiniToolbarAnchor] = useState<MiniToolbarAnchorRect | null>(null)
+  const [miniPopover, setMiniPopover] = useState<null | 'borders' | 'fill' | 'font'>(null)
+  const [miniFillColor, setMiniFillColor] = useState('#FFF2CC')
+  const [miniFontColor, setMiniFontColor] = useState('#C00000')
+  const dismissMiniToolbar = useCallback(() => {
+    setMiniToolbarAnchor(null)
+    setMiniPopover(null)
+  }, [])
+  const qatPrefs = useQatPrefs('genoffice-sheets-qat', DEFAULT_QAT_PINS)
+  const [recentCommandIds, setRecentCommandIds] = useState<string[]>([])
+  const recordRecentCommand = useCallback((item: CommandSearchItem) => {
+    setRecentCommandIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 6))
+  }, [])
   const [axisSizeTarget, setAxisSizeTarget] = useState<'row' | 'col' | null>(null)
   const [showLinkDialog, setShowLinkDialog] = useState(false)
   const [showSortDialog, setShowSortDialog] = useState(false)
@@ -631,12 +705,30 @@ export function ExcelShell({
     // stacks on top of Univer's own (genoffice#1816).
     const onContextMenu = (event: MouseEvent): void => {
       const action = sheetContextMenuAction(event.target)
-      if (action.statsMenu) openStatsMenu(event)
-      else if (action.suppressNativeMenu) event.preventDefault()
+      if (action.statsMenu) {
+        dismissMiniToolbar()
+        openStatsMenu(event)
+      } else if (action.suppressNativeMenu) {
+        event.preventDefault()
+        const target = event.target instanceof Element ? event.target : null
+        if (target?.closest('#univer-container canvas')) {
+          setMiniPopover(null)
+          setMiniToolbarAnchor({
+            left: event.clientX,
+            top: event.clientY,
+            right: event.clientX,
+            bottom: event.clientY,
+          })
+        } else {
+          dismissMiniToolbar()
+        }
+      } else {
+        dismissMiniToolbar()
+      }
     }
     document.addEventListener('contextmenu', onContextMenu)
     return () => document.removeEventListener('contextmenu', onContextMenu)
-  }, [])
+  }, [dismissMiniToolbar])
   const [showHeaderFooter, setShowHeaderFooter] = useState(false)
   const [printRevision, setPrintRevision] = useState(0)
   const [showAllowEditRanges, setShowAllowEditRanges] = useState(false)
@@ -650,7 +742,10 @@ export function ExcelShell({
   onIsCellEditingRef.current = onIsCellEditing
   openingWorkbookRef.current = openingWorkbook
   const dispatchCommand = (command: string): void => {
-    if (command === 'format-cells') setShowFormatCells(true)
+    if (command === 'format-cells') openFormatCellsAt('Number')
+    else if (command === 'format-cells:font') openFormatCellsAt('Font')
+    else if (command === 'format-cells:alignment') openFormatCellsAt('Alignment')
+    else if (command === 'format-cells:number') openFormatCellsAt('Number')
     else if (command === 'row-height-open') setAxisSizeTarget('row')
     else if (command === 'col-width-open') setAxisSizeTarget('col')
     else if (command === 'link-open') setShowLinkDialog(true)
@@ -718,7 +813,7 @@ export function ExcelShell({
       if (!action) return
       event.preventDefault()
       if (action.kind === 'dialog') {
-        if (action.dialog === 'formatCells') setShowFormatCells(true)
+        if (action.dialog === 'formatCells') openFormatCellsAt('Number')
         else setShowGoTo(true)
         return
       }
@@ -823,13 +918,811 @@ export function ExcelShell({
   ]
   const saveAsTitle = `${t('appSaveAs')} (${platformShortcuts('⇧⌘S')})`
 
+  const openPageSetupLauncher = useCallback(() => {
+    if (onPrint) onPrint()
+    else setShowHeaderFooter(true)
+  }, [onPrint])
+
+  // Office-style Alt KeyTips: level 0 (File + QAT + tabs) and level 1 (tab controls).
+  const keyTipItems = useMemo<readonly KeyTipItem[]>(() => {
+    const run = (cmd: string) => () => dispatchCommandRef.current(cmd)
+    const selectTab = (tab: RibbonTab) => () => {
+      setActiveTab(tab)
+      if (collapse.collapsed) collapse.openPeek(tab)
+    }
+    return [
+      // Level 0: File, QAT, and main ribbon tabs
+      ...(!IS_MAC
+        ? [
+            {
+              id: 'tab-file',
+              tip: 'F',
+              scope: 'root',
+              onSelect: () => setFileMenuOpen(true),
+            },
+          ]
+        : []),
+      { id: 'qat-save', tip: '1', scope: 'root', disabled: !canSave, onSelect: onSave },
+      { id: 'qat-undo', tip: '2', scope: 'root', disabled: !canUndo, onSelect: () => onUndo(1) },
+      { id: 'qat-redo', tip: '3', scope: 'root', disabled: !canRedo, onSelect: () => onRedo(1) },
+      { id: 'tab-home', tip: 'H', scope: 'root', targetScope: 'Home', onSelect: selectTab('Home') },
+      {
+        id: 'tab-insert',
+        tip: 'N',
+        scope: 'root',
+        targetScope: 'Insert',
+        onSelect: selectTab('Insert'),
+      },
+      {
+        id: 'tab-page-layout',
+        tip: 'P',
+        scope: 'root',
+        targetScope: 'Page Layout',
+        onSelect: selectTab('Page Layout'),
+      },
+      {
+        id: 'tab-formulas',
+        tip: 'M',
+        scope: 'root',
+        targetScope: 'Formulas',
+        onSelect: selectTab('Formulas'),
+      },
+      { id: 'tab-data', tip: 'A', scope: 'root', targetScope: 'Data', onSelect: selectTab('Data') },
+      {
+        id: 'tab-review',
+        tip: 'R',
+        scope: 'root',
+        targetScope: 'Review',
+        onSelect: selectTab('Review'),
+      },
+      { id: 'tab-view', tip: 'W', scope: 'root', targetScope: 'View', onSelect: selectTab('View') },
+      // Level 1: Home
+      { id: 'h-paste', tip: 'V', scope: 'Home', onSelect: run('paste') },
+      { id: 'h-cut', tip: 'X', scope: 'Home', onSelect: run('cut') },
+      { id: 'h-copy', tip: 'C', scope: 'Home', onSelect: run('copy') },
+      { id: 'h-fp', tip: 'FP', scope: 'Home', onSelect: run('format-painter') },
+      { id: 'h-bold', tip: '1', scope: 'Home', onSelect: run('bold') },
+      { id: 'h-italic', tip: '2', scope: 'Home', onSelect: run('italic') },
+      { id: 'h-underline', tip: '3', scope: 'Home', onSelect: run('underline') },
+      { id: 'h-border', tip: 'B', scope: 'Home', onSelect: run('border:all:#000000') },
+      { id: 'h-align-left', tip: 'AL', scope: 'Home', onSelect: run('align:left') },
+      { id: 'h-align-center', tip: 'AC', scope: 'Home', onSelect: run('align:center') },
+      { id: 'h-align-right', tip: 'AR', scope: 'Home', onSelect: run('align:right') },
+      { id: 'h-wrap', tip: 'W', scope: 'Home', onSelect: run('wrap') },
+      { id: 'h-merge', tip: 'M', scope: 'Home', onSelect: run('merge:center') },
+      { id: 'h-percent', tip: 'P', scope: 'Home', onSelect: run(`format:${PERCENT_STYLE}`) },
+      { id: 'h-comma', tip: 'K', scope: 'Home', onSelect: run(`format:${COMMA_STYLE}`) },
+      { id: 'h-dec-inc', tip: '0', scope: 'Home', onSelect: run('decimal-inc') },
+      { id: 'h-dec-dec', tip: '9', scope: 'Home', onSelect: run('decimal-dec') },
+      { id: 'h-format-cells', tip: 'FM', scope: 'Home', onSelect: run('format-cells') },
+      { id: 'h-find', tip: 'FD', scope: 'Home', onSelect: run('find') },
+      { id: 'h-sort', tip: 'S', scope: 'Home', onSelect: run('sort-custom-open') },
+      // Level 1: Insert
+      { id: 'n-pivot', tip: 'V', scope: 'Insert', onSelect: run('pivot-open') },
+      { id: 'n-table', tip: 'T', scope: 'Insert', onSelect: run('format-as-table') },
+      { id: 'n-picture', tip: 'P', scope: 'Insert', onSelect: run('insert-picture') },
+      { id: 'n-chart', tip: 'C', scope: 'Insert', onSelect: run('recommended-charts-open') },
+      { id: 'n-link', tip: 'I', scope: 'Insert', onSelect: run('link-open') },
+      { id: 'n-comment', tip: 'C2', scope: 'Insert', onSelect: run('note-open') },
+      { id: 'n-hf', tip: 'HF', scope: 'Insert', onSelect: run('header-footer-open') },
+      { id: 'n-symbol', tip: 'U', scope: 'Insert', onSelect: run('insert-symbol') },
+      // Level 1: Page Layout
+      {
+        id: 'p-orient',
+        tip: 'O',
+        scope: 'Page Layout',
+        onSelect: run('page-layout:orientation:landscape'),
+      },
+      {
+        id: 'p-margins',
+        tip: 'M',
+        scope: 'Page Layout',
+        onSelect: run('page-layout:margins:normal'),
+      },
+      { id: 'p-area', tip: 'R', scope: 'Page Layout', onSelect: run('page-layout:print-area:set') },
+      {
+        id: 'p-breaks',
+        tip: 'B',
+        scope: 'Page Layout',
+        onSelect: run('page-layout:breaks:insert'),
+      },
+      { id: 'p-gridlines', tip: 'VG', scope: 'Page Layout', onSelect: run('toggle-gridlines') },
+      { id: 'p-headings', tip: 'VH', scope: 'Page Layout', onSelect: run('toggle-headings') },
+      { id: 'p-setup', tip: 'SP', scope: 'Page Layout', onSelect: openPageSetupLauncher },
+      // Level 1: Formulas
+      { id: 'm-fn', tip: 'F', scope: 'Formulas', onSelect: run('insert-function-open') },
+      { id: 'm-sum', tip: 'U', scope: 'Formulas', onSelect: run('autofn:SUM') },
+      { id: 'm-names', tip: 'N', scope: 'Formulas', onSelect: run('name-manager-open') },
+      { id: 'm-show-formulas', tip: 'H', scope: 'Formulas', onSelect: run('toggle-show-formulas') },
+      { id: 'm-err', tip: 'K', scope: 'Formulas', onSelect: run('error-checking') },
+      { id: 'm-watch', tip: 'W', scope: 'Formulas', onSelect: run('watch-window') },
+      { id: 'm-calc', tip: 'J', scope: 'Formulas', onSelect: run('calculate-now') },
+      // Level 1: Data
+      { id: 'a-sort-asc', tip: 'SA', scope: 'Data', onSelect: run('sort:asc') },
+      { id: 'a-sort-desc', tip: 'SD', scope: 'Data', onSelect: run('sort:desc') },
+      { id: 'a-sort-custom', tip: 'SS', scope: 'Data', onSelect: run('sort-custom-open') },
+      { id: 'a-filter', tip: 'T', scope: 'Data', onSelect: run('filter-toggle') },
+      { id: 'a-filter-clear', tip: 'C', scope: 'Data', onSelect: run('filter-clear') },
+      { id: 'a-dedupe', tip: 'M', scope: 'Data', onSelect: run('remove-duplicates-open') },
+      { id: 'a-flash', tip: 'FF', scope: 'Data', onSelect: run('flash-fill') },
+      { id: 'a-subtotal', tip: 'B', scope: 'Data', onSelect: run('subtotal-open') },
+      // Level 1: Review
+      { id: 'r-spell', tip: 'S', scope: 'Review', onSelect: run('spellcheck-run') },
+      { id: 'r-note', tip: 'C', scope: 'Review', onSelect: run('note-open') },
+      { id: 'r-protect', tip: 'PS', scope: 'Review', onSelect: run('sheet-protect') },
+      { id: 'r-wb-protect', tip: 'PW', scope: 'Review', onSelect: run('workbook-protect') },
+      // Level 1: View
+      { id: 'w-normal', tip: 'L', scope: 'View', onSelect: run('view-normal') },
+      { id: 'w-page-layout', tip: 'P', scope: 'View', onSelect: run('view-page-layout') },
+      { id: 'w-breaks', tip: 'I', scope: 'View', onSelect: run('view-page-break-preview') },
+      { id: 'w-gridlines', tip: 'VG', scope: 'View', onSelect: run('toggle-gridlines') },
+      { id: 'w-formula-bar', tip: 'VF', scope: 'View', onSelect: run('toggle-formula-bar') },
+      { id: 'w-headings', tip: 'VH', scope: 'View', onSelect: run('toggle-headings') },
+      { id: 'w-zoom-100', tip: 'J', scope: 'View', onSelect: run('zoom:100') },
+      { id: 'w-freeze', tip: 'F', scope: 'View', onSelect: run('freeze-panes') },
+      { id: 'w-split', tip: 'S', scope: 'View', onSelect: run('toggle-split') },
+    ]
+  }, [canSave, canUndo, canRedo, onSave, onUndo, onRedo, collapse, openPageSetupLauncher])
+
+  const keyTips = useKeyTips({
+    enabled: !IS_MAC && !openingWorkbook,
+    items: keyTipItems,
+    activeScope: activeTab,
+  })
+
+  // Office-style F6 / Shift+F6 landmark pane cycling across workspace zones.
+  const paneCycleZones = useMemo<readonly PaneCycleZone[]>(
+    () => [
+      { id: 'ribbon', selector: '.ribbon-shell' },
+      { id: 'formula-bar', selector: '[data-u-comp="formula-bar"]' },
+      {
+        id: 'grid-canvas',
+        selector: '#univer-container canvas',
+        focus: (el) => {
+          if (el.tabIndex < 0) el.tabIndex = 0
+          el.focus()
+        },
+      },
+      {
+        id: 'right-panel',
+        selector:
+          '.pivot-fields-pane, .chart-format-pane, .threaded-comments-pane, .note-pictures-pane, .watch-window-panel, .external-links-panel',
+      },
+      {
+        id: 'sheet-bar',
+        getElement: () =>
+          document.querySelector<HTMLElement>('#univer-container footer') ??
+          document.querySelector<HTMLElement>('#univer-container [data-u-comp="slide-tab-bar"]'),
+      },
+      { id: 'status-bar', selector: '.status-bar' },
+    ],
+    [],
+  )
+  usePaneCycle({ zones: paneCycleZones, enabled: !openingWorkbook })
+
+  // Customizable Quick Access Toolbar commands (persisted per app via useQatPrefs).
+  const qatCommands: readonly QatCommand[] = [
+    {
+      id: 'save',
+      label: t('appSaveTitle'),
+      icon: <SaveIcon />,
+      shortcut: platformShortcuts('⌘S'),
+      disabled: !canSave,
+      keyTip: '1',
+      onClick: onSave,
+    },
+    {
+      id: 'save-as',
+      label: saveAsTitle,
+      shortcut: platformShortcuts('⇧⌘S'),
+      disabled: !canSaveAs,
+      onClick: onSaveAs,
+      icon: <SaveAsIcon />,
+    },
+    {
+      id: 'print',
+      label: t('appFilePrint'),
+      icon: <ToolSymbol symbol="🖨" />,
+      shortcut: platformShortcuts('⌘P'),
+      disabled: !onPrint,
+      onClick: () => onPrint?.(),
+    },
+    {
+      id: 'open',
+      label: t('appFileOpen'),
+      icon: <ToolSymbol symbol="📂" />,
+      shortcut: platformShortcuts('⌘O'),
+      onClick: onOpenWorkbook,
+    },
+    {
+      id: 'export-pdf',
+      label: t('appExportPdfTitle'),
+      icon: <ToolSymbol symbol="🗎" />,
+      disabled: !onExportPdf,
+      onClick: () => onExportPdf?.(),
+    },
+    {
+      id: 'sort-asc',
+      label: t('appSortAToZ'),
+      icon: <ToolSymbol symbol="⇅" />,
+      onClick: () => dispatchCommand('sort:asc'),
+    },
+    {
+      id: 'sort-desc',
+      label: t('appSortZToA'),
+      icon: <ToolSymbol symbol="⇅" />,
+      onClick: () => dispatchCommand('sort:desc'),
+    },
+    {
+      id: 'filter',
+      label: t('appFilter'),
+      icon: <ToolSymbol symbol="▥" />,
+      onClick: () => dispatchCommand('filter-toggle'),
+    },
+    {
+      id: 'format-cells',
+      label: t('appFormatCells'),
+      icon: <ToolSymbol symbol="🎨" />,
+      shortcut: platformShortcuts('⌘1'),
+      onClick: () => openFormatCellsAt('Number'),
+    },
+  ]
+
+  // Global Alt+Q command search registry across Sheets ribbon actions.
+  const searchCommandsList: readonly CommandSearchItem[] = [
+    {
+      id: 'save',
+      label: t('appFileSave'),
+      category: t('appTabFile'),
+      shortcut: platformShortcuts('⌘S'),
+      disabled: !canSave,
+      keywords: ['save', 'workbook'],
+      run: onSave,
+    },
+    {
+      id: 'save-as',
+      label: t('appSaveAs'),
+      category: t('appTabFile'),
+      shortcut: platformShortcuts('⇧⌘S'),
+      disabled: !canSaveAs,
+      keywords: ['save as', 'copy', 'export'],
+      run: onSaveAs,
+    },
+    {
+      id: 'print',
+      label: t('appFilePrint'),
+      category: t('appTabFile'),
+      shortcut: platformShortcuts('⌘P'),
+      disabled: !onPrint,
+      keywords: ['print', 'preview', 'page setup'],
+      run: () => onPrint?.(),
+    },
+    {
+      id: 'export-pdf',
+      label: t('appExportPdfTitle'),
+      category: t('appTabFile'),
+      disabled: !onExportPdf,
+      keywords: ['pdf', 'export'],
+      run: () => onExportPdf?.(),
+    },
+    {
+      id: 'export-csv',
+      label: t('appFileExportCsv'),
+      category: t('appTabFile'),
+      disabled: !onExportCsv,
+      keywords: ['csv', 'export'],
+      run: () => onExportCsv?.(),
+    },
+    {
+      id: 'undo',
+      label: t('appUndo'),
+      category: t('appTabHome'),
+      shortcut: platformShortcuts('⌘Z'),
+      disabled: !canUndo,
+      keywords: ['undo'],
+      run: () => onUndo(1),
+    },
+    {
+      id: 'redo',
+      label: t('appRedo'),
+      category: t('appTabHome'),
+      shortcut: platformShortcuts('⇧⌘Z'),
+      disabled: !canRedo,
+      keywords: ['redo'],
+      run: () => onRedo(1),
+    },
+    {
+      id: 'bold',
+      label: t('appBold'),
+      category: t('appGroupFont'),
+      shortcut: platformShortcuts('⌘B'),
+      keywords: ['bold', 'font', 'strong'],
+      run: () => dispatchCommand('bold'),
+    },
+    {
+      id: 'italic',
+      label: t('appItalic'),
+      category: t('appGroupFont'),
+      shortcut: platformShortcuts('⌘I'),
+      keywords: ['italic', 'font'],
+      run: () => dispatchCommand('italic'),
+    },
+    {
+      id: 'underline',
+      label: t('appUnderline'),
+      category: t('appGroupFont'),
+      shortcut: platformShortcuts('⌘U'),
+      keywords: ['underline', 'font'],
+      run: () => dispatchCommand('underline'),
+    },
+    {
+      id: 'strikethrough',
+      label: t('appStrikethrough'),
+      category: t('appGroupFont'),
+      keywords: ['strike', 'strikethrough'],
+      run: () => dispatchCommand('strike'),
+    },
+    {
+      id: 'format-painter',
+      label: t('appFormatPainter'),
+      category: t('appGroupClipboard'),
+      keywords: ['format painter', 'brush', 'copy format'],
+      run: () => dispatchCommand('format-painter'),
+    },
+    {
+      id: 'paste-special',
+      label: t('appPasteSpecial'),
+      category: t('appGroupClipboard'),
+      shortcut: platformShortcuts('⌥⌘V'),
+      keywords: ['paste special', 'values', 'transpose', 'formulas'],
+      run: () => dispatchCommand(PASTE_SPECIAL_OPEN_SHELL_COMMAND),
+    },
+    {
+      id: 'border-all',
+      label: t('appBorderAll'),
+      category: t('appGroupFont'),
+      keywords: ['border', 'grid', 'all borders'],
+      run: () => dispatchCommand('border:all:#000000'),
+    },
+    {
+      id: 'border-outer',
+      label: t('appBorderOuter'),
+      category: t('appGroupFont'),
+      keywords: ['border', 'outside'],
+      run: () => dispatchCommand('border:outer:#000000'),
+    },
+    {
+      id: 'align-left',
+      label: t('appAlignLeft'),
+      category: t('appGroupAlignment'),
+      keywords: ['align', 'left'],
+      run: () => dispatchCommand('align:left'),
+    },
+    {
+      id: 'align-center',
+      label: t('appAlignCenter'),
+      category: t('appGroupAlignment'),
+      keywords: ['align', 'center'],
+      run: () => dispatchCommand('align:center'),
+    },
+    {
+      id: 'align-right',
+      label: t('appAlignRight'),
+      category: t('appGroupAlignment'),
+      keywords: ['align', 'right'],
+      run: () => dispatchCommand('align:right'),
+    },
+    {
+      id: 'wrap-text',
+      label: t('dlgFcWrapText'),
+      category: t('appGroupAlignment'),
+      keywords: ['wrap', 'text'],
+      run: () => dispatchCommand('wrap'),
+    },
+    {
+      id: 'merge-center',
+      label: t('appMergeCenter'),
+      category: t('appGroupAlignment'),
+      keywords: ['merge', 'center', 'cells'],
+      run: () => dispatchCommand('merge:center'),
+    },
+    {
+      id: 'format-cells',
+      label: t('appFormatCells'),
+      category: t('appGroupCells'),
+      shortcut: platformShortcuts('⌘1'),
+      keywords: ['format cells', 'number', 'alignment', 'font', 'border', 'fill', 'protection'],
+      run: () => openFormatCellsAt('Number'),
+    },
+    {
+      id: 'currency',
+      label: t('appCurrency'),
+      category: t('appGroupNumber'),
+      keywords: ['currency', 'money', 'accounting'],
+      run: () => dispatchCommand(`format:${ribbonAccountingStyle()}`),
+    },
+    {
+      id: 'percent',
+      label: t('appPercentTitle'),
+      category: t('appGroupNumber'),
+      keywords: ['percent', '%'],
+      run: () => dispatchCommand(`format:${PERCENT_STYLE}`),
+    },
+    {
+      id: 'comma',
+      label: t('appThousands'),
+      category: t('appGroupNumber'),
+      keywords: ['comma', 'thousands', 'number'],
+      run: () => dispatchCommand(`format:${COMMA_STYLE}`),
+    },
+    {
+      id: 'cf-open',
+      label: t('appConditionalFormatting'),
+      category: t('appGroupStyles'),
+      keywords: ['conditional formatting', 'rules', 'highlight'],
+      run: () => dispatchCommand('cf-open'),
+    },
+    {
+      id: 'format-as-table',
+      label: t('appFormatAsTable'),
+      category: t('appGroupStyles'),
+      shortcut: platformShortcuts('⌘T'),
+      keywords: ['table', 'format as table'],
+      run: () => dispatchCommand('format-as-table'),
+    },
+    {
+      id: 'autosum',
+      label: t('appAutoSum'),
+      category: t('appGroupEditing'),
+      keywords: ['sum', 'autosum', 'formula'],
+      run: () => dispatchCommand('autofn:SUM'),
+    },
+    {
+      id: 'flash-fill',
+      label: t('appFlashFill'),
+      category: t('appTabData'),
+      shortcut: platformShortcuts('⌘E'),
+      keywords: ['flash fill', 'pattern', 'fill'],
+      run: () => dispatchCommand('flash-fill'),
+    },
+    {
+      id: 'sort-asc',
+      label: t('appSortAToZ'),
+      category: t('appTabData'),
+      keywords: ['sort', 'ascending', 'a to z'],
+      run: () => dispatchCommand('sort:asc'),
+    },
+    {
+      id: 'sort-desc',
+      label: t('appSortZToA'),
+      category: t('appTabData'),
+      keywords: ['sort', 'descending', 'z to a'],
+      run: () => dispatchCommand('sort:desc'),
+    },
+    {
+      id: 'custom-sort',
+      label: t('appCustomSort'),
+      category: t('appTabData'),
+      keywords: ['custom sort', 'multi level', 'sort by color'],
+      run: () => dispatchCommand('sort-custom-open'),
+    },
+    {
+      id: 'filter',
+      label: t('appFilter'),
+      category: t('appTabData'),
+      keywords: ['filter', 'autofilter'],
+      run: () => dispatchCommand('filter-toggle'),
+    },
+    {
+      id: 'remove-duplicates',
+      label: t('appRemoveDuplicates'),
+      category: t('appTabData'),
+      keywords: ['duplicates', 'dedupe'],
+      run: () => dispatchCommand('remove-duplicates-open'),
+    },
+    {
+      id: 'find',
+      label: t('appFind'),
+      category: t('appGroupEditing'),
+      shortcut: platformShortcuts('⌘F'),
+      keywords: ['find', 'search'],
+      run: () => dispatchCommand('find'),
+    },
+    {
+      id: 'replace',
+      label: t('appReplace'),
+      category: t('appGroupEditing'),
+      shortcut: platformShortcuts('⌘H'),
+      keywords: ['replace', 'find and replace'],
+      run: () => dispatchCommand('replace'),
+    },
+    {
+      id: 'goto',
+      label: t('appGoTo'),
+      category: t('appGroupEditing'),
+      shortcut: platformShortcuts('⌘G'),
+      keywords: ['go to', 'special', 'blanks', 'formulas', 'constants'],
+      run: () => setShowGoTo(true),
+    },
+    {
+      id: 'pivot',
+      label: t('appPivotTable'),
+      category: t('appTabInsert'),
+      keywords: ['pivot', 'pivottable', 'summarize'],
+      run: () => dispatchCommand('pivot-open'),
+    },
+    {
+      id: 'chart',
+      label: t('appRecommendedCharts'),
+      category: t('appTabInsert'),
+      keywords: ['chart', 'graph', 'plot'],
+      run: () => dispatchCommand('recommended-charts-open'),
+    },
+    {
+      id: 'insert-function',
+      label: t('appInsertFunction'),
+      category: t('appTabFormulas'),
+      keywords: ['function', 'formula', 'fx'],
+      run: () => dispatchCommand('insert-function-open'),
+    },
+    {
+      id: 'name-manager',
+      label: t('appNameManager'),
+      category: t('appTabFormulas'),
+      keywords: ['name manager', 'defined names'],
+      run: () => dispatchCommand('name-manager-open'),
+    },
+    {
+      id: 'show-formulas',
+      label: t('appShowFormulas'),
+      category: t('appTabFormulas'),
+      keywords: ['show formulas', 'audit'],
+      run: () => dispatchCommand('toggle-show-formulas'),
+    },
+    {
+      id: 'header-footer',
+      label: t('appHeaderFooter'),
+      category: t('appTabInsert'),
+      keywords: ['header', 'footer', 'page setup'],
+      run: () => dispatchCommand('header-footer-open'),
+    },
+    {
+      id: 'freeze-panes',
+      label: t('appFreezePanes'),
+      category: t('appTabView'),
+      keywords: ['freeze', 'panes', 'top row'],
+      run: () => dispatchCommand('freeze-panes'),
+    },
+    {
+      id: 'split',
+      label: t('appSplit'),
+      category: t('appTabView'),
+      keywords: ['split', 'panes'],
+      run: () => dispatchCommand('toggle-split'),
+    },
+    {
+      id: 'page-layout-view',
+      label: t('appPageLayoutViewTitle'),
+      category: t('appTabView'),
+      keywords: ['page layout', 'view', 'print preview'],
+      run: () => dispatchCommand('view-page-layout'),
+    },
+    {
+      id: 'page-break-preview',
+      label: t('appPageBreakPreviewTip'),
+      category: t('appTabView'),
+      keywords: ['page break', 'preview', 'view'],
+      run: () => dispatchCommand('view-page-break-preview'),
+    },
+    {
+      id: 'protect-sheet',
+      label: t('appProtectSheet'),
+      category: t('appTabReview'),
+      keywords: ['protect', 'lock', 'sheet'],
+      run: () => dispatchCommand('sheet-protect'),
+    },
+    {
+      id: 'spelling',
+      label: t('appSpellTitle'),
+      category: t('appTabReview'),
+      shortcut: 'F7',
+      keywords: ['spelling', 'spell check', 'proofing'],
+      run: () => dispatchCommand('spellcheck-run'),
+    },
+  ]
+
+  // Floating Mini Toolbar mounted above Univer's cell context menu on right-click.
+  const runMiniCommand = (command: string): void => {
+    dispatchCommand(command)
+    dismissMiniToolbar()
+  }
+  const miniAlignEcho = alignmentEcho(selectionFormat)
+  const miniToolbarRows: ReadonlyArray<readonly MiniToolbarAction[]> = [
+    [
+      {
+        id: 'mini-bold',
+        label: t('appBold'),
+        shortcut: platformShortcuts('⌘B'),
+        icon: <b>B</b>,
+        active: Boolean(selectionFormat?.bold),
+        onClick: () => runMiniCommand('bold'),
+      },
+      {
+        id: 'mini-italic',
+        label: t('appItalic'),
+        shortcut: platformShortcuts('⌘I'),
+        icon: <em>I</em>,
+        active: Boolean(selectionFormat?.italic),
+        onClick: () => runMiniCommand('italic'),
+      },
+      {
+        id: 'mini-underline',
+        label: t('appUnderline'),
+        shortcut: platformShortcuts('⌘U'),
+        icon: <u>U</u>,
+        active: Boolean(selectionFormat?.underline),
+        onClick: () => runMiniCommand('underline'),
+      },
+      { kind: 'separator', id: 'mini-sep-1' },
+      {
+        kind: 'dropdown',
+        id: 'mini-borders',
+        label: t('appBorders'),
+        icon: <ToolSymbol symbol="⊡" />,
+        expanded: miniPopover === 'borders',
+        onClick: () => setMiniPopover((prev) => (prev === 'borders' ? null : 'borders')),
+        renderPopover: () => (
+          <div className="menu-select-drop" role="listbox" aria-label={t('appBorders')}>
+            {(
+              [
+                ['all', 'appBorderAll', <BorderAllIcon key="all" />],
+                ['outer', 'appBorderOuter', <BorderOuterIcon key="outer" />],
+                ['thick-outer', 'appBorderThickOuter', <BorderThickOuterIcon key="thick" />],
+                ['top', 'appBorderTop', <BorderTopIcon key="top" />],
+                ['bottom', 'appBorderBottom', <BorderBottomIcon key="bottom" />],
+                ['left', 'appBorderLeft', <BorderLeftIcon key="left" />],
+                ['right', 'appBorderRight', <BorderRightIcon key="right" />],
+                ['none', 'appBorderNone', <BorderNoneIcon key="none" />],
+              ] as const
+            ).map(([edge, labelKey, icon]) => (
+              <button
+                key={edge}
+                type="button"
+                role="option"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => runMiniCommand(`border:${edge}:#000000`)}
+              >
+                <span className="menu-option-icon">{icon}</span>
+                {t(labelKey)}
+              </button>
+            ))}
+          </div>
+        ),
+      },
+      {
+        kind: 'color',
+        id: 'mini-fill',
+        label: t('appFillColor'),
+        icon: <ToolSymbol symbol="◧" />,
+        swatchColor: selectionFormat?.fillColor ?? miniFillColor,
+        expanded: miniPopover === 'fill',
+        onClick: () => setMiniPopover((prev) => (prev === 'fill' ? null : 'fill')),
+        renderPopover: () => (
+          <div className="sheets-color-pop">
+            <ColorPicker
+              value={selectionFormat?.fillColor ?? miniFillColor}
+              strings={{
+                auto: t('dlgFcNoFill'),
+                themeColors: t('appThemeColors'),
+                standardColors: t('appStandardColors'),
+                moreColors: t('appMoreColors'),
+              }}
+              onPick={(hex) => {
+                if (hex) setMiniFillColor(hex)
+                runMiniCommand(hex ? `fill:${hex}` : 'fill:none')
+              }}
+            />
+          </div>
+        ),
+      },
+      {
+        kind: 'color',
+        id: 'mini-font-color',
+        label: t('appFontColor'),
+        text: 'A',
+        swatchColor: selectionFormat?.fontColor ?? miniFontColor,
+        expanded: miniPopover === 'font',
+        onClick: () => setMiniPopover((prev) => (prev === 'font' ? null : 'font')),
+        renderPopover: () => (
+          <div className="sheets-color-pop">
+            <ColorPicker
+              value={selectionFormat?.fontColor ?? miniFontColor}
+              strings={{
+                auto: t('appAutomaticColor'),
+                themeColors: t('appThemeColors'),
+                standardColors: t('appStandardColors'),
+                moreColors: t('appMoreColors'),
+              }}
+              onPick={(hex) => {
+                setMiniFontColor(hex ?? '#000000')
+                runMiniCommand(hex ? `font-color:${hex}` : 'font-color:auto')
+              }}
+            />
+          </div>
+        ),
+      },
+      { kind: 'separator', id: 'mini-sep-2' },
+      {
+        id: 'mini-format-painter',
+        label: t('appFormatPainter'),
+        icon: <ToolSymbol symbol="🖌" />,
+        active: formatPainterActive,
+        onClick: () => runMiniCommand('format-painter'),
+      },
+    ],
+    [
+      {
+        id: 'mini-align-left',
+        label: t('appAlignLeft'),
+        icon: <ToolSymbol symbol="≡" />,
+        active: miniAlignEcho.horizontal === 'left',
+        onClick: () => runMiniCommand('align:left'),
+      },
+      {
+        id: 'mini-align-center',
+        label: t('appAlignCenter'),
+        icon: <ToolSymbol symbol="≣" />,
+        active: miniAlignEcho.horizontal === 'center',
+        onClick: () => runMiniCommand('align:center'),
+      },
+      {
+        id: 'mini-align-right',
+        label: t('appAlignRight'),
+        icon: <ToolSymbol symbol="☰" />,
+        active: miniAlignEcho.horizontal === 'right',
+        onClick: () => runMiniCommand('align:right'),
+      },
+      { kind: 'separator', id: 'mini-sep-3' },
+      {
+        id: 'mini-currency',
+        label: t('appCurrency'),
+        text: regionalCurrency().symbol,
+        onClick: () => runMiniCommand(`format:${ribbonAccountingStyle()}`),
+      },
+      {
+        id: 'mini-percent',
+        label: t('appPercentTitle'),
+        text: '%',
+        onClick: () => runMiniCommand(`format:${PERCENT_STYLE}`),
+      },
+      {
+        id: 'mini-comma',
+        label: t('appThousands'),
+        text: ',',
+        onClick: () => runMiniCommand(`format:${COMMA_STYLE}`),
+      },
+      {
+        id: 'mini-dec-inc',
+        label: t('appIncreaseDecimal'),
+        text: '.0+',
+        onClick: () => runMiniCommand('decimal-inc'),
+      },
+      {
+        id: 'mini-dec-dec',
+        label: t('appDecreaseDecimal'),
+        text: '.0−',
+        onClick: () => runMiniCommand('decimal-dec'),
+      },
+    ],
+  ]
+
   return (
     <main
       className="app-shell copilot-collapsed copilot-off"
       inert={openingWorkbook}
       aria-busy={openingWorkbook}
     >
-      <header className={`excel-header ${collapse.rootClass}`} ref={collapse.rootRef}>
+      <header className={`excel-header ribbon-shell ${collapse.rootClass}`} ref={collapse.rootRef}>
         <nav
           className={`ribbon-tabs ${IN_TAB ? '' : IS_MAC ? 'ribbon-tabs-mac' : 'ribbon-tabs-win'}`}
           aria-label={t('appScopeWorkbook')}
@@ -840,11 +1733,17 @@ export function ExcelShell({
               <button
                 type="button"
                 className={`ribbon-tab-file ${fileMenuOpen ? 'open' : ''}`}
+                style={{ position: 'relative' }}
                 aria-haspopup="menu"
                 aria-expanded={fileMenuOpen}
                 onClick={() => setFileMenuOpen((v) => !v)}
               >
                 {t('appTabFile')}
+                <KeyTipBadge
+                  tip="F"
+                  visible={keyTips.isTipVisible('root', 'F')}
+                  prefix={keyTips.prefix}
+                />
               </button>
               {fileMenuOpen && (
                 <div className="file-menu" role="menu">
@@ -924,46 +1823,26 @@ export function ExcelShell({
               )}
             </div>
           )}
-          <button
-            type="button"
-            className="qa-btn"
-            data-tip={t('appSaveTitle')}
-            aria-label={t('appSaveTitle')}
-            disabled={!canSave}
-            onClick={onSave}
-          >
-            <SaveIcon />
-          </button>
-          <button
-            type="button"
-            className="qa-btn"
-            data-tip={saveAsTitle}
-            aria-label={saveAsTitle}
-            disabled={!canSaveAs}
-            onClick={onSaveAs}
-          >
-            <SaveAsIcon />
-          </button>
-          <button
-            type="button"
-            className="qa-btn"
-            data-tip={t('appUndo')}
-            aria-label={t('appUndo')}
-            disabled={!canUndo}
-            onClick={() => onUndo()}
-          >
-            <UndoIcon />
-          </button>
-          <button
-            type="button"
-            className="qa-btn"
-            data-tip={t('appRedo')}
-            aria-label={t('appRedo')}
-            disabled={!canRedo}
-            onClick={onRedo}
-          >
-            <RedoIcon />
-          </button>
+          <QatBar
+            commands={qatCommands}
+            pinnedIds={qatPrefs.pinnedIds}
+            onTogglePin={qatPrefs.togglePinned}
+            onResetPins={qatPrefs.reset}
+            undoStack={undoStack ?? []}
+            redoStack={redoStack ?? []}
+            canUndo={canUndo}
+            canRedo={canRedo}
+            onUndo={(steps) => onUndo(steps)}
+            onRedo={(steps) => onRedo(steps)}
+            undoKeyTip="2"
+            redoKeyTip="3"
+            showKeyTips={keyTips.active && keyTips.level === 0}
+            keyTipPrefix={keyTips.prefix}
+            labels={{
+              undo: t('appUndo'),
+              redo: t('appRedo'),
+            }}
+          />
           <label
             className={`autosave-toggle ${autoSave ? 'on' : ''}`}
             data-tip={t('appAutoSaveTip')}
@@ -977,20 +1856,32 @@ export function ExcelShell({
             />
           </label>
           <span className="qa-sep" aria-hidden="true" />
-          {visibleTabs.map((tab) => (
-            <button
-              className={`${collapse.tabClass(tab === activeTab)} ${CONTEXTUAL_TABS.includes(tab) ? 'contextual' : ''}`}
-              data-tip={collapse.tabTip(tab === activeTab)}
-              key={tab}
-              onClick={() => {
-                collapse.onTabPress(tab === activeTab)
-                setActiveTab(tab)
-              }}
-            >
-              {t(TAB_LABEL[tab])}
-            </button>
-          ))}
+          {visibleTabs.map((tab) => {
+            const tabTip = TAB_KEYTIP[tab]
+            return (
+              <button
+                className={`${collapse.tabClass(tab === activeTab)} ${CONTEXTUAL_TABS.includes(tab) ? 'contextual' : ''}`}
+                data-tip={collapse.tabTip(tab === activeTab)}
+                key={tab}
+                onClick={() => collapse.onTabClick(tab, activeTab, setActiveTab)}
+              >
+                {t(TAB_LABEL[tab])}
+                {tabTip ? (
+                  <KeyTipBadge
+                    tip={tabTip}
+                    visible={keyTips.isTipVisible('root', tabTip)}
+                    prefix={keyTips.prefix}
+                  />
+                ) : null}
+              </button>
+            )
+          })}
           <span className="ribbon-tabs-spacer" />
+          <CommandSearchBox
+            commands={searchCommandsList}
+            recentIds={recentCommandIds}
+            onExecute={recordRecentCommand}
+          />
           <span className="workbook-status" role="status" aria-live="polite">
             {statusMessage}
           </span>
@@ -998,6 +1889,9 @@ export function ExcelShell({
 
         <Ribbon
           activeTab={activeTab}
+          keyTips={keyTips}
+          onOpenFormatCells={openFormatCellsAt}
+          onOpenPageSetup={openPageSetupLauncher}
           selectionFormat={selectionFormat}
           formatPainterActive={formatPainterActive}
           sheetProtected={onGetSheetProtection()?.protected ?? null}
@@ -1193,12 +2087,20 @@ export function ExcelShell({
           )}
         </div>
       </div>
-      {showFormatCells && (
+      <MiniToolbar
+        open={miniToolbarAnchor !== null}
+        anchorRect={miniToolbarAnchor}
+        rows={miniToolbarRows}
+        onDismiss={dismissMiniToolbar}
+        align="start"
+        gap={10}
+      />
+      {formatCellsTab !== null && (
         <FormatCellsDialog
           selectionFormat={selectionFormat}
           anchorValue={onGetAnchorValue()}
           onCommand={onCommand}
-          onClose={() => setShowFormatCells(false)}
+          onClose={() => setFormatCellsTab(null)}
         />
       )}
       {axisSizeTarget && (
@@ -1229,13 +2131,18 @@ export function ExcelShell({
           onClose={() => setChartTextTarget(null)}
         />
       )}
-      {showSortDialog && (
-        <SortDialog
-          columns={onGetSortColumns()}
-          onCommand={onCommand}
-          onClose={() => setShowSortDialog(false)}
-        />
-      )}
+      {showSortDialog &&
+        (() => {
+          const sortCtx = onGetCustomSortContext()
+          return (
+            <CustomSortDialog
+              columns={sortCtx.columns}
+              rows={sortCtx.rows}
+              onApply={onApplyCustomSort}
+              onClose={() => setShowSortDialog(false)}
+            />
+          )
+        })()}
       {showDedupeDialog && (
         <RemoveDuplicatesDialog onCommand={onCommand} onClose={() => setShowDedupeDialog(false)} />
       )}
@@ -1388,6 +2295,7 @@ export function ExcelShell({
         <GoToDialog
           names={onListDefinedNames()}
           onGo={onGoToReference}
+          onGoToSpecial={onGoToSpecial}
           onClose={() => setShowGoTo(false)}
         />
       )}
@@ -1449,101 +2357,6 @@ export function ExcelShell({
         onProtectSheet={() => dispatchCommand('sheet-protect')}
       />
     </main>
-  )
-}
-
-const NO_SORT_LEVEL = -1
-
-function SortDialog({
-  columns,
-  onCommand,
-  onClose,
-}: {
-  readonly columns: { label: string; colIndex: number }[]
-  readonly onCommand: (command: string) => void
-  readonly onClose: () => void
-}): React.JSX.Element {
-  const { t } = useI18n()
-  const [hasHeader, setHasHeader] = useState(true)
-  const first = columns[0]?.colIndex ?? NO_SORT_LEVEL
-  const [levels, setLevels] = useState<{ colIndex: number; order: 'a' | 'd' }[]>([
-    { colIndex: first, order: 'a' },
-    { colIndex: NO_SORT_LEVEL, order: 'a' },
-    { colIndex: NO_SORT_LEVEL, order: 'a' },
-  ])
-  const apply = (): void => {
-    const rules = levels
-      .filter((level) => level.colIndex !== NO_SORT_LEVEL)
-      .map((level) => `${level.colIndex}${level.order}`)
-    if (rules.length > 0) onCommand(`sort-custom:${hasHeader ? 1 : 0}:${rules.join(',')}`)
-    onClose()
-  }
-  const setLevel = (
-    index: number,
-    patch: Partial<{ colIndex: number; order: 'a' | 'd' }>,
-  ): void => {
-    setLevels((previous) =>
-      previous.map((level, at) => (at === index ? { ...level, ...patch } : level)),
-    )
-  }
-  const modal = useModalDialog(onClose)
-  return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div
-        className="format-cells-dialog sort-dialog"
-        role="dialog"
-        {...modal}
-        aria-label={t('appCustomSort')}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header>{t('appSort')}</header>
-        <div className="dialog-body">
-          <label className="sort-header-check">
-            <input
-              type="checkbox"
-              checked={hasHeader}
-              onChange={(event) => setHasHeader(event.target.checked)}
-            />
-            {t('appMyDataHasHeaders')}
-          </label>
-          {levels.map((level, index) => (
-            <div className="sort-level" key={index}>
-              <span>{t(index === 0 ? 'appSortBy' : 'appThenBy')}</span>
-              <Dropdown
-                ariaLabel={t(index === 0 ? 'appSortBy' : 'appThenBy')}
-                value={String(level.colIndex)}
-                options={[
-                  ...(index > 0 ? [{ value: String(NO_SORT_LEVEL), label: t('appSortNone') }] : []),
-                  ...columns.map((column) => ({
-                    value: String(column.colIndex),
-                    label: column.label,
-                  })),
-                ]}
-                onPick={(v) => setLevel(index, { colIndex: Number(v) })}
-              />
-              <Dropdown
-                value={level.order}
-                options={[
-                  { value: 'a', label: t('appSortAsc') },
-                  { value: 'd', label: t('appSortDesc') },
-                ]}
-                onPick={(v) => setLevel(index, { order: v })}
-              />
-            </div>
-          ))}
-        </div>
-        <footer className="dialog-actions">
-          <button onClick={onClose}>{t('appCancel')}</button>
-          <button
-            className="primary"
-            disabled={levels.every((level) => level.colIndex === NO_SORT_LEVEL)}
-            onClick={apply}
-          >
-            {t('appOk')}
-          </button>
-        </footer>
-      </div>
-    </div>
   )
 }
 
@@ -1983,6 +2796,9 @@ function LinkDialog({
 
 function Ribbon({
   activeTab,
+  keyTips,
+  onOpenFormatCells,
+  onOpenPageSetup,
   selectionFormat,
   formatPainterActive,
   sheetProtected,
@@ -2009,6 +2825,9 @@ function Ribbon({
   onIsSelectionInPivot,
 }: {
   readonly activeTab: RibbonTab
+  readonly keyTips: UseKeyTipsResult
+  readonly onOpenFormatCells: (tab: FormatCellsInitialTab) => void
+  readonly onOpenPageSetup: () => void
   readonly selectionFormat: SelectionFormat | null
   readonly formatPainterActive: boolean
   readonly sheetProtected: boolean | null
@@ -2781,7 +3600,12 @@ function Ribbon({
             </span>
           </div>
         </RibbonGroup>
-        <RibbonGroup id="appGroupPageSetup" label={t('appGroupPageSetup')}>
+        <RibbonGroup
+          id="appGroupPageSetup"
+          label={t('appGroupPageSetup')}
+          onLauncher={onOpenPageSetup}
+          launcherTip={t('appGroupPageSetup')}
+        >
           {largeMenu(
             t('appMargins'),
             '⿴',
@@ -3561,10 +4385,16 @@ function Ribbon({
             <button
               type="button"
               className="split-large-main"
+              style={{ position: 'relative' }}
               aria-label={t('appPaste')}
               onClick={() => onCommand('paste')}
             >
               <ToolSymbol symbol="📋" />
+              <KeyTipBadge
+                tip="V"
+                visible={keyTips.isTipVisible('Home', 'V')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <span className="split-large-caret" data-tip={t('appPasteSpecialTitle')}>
               <CaretIcon />
@@ -3589,22 +4419,35 @@ function Ribbon({
         </div>
         <div className="tool-stack labeled">
           <button
+            style={{ position: 'relative' }}
             data-tip={t('appCutTitle')}
             aria-label={t('appCutTitle')}
             onClick={() => onCommand('cut')}
           >
             <ToolSymbol symbol="✂" />
             {t('appVisualCut')}
+            <KeyTipBadge
+              tip="X"
+              visible={keyTips.isTipVisible('Home', 'X')}
+              prefix={keyTips.prefix}
+            />
           </button>
           <button
+            style={{ position: 'relative' }}
             data-tip={t('appCopyTitle')}
             aria-label={t('appCopyTitle')}
             onClick={() => onCommand('copy')}
           >
             <ToolSymbol symbol="⧉" />
             {t('appVisualCopy')}
+            <KeyTipBadge
+              tip="C"
+              visible={keyTips.isTipVisible('Home', 'C')}
+              prefix={keyTips.prefix}
+            />
           </button>
           <button
+            style={{ position: 'relative' }}
             data-tip={t('appFormatPainterTip')}
             aria-label={t('appFormatPainter')}
             aria-pressed={formatPainterActive}
@@ -3616,10 +4459,21 @@ function Ribbon({
             <ToolSymbol symbol="🖌" />
             {/* Excel for Mac's short label; the tip keeps the full name */}
             {t('appFormatMenu')}
+            <KeyTipBadge
+              tip="FP"
+              visible={keyTips.isTipVisible('Home', 'FP')}
+              prefix={keyTips.prefix}
+            />
           </button>
         </div>
       </RibbonGroup>
-      <RibbonGroup id="appGroupFont" label={t('appGroupFont')} icon="A">
+      <RibbonGroup
+        id="appGroupFont"
+        label={t('appGroupFont')}
+        icon="A"
+        onLauncher={() => onOpenFormatCells('Font')}
+        launcherTip={`${t('appFormatCells')} — ${t('dlgFcTabFont')}`}
+      >
         <div className="ribbon-rows">
           <div className="inline-tools">
             <EditableMenuSelect
@@ -3667,18 +4521,30 @@ function Ribbon({
               box of Excel's Format Cells), so the row stays Excel's width. */}
           <div className="inline-tools">
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appBold')}
               className={selectionFormat?.bold ? 'is-active' : ''}
               onClick={() => onCommand('bold')}
             >
               <b>B</b>
+              <KeyTipBadge
+                tip="1"
+                visible={keyTips.isTipVisible('Home', '1')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appItalic')}
               className={selectionFormat?.italic ? 'is-active' : ''}
               onClick={() => onCommand('italic')}
             >
               <em>I</em>
+              <KeyTipBadge
+                tip="2"
+                visible={keyTips.isTipVisible('Home', '2')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <SplitMenu
               label={t('appUnderline')}
@@ -3780,7 +4646,13 @@ function Ribbon({
           </div>
         </div>
       </RibbonGroup>
-      <RibbonGroup id="appGroupAlignment" label={t('appGroupAlignment')} icon="≡">
+      <RibbonGroup
+        id="appGroupAlignment"
+        label={t('appGroupAlignment')}
+        icon="≡"
+        onLauncher={() => onOpenFormatCells('Alignment')}
+        launcherTip={`${t('appFormatCells')} — ${t('dlgFcTabAlignment')}`}
+      >
         <div className="ribbon-rows">
           <div className="inline-tools alignment-tools">
             <button
@@ -3828,16 +4700,23 @@ function Ribbon({
             />
             <span className="inline-sep" aria-hidden="true" />
             <button
+              style={{ position: 'relative' }}
               data-tip={t('dlgFcWrapText')}
               aria-label={t('dlgFcWrapText')}
               className={`labeled${selectionFormat?.wrap ? ' is-active' : ''}`}
               onClick={() => onCommand('wrap')}
             >
               <ToolSymbol symbol="↩" /> {t('dlgFcWrapText')}
+              <KeyTipBadge
+                tip="W"
+                visible={keyTips.isTipVisible('Home', 'W')}
+                prefix={keyTips.prefix}
+              />
             </button>
           </div>
           <div className="inline-tools alignment-tools">
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appAlignLeft')}
               aria-label={t('appAlignLeft')}
               className={alignEcho.horizontal === 'left' ? 'is-active' : ''}
@@ -3845,8 +4724,14 @@ function Ribbon({
               onClick={() => onCommand('align:left')}
             >
               <ToolSymbol symbol="≡" />
+              <KeyTipBadge
+                tip="AL"
+                visible={keyTips.isTipVisible('Home', 'AL')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appAlignCenter')}
               aria-label={t('appAlignCenter')}
               className={alignEcho.horizontal === 'center' ? 'is-active' : ''}
@@ -3854,8 +4739,14 @@ function Ribbon({
               onClick={() => onCommand('align:center')}
             >
               <ToolSymbol symbol="≣" />
+              <KeyTipBadge
+                tip="AC"
+                visible={keyTips.isTipVisible('Home', 'AC')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appAlignRight')}
               aria-label={t('appAlignRight')}
               className={alignEcho.horizontal === 'right' ? 'is-active' : ''}
@@ -3863,6 +4754,11 @@ function Ribbon({
               onClick={() => onCommand('align:right')}
             >
               <ToolSymbol symbol="☰" />
+              <KeyTipBadge
+                tip="AR"
+                visible={keyTips.isTipVisible('Home', 'AR')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <span className="inline-sep" aria-hidden="true" />
             <button
@@ -3902,7 +4798,13 @@ function Ribbon({
           </div>
         </div>
       </RibbonGroup>
-      <RibbonGroup id="appGroupNumber" label={t('appGroupNumber')} icon="%">
+      <RibbonGroup
+        id="appGroupNumber"
+        label={t('appGroupNumber')}
+        icon="%"
+        onLauncher={() => onOpenFormatCells('Number')}
+        launcherTip={`${t('appFormatCells')} — ${t('dlgFcTabNumber')}`}
+      >
         <div className="ribbon-rows">
           <NumberFormatSelect pattern={selectionFormat?.numberFormat ?? ''} onCommand={onCommand} />
           <div className="inline-tools">
@@ -3914,33 +4816,57 @@ function Ribbon({
               {regionalCurrency().symbol}
             </button>
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appPercentTitle')}
               aria-label={t('appPercentTitle')}
               onClick={() => onCommand(`format:${PERCENT_STYLE}`)}
             >
               %
+              <KeyTipBadge
+                tip="P"
+                visible={keyTips.isTipVisible('Home', 'P')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appThousands')}
               aria-label={t('appThousands')}
               onClick={() => onCommand(`format:${COMMA_STYLE}`)}
             >
               ,
+              <KeyTipBadge
+                tip="K"
+                visible={keyTips.isTipVisible('Home', 'K')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <span className="inline-sep" aria-hidden="true" />
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appIncreaseDecimal')}
               aria-label={t('appIncreaseDecimal')}
               onClick={() => onCommand('decimal-inc')}
             >
               .0+
+              <KeyTipBadge
+                tip="0"
+                visible={keyTips.isTipVisible('Home', '0')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
+              style={{ position: 'relative' }}
               data-tip={t('appDecreaseDecimal')}
               aria-label={t('appDecreaseDecimal')}
               onClick={() => onCommand('decimal-dec')}
             >
               .0−
+              <KeyTipBadge
+                tip="9"
+                visible={keyTips.isTipVisible('Home', '9')}
+                prefix={keyTips.prefix}
+              />
             </button>
           </div>
         </div>
@@ -4602,6 +5528,8 @@ function RibbonGroup({
   id,
   label,
   icon,
+  onLauncher,
+  launcherTip,
   children,
 }: {
   /// the label's i18n key: ribbon-scaling.ts names the group by it
@@ -4609,6 +5537,9 @@ function RibbonGroup({
   readonly label: string
   /// glyph of the folded group button; by default the group's first glyph
   readonly icon?: string
+  /// Optional Excel-style group dialog launcher (↘) in the bottom-right corner.
+  readonly onLauncher?: () => void
+  readonly launcherTip?: string
   readonly children: React.ReactNode
 }): React.JSX.Element {
   // No visible group captions — the label stays for assistive tech. When the
@@ -4640,6 +5571,7 @@ function RibbonGroup({
     <section
       ref={groupRef}
       className="ribbon-group"
+      style={onLauncher ? { position: 'relative' } : undefined}
       data-group={id}
       aria-label={label}
       data-group-open={open || undefined}
@@ -4676,6 +5608,37 @@ function RibbonGroup({
         }}
       >
         {children}
+        {onLauncher && (
+          <button
+            type="button"
+            className="ribbon-group-launcher"
+            data-group-launcher={id}
+            aria-label={launcherTip ?? label}
+            data-tip={launcherTip ?? label}
+            style={{
+              position: 'absolute',
+              right: 2,
+              bottom: 1,
+              width: 14,
+              height: 14,
+              padding: 0,
+              border: 0,
+              borderRadius: 2,
+              background: 'transparent',
+              color: 'var(--text-secondary)',
+              fontSize: 10,
+              lineHeight: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onLauncher}
+          >
+            ↘
+          </button>
+        )}
       </div>
     </section>
   )

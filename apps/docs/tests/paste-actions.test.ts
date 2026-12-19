@@ -108,14 +108,20 @@ describe('pastePayload', () => {
     editor.destroy()
   })
 
-  it('our own HTML keeps its runs, except Keep Text Only which pastes the text', () => {
-    const { editor, pasteHTML, pasteText } = makeEditor()
-    expect(pastePayload(editor, { html: INTERNAL, text: 'ours', image: null }, 'merge')).toBe(true)
+  it('our own HTML arms the paste options chip and respects explicit merge/text overrides', () => {
+    const { editor, pasteHTML } = makeEditor()
+    // Default paste of internal HTML arms the chip with mode 'source' and leaves runs intact
+    expect(pastePayload(editor, { html: INTERNAL, text: 'ours', image: null })).toBe(true)
     expect(pasteHTML).toHaveBeenCalledTimes(1)
     expect(consumeForeignPaste()).toBeNull()
-    expect(takePastePayload()).toBeNull()
-    expect(pastePayload(editor, { html: INTERNAL, text: '', image: null }, 'text')).toBe(true)
-    expect(pasteText).toHaveBeenCalledWith('ours', expect.anything())
+    expect(takePastePayload()).toMatchObject({ html: INTERNAL, text: 'ours', mode: 'source' })
+    // Explicit merge and text overrides arm the handshake for internal HTML too
+    expect(pastePayload(editor, { html: INTERNAL, text: 'ours', image: null }, 'merge')).toBe(true)
+    expect(pasteHTML).toHaveBeenCalledTimes(2)
+    expect(consumeForeignPaste()).toBe('merge')
+    expect(takePastePayload()?.mode).toBe('merge')
+    expect(pastePayload(editor, { html: INTERNAL, text: 'ours', image: null }, 'text')).toBe(true)
+    expect(consumeForeignPaste()).toBe('text')
     editor.destroy()
   })
 

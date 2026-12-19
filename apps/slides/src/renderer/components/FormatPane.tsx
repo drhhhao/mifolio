@@ -41,7 +41,7 @@ import type {
   SetEffectsPatch,
   TextEffectsPatch,
 } from '../../shared/ipc'
-import { Dropdown, useDismissablePopover } from '@genoffice/ui'
+import { Dropdown, useDismissablePopover, type ThemeColorPick } from '@genoffice/ui'
 import {
   DECIMALS,
   EMU_PER,
@@ -427,6 +427,15 @@ interface Props {
   onSectionRequestDone?: () => void
   /** Text Effects on the text of this object */
   onTextEffects?: (sourceId: string, effects: TextEffectsPatch) => void
+  /** Text Options > Fill & Outline edit (text fill color/transparency + text outline color/width) */
+  onTextFillOutline?: (
+    sourceId: string,
+    patch: {
+      color?: string
+      colorScheme?: ThemeColorPick
+      outline?: { color?: string; widthEmu?: number } | null
+    },
+  ) => void
   /** the deck theme's accent colours, for the glow variations */
   accents?: readonly string[]
   /** Picture: enter crop mode */
@@ -742,6 +751,7 @@ export function FormatPane({
   sectionRequest,
   onSectionRequestDone,
   onTextEffects,
+  onTextFillOutline,
   accents,
   onPictureCrop,
   pictureAdjust,
@@ -810,6 +820,22 @@ export function FormatPane({
   // PPT-style collapsible fill / line sections
   const [fillOpen, setFillOpen] = useState(true)
   const [lineOpen, setLineOpen] = useState(true)
+  const [textFillOpen, setTextFillOpen] = useState(true)
+  const [textOutlineOpen, setTextOutlineOpen] = useState(true)
+  const [textFillDraft, setTextFillDraft] = useState<{
+    mode: 'none' | 'solid'
+    color: string
+    transparency: number
+  } | null>(null)
+  const [textOutlineDraft, setTextOutlineDraft] = useState<{
+    mode: 'none' | 'solid'
+    color: string
+    widthPt: number
+  } | null>(null)
+  useEffect(() => {
+    setTextFillDraft(null)
+    setTextOutlineDraft(null)
+  }, [node?.sourceId])
   const [sizeOpen, setSizeOpen] = useState(true)
   const [seriesOptOpen, setSeriesOptOpen] = useState(true)
   const [posOpen, setPosOpen] = useState(true)
@@ -2954,6 +2980,166 @@ export function FormatPane({
             </>
           )}
 
+          {effTab === 'text' &&
+            textSub === 'fill' &&
+            shape?.text &&
+            (() => {
+              const firstTextRun =
+                shape.text.lines
+                  .find((l) => l.runs.some((r) => !r.isBullet))
+                  ?.runs.find((r) => !r.isBullet) ?? textRun
+              const modelFillColor = firstTextRun?.color ?? '#000000'
+              const modelFillAlpha = alphaOf(modelFillColor)
+              const curTextFillMode: 'none' | 'solid' =
+                textFillDraft?.mode ?? (modelFillAlpha === 0 ? 'none' : 'solid')
+              const curTextFillHex =
+                textFillDraft?.color ?? (modelFillAlpha === 0 ? '#000000' : toHex6(modelFillColor))
+              const curTextFillTransparency =
+                textFillDraft?.transparency ??
+                (modelFillAlpha === 0 ? 0 : transparencyOf(modelFillColor))
+
+              const modelOutline = firstTextRun?.outline
+              const modelOutlineWidthPt = modelOutline
+                ? Math.max(
+                    0.25,
+                    Math.round(((modelOutline.widthPx * 72) / (96 * (viewScale || 1))) * 4) / 4,
+                  )
+                : 0.75
+              const curTextOutlineMode: 'none' | 'solid' =
+                textOutlineDraft?.mode ?? (modelOutline ? 'solid' : 'none')
+              const curTextOutlineHex =
+                textOutlineDraft?.color ?? toHex6(modelOutline?.color ?? '#000000')
+              const curTextOutlineWidthPt = textOutlineDraft?.widthPt ?? modelOutlineWidthPt
+
+              const applyTextFill = (
+                mode: 'none' | 'solid',
+                color: string,
+                transparency: number,
+                theme?: ThemeColorPick,
+              ) => {
+                setTextFillDraft({ mode, color, transparency })
+                if (mode === 'none') {
+                  onTextFillOutline?.(node.sourceId, { color: '#00000000' })
+                } else if (theme && transparency === 0) {
+                  onTextFillOutline?.(node.sourceId, { colorScheme: theme })
+                } else {
+                  onTextFillOutline?.(node.sourceId, { color: withAlpha(color, transparency) })
+                }
+              }
+
+              const applyTextOutline = (mode: 'none' | 'solid', color: string, widthPt: number) => {
+                const clampedWidth = Math.max(0.25, Math.min(MAX_LINE_PT, widthPt))
+                setTextOutlineDraft({ mode, color, widthPt: clampedWidth })
+                if (mode === 'none') {
+                  onTextFillOutline?.(node.sourceId, { outline: null })
+                } else {
+                  onTextFillOutline?.(node.sourceId, {
+                    outline: { color, widthEmu: ptToEmu(clampedWidth) },
+                  })
+                }
+              }
+
+              return (
+                <>
+                  {secHeader(t('paneFormatFill'), textFillOpen, () => setTextFillOpen((v) => !v))}
+                  {textFillOpen && (
+                    <>
+                      <div className="fp-radios">
+                        {radioRow(
+                          `text-fill-${node.sourceId}`,
+                          curTextFillMode === 'none',
+                          t('paneFormatNoFill'),
+                          () => applyTextFill('none', curTextFillHex, curTextFillTransparency),
+                        )}
+                        {radioRow(
+                          `text-fill-${node.sourceId}`,
+                          curTextFillMode === 'solid',
+                          t('paneFormatSolidFill'),
+                          () => applyTextFill('solid', curTextFillHex, curTextFillTransparency),
+                        )}
+                      </div>
+                      {curTextFillMode === 'solid' && (
+                        <>
+                          <div className="fp-prow">
+                            <span>{t('paneGradientColor')}</span>
+                            <ColorWell
+                              value={curTextFillHex}
+                              label={t('paneFormatSolidFill')}
+                              onPick={(hex, theme) =>
+                                applyTextFill('solid', hex, curTextFillTransparency, theme)
+                              }
+                            />
+                          </div>
+                          <label className="fp-prow">
+                            <span>{t('ribbonTransparency')}</span>
+                            <PctControl
+                              value={curTextFillTransparency}
+                              onChange={(pct) => applyTextFill('solid', curTextFillHex, pct)}
+                            />
+                          </label>
+                        </>
+                      )}
+                    </>
+                  )}
+
+                  {secHeader(t('paneFormatOutline'), textOutlineOpen, () =>
+                    setTextOutlineOpen((v) => !v),
+                  )}
+                  {textOutlineOpen && (
+                    <>
+                      <div className="fp-radios">
+                        {radioRow(
+                          `text-outline-${node.sourceId}`,
+                          curTextOutlineMode === 'none',
+                          t('paneLineNone'),
+                          () => applyTextOutline('none', curTextOutlineHex, curTextOutlineWidthPt),
+                        )}
+                        {radioRow(
+                          `text-outline-${node.sourceId}`,
+                          curTextOutlineMode === 'solid',
+                          t('paneLineSolid'),
+                          () => applyTextOutline('solid', curTextOutlineHex, curTextOutlineWidthPt),
+                        )}
+                      </div>
+                      {curTextOutlineMode === 'solid' && (
+                        <>
+                          <div className="fp-prow">
+                            <span>{t('paneFormatOutlineColor')}</span>
+                            <ColorWell
+                              value={curTextOutlineHex}
+                              label={t('paneFormatOutlineColor')}
+                              onPick={(hex) =>
+                                applyTextOutline('solid', hex, curTextOutlineWidthPt)
+                              }
+                            />
+                          </div>
+                          {spinRow(
+                            t('paneLineWidth'),
+                            `${curTextOutlineWidthPt} ${t('paneFormatPt')}`,
+                            (raw) => {
+                              const v = parseFloat(raw)
+                              if (!Number.isNaN(v) && v > 0 && v <= MAX_LINE_PT) {
+                                applyTextOutline('solid', curTextOutlineHex, v)
+                              }
+                            },
+                            (dir) =>
+                              applyTextOutline(
+                                'solid',
+                                curTextOutlineHex,
+                                Math.max(
+                                  0.25,
+                                  Math.round((curTextOutlineWidthPt + dir * 0.25) * 4) / 4,
+                                ),
+                              ),
+                          )}
+                        </>
+                      )}
+                    </>
+                  )}
+                </>
+              )
+            })()}
+
           {effTab === 'text' && textSub === 'effects' && textFx && (
             <>
               {secHeader(t('paneEffShadow'), effShadowOpen, () => setEffShadowOpen((v) => !v))}
@@ -2989,10 +3175,10 @@ export function FormatPane({
             </>
           )}
 
-          {/* Sub-tabs whose options aren't editable yet (text fill; fill&line for e.g. groups) */}
+          {/* Sub-tabs whose options aren't editable yet (fill&line for e.g. groups) */}
           {((effTab === 'shape' && shapeSub === 'effects' && !(effTarget && onEffects)) ||
             (effTab === 'shape' && shapeSub === 'fill' && !fillHasContent) ||
-            (effTab === 'text' && (textSub === 'fill' || (textSub === 'effects' && !textFx)))) && (
+            (effTab === 'text' && textSub === 'effects' && !textFx)) && (
             <div className="fp-empty">{t('paneSubNone')}</div>
           )}
         </div>

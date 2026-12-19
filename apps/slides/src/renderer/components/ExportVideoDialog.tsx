@@ -5,7 +5,11 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
 import { useI18n } from '../i18n/locale'
-import type { VideoExportOptions, VideoExportResult } from '../video-export/export-video'
+import type {
+  VideoExportHeight,
+  VideoExportOptions,
+  VideoExportResult,
+} from '../video-export/export-video'
 
 const DEFAULT_SECONDS = 5
 
@@ -25,7 +29,7 @@ export function ExportVideoDialog({
 }) {
   useEscOverlay(true)
   const { t } = useI18n()
-  const [height, setHeight] = useState<1080 | 720>(1080)
+  const [height, setHeight] = useState<VideoExportHeight>(1080)
   const [seconds, setSeconds] = useState(String(DEFAULT_SECONDS))
   const [useTimings, setUseTimings] = useState(true)
   const [hasTimings, setHasTimings] = useState(false)
@@ -77,8 +81,12 @@ export function ExportVideoDialog({
               {t('appExportVideoResolution')}
               <select
                 value={height}
-                onChange={(e) => setHeight(Number(e.target.value) === 720 ? 720 : 1080)}
+                onChange={(e) => {
+                  const v = Number(e.target.value)
+                  setHeight(v === 2160 ? 2160 : v === 720 ? 720 : 1080)
+                }}
               >
+                <option value={2160}>Ultra HD 4K (2160p)</option>
                 <option value={1080}>Full HD (1080p)</option>
                 <option value={720}>HD (720p)</option>
               </select>

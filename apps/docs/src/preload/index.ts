@@ -25,6 +25,8 @@ import type {
 import type { ProjectApi } from '@genoffice/project-store'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
 
+let pendingPdfBookmarks: unknown[] | null = null
+
 const api: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
   getSystemLocale: () => ipcRenderer.invoke('docs:system-locale'),
@@ -238,6 +240,7 @@ const api: DesktopApi = {
     outPath?: string,
     scale?: number,
     links?: PdfInternalLink[],
+    bookmarks?: unknown[],
   ) =>
     ipcRenderer.invoke(
       'docs:export-pdf',
@@ -247,6 +250,7 @@ const api: DesktopApi = {
       outPath,
       scale,
       links,
+      bookmarks ?? pendingPdfBookmarks ?? undefined,
     ),
   exportHtml: (defaultName: string, html: string, outPath?: string) =>
     ipcRenderer.invoke('docs:export-html', defaultName, html, outPath),
@@ -265,7 +269,16 @@ const api: DesktopApi = {
     base64Parts: string[],
     outPath?: string,
     links?: PdfInternalLink[],
-  ) => ipcRenderer.invoke('docs:save-merged-pdf', defaultName, base64Parts, outPath, links),
+    bookmarks?: unknown[],
+  ) =>
+    ipcRenderer.invoke(
+      'docs:save-merged-pdf',
+      defaultName,
+      base64Parts,
+      outPath,
+      links,
+      bookmarks ?? pendingPdfBookmarks ?? undefined,
+    ),
   pickExportImagesTarget: () => ipcRenderer.invoke('docs:pick-export-images-target'),
   takeExportPdf: (pdfPath: string) => ipcRenderer.invoke('docs:take-export-pdf', pdfPath),
   writeExportImage: (dir: string, fileName: string, pngBase64: string) =>
@@ -412,7 +425,14 @@ const aiNamingApi = {
     ipcRenderer.invoke('ai:suggest-file-name', input),
 }
 
+const docsPdfBookmarksApi = {
+  set: (bookmarks: unknown[] | null) => {
+    pendingPdfBookmarks = Array.isArray(bookmarks) ? bookmarks : null
+  },
+}
+
 contextBridge.exposeInMainWorld('desktop', api)
+contextBridge.exposeInMainWorld('docsPdfBookmarks', docsPdfBookmarksApi)
 contextBridge.exposeInMainWorld('aiNamingApi', aiNamingApi)
 contextBridge.exposeInMainWorld('projectApi', projectApi)
 

@@ -1,0 +1,93 @@
+/* Component-local styles for FindReplacePanel format filters and Ctrl+A results selection.
+ * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+
+.fr-format-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.fr-format-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border-radius: var(--radius-small);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.fr-format-summary.active {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 500;
+}
+
+.fr-format-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fr-format-btn:hover {
+  background: var(--hover);
+}
+
+.fr-format-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  padding: 8px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 11px;
+}
+
+.fr-format-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-secondary);
+}
+
+.fr-format-editor select,
+.fr-format-editor input[type='text'] {
+  padding: 3px 6px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.fr-format-color-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fr-format-editor-full {
+  grid-column: 1 / -1;
+}
+
+.fr-results:focus {
+  outline: 1px solid var(--accent);
+}
+
+.fr-results tr.selected {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}

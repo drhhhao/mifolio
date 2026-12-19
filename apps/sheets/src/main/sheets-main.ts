@@ -2952,7 +2952,9 @@ export async function exportSheetsPdfHeadless(
   input: string,
   outPath: string,
   timeoutMs = 600_000,
+  options?: { readonly allSheets?: boolean },
 ): Promise<void> {
+  const allSheets = options?.allSheets ?? process.argv.includes('--all-sheets')
   const client = sidecar ?? new XlsxSidecarClient(resolveSidecarPath())
   sidecar = client
   client.start()
@@ -2987,7 +2989,9 @@ export async function exportSheetsPdfHeadless(
         () => resolve({ ok: false, error: `sheets export timed out after ${timeoutMs}ms` }),
         timeoutMs,
       )
-      void win.webContents.loadURL(rendererUrl(runtime.rendererUrl, 'sheets'))
+      void win.webContents.loadURL(
+        rendererUrl(runtime.rendererUrl, 'sheets', allSheets ? { allSheets: '1' } : undefined),
+      )
     })
     if (!report.ok) throw new Error(report.error ?? 'sheets export failed')
   } finally {

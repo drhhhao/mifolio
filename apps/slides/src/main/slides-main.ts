@@ -242,6 +242,10 @@ import {
   getSections,
   normalizeSections,
   realDiagramLayout,
+  getMediaPlayback,
+  setMediaPlayback,
+  DEFAULT_MEDIA_PLAYBACK,
+  setSlideBackground,
   type SectionInfo,
   type ElementClipboardItem,
   type OpenedPptx,
@@ -312,6 +316,7 @@ import type {
   SetModel3dViewOp,
   AddMediaBytesOp,
   AddMediaResult,
+  SetMediaPlaybackOp,
   AddBlankSlideOp,
   AddSlideOp,
   ImportOutlineOp,
@@ -3403,6 +3408,27 @@ export function registerSlidesIpc(): void {
         session.undoStack.pop()
         return null
       }
+    } else if (op.kind === 'gradient' && op.stops && op.stops.length >= 2) {
+      if (session.readOnly) {
+        notifyReadOnlyBlocked(session)
+        return null
+      }
+      pushHistory(session)
+      const angle = Math.round((op.angleDeg ?? 0) * 60000)
+      let applied = false
+      for (const s of targets) {
+        if (!s) continue
+        setSlideBackground(session.opened, s, {
+          stops: op.stops,
+          ...(op.radial ? { radial: true } : { angle }),
+        })
+        applied = true
+      }
+      if (!applied) {
+        session.undoStack.pop()
+        return null
+      }
+      syncSlidesDirtyState(session)
     } else {
       const common: Record<string, unknown> =
         op.kind === 'solid'
@@ -6114,6 +6140,33 @@ export function registerSlidesIpc(): void {
     }
   })
 
+  ipcMain.handle('slides:get-media-playback', (e, slideIndex: number, sourceId: string) => {
+    const session = showDeck(e.sender.id)
+    if (!session) return null
+    return getMediaPlayback(session.opened, slideIndex, sourceId)
+  })
+
+  ipcMain.handle('slides:set-media-playback', (e, op: SetMediaPlaybackOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const updated = setMediaPlayback(session.opened, op.slideIndex, op.sourceId, op.patch)
+    if (!updated) {
+      session.undoStack.pop()
+      return null
+    }
+    syncSlidesDirtyState(session)
+    const slide = rebuildSlide(session, op.slideIndex)
+    if (!slide) return null
+    const playback =
+      getMediaPlayback(session.opened, op.slideIndex, op.sourceId) ?? DEFAULT_MEDIA_PLAYBACK
+    return { slide, playback }
+  })
+
   // Media recorded by the renderer (screen-recording webm) or dropped on the canvas: placed like an inserted file
   ipcMain.handle('slides:add-media-bytes', async (event, op: AddMediaBytesOp) => {
     const session = sessions.get(event.sender.id)
@@ -8189,6 +8242,9 @@ export function registerSlidesIpc(): void {
       // Page assembly is shared with the renderer's print-preview pane (print-html.ts)
       const html = buildPrintDocumentHtml({
         srcs: op.pngsBase64.map((b64) => `data:image/png;base64,${b64}`),
+        ...(op.pages ? { pages: op.pages } : {}),
+        ...(op.fontCss ? { fontCss: op.fontCss } : {}),
+        ...(op.colorMode ? { colorMode: op.colorMode } : {}),
         ratio: op.widthPx / op.heightPx,
         layout: op.layout ?? 'full',
         ...(op.notes ? { notes: op.notes } : {}),

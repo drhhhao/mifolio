@@ -1,0 +1,124 @@
+/* Inline rich-text footnote & endnote editor styles (design tokens only) */
+
+.inline-note-editor-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inline-note-toolbar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-btn-hover);
+  width: fit-content;
+}
+
+.inline-note-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--toolbar-ink);
+  font-size: 11px;
+  font-family: var(--gs-font-sans);
+  cursor: pointer;
+}
+
+.inline-note-tool-btn:hover {
+  background: var(--toolbar-hover);
+}
+
+.inline-note-tool-btn[aria-pressed='true'] {
+  background: var(--sidebar-accent-soft);
+  border-color: var(--object-select);
+  color: var(--object-select);
+}
+
+.inline-note-color-input {
+  width: 22px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid var(--toolbar-field-border);
+  border-radius: 4px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.inline-note-link-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+}
+
+.inline-note-link-input {
+  flex: 1;
+  min-width: 120px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--toolbar-field-border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.inline-note-surface {
+  min-height: 1.4em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--object-select);
+  background: var(--surface);
+  color: var(--text-primary);
+  outline: none;
+  cursor: text;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.inline-note-surface p {
+  margin: 0;
+}
+
+.inline-note-surface a {
+  color: var(--object-select);
+  text-decoration: underline;
+}
+
+.page-note-text-editable {
+  cursor: text;
+}
+
+.page-note-text-editable:hover {
+  border-radius: 3px;
+  background: var(--toolbar-hover);
+}
+
+.page-note-rich-para {
+  display: block;
+}
+
+.page-note-rich-para:first-child {
+  display: inline;
+}
+
+.page-note-rich-link {
+  color: var(--object-select);
+  text-decoration: underline;
+}

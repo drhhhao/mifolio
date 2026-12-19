@@ -5,7 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmTableToModel, type PmNode } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
-import { dragColumnBorder, tableColumnDragKey } from '../src/renderer/editor/table-column-drag'
+import {
+  autoFitColumnWidths,
+  currentColumnDragMeasurement,
+  dragColumnBorder,
+  dragColumnBorderCtrl,
+  dragColumnBorderShift,
+  subscribeColumnDragMeasurement,
+  tableColumnDragKey,
+  type ColumnDragMeasurement,
+} from '../src/renderer/editor/table-column-drag'
 
 // three 4000-twip columns: 266.67px each, 800px in all
 const TABLE =
@@ -147,6 +156,148 @@ describe('Word-style column border drag in the editor', () => {
   it('leaves the table alone when no resize handle is live', async () => {
     const { editor } = await openTable()
     expect(press(editor, 10)).toBe(false)
+    editor.destroy()
+  })
+
+  it('Shift+drag resizes ONLY the left column and shifts remaining columns within max width', async () => {
+    expect(dragColumnBorderShift([200, 200, 200], 0, 50, 700)).toEqual([250, 200, 200])
+    expect(dragColumnBorderShift([200, 200, 200], 0, 200, 700)).toEqual([300, 200, 200])
+    expect(dragColumnBorderShift([200, 200, 200], 0, -50, 700)).toEqual([150, 200, 200])
+
+    const { editor, cells, table } = await openTable()
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 40,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 40,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    editor.view.dispatch(editor.state.tr.setMeta(columnResizingPluginKey, { setHandle: cells[0] }))
+    const plugin = tableColumnDragKey.get(editor.state)!
+    const mousedown = plugin.props.handleDOMEvents!.mousedown!
+    mousedown.call(
+      plugin,
+      editor.view,
+      new MouseEvent('mousedown', { clientX: 267, button: 0, buttons: 1, shiftKey: true }),
+    )
+    window.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: 217, button: 0, buttons: 1, shiftKey: true }),
+    )
+    window.dispatchEvent(
+      new MouseEvent('mouseup', { clientX: 217, button: 0, buttons: 0, shiftKey: true }),
+    )
+    // Only col 0 shrank by 50px; cols 1 and 2 stayed intact (~267px)
+    expect(gridOf(editor)).toEqual([217, 267, 267])
+    editor.destroy()
+  })
+
+  it('Ctrl+drag distributes delta proportionally across all columns to the right keeping total width', async () => {
+    const res = dragColumnBorderCtrl([200, 100, 300], 0, 80, 700)
+    expect(res[0]).toBeCloseTo(280, 4)
+    expect(res[1]).toBeCloseTo(80, 4)
+    expect(res[2]).toBeCloseTo(240, 4)
+    expect(sum(res)).toBeCloseTo(600, 4)
+
+    const { editor, cells, table } = await openTable()
+    const before = gridOf(editor)
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 40,
+      top: 0,
+      left: 0,
+      right: 800,
+      bottom: 40,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    })
+    editor.view.dispatch(editor.state.tr.setMeta(columnResizingPluginKey, { setHandle: cells[0] }))
+    const plugin = tableColumnDragKey.get(editor.state)!
+    const mousedown = plugin.props.handleDOMEvents!.mousedown!
+    mousedown.call(
+      plugin,
+      editor.view,
+      new MouseEvent('mousedown', { clientX: 267, button: 0, buttons: 1, ctrlKey: true }),
+    )
+    window.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: 367, button: 0, buttons: 1, ctrlKey: true }),
+    )
+    window.dispatchEvent(
+      new MouseEvent('mouseup', { clientX: 367, button: 0, buttons: 0, ctrlKey: true }),
+    )
+    const after = gridOf(editor)
+    expect(after).toEqual([367, 217, 217])
+    expect(sum(after)).toBe(sum(before))
+    editor.destroy()
+  })
+
+  it('Alt+drag emits live column width measurements and renders floating readout', async () => {
+    const { editor, cells, table } = await openTable()
+    vi.spyOn(table, 'getBoundingClientRect').mockReturnValue({
+      width: 800,
+      height: 40,
+      top: 50,
+      left: 20,
+      right: 820,
+      bottom: 90,
+      x: 20,
+      y: 50,
+      toJSON: () => ({}),
+    })
+    const seen: Array<ColumnDragMeasurement | null> = []
+    const unsub = subscribeColumnDragMeasurement((m) => seen.push(m))
+
+    editor.view.dispatch(editor.state.tr.setMeta(columnResizingPluginKey, { setHandle: cells[0] }))
+    const plugin = tableColumnDragKey.get(editor.state)!
+    plugin.props.handleDOMEvents!.mousedown!.call(
+      plugin,
+      editor.view,
+      new MouseEvent('mousedown', { clientX: 267, button: 0, buttons: 1, altKey: true }),
+    )
+    window.dispatchEvent(
+      new MouseEvent('mousemove', { clientX: 300, button: 0, buttons: 1, altKey: true }),
+    )
+    expect(currentColumnDragMeasurement()?.active).toBe(true)
+    expect(currentColumnDragMeasurement()?.widthsPx[0]).toBeCloseTo(299.67, 1)
+    const readout = document.querySelector(
+      '[data-testid="table-alt-readout"]',
+    ) as HTMLElement | null
+    expect(readout).not.toBeNull()
+    expect(readout!.style.display).toBe('flex')
+    expect(readout!.querySelectorAll('.doc-table-alt-readout-seg')).toHaveLength(3)
+
+    window.dispatchEvent(
+      new MouseEvent('mouseup', { clientX: 300, button: 0, buttons: 0, altKey: true }),
+    )
+    expect(currentColumnDragMeasurement()).toBeNull()
+    expect(document.querySelector('[data-testid="table-alt-readout"]')).toBeNull()
+    expect(seen.some((m) => m?.active)).toBe(true)
+    unsub()
+    editor.destroy()
+  })
+
+  it('double-clicking a column border AutoFits that column to its content width', async () => {
+    expect(autoFitColumnWidths([267, 267, 267], 0, 80, 900)).toEqual([80, 454, 267])
+
+    const { editor, cells } = await openTable()
+    const before = gridOf(editor)
+    expect(before[0]).toBe(267)
+    editor.view.dispatch(editor.state.tr.setMeta(columnResizingPluginKey, { setHandle: cells[0] }))
+    const plugin = tableColumnDragKey.get(editor.state)!
+    const handled = plugin.props.handleDOMEvents!.dblclick!.call(
+      plugin,
+      editor.view,
+      new MouseEvent('dblclick', { button: 0, bubbles: true, cancelable: true }),
+    )
+    expect(handled).toBe(true)
+    const after = gridOf(editor)
+    // Cell content is "A" / "D", so col 0 shrinks tightly to content minimum while col 1 absorbs the slack
+    expect(after[0]!).toBeLessThan(before[0]!)
+    expect(Math.abs(sum(after) - sum(before))).toBeLessThanOrEqual(1)
     editor.destroy()
   })
 })

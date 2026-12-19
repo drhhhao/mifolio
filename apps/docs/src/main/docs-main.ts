@@ -222,7 +222,7 @@ import {
 } from './print-args'
 import { printPdfViaCups } from '@genoffice/electron-utils/print-cups'
 import { printOutcome } from '@genoffice/electron-utils/print-job'
-import { addPdfInternalLinks } from './pdf-links'
+import { addPdfBookmarks, addPdfInternalLinks } from './pdf-links'
 import {
   assignStarredGroup,
   dropStarredItems,
@@ -9525,11 +9525,20 @@ export function registerDocsIpc(): void {
   // renderer print scale (inverse of the preview's print zoom, see print-zoom.ts)
   // Infinity passes a `> 0` check, so require finiteness before handing it to Chromium.
   const pdfScale = (scale?: number) => printScaleOption(scale)
-  const withInternalLinks = async (data: Buffer, links: unknown): Promise<Buffer> => {
-    if (!Array.isArray(links) || links.length === 0) return data
+  const withPdfPostProcess = async (
+    data: Buffer,
+    links: unknown,
+    bookmarks?: unknown,
+  ): Promise<Buffer> => {
+    const hasLinks = Array.isArray(links) && links.length > 0
+    const hasBookmarks = Array.isArray(bookmarks) && bookmarks.length > 0
+    if (!hasLinks && !hasBookmarks) return data
     const { PDFDocument } = await import('pdf-lib')
     const pdf = await PDFDocument.load(data)
-    if (addPdfInternalLinks(pdf, links) === 0) return data
+    let modified = 0
+    if (hasLinks) modified += addPdfInternalLinks(pdf, links)
+    if (hasBookmarks) modified += addPdfBookmarks(pdf, bookmarks)
+    if (modified === 0) return data
     return Buffer.from(await pdf.save())
   }
   const printScale = (scale?: number) =>
@@ -9594,6 +9603,7 @@ export function registerDocsIpc(): void {
       outPath?: string,
       scale?: number,
       links?: unknown,
+      bookmarks?: unknown,
     ) => {
       // Renderer-supplied page geometry reaches Chromium printToPDF verbatim:
       // reject non-finite/out-of-range sizes (0.1in..50in) and scales (0.1..5),
@@ -9628,7 +9638,7 @@ export function registerDocsIpc(): void {
           margins: { top: 0, bottom: 0, left: 0, right: 0 },
           ...pdfScale(scale),
         })
-        const data = await withInternalLinks(printed, links)
+        const data = await withPdfPostProcess(printed, links, bookmarks)
         await atomicWriteFile(filePath, data)
         if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
         return { ok: true, path: filePath }
@@ -10090,6 +10100,7 @@ export function registerDocsIpc(): void {
       base64Parts: string[],
       outPath?: string,
       links?: unknown,
+      bookmarks?: unknown,
     ) => {
       let filePath = outPath ?? null
       if (filePath && !canPdfWrite(event.sender.id, filePath)) {
@@ -10114,6 +10125,7 @@ export function registerDocsIpc(): void {
           for (const page of pages) merged.addPage(page)
         }
         if (Array.isArray(links) && links.length > 0) addPdfInternalLinks(merged, links)
+        if (Array.isArray(bookmarks) && bookmarks.length > 0) addPdfBookmarks(merged, bookmarks)
         await atomicWriteFile(filePath, Buffer.from(await merged.save()))
         if (!isImageExportTemp(event.sender.id, filePath)) openGeneratedFile(filePath)
         return { ok: true, path: filePath }

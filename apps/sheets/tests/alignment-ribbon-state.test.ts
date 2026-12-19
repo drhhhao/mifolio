@@ -36,7 +36,7 @@ function visit(node: ts.Node) {
 }
 visit(tree)
 const compiled = ts.transpileModule(
-  `export function Buttons({ alignEcho, onCommand }) { const t = key => key; const ToolSymbol = () => null; return <>${buttons.join('\n')}</> }`,
+  `export function Buttons({ alignEcho, onCommand }) { const t = key => key; const ToolSymbol = () => null; const KeyTipBadge = () => null; const keyTips = { isTipVisible: () => false, prefix: '' }; return <>${buttons.join('\n')}</> }`,
   { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } },
 ).outputText
 const exports: { Buttons?: (props: { alignEcho: unknown; onCommand: () => void }) => ReactNode } =

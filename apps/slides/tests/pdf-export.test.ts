@@ -9,8 +9,10 @@ import {
   buildPdfExportHtml,
   exportPageWidthIn,
   exportSlidesPdf,
+  selectPdfSlideIndices,
   type PdfExportWindow,
 } from '../src/main/pdf-export'
+import { resolveExportPdfSlideIndices } from '../src/renderer/components/ExportPdfDialog'
 
 const roots: string[] = []
 
@@ -284,5 +286,107 @@ describe('slides PDF export', () => {
     expect(result.ok).toBe(true)
     expect(win.loadedHtml).toContain('@page { size: 13.333in 7.5in; margin: 0; }')
     expect(win.printOptions).toMatchObject({ pageSize: { width: 13.333, height: 7.5 } })
+  })
+
+  it('honors hidden slides, slide ranges, frameSlides, and handout / notes / outline layouts with vector SVG', async () => {
+    const svg = (label: string) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text>${label}</text></svg>`
+
+    // Hidden slides excluded by default when hiddenIndices is provided; included when includeHidden=true
+    expect(selectPdfSlideIndices(4, { hiddenIndices: [1, 3], includeHidden: false })).toEqual([
+      0, 2,
+    ])
+    expect(selectPdfSlideIndices(4, { hiddenIndices: [1, 3], includeHidden: true })).toEqual([
+      0, 1, 2, 3,
+    ])
+    expect(
+      selectPdfSlideIndices(5, {
+        slideRange: { from: 2, to: 4 },
+        hiddenIndices: [2],
+        includeHidden: false,
+      }),
+    ).toEqual([1, 3])
+
+    // Handout 4-up PDF export with vector SVGs, frameSlides, and hidden slide skipped
+    const win = new TestPdfWindow()
+    const result = await exportSlidesPdf({
+      pages: [
+        { svg: svg('S1') },
+        { svg: svg('S2-hidden') },
+        { svg: svg('S3') },
+        { svg: svg('S4') },
+      ],
+      widthPx: 1600,
+      heightPx: 900,
+      filePath: await outputPath(),
+      layout: 'handout4',
+      hiddenIndices: [1],
+      includeHidden: false,
+      frameSlides: true,
+      createWindow: () => win,
+      openExportedPdf: () => {},
+    })
+
+    expect(result.ok).toBe(true)
+    expect(win.loadedHtml).toContain('class="page handout h4"')
+    expect(win.loadedHtml).toContain('<text>S1</text>')
+    expect(win.loadedHtml).not.toContain('S2-hidden')
+    expect(win.loadedHtml).toContain('<text>S3</text>')
+    expect(win.loadedHtml).toContain('<text>S4</text>')
+    expect(win.loadedHtml).toContain('border: 1px solid #bbb')
+    expect(win.printOptions).toMatchObject({ pageSize: { width: 8.27, height: 11.69 } })
+
+    // Notes Pages layout
+    const notesWin = new TestPdfWindow()
+    const notesRes = await exportSlidesPdf({
+      pages: [{ svg: svg('N1') }, { svg: svg('N2') }],
+      notes: ['First note', 'Second note'],
+      widthPx: 1600,
+      heightPx: 900,
+      filePath: await outputPath(),
+      layout: 'notes',
+      slideRange: { from: 2, to: 2 },
+      createWindow: () => notesWin,
+      openExportedPdf: () => {},
+    })
+    expect(notesRes.ok).toBe(true)
+    expect(notesWin.loadedHtml).not.toContain('First note')
+    expect(notesWin.loadedHtml).toContain('Second note')
+    expect(notesWin.loadedHtml).toContain('<text>N2</text>')
+
+    // ExportPdfDialog slide selection helper
+    const deck = [{ hidden: false }, { hidden: true }, { hidden: false }, { hidden: false }]
+    expect(
+      resolveExportPdfSlideIndices(deck, 0, {
+        rangeMode: 'all',
+        rangeFrom: 1,
+        rangeTo: 4,
+        includeHidden: false,
+      }),
+    ).toEqual([0, 2, 3])
+    expect(
+      resolveExportPdfSlideIndices(deck, 2, {
+        rangeMode: 'current',
+        rangeFrom: 1,
+        rangeTo: 4,
+        includeHidden: false,
+      }),
+    ).toEqual([2])
+    expect(
+      resolveExportPdfSlideIndices(deck, 0, {
+        rangeMode: 'range',
+        rangeFrom: 1,
+        rangeTo: 3,
+        includeHidden: true,
+      }),
+    ).toEqual([0, 1, 2])
+    expect(
+      resolveExportPdfSlideIndices(deck, 0, {
+        rangeMode: 'range',
+        rangeFrom: 4,
+        rangeTo: 2,
+        includeHidden: false,
+      }),
+    ).toBeNull()
   })
 })

@@ -233,3 +233,55 @@ export {
   type ExternalReloadToastProps,
 } from './ExternalReloadToast'
 export { BUILTIN_AI_ENABLED } from './builtin-ai'
+export {
+  MiniToolbar,
+  computeMiniToolbarOpacity,
+  computeMiniToolbarPosition,
+  distanceToRect,
+  type MiniToolbarAction,
+  type MiniToolbarAnchorRect,
+  type MiniToolbarButtonAction,
+  type MiniToolbarCustomAction,
+  type MiniToolbarDropdownAction,
+  type MiniToolbarFadeOptions,
+  type MiniToolbarPosition,
+  type MiniToolbarPositionOptions,
+  type MiniToolbarProps,
+  type MiniToolbarSeparatorAction,
+} from './MiniToolbar'
+export {
+  KeyTipBadge,
+  useKeyTips,
+  type KeyTipBadgeProps,
+  type KeyTipItem,
+  type KeyTipLevel,
+  type UseKeyTipsOptions,
+  type UseKeyTipsResult,
+} from './KeyTips'
+export {
+  cyclePaneFocus,
+  findFirstFocusable,
+  isZoneVisible,
+  usePaneCycle,
+  type PaneCycleZone,
+  type UsePaneCycleOptions,
+  type UsePaneCycleResult,
+} from './pane-cycle'
+export {
+  QAT_HISTORY_MAX_ITEMS,
+  QatBar,
+  readQatPinnedIds,
+  useQatPrefs,
+  writeQatPinnedIds,
+  type QatBarLabels,
+  type QatBarProps,
+  type QatCommand,
+  type QatPrefs,
+} from './QatBar'
+export {
+  CommandSearchBox,
+  searchCommands,
+  type CommandSearchBoxProps,
+  type CommandSearchItem,
+  type CommandSearchMatch,
+} from './CommandSearchBox'

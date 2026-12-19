@@ -5,8 +5,18 @@
 .ribbon-collapsible [data-ribbon-body] {
   anchor-name: --ribbon-body;
 }
-.ribbon-collapsible.ribbon-collapsed [data-ribbon-body] {
+.ribbon-collapsible.ribbon-collapsed:not(.ribbon-peeking) [data-ribbon-body] {
   display: none;
+}
+.ribbon-collapsible.ribbon-collapsed.ribbon-peeking [data-ribbon-body] {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 90;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-menu);
 }
 .ribbon-collapse-btn {
   position: absolute;

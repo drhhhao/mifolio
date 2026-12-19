@@ -453,7 +453,7 @@ describe('a picture in a line of text', () => {
     }
   })
 
-  it('still adds to the selection on a Cmd/Ctrl-click', async () => {
+  it('still selects the sentence on Cmd/Ctrl-click and adds ranges on Cmd/Ctrl-drag', async () => {
     const editor = await open(
       '<w:p><w:r><w:t xml:space="preserve">Hello </w:t></w:r>' +
         PICTURE_RUN +
@@ -461,12 +461,25 @@ describe('a picture in a line of text', () => {
     )
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 6)))
     const init = { ctrlKey: true, metaKey: true }
-    // the click lands in "world"
+    // the click lands in "world" -> Word-aligned Ctrl+Click selects the sentence without dragging the picture
     editor.view.posAtCoords = () => ({ pos: 14, inside: 0 })
     press(editor, init)
     expect(editor.state.selection instanceof NodeSelection).toBe(false)
     window.dispatchEvent(
       new MouseEvent('mouseup', { button: 0, clientX: 120, clientY: 120, ...init }),
+    )
+    expect(editor.state.selection instanceof TextSelection).toBe(true)
+    expect([editor.state.selection.from, editor.state.selection.to]).toEqual([1, 17])
+    expect(document.body.classList.contains('docs-inline-pic-moving')).toBe(false)
+
+    // Ctrl+Drag across the picture adds non-contiguous ranges instead of moving the picture
+    editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 6)))
+    press(editor, init)
+    editor.view.dispatch(
+      editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 12, 17)),
+    )
+    window.dispatchEvent(
+      new MouseEvent('mouseup', { button: 0, clientX: 160, clientY: 120, ...init }),
     )
     expect(multiSelectRanges(editor.view)).toEqual([
       { from: 1, to: 6 },

@@ -59,7 +59,7 @@ describe('slides double-click action', () => {
         ...topLevel,
         canPlayMedia: false,
       }),
-    ).toEqual({ kind: 'openTab', tab: 'pictureFormat' })
+    ).toEqual({ kind: 'openTab', tab: 'mediaPlayback' })
     expect(dblClickActionFor(node({ type: 'picture', ole: {} }), topLevel)).toEqual({
       kind: 'openTab',
       tab: 'shapeFormat',
@@ -89,7 +89,7 @@ describe('slides double-click action', () => {
         ...topLevel,
         canPlayMedia: false,
       }),
-    ).toEqual({ kind: 'openTab', tab: 'pictureFormat' })
+    ).toEqual({ kind: 'openTab', tab: 'mediaPlayback' })
   })
 
   it('opens an embedded object on the slide and as a member of an entered group alike', () => {

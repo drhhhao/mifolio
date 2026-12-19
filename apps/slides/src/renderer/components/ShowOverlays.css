@@ -1,0 +1,183 @@
+/* Slide Show & Presenter View overlays: "See All Slides" visual grid (G) & Zoom Into Slide */
+
+.ss-grid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-content);
+  color: var(--text-primary);
+  padding: 20px 28px 28px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.ss-grid-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.ss-grid-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ss-grid-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ss-grid-close {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ss-grid-close:hover {
+  background: var(--hover);
+}
+
+.ss-grid-cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 18px;
+  padding: 18px 4px 8px;
+  align-content: start;
+}
+
+.ss-grid-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-8);
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.ss-grid-card:hover {
+  border-color: var(--sidebar-accent);
+  transform: translateY(-2px);
+}
+
+.ss-grid-card.current {
+  border-color: var(--object-select);
+  box-shadow: var(--shadow-btn-hover);
+}
+
+.ss-grid-thumb {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ss-grid-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  min-width: 0;
+}
+
+.ss-grid-num {
+  flex: none;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ss-grid-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.ss-floating-tools {
+  position: fixed;
+  left: 16px;
+  bottom: 14px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.35;
+  transition: opacity var(--transition-fast);
+}
+
+.ss-floating-tools:hover,
+.ss-floating-tools.active {
+  opacity: 1;
+}
+
+.ss-floating-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-6);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.ss-floating-btn:hover {
+  background: var(--hover);
+}
+
+.ss-floating-btn.on {
+  border-color: var(--object-select);
+  background: var(--sidebar-accent-soft);
+  color: var(--sidebar-accent);
+}
+
+.ss-zoom-viewport {
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.ss-zoom-viewport.panning {
+  transition: none;
+}
+
+.ss-zoom-armed {
+  cursor: zoom-in;
+}
+
+.ss-zoom-in {
+  cursor: grab;
+}
+
+.ss-zoom-in.panning {
+  cursor: grabbing;
+}

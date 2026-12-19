@@ -357,6 +357,7 @@ export function populateEditorDom(
   anchorDy = 0,
   innerW?: number,
   vertical = false,
+  multiColumn = false,
 ): void {
   div.innerHTML = ''
   delete div.dataset.layoutReleased
@@ -380,7 +381,8 @@ export function populateEditorDom(
     if (!vertical) {
       p.style.lineHeight = `${first.advance ?? first.height}px`
       const gap = first.top - prevEnd
-      if (Math.abs(gap) > 0.01) p.style.marginTop = `${gap}px`
+      // Multi-column text starts column 2 near top=0, which would yield a huge negative gap
+      if (Math.abs(gap) > 0.01 && (!multiColumn || gap > 0)) p.style.marginTop = `${gap}px`
     }
     // The DOM block ends one advance below the last line top (external leading renders
     // inside the block, unlike the canvas) — margins of following paragraphs compensate
@@ -945,6 +947,7 @@ export function TextEditOverlay({
   // model): a nowrap body grows in width, a wrapping one in height — PowerPoint's click-to-type box
   const growH = node.text?.autofit === 'resize'
   const growW = growH && !wrap
+  const shrinkAutofit = node.text?.autofit === 'shrink'
   // bodyPr vert: edit in a CSS vertical writing mode matching the canvas engine —
   // eaVert: vertical-rl/mixed (CJK upright, Latin rotated, columns right→left);
   // wordArtVert: vertical-lr/upright (every glyph upright, stacked, columns left→right);
@@ -954,6 +957,10 @@ export function TextEditOverlay({
   const vertText = !!vertMode
   // Modes whose line stacking runs left→right (the frame flexes as a plain row there)
   const vertLtr = vertMode === 'vert270' || vertMode === 'wordArtVert'
+  // Multi-column text boxes preserve CSS column-count and column-gap while editing
+  const colCount =
+    !vertText && node.text?.columns && node.text.columns.count > 1 ? node.text.columns.count : 1
+  const colGapPx = colCount > 1 ? Math.max(0, emuToPx(node.text!.columns!.gapEmu, scale)) : 0
   const firstRun =
     node.text?.lines[0]?.runs.find((r) => !r.isBullet) ?? node.text?.lines[0]?.runs[0]
   // Fallback = the layout engine's 18pt default in px, so typing into an empty body
@@ -970,6 +977,7 @@ export function TextEditOverlay({
     const div = ref.current
     if (!div) return
     div.dataset.norm = String(norm) // The ribbon helpers for font size increase/decrease/set take the conversion factor from here
+    div.dataset.liveShrink = '1'
     // Same anchor offset as the engine (the dy text-layout bakes into line tops), removed back
     // during populate — the engine anchors against the glyph extent (inkBottom), so mirror it
     const extraH =
@@ -984,6 +992,7 @@ export function TextEditOverlay({
       vertText ? 0 : anchorDy,
       vertText ? undefined : box.w - insets.l - insets.r,
       vertText,
+      colCount > 1,
     )
     initialRef.current = JSON.stringify(extractParagraphs(div, norm))
     div.focus()
@@ -995,6 +1004,7 @@ export function TextEditOverlay({
       sel.removeAllRanges()
       sel.addRange(range)
       if (replaceWith) document.execCommand('insertText', false, replaceWith)
+      if (shrinkAutofit && !vertText) applyLiveAutofitShrink(div, box.h, norm)
       initEditorHistory(div)
       return
     }
@@ -1030,12 +1040,14 @@ export function TextEditOverlay({
     initEditorHistory(div)
   }, [node, norm, caretPoint, replaceWith, selectAll])
 
+  const effectiveNormOf = (div: HTMLElement): number => parseFloat(div.dataset.norm ?? '') || norm
+
   const commit = () => {
     savedSel = null
     const div = ref.current
     if (!div) return onCancel()
     adoptTextBesideFields(div)
-    const paras = extractParagraphs(div, norm)
+    const paras = extractParagraphs(div, effectiveNormOf(div))
     if (JSON.stringify(paras) === initialRef.current) return onCancel()
     onCommit(paras)
   }
@@ -1045,7 +1057,7 @@ export function TextEditOverlay({
     const div = ref.current
     if (!div) return undefined
     adoptTextBesideFields(div)
-    const paras = extractParagraphs(div, norm)
+    const paras = extractParagraphs(div, effectiveNormOf(div))
     return JSON.stringify(paras) === initialRef.current ? null : paras
   }
 
@@ -1081,11 +1093,13 @@ export function TextEditOverlay({
       // an IME holds its text node until the composition ends
       if (!ie.isComposing) {
         adoptTextBesideFields(div)
+        if (shrinkAutofit && !vertText) applyLiveAutofitShrink(div, box.h, norm)
         onEditorInput(div, ie.inputType ?? '')
       }
     }
     const onCompositionEnd = () => {
       adoptTextBesideFields(div)
+      if (shrinkAutofit && !vertText) applyLiveAutofitShrink(div, box.h, norm)
       onEditorInput(div, 'insertCompositionText')
     }
     div.addEventListener('beforeinput', onBeforeInput)
@@ -1097,7 +1111,7 @@ export function TextEditOverlay({
       div.removeEventListener('compositionend', onCompositionEnd)
       cleanupEditorHistory(div)
     }
-  }, [])
+  }, [shrinkAutofit, vertText, box.h, norm])
 
   // While focus is parked on a keep-edit control the editor is already blurred, so its
   // onBlur can't fire again — a press anywhere else must still commit instead of silently dropping the edit
@@ -1230,6 +1244,24 @@ export function TextEditOverlay({
             redoEditor(ref.current)
             return
           }
+          if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && ref.current) {
+            const selNow = window.getSelection()
+            const range = selNow?.rangeCount ? selNow.getRangeAt(0) : null
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+              e.preventDefault()
+              e.stopPropagation()
+              reorderEditorParagraphs(ref.current, range, e.key === 'ArrowUp' ? -1 : 1)
+              return
+            }
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              e.stopPropagation()
+              withEditorUndo(ref.current, () =>
+                shiftIndentLevel(ref.current!, range, e.key === 'ArrowRight' ? 1 : -1),
+              )
+              return
+            }
+          }
           if (e.key === 'Escape' || e.key === 'F2') {
             // Esc / F2 = commit the text and return to shape-selected state (input not lost);
             // when unchanged, commit internally goes through onCancel and produces no history step
@@ -1312,6 +1344,15 @@ export function TextEditOverlay({
           boxSizing: 'border-box',
           whiteSpace: wrap ? 'pre-wrap' : 'pre',
           tabSize: `${Math.max(emuToPx(914400, scale), 1)}px`,
+          // Multi-column editing: preserve CSS column-count and column-gap so text never collapses into 1 column
+          ...(colCount > 1
+            ? {
+                columnCount: colCount,
+                columnGap: `${colGapPx}px`,
+                columnFill: 'auto' as const,
+                height: growH ? undefined : box.h,
+              }
+            : {}),
           // Vertical editing: the browser lays out real vertical text (upright CJK, rotated
           // Latin). The block axis is horizontal, so width follows content (columns) and the
           // row flex stretch pins the height to the box so wrap breaks columns at box height.
@@ -2347,6 +2388,7 @@ export function applySelectionParagraphFormat(patch: {
         if (patch.startAt != null) b.dataset.startAt = String(patch.startAt)
         refreshEditorBullet(b, root)
       }
+      const normPx = parseFloat(root.dataset.norm ?? '') || 1
       if (patch.lineSpacingPct != null) {
         b.dataset.lineSpacingPct = String(patch.lineSpacingPct)
         // Rough live preview; the canvas re-lays out with the real metrics on commit
@@ -2354,13 +2396,26 @@ export function applySelectionParagraphFormat(patch: {
       }
       if (patch.lineSpacingPt != null) {
         b.dataset.lineSpacingPt = String(patch.lineSpacingPt)
+        b.style.lineHeight = `${(patch.lineSpacingPt * 96 * normPx) / 72}px`
         delete b.dataset.lineSpacingPct
       } else if (patch.lineSpacingPct != null) delete b.dataset.lineSpacingPt
-      // indentation shows on the canvas once the edit is committed
-      if (patch.marLEmu != null) b.dataset.marLEmu = String(patch.marLEmu)
-      if (patch.indentEmu != null) b.dataset.indentEmu = String(patch.indentEmu)
-      if (patch.spaceBeforePt != null) b.dataset.spaceBeforePt = String(patch.spaceBeforePt)
-      if (patch.spaceAfterPt != null) b.dataset.spaceAfterPt = String(patch.spaceAfterPt)
+      if (patch.marLEmu != null) {
+        b.dataset.marLEmu = String(patch.marLEmu)
+        b.style.marginLeft = `${emuToPx(patch.marLEmu, normPx)}px`
+      }
+      if (patch.indentEmu != null) {
+        b.dataset.indentEmu = String(patch.indentEmu)
+        const hasBullet = (b.dataset.bullet ?? b.dataset.hadBullet ?? 'none') !== 'none'
+        if (!hasBullet) b.style.textIndent = `${emuToPx(patch.indentEmu, normPx)}px`
+      }
+      if (patch.spaceBeforePt != null) {
+        b.dataset.spaceBeforePt = String(patch.spaceBeforePt)
+        b.style.marginTop = `${(patch.spaceBeforePt * 96 * normPx) / 72}px`
+      }
+      if (patch.spaceAfterPt != null) {
+        b.dataset.spaceAfterPt = String(patch.spaceAfterPt)
+        b.style.marginBottom = `${(patch.spaceAfterPt * 96 * normPx) / 72}px`
+      }
       if (patch.rtl != null) {
         b.dataset.rtl = patch.rtl ? '1' : '0'
         b.dir = patch.rtl ? 'rtl' : 'ltr' // live preview; the canvas re-lays out on commit
@@ -3071,6 +3126,141 @@ export function cycleSelectionCase(): boolean {
 // Half-pt resolution, matching the ribbon size box (commitSizeDraft).
 function pxToPt(px: number, norm: number): number {
   return Math.round(((px * 72) / (96 * norm)) * 2) / 2
+}
+
+// ── Live autofit: 'shrink' font scaling while typing ─────────────────────────
+
+const MIN_LIVE_AUTOFIT_SCALE = 0.25
+
+/**
+ * Pure step calculation for live shrink-on-overflow while editing:
+ * returns a multiplier in [minScale, 1] relative to the unshrunk editor font size.
+ */
+export function computeLiveAutofitScale(
+  contentHeight: number,
+  availableHeight: number,
+  currentScale: number,
+  minScale = MIN_LIVE_AUTOFIT_SCALE,
+): number {
+  if (availableHeight <= 0 || contentHeight <= 0) return currentScale
+  if (contentHeight > availableHeight + 1) {
+    const ratio = (availableHeight / contentHeight) * 0.98
+    return Math.max(minScale, Math.min(1, Math.round(currentScale * ratio * 1000) / 1000))
+  }
+  if (currentScale < 1 && contentHeight < availableHeight * 0.92) {
+    const grown = currentScale * Math.min(1.15, availableHeight / Math.max(contentHeight, 1))
+    return Math.min(1, Math.round(grown * 1000) / 1000)
+  }
+  return currentScale
+}
+
+/**
+ * Measure the editor's scrollHeight against the shape box height and dynamically scale
+ * inline font sizes so overflowing text visibly shrinks as you type (matching PowerPoint
+ * normAutofit), updating root.dataset.norm so extractParagraphs commits unshrunk model pt.
+ */
+export function applyLiveAutofitShrink(
+  root: HTMLElement,
+  boxHeight: number,
+  baseNorm: number,
+): number {
+  if (boxHeight <= 0) return 1
+  const current = parseFloat(root.dataset.liveShrink ?? '1') || 1
+  const contentHeight = root.scrollHeight
+  if (contentHeight <= 0) return current
+  const next = computeLiveAutofitScale(contentHeight, boxHeight, current)
+  if (Math.abs(next - current) < 0.005) return current
+
+  const scaleEl = (el: HTMLElement) => {
+    if (!el.style.fontSize) return
+    const curPx = parseFloat(el.style.fontSize)
+    if (!Number.isFinite(curPx) || curPx <= 0) return
+    if (!el.dataset.unshrunkPx) {
+      el.dataset.unshrunkPx = String(curPx / current)
+    }
+    const basePx = parseFloat(el.dataset.unshrunkPx)
+    if (Number.isFinite(basePx) && basePx > 0) {
+      el.style.fontSize = `${Math.round(basePx * next * 100) / 100}px`
+    }
+  }
+
+  scaleEl(root)
+  root.querySelectorAll<HTMLElement>('[style*="font-size"]').forEach(scaleEl)
+  root.dataset.liveShrink = String(next)
+  root.dataset.norm = String(baseNorm * next)
+  return next
+}
+
+// ── Alt+Shift+Up/Down paragraph reorder in place ─────────────────────────────
+
+/**
+ * Reorder the paragraph(s) intersecting `range` up (`dir = -1`) or down (`dir = 1`)
+ * inside the text edit overlay, keeping selection/caret and re-numbering list items.
+ */
+export function reorderEditorParagraphs(
+  root: HTMLElement,
+  range: Range | null,
+  dir: -1 | 1,
+): boolean {
+  if (!range) return false
+  const blocks = Array.from(root.children).filter(
+    (el): el is HTMLElement => el instanceof HTMLElement && el.tagName === 'DIV',
+  )
+  if (blocks.length < 2) return false
+
+  // Mirror shiftIndentLevel's triple-click guard so a selection ending at offset 0 of the next paragraph omits it
+  const endsAtStartOf = (d: HTMLElement): boolean => {
+    if (
+      range.collapsed ||
+      !d.textContent ||
+      !d.contains(range.endContainer) ||
+      d.contains(range.startContainer)
+    )
+      return false
+    const head = document.createRange()
+    head.setStart(d, 0)
+    head.setEnd(range.endContainer, range.endOffset)
+    return head.toString() === ''
+  }
+
+  const pickedIndices: number[] = []
+  blocks.forEach((b, i) => {
+    if (range.intersectsNode(b) && !endsAtStartOf(b)) pickedIndices.push(i)
+  })
+  if (!pickedIndices.length) return false
+
+  const firstIdx = pickedIndices[0]!
+  const lastIdx = pickedIndices[pickedIndices.length - 1]!
+  if (dir === -1 && firstIdx <= 0) return false
+  if (dir === 1 && lastIdx >= blocks.length - 1) return false
+
+  return withEditorUndo(root, () => {
+    const saved = range.cloneRange()
+    if (dir === -1) {
+      const above = blocks[firstIdx - 1]!
+      blocks[lastIdx]!.after(above)
+    } else {
+      const below = blocks[lastIdx + 1]!
+      blocks[firstIdx]!.before(below)
+    }
+    // Re-number any numbered list items whose order just changed
+    for (const el of Array.from(root.children)) {
+      if (!(el instanceof HTMLElement) || el.tagName !== 'DIV') continue
+      if (
+        (el.dataset.bullet ?? el.dataset.hadBullet) === 'number' &&
+        el.dataset.bulletText != null
+      ) {
+        refreshEditorBullet(el, root)
+      }
+    }
+    const sel = window.getSelection()
+    if (sel) {
+      sel.removeAllRanges()
+      sel.addRange(saved)
+      saveEditSelection()
+    }
+    return true
+  })
 }
 
 function normalizeCss(c: string): string {

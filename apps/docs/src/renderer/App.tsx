@@ -55,14 +55,25 @@ import {
   Slice as PmSlice,
 } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { redoDepth, undoDepth } from '@tiptap/pm/history'
 import { CellSelection } from '@tiptap/pm/tables'
 import {
   Dropdown,
   ExternalReloadToast,
   ImageViewer,
+  MiniToolbar,
+  QAT_HISTORY_MAX_ITEMS,
+  QatBar,
   createZoomWheelClassifier,
-  useAutoSavePref,
   isCommandKey,
+  useAutoSavePref,
+  useDismissablePopover,
+  useEscapeLayer,
+  usePaneCycle,
+  useQatPrefs,
+  type MiniToolbarAction,
+  type MiniToolbarAnchorRect,
+  type QatCommand,
 } from '@genoffice/ui'
 import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
 import { isCommandLetter } from './command-letter'
@@ -246,7 +257,7 @@ import {
 import { CommentsPanel } from './components/CommentsPanel'
 import { EquationModal, type MathEditTarget } from './components/EquationModal'
 import { HeaderFooterArea } from './components/HeaderFooterArea'
-import { PageFootnotes, PageEndnotes } from './components/PageNoteAreas'
+import { PageFootnotes, PageEndnotes, type RichNoteSavePayload } from './components/PageNoteAreas'
 import {
   endnoteHomesOf,
   groupSectionEndnotes,
@@ -718,7 +729,8 @@ import {
   trackChangesOptionsState,
   type TrackChangesOptions,
 } from './editor/track-changes-options'
-import type { PageLayout } from './editor/goto'
+import { jumpTo, type PageLayout } from './editor/goto'
+import type { CrossStoryMatch, ExtraStoryItem, ExtraStoryParagraph } from './editor/find'
 import { Ribbon } from './components/Ribbon'
 import { BookmarkModal, CaptionModal, CrossRefModal } from './components/ReferenceDialogs'
 import { fieldLinkBookmark, refreshNoteRefFields } from './editor/note-ref-fields'
@@ -757,14 +769,30 @@ import {
 } from './list-presets'
 import { bordersShadingTarget, computeFormatState } from './components/ribbon-format-state'
 import {
+  IconAlert,
+  IconAlignCenter,
+  IconAlignLeft,
+  IconAlignRight,
+  IconBullets,
+  IconCheck,
+  IconComment,
+  IconConvert,
+  IconDoc,
   IconDraftView,
+  IconFontColorA,
+  IconFormatPainter,
+  IconGrowFont,
+  IconHighlight,
+  IconNumbered,
   IconOutlineView,
-  IconStoryView,
   IconPrintLayout,
   IconReadMode,
-  IconRedo,
   IconSave,
-  IconUndo,
+  IconSearch,
+  IconShrinkFont,
+  IconSpellcheck,
+  IconStoryView,
+  IconTable,
   IconWebLayout,
 } from './components/icons'
 import { ToastHost } from './components/toast'
@@ -870,6 +898,7 @@ import { useEditTarget } from './commands/edit-target'
 import { onEditableChange, setEditorEditable } from './editor/editable'
 
 import {
+  HIGHLIGHT_CSS,
   editorExtensions,
   findFloatImageAt,
   runPictureAtEvent,
@@ -899,6 +928,7 @@ import {
 } from './editor/theme-retheme-parts'
 import { repainted } from './commands/repeat'
 import {
+  recordUndoName,
   stepLabel,
   namedApply,
   trackUndoNames,
@@ -1332,6 +1362,175 @@ function bodyReading(editor: Editor, parsed: ParsedDocFull): ThemeReading {
   }
 }
 
+export interface PdfHeadingBookmarkEntry {
+  title: string
+  level: number
+  page: number
+  y: number
+}
+
+/** Extract Heading 1-6 entries with 0-based page index and vertical fraction from ProseMirror + PageCut layout. */
+export function extractPdfHeadingBookmarks(
+  doc: PmNode,
+  styles: Parameters<typeof collectHeadings>[1],
+  layout: Pick<PageLayout, 'blocks' | 'slices' | 'cuts'> | null,
+  nodeDomAt: (pos: number) => Node | null,
+): PdfHeadingBookmarkEntry[] {
+  const headings = collectHeadings(doc, styles)
+  if (headings.length === 0) return []
+  const byEl = new Map<Element, { top: number }>()
+  if (layout) {
+    for (const b of layout.blocks) {
+      if (b.el) byEl.set(b.el, { top: b.top })
+    }
+  }
+  const pageCount = layout ? Math.max(layout.cuts.length, layout.slices.length) : 0
+  const out: PdfHeadingBookmarkEntry[] = []
+  for (const h of headings) {
+    const title = h.text.trim()
+    if (!title) continue
+    const level = Math.min(6, Math.max(1, Math.round(h.level)))
+    let page = 0
+    let y = 0
+    if (layout && pageCount > 0) {
+      const dom = nodeDomAt(h.pos)
+      const top = dom instanceof Element ? byEl.get(dom)?.top : undefined
+      if (top !== undefined) {
+        const idx = Math.min(Math.max(pageOfY(layout.slices, top), 0), pageCount - 1)
+        page = idx
+        const cut = layout.cuts[idx] ?? layout.slices[idx]
+        if (cut && cut.end > cut.start) {
+          y = Math.min(1, Math.max(0, (top - cut.start) / (cut.end - cut.start)))
+        }
+      }
+    }
+    out.push({ title, level, page, y })
+  }
+  return out
+}
+
+export interface StatusBarPrefs {
+  page: boolean
+  words: boolean
+  language: boolean
+  proofing: boolean
+  trackChanges: boolean
+  zoom: boolean
+}
+
+export const STATUS_BAR_PREFS_KEY = 'genoffice-docs-statusbar'
+
+export const DEFAULT_STATUS_BAR_PREFS: StatusBarPrefs = {
+  page: true,
+  words: true,
+  language: true,
+  proofing: true,
+  trackChanges: true,
+  zoom: true,
+}
+
+export function readStatusBarPrefs(): StatusBarPrefs {
+  try {
+    const raw = localStorage.getItem(STATUS_BAR_PREFS_KEY)
+    if (!raw) return { ...DEFAULT_STATUS_BAR_PREFS }
+    const parsed = JSON.parse(raw) as Partial<Record<keyof StatusBarPrefs, unknown>>
+    return {
+      page: typeof parsed.page === 'boolean' ? parsed.page : true,
+      words: typeof parsed.words === 'boolean' ? parsed.words : true,
+      language: typeof parsed.language === 'boolean' ? parsed.language : true,
+      proofing: typeof parsed.proofing === 'boolean' ? parsed.proofing : true,
+      trackChanges: typeof parsed.trackChanges === 'boolean' ? parsed.trackChanges : true,
+      zoom: typeof parsed.zoom === 'boolean' ? parsed.zoom : true,
+    }
+  } catch {
+    return { ...DEFAULT_STATUS_BAR_PREFS }
+  }
+}
+
+export function writeStatusBarPrefs(prefs: StatusBarPrefs): void {
+  try {
+    localStorage.setItem(STATUS_BAR_PREFS_KEY, JSON.stringify(prefs))
+  } catch {
+    /* ignore storage quota or private mode errors */
+  }
+}
+
+function formatLanguageDisplay(code: string, uiLang: string): string {
+  const tag = code || RUBY_LANGS[uiLang] || uiLang || 'en-US'
+  try {
+    const display = new Intl.DisplayNames([uiLang || 'en'], { type: 'language' })
+    const name = display.of(tag)
+    if (name) return name
+  } catch {
+    /* fall through to raw tag */
+  }
+  return tag
+}
+
+function noteToStoryParagraphs(note: NoteInfo): ExtraStoryParagraph[] {
+  if (note.richParas && note.richParas.length > 0) {
+    return note.richParas.map((para) => {
+      const visible = para.filter((run) => !run.refMark)
+      return {
+        text: visible.map((r) => r.text).join(''),
+        runs: visible.map((r) => ({
+          text: r.text,
+          bold: r.bold,
+          italic: r.italic,
+          underline: r.underline,
+          color: r.color,
+        })),
+      }
+    })
+  }
+  return (note.text ?? '').split('\n').map((line) => ({ text: line }))
+}
+
+function hfToStoryParagraphs(hf: HeaderFooter): ExtraStoryParagraph[] {
+  if (hf.paras && hf.paras.length > 0) {
+    return hf.paras.map((para) => ({
+      text: para.runs.map((r) => r.text).join(''),
+      styleId: para.styleId,
+      runs: para.runs.map((r) => ({
+        text: r.text,
+        bold: r.bold,
+        italic: r.italic,
+        underline: Boolean(r.underline),
+        color: r.color,
+        highlight: r.highlight,
+        fontFamily: r.font,
+      })),
+    }))
+  }
+  return (hf.text ?? '').split('\n').map((line) => ({ text: line }))
+}
+
+const QAT_DEFAULT_IDS = ['file-save', 'print', 'export-pdf'] as const
+
+function IconQatPrint() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M4.5 6V2.5h7V6" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+      <rect
+        x="2.5"
+        y="6"
+        width="11"
+        height="5.5"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.3"
+      />
+      <path
+        d="M4.5 10v3.5h7V10"
+        fill="var(--surface)"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function App() {
   // subscribe to language switches for re-render; strings all go through module-level t, so memoized callbacks never capture stale closures
   const { lang } = useI18n()
@@ -1699,6 +1898,8 @@ export function App() {
     stepFontSize?: (dir: 1 | -1) => void
     nudgeFontSize?: (dir: 1 | -1) => void
     toggleRibbon?: () => void
+    toggleFormatPainter?: () => void
+    isFormatPainterActive?: () => boolean
   }>({})
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false)
   // Show Comments (Word's top-right toggle): Contextual cards beside the page or the List panel
@@ -4663,11 +4864,31 @@ export function App() {
     setStatus(t('appPgNumFormatSet'))
   }, [pgNumModal, sections, activeSection, editor, armPageSetupUndo])
 
-  const exportPdf = useCallback(
-    (outPath?: string, closingPreview?: boolean) =>
-      exportPdfImpl(fileCtxRef.current, outPath, closingPreview),
-    [],
-  )
+  const exportPdf = useCallback(async (outPath?: string, closingPreview?: boolean) => {
+    const bridge = (
+      window as unknown as {
+        docsPdfBookmarks?: { set: (b: PdfHeadingBookmarkEntry[] | null) => void }
+      }
+    ).docsPdfBookmarks
+    const ed = fileCtxRef.current.editor
+    const bookmarks =
+      ed && !ed.isDestroyed
+        ? extractPdfHeadingBookmarks(
+            ed.state.doc,
+            ed.storage.listNumbering?.styles,
+            pageLayoutRef.current,
+            (pos) => ed.view.nodeDOM(pos),
+          )
+        : []
+    bridge?.set(bookmarks.length > 0 ? bookmarks : null)
+    try {
+      return await exportPdfImpl(fileCtxRef.current, outPath, closingPreview)
+    } finally {
+      if (!fileCtxRef.current.pendingMixedExportRef.current) {
+        bridge?.set(null)
+      }
+    }
+  }, [])
   const exportHtml = useCallback(
     (outPath?: string) => exportHtmlImpl(fileCtxRef.current, outPath),
     [],
@@ -4966,6 +5187,22 @@ export function App() {
 
   const editNote = useCallback((kind: 'footnote' | 'endnote', id: string) => {
     setNotePrompt({ kind, id })
+  }, [])
+
+  const saveRichNote = useCallback((kind: 'footnote' | 'endnote', payload: RichNoteSavePayload) => {
+    const setList = kind === 'footnote' ? setFootnotes : setEndnotes
+    setList((prev) =>
+      prev.map((n) =>
+        n.id === payload.id
+          ? {
+              ...n,
+              text: payload.text,
+              richParas: payload.richParas,
+            }
+          : n,
+      ),
+    )
+    setNotesDirty(true)
   }, [])
 
   const submitNote = useCallback((text: string) => submitNoteImpl(reviewCtxRef.current, text), [])
@@ -11297,23 +11534,41 @@ export function App() {
     () => (ctxMenu && editor ? collectRevisions(editor.state.doc) : []),
     [ctxMenu, editor],
   )
-  // Undo/redo availability: refreshed on every transaction so the QAT buttons grey out when empty
+  // Undo/redo availability & history stacks: refreshed on every transaction for QatBar dropdowns
   const [histState, setHistState] = useState<{
     canUndo: boolean
     canRedo: boolean
     undoName: UndoName | null
     redoName: UndoName | null
-  }>({ canUndo: false, canRedo: false, undoName: null, redoName: null })
+    undoStack: (UndoName | null)[]
+    redoStack: (UndoName | null)[]
+  }>({
+    canUndo: false,
+    canRedo: false,
+    undoName: null,
+    redoName: null,
+    undoStack: [],
+    redoStack: [],
+  })
   useEffect(() => {
     if (!editor) return
     const detachUndoNames = trackUndoNames(editor)
-    const refresh = ({ transaction }: { transaction?: { docChanged: boolean } } = {}) => {
+    const mirror: { undo: (UndoName | null)[]; redo: (UndoName | null)[] } = {
+      undo: [],
+      redo: [],
+    }
+    const refresh = ({ transaction }: { transaction?: Transaction } = {}) => {
+      if (transaction) {
+        recordUndoName(mirror, transaction, undoDepth(editor.state), redoDepth(editor.state))
+      }
       const names = undoRedoNames(editor)
       setHistState({
         canUndo: editor.can().undo(),
         canRedo: editor.can().redo(),
         undoName: names.undo,
         redoName: names.redo,
+        undoStack: [...mirror.undo].reverse().slice(0, QAT_HISTORY_MAX_ITEMS),
+        redoStack: [...mirror.redo].reverse().slice(0, QAT_HISTORY_MAX_ITEMS),
       })
       if (transaction?.docChanged) setDocVersion((v) => v + 1)
     }
@@ -11341,6 +11596,24 @@ export function App() {
   const redoName = redoKey ? stepLabel(t(redoKey)) : null
   const undoLabel = undoName ? t('appUndoNamed', { name: undoName }) : t('appUndo')
   const redoLabel = redoName ? t('appRedoNamed', { name: redoName }) : t('appRedo')
+  const undoHistoryLabels = useMemo(
+    () =>
+      histState.undoStack.map((entry) => {
+        const k = undoNameKey(entry)
+        return k ? stepLabel(t(k)) : t('appUndo')
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [histState.undoStack, lang],
+  )
+  const redoHistoryLabels = useMemo(
+    () =>
+      histState.redoStack.map((entry) => {
+        const k = undoNameKey(entry)
+        return k ? stepLabel(t(k)) : t('appRedo')
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [histState.redoStack, lang],
+  )
 
   // the native menu's check marks and greyed-out items follow the document, as in Word
   const editTarget = useEditTarget(editor)
@@ -11462,51 +11735,521 @@ export function App() {
     menuCanRepeat,
     editTarget,
   ])
-  const quickActions = useMemo(
-    () => (
-      <>
-        <button
-          className="qa-btn"
-          data-tip={t('appSaveShortcutTip')}
-          aria-label={t('appSaveShortcutTip')}
-          disabled={!hasDoc || !hasUnsavedChanges}
-          onClick={() => void save(false)}
-        >
-          <IconSave size={16} />
-        </button>
-        <button
-          className="qa-btn"
-          data-tip={undoLabel}
-          aria-label={undoLabel}
-          disabled={!hasDoc || !histState.canUndo}
-          onClick={() => editor?.chain().focus().undo().run()}
-        >
-          <IconUndo size={16} />
-        </button>
-        <button
-          className="qa-btn"
-          data-tip={redoLabel}
-          aria-label={redoLabel}
-          disabled={!hasDoc || !histState.canRedo}
-          onClick={() => editor?.chain().focus().redo().run()}
-        >
-          <IconRedo size={16} />
-        </button>
-        <label className={`autosave-toggle ${autoSave ? 'on' : ''}`} data-tip={t('appAutoSaveTip')}>
-          <span className="autosave-knob" />
-          <span className="autosave-text">{t('appAutoSave')}</span>
-          <input
-            type="checkbox"
-            checked={autoSave}
-            onChange={(e) => setAutoSave(e.target.checked)}
-          />
-        </label>
-        <span className="qa-sep" aria-hidden="true" />
-      </>
+  // ---- Customizable Quick Access Toolbar (P1-03) ----
+  const qatPrefs = useQatPrefs('genoffice-docs-qat', QAT_DEFAULT_IDS)
+  const qatCommands = useMemo<QatCommand[]>(
+    () => [
+      {
+        id: 'file-save',
+        label: t('ribbonSave'),
+        icon: <IconSave size={15} />,
+        shortcut: IS_MAC ? '⌘S' : 'Ctrl+S',
+        disabled: !hasDoc || !hasUnsavedChanges,
+        keyTip: '1',
+        onClick: () => void save(false),
+      },
+      {
+        id: 'print',
+        label: t('appPrintTitle'),
+        icon: <IconQatPrint />,
+        shortcut: IS_MAC ? '⌘P' : 'Ctrl+P',
+        disabled: !hasDoc,
+        keyTip: '4',
+        onClick: () => runCommand('print'),
+      },
+      {
+        id: 'export-pdf',
+        label: t('ribbonConvertPdf'),
+        icon: <IconConvert size={15} />,
+        disabled: !hasDoc,
+        keyTip: '5',
+        onClick: () => runCommand('export-pdf'),
+      },
+      {
+        id: 'file-new',
+        label: t('appNew'),
+        icon: <IconDoc size={15} />,
+        shortcut: IS_MAC ? '⌘N' : 'Ctrl+N',
+        onClick: () => runCommand('new'),
+      },
+      {
+        id: 'find',
+        label: t('ribbonFind'),
+        icon: <IconSearch size={15} />,
+        shortcut: IS_MAC ? '⌘F' : 'Ctrl+F',
+        disabled: !hasDoc,
+        onClick: () => runCommand('find'),
+      },
+      {
+        id: 'insert-table',
+        label: t('ribbonTable'),
+        icon: <IconTable size={15} />,
+        disabled: !hasDoc || !formatState.editable,
+        onClick: () => runCommand('insert-table'),
+      },
+      {
+        id: 'tools-spelling',
+        label: t('appSpellingTitle'),
+        icon: <IconSpellcheck size={15} />,
+        disabled: !hasDoc,
+        onClick: () => runCommand('tools-spelling'),
+      },
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hasDoc, hasUnsavedChanges, formatState.editable, save, runCommand, lang],
+  )
+  const handleUndoSteps = useCallback(
+    (steps: number) => {
+      if (!editor) return
+      for (let i = 0; i < steps; i++) {
+        if (!editor.commands.undo()) break
+      }
+      editor.commands.focus()
+    },
+    [editor],
+  )
+  const handleRedoSteps = useCallback(
+    (steps: number) => {
+      if (!editor) return
+      for (let i = 0; i < steps; i++) {
+        if (!editor.commands.redo()) break
+      }
+      editor.commands.focus()
+    },
+    [editor],
+  )
+  const renderQuickActions = useCallback(
+    (kt: { show: boolean; prefix: string }) => (
+      <QatBar
+        commands={qatCommands}
+        pinnedIds={qatPrefs.pinnedIds}
+        onTogglePin={qatPrefs.togglePinned}
+        onResetPins={qatPrefs.reset}
+        undoStack={undoHistoryLabels}
+        redoStack={redoHistoryLabels}
+        canUndo={hasDoc && histState.canUndo}
+        canRedo={hasDoc && histState.canRedo}
+        onUndo={handleUndoSteps}
+        onRedo={handleRedoSteps}
+        undoKeyTip="2"
+        redoKeyTip="3"
+        showKeyTips={kt.show}
+        keyTipPrefix={kt.prefix}
+        labels={{
+          undo: undoLabel,
+          redo: redoLabel,
+        }}
+        trailing={
+          <>
+            <label
+              className={`autosave-toggle ${autoSave ? 'on' : ''}`}
+              data-tip={t('appAutoSaveTip')}
+            >
+              <span className="autosave-knob" />
+              <span className="autosave-text">{t('appAutoSave')}</span>
+              <input
+                type="checkbox"
+                checked={autoSave}
+                onChange={(e) => setAutoSave(e.target.checked)}
+              />
+            </label>
+            <span className="qa-sep" aria-hidden="true" />
+          </>
+        }
+      />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hasDoc, hasUnsavedChanges, autoSave, editor, save, lang, histState],
+    [
+      qatCommands,
+      qatPrefs.pinnedIds,
+      qatPrefs.togglePinned,
+      qatPrefs.reset,
+      undoHistoryLabels,
+      redoHistoryLabels,
+      hasDoc,
+      histState.canUndo,
+      histState.canRedo,
+      handleUndoSteps,
+      handleRedoSteps,
+      undoLabel,
+      redoLabel,
+      autoSave,
+      lang,
+    ],
   )
+
+  // ---- F6 / Shift+F6 workspace pane cycling (P1-02) ----
+  const paneZones = useMemo(
+    () => [
+      { id: 'ribbon', selector: '[data-ribbon-root], .ribbon' },
+      { id: 'nav-pane', selector: '.nav-pane' },
+      {
+        id: 'editor-canvas',
+        selector: '.ProseMirror',
+        focus: () => {
+          editor?.commands.focus()
+        },
+      },
+      {
+        id: 'right-pane',
+        selector: '.styles-pane, .comments-panel, .thesaurus-pane, .reviewing-pane',
+      },
+      { id: 'status-bar', selector: '.status-bar' },
+    ],
+    [editor],
+  )
+  usePaneCycle({ zones: paneZones })
+
+  // ---- Floating Mini Toolbar above text selection & right-click context menu (P1-01) ----
+  const [miniToolbarAnchor, setMiniToolbarAnchor] = useState<MiniToolbarAnchorRect | null>(null)
+  const [miniToolbarSource, setMiniToolbarSource] = useState<'selection' | 'context' | null>(null)
+  const dismissMiniToolbar = useCallback(() => {
+    setMiniToolbarAnchor(null)
+    setMiniToolbarSource(null)
+  }, [])
+
+  // Show MiniToolbar above text right-click context menu
+  useEffect(() => {
+    if (!doc || !ctxMenu || readMode || (bodyLocked && !commentsAllowed)) {
+      setMiniToolbarSource((prev) => {
+        if (prev === 'context') {
+          setMiniToolbarAnchor(null)
+          return null
+        }
+        return prev
+      })
+      return
+    }
+    if (ctxMenu.imageSrc || ctxMenu.balloon || ctxMenu.note) {
+      dismissMiniToolbar()
+      return
+    }
+    setMiniToolbarSource('context')
+    setMiniToolbarAnchor({
+      left: ctxMenu.x,
+      right: ctxMenu.x + 1,
+      top: ctxMenu.y - 6,
+      bottom: ctxMenu.y,
+    })
+  }, [doc, ctxMenu, readMode, bodyLocked, commentsAllowed, dismissMiniToolbar])
+
+  // Show MiniToolbar on mouseup after non-empty ProseMirror text selection; dismiss on collapse or typing
+  useEffect(() => {
+    if (!editor || !doc || readMode) return
+    const pmDom = editor.view.dom
+    let rafId: number | null = null
+
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button !== 0 || bodyLocked) return
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(() => {
+        rafId = null
+        if (editor.isDestroyed) return
+        const sel = editor.state.selection
+        if (sel.empty || !(sel instanceof TextSelection)) {
+          dismissMiniToolbar()
+          return
+        }
+        try {
+          const fromC = editor.view.coordsAtPos(sel.from)
+          const toC = editor.view.coordsAtPos(sel.to)
+          setMiniToolbarSource('selection')
+          setMiniToolbarAnchor({
+            left: Math.min(fromC.left, toC.left),
+            right: Math.max(fromC.right, toC.right),
+            top: Math.min(fromC.top, toC.top),
+            bottom: Math.max(fromC.bottom, toC.bottom),
+          })
+        } catch {
+          dismissMiniToolbar()
+        }
+      })
+    }
+
+    const onSelectionUpdate = () => {
+      if (editor.state.selection.empty) {
+        setMiniToolbarSource((prev) => {
+          if (prev === 'selection') {
+            setMiniToolbarAnchor(null)
+            return null
+          }
+          return prev
+        })
+      }
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return
+      dismissMiniToolbar()
+    }
+
+    pmDom.addEventListener('mouseup', onMouseUp)
+    pmDom.addEventListener('keydown', onKeyDown)
+    editor.on('selectionUpdate', onSelectionUpdate)
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId)
+      pmDom.removeEventListener('mouseup', onMouseUp)
+      pmDom.removeEventListener('keydown', onKeyDown)
+      editor.off('selectionUpdate', onSelectionUpdate)
+    }
+  }, [editor, doc, readMode, bodyLocked, dismissMiniToolbar])
+
+  const miniToolbarRows = useMemo<ReadonlyArray<readonly MiniToolbarAction[]>>(() => {
+    const canFmt = Boolean(doc) && formatState.editable
+    const highlightSwatch = formatState.highlight
+      ? (HIGHLIGHT_CSS[formatState.highlight] ?? formatState.highlight)
+      : HIGHLIGHT_CSS.yellow
+    const fontSwatch = formatState.textColor ? `#${formatState.textColor}` : undefined
+    return [
+      [
+        {
+          id: 'font-grow',
+          label: t('ribbonGrowFont'),
+          icon: <IconGrowFont size={14} />,
+          disabled: !canFmt,
+          onClick: () => runCommand('font-grow'),
+        },
+        {
+          id: 'font-shrink',
+          label: t('ribbonShrinkFont'),
+          icon: <IconShrinkFont size={14} />,
+          disabled: !canFmt,
+          onClick: () => runCommand('font-shrink'),
+        },
+        { kind: 'separator', id: 'mt-sep-1' },
+        {
+          id: 'bold',
+          label: t('appFontBold'),
+          text: 'B',
+          active: formatState.bold,
+          disabled: !canFmt,
+          shortcut: IS_MAC ? '⌘B' : 'Ctrl+B',
+          onClick: () => runCommand('bold'),
+        },
+        {
+          id: 'italic',
+          label: t('appFontItalic'),
+          text: 'I',
+          active: formatState.italic,
+          disabled: !canFmt,
+          shortcut: IS_MAC ? '⌘I' : 'Ctrl+I',
+          onClick: () => runCommand('italic'),
+        },
+        {
+          id: 'underline',
+          label: t('appUnderline'),
+          text: 'U',
+          active: formatState.underline,
+          disabled: !canFmt,
+          shortcut: IS_MAC ? '⌘U' : 'Ctrl+U',
+          onClick: () => runCommand('underline'),
+        },
+        { kind: 'separator', id: 'mt-sep-2' },
+        {
+          kind: 'color',
+          id: 'highlight',
+          label: t('ribbonTextHighlightColor'),
+          icon: <IconHighlight size={14} />,
+          swatchColor: highlightSwatch,
+          active: Boolean(formatState.highlight),
+          disabled: !canFmt,
+          onClick: () => runCommand('highlight', formatState.highlight ? 'none' : 'yellow'),
+        },
+        {
+          kind: 'color',
+          id: 'font-color',
+          label: t('ribbonFontColor'),
+          icon: <IconFontColorA size={14} />,
+          swatchColor: fontSwatch,
+          active: Boolean(formatState.textColor),
+          disabled: !canFmt,
+          onClick: () => runCommand('font-color', formatState.textColor ? 'none' : 'C00000'),
+        },
+        {
+          id: 'format-painter',
+          label: t('ribbonPainterTip'),
+          icon: <IconFormatPainter size={14} />,
+          active: ribbonActionsRef.current.isFormatPainterActive?.() ?? false,
+          disabled: !canFmt,
+          onClick: () => ribbonActionsRef.current.toggleFormatPainter?.(),
+        },
+      ],
+      [
+        {
+          id: 'bullets',
+          label: t('ribbonBullets'),
+          icon: <IconBullets size={14} />,
+          active: formatState.listBullet,
+          disabled: !canFmt,
+          onClick: () => runCommand('bullets'),
+        },
+        {
+          id: 'numbering',
+          label: t('ribbonNumbering'),
+          icon: <IconNumbered size={14} />,
+          active: formatState.listOrdered,
+          disabled: !canFmt,
+          onClick: () => runCommand('numbering'),
+        },
+        { kind: 'separator', id: 'mt-sep-3' },
+        {
+          id: 'align-left',
+          label: t('appScAlignLeft'),
+          icon: <IconAlignLeft size={14} />,
+          active: formatState.align === 'left',
+          disabled: !canFmt,
+          onClick: () => runCommand('align-left'),
+        },
+        {
+          id: 'align-center',
+          label: t('appScAlignCenter'),
+          icon: <IconAlignCenter size={14} />,
+          active: formatState.align === 'center',
+          disabled: !canFmt,
+          onClick: () => runCommand('align-center'),
+        },
+        {
+          id: 'align-right',
+          label: t('appScAlignRight'),
+          icon: <IconAlignRight size={14} />,
+          active: formatState.align === 'right',
+          disabled: !canFmt,
+          onClick: () => runCommand('align-right'),
+        },
+        { kind: 'separator', id: 'mt-sep-4' },
+        {
+          id: 'insert-comment',
+          label: t('ribbonNewComment'),
+          icon: <IconComment size={14} />,
+          disabled: !doc || (bodyLocked && !commentsAllowed),
+          onClick: () => {
+            dismissMiniToolbar()
+            runCommand('insert-comment')
+          },
+        },
+      ],
+    ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, formatState, bodyLocked, commentsAllowed, runCommand, dismissMiniToolbar, lang])
+
+  // ---- Cross-story search items for FindPanel (P1-07) ----
+  const extraStories = useMemo<ExtraStoryItem[]>(() => {
+    if (!doc) return []
+    const items: ExtraStoryItem[] = []
+    const seenHf = new Set<string>()
+    const secCount = Math.max(1, hfSections.length)
+    for (let si = 0; si < secCount; si++) {
+      for (const kind of ['header', 'footer'] as const) {
+        for (const variant of ['default', 'first', 'even'] as const) {
+          const resolved = resolveHf(hfState, si, kind, variant)
+          const value = resolved.value
+          if (!value) continue
+          const dedupKey = `${kind}:${resolved.owner}:${variant}`
+          if (seenHf.has(dedupKey)) continue
+          seenHf.add(dedupKey)
+          const paras = hfToStoryParagraphs(value).filter((p) => p.text.trim().length > 0)
+          if (paras.length === 0) continue
+          const baseLabel = kind === 'header' ? t('ribbonHeader') : t('ribbonFooter')
+          const suffix = variant === 'default' ? '' : ` (${variant})`
+          items.push({
+            story: kind,
+            storyId: `${si}:${variant}`,
+            label: `${baseLabel}${secCount > 1 ? ` S${si + 1}` : ''}${suffix}`,
+            paragraphs: paras,
+          })
+        }
+      }
+    }
+    footnotes.forEach((n, idx) => {
+      const paras = noteToStoryParagraphs(n).filter((p) => p.text.trim().length > 0)
+      if (paras.length === 0) return
+      items.push({
+        story: 'footnote',
+        storyId: n.id,
+        label: `${t('editorFootnote')} ${idx + 1}`,
+        paragraphs: paras,
+      })
+    })
+    endnotes.forEach((n, idx) => {
+      const paras = noteToStoryParagraphs(n).filter((p) => p.text.trim().length > 0)
+      if (paras.length === 0) return
+      items.push({
+        story: 'endnote',
+        storyId: n.id,
+        label: `${t('editorEndnote')} ${idx + 1}`,
+        paragraphs: paras,
+      })
+    })
+    return items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, hfSections.length, hfState, footnotes, endnotes, lang])
+
+  const handleSelectStoryMatch = useCallback(
+    (match: CrossStoryMatch) => {
+      if (!editor) return
+      if (match.story === 'textbox' && typeof match.docPos === 'number') {
+        jumpTo(editor.view, match.docPos)
+        return
+      }
+      if (match.story === 'footnote' || match.story === 'endnote') {
+        const row = document.querySelector<HTMLElement>(
+          `[data-note-row="${match.story}"][data-note-id="${CSS.escape(match.storyId)}"]`,
+        )
+        if (row) {
+          row.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          return
+        }
+        // Fallback: jump to the note reference in body text
+        let refPos: number | null = null
+        editor.state.doc.descendants((node, pos) => {
+          if (refPos !== null) return false
+          if (
+            node.type.name === 'docNoteRef' &&
+            node.attrs.kind === match.story &&
+            String(node.attrs.id) === match.storyId
+          ) {
+            refPos = pos
+            return false
+          }
+          return true
+        })
+        if (refPos !== null) jumpTo(editor.view, refPos)
+        return
+      }
+      if (match.story === 'header' || match.story === 'footer') {
+        setHfAreaEditRequest({ kind: match.story, nonce: Date.now() })
+        const hfEl = document.querySelector<HTMLElement>(
+          match.story === 'header' ? '.hf-header' : '.hf-footer',
+        )
+        hfEl?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+    },
+    [editor],
+  )
+
+  // ---- Status bar customization & Language / Proofing indicators (P1-08) ----
+  const [statusBarPrefs, setStatusBarPrefs] = useState<StatusBarPrefs>(() => readStatusBarPrefs())
+  const [statusBarMenu, setStatusBarMenu] = useState<{ x: number; y: number } | null>(null)
+  const statusBarMenuRef = useRef<HTMLDivElement>(null)
+  const closeStatusBarMenu = useCallback(() => setStatusBarMenu(null), [])
+  useDismissablePopover(statusBarMenu !== null, closeStatusBarMenu, {
+    inside: () => [statusBarMenuRef.current],
+  })
+  useEscapeLayer(statusBarMenu !== null, closeStatusBarMenu)
+
+  const toggleStatusBarPref = useCallback((key: keyof StatusBarPrefs) => {
+    setStatusBarPrefs((prev) => {
+      const next = { ...prev, [key]: !prev[key] }
+      writeStatusBarPrefs(next)
+      return next
+    })
+  }, [])
+
+  const activeProofingLangLabel = useMemo(() => {
+    const code = editor && !editor.isDestroyed ? proofingLanguageOf(editor) : ''
+    return formatLanguageDisplay(code, lang)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, formatState, docVersion, lang])
 
   // ---- Multiple Pages: the grid is a function of zoom × pane width ----
   const [paneW, setPaneW] = useState(0)
@@ -11945,7 +12688,7 @@ export function App() {
         readOnlyRecommended={Boolean(writeProtection?.recommended)}
         mergePreview={mergePreview}
         windowsDetached={windowsDetached}
-        quickActions={quickActions}
+        renderQuickActions={renderQuickActions}
         mergeSource={mergeRecipients}
         mergeRecordIndex={mergeRecordIndex}
         onMergeRecordIndex={setMergeRecordIndex}
@@ -12044,6 +12787,8 @@ export function App() {
                 focusGoToNonce={findFocusGoTo}
                 stepRequest={findStep}
                 layout={() => pageLayoutRef.current}
+                extraStories={extraStories}
+                onSelectStoryMatch={handleSelectStoryMatch}
               />
             )}
             {doc && showNav && (
@@ -12092,6 +12837,8 @@ export function App() {
                         marginRight: rulerSwap ? left : right,
                       })
                     }}
+                    onEditTabs={() => runCommand('format-tabs')}
+                    onOpenPageSetup={() => runCommand('format-document')}
                   />
                 </RulerBar>
               )}
@@ -12105,6 +12852,7 @@ export function App() {
                     const sec = sections[activeSection]?.settings ?? section
                     ribbonActions.onSection({ ...sec, marginTop: top, marginBottom: bottom })
                   }}
+                  onOpenPageSetup={() => runCommand('format-document')}
                 />
               )}
               <main
@@ -12260,7 +13008,9 @@ export function App() {
                           numberOf={(n, i) => noteNo('footnote', n.id, i)}
                           fmtOf={(n) => noteFmt('footnote', n.id)}
                           onEdit={(id) => editNote('footnote', id)}
+                          onSaveRichNote={(payload) => saveRichNote('footnote', payload)}
                           onDelete={(id) => deleteNote('footnote', id)}
+                          readOnly={bodyLocked || readMode}
                         />
                         <PageEndnotes
                           notes={tailEndnotes}
@@ -12268,7 +13018,9 @@ export function App() {
                           numberOf={(n) => noteNo('endnote', n.id, endnotes.indexOf(n))}
                           fmtOf={(n) => noteFmt('endnote', n.id)}
                           onEdit={(id) => editNote('endnote', id)}
+                          onSaveRichNote={(payload) => saveRichNote('endnote', payload)}
                           onDelete={(id) => deleteNote('endnote', id)}
+                          readOnly={bodyLocked || readMode}
                         />
                         {Boolean(
                           multiHf ||
@@ -12543,41 +13295,76 @@ export function App() {
             )}
           </div>
 
-          <footer className="status-bar">
+          <footer
+            className="status-bar"
+            onContextMenu={(e) => {
+              e.preventDefault()
+              const menuW = 200
+              const menuH = 220
+              const x = Math.min(Math.max(8, e.clientX), Math.max(8, window.innerWidth - menuW - 8))
+              const y = Math.max(8, e.clientY - menuH)
+              setStatusBarMenu({ x, y })
+            }}
+          >
             <div className="status-left">
               {doc && (
                 <>
-                  <button
-                    className="status-item status-btn status-page"
-                    data-tip={t('appGoToTitle')}
-                    onClick={() => {
-                      setShowFind(true)
-                      setFindFocusGoTo((n) => n + 1)
-                    }}
-                  >
-                    {t('appPageOf', { current: pageInfo.current, total: pageInfo.total })}
-                  </button>
-                  <button
-                    className="status-item status-btn status-wordcount"
-                    data-tip={t('appWordCountTitle')}
-                    onClick={openStats}
-                  >
-                    {selectionWordCount > 0
-                      ? t('appWordCountSelection', {
-                          selected: selectionWordCount,
-                          total: wordCount,
-                        })
-                      : t('appWordCountN', { n: wordCount })}
-                  </button>
-                  <button
-                    className={`status-item status-btn status-track${trackChanges ? ' on' : ''}`}
-                    data-tip={t('ribbonTrackChangesTip')}
-                    aria-pressed={trackChanges}
-                    disabled={isProtected || trackChangesForced}
-                    onClick={toggleTrackChangesByUser}
-                  >
-                    {t(trackChanges ? 'appTrackChangesOn' : 'appTrackChangesOff')}
-                  </button>
+                  {statusBarPrefs.page && (
+                    <button
+                      className="status-item status-btn status-page"
+                      data-tip={t('appGoToTitle')}
+                      onClick={() => {
+                        setShowFind(true)
+                        setFindFocusGoTo((n) => n + 1)
+                      }}
+                    >
+                      {t('appPageOf', { current: pageInfo.current, total: pageInfo.total })}
+                    </button>
+                  )}
+                  {statusBarPrefs.words && (
+                    <button
+                      className="status-item status-btn status-wordcount"
+                      data-tip={t('appWordCountTitle')}
+                      onClick={openStats}
+                    >
+                      {selectionWordCount > 0
+                        ? t('appWordCountSelection', {
+                            selected: selectionWordCount,
+                            total: wordCount,
+                          })
+                        : t('appWordCountN', { n: wordCount })}
+                    </button>
+                  )}
+                  {statusBarPrefs.language && (
+                    <button
+                      className="status-item status-btn status-lang"
+                      data-tip={t('ribbonProofingLanguage')}
+                      onClick={() => runCommand('tools-language')}
+                    >
+                      {activeProofingLangLabel}
+                    </button>
+                  )}
+                  {statusBarPrefs.proofing && (
+                    <button
+                      className={`status-item status-btn status-proofing${spellcheckActive ? ' on' : ''}`}
+                      data-tip={t('appSpellingTitle')}
+                      aria-label={t('appSpellingTitle')}
+                      onClick={() => runCommand('tools-spelling')}
+                    >
+                      {spellcheckActive ? <IconCheck size={12} /> : <IconAlert size={12} />}
+                    </button>
+                  )}
+                  {statusBarPrefs.trackChanges && (
+                    <button
+                      className={`status-item status-btn status-track${trackChanges ? ' on' : ''}`}
+                      data-tip={t('ribbonTrackChangesTip')}
+                      aria-pressed={trackChanges}
+                      disabled={isProtected || trackChangesForced}
+                      onClick={toggleTrackChangesByUser}
+                    >
+                      {t(trackChanges ? 'appTrackChangesOn' : 'appTrackChangesOff')}
+                    </button>
+                  )}
                 </>
               )}
               {!doc && t('appReady')}
@@ -12636,66 +13423,106 @@ export function App() {
                   </button>
                 </div>
               )}
-              <button
-                className="zoom-btn"
-                data-tip={t('ribbonZoomOut')}
-                aria-label={t('ribbonZoomOut')}
-                onClick={() => setZoom((z) => stepDocsZoom(z, -1))}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
-                </svg>
-              </button>
-              <span className="zoom-slider-wrap">
-                <input
-                  className="zoom-slider"
-                  type="range"
-                  min={DOCS_ZOOM_MIN}
-                  max={DOCS_ZOOM_MAX}
-                  step={1}
-                  value={Math.round(zoom)}
-                  onChange={(e) => setZoom(Number(e.target.value))}
-                />
-              </span>
-              <button
-                className="zoom-btn"
-                data-tip={t('ribbonZoomIn')}
-                aria-label={t('ribbonZoomIn')}
-                onClick={() => setZoom((z) => stepDocsZoom(z, 1))}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <line x1="6" y1="2.5" x2="6" y2="9.5" />
-                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
-                </svg>
-              </button>
-              <button
-                className="zoom-value"
-                data-tip={t('ribbonZoomDialogTip')}
-                disabled={!doc}
-                onClick={() => setShowZoomDialog(true)}
-              >
-                {Math.round(zoom)}%
-              </button>
+              {statusBarPrefs.zoom && (
+                <>
+                  <button
+                    className="zoom-btn"
+                    data-tip={t('ribbonZoomOut')}
+                    aria-label={t('ribbonZoomOut')}
+                    onClick={() => setZoom((z) => stepDocsZoom(z, -1))}
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                    </svg>
+                  </button>
+                  <span className="zoom-slider-wrap">
+                    <input
+                      className="zoom-slider"
+                      type="range"
+                      min={DOCS_ZOOM_MIN}
+                      max={DOCS_ZOOM_MAX}
+                      step={1}
+                      value={Math.round(zoom)}
+                      onChange={(e) => setZoom(Number(e.target.value))}
+                    />
+                  </span>
+                  <button
+                    className="zoom-btn"
+                    data-tip={t('ribbonZoomIn')}
+                    aria-label={t('ribbonZoomIn')}
+                    onClick={() => setZoom((z) => stepDocsZoom(z, 1))}
+                  >
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <line x1="6" y1="2.5" x2="6" y2="9.5" />
+                      <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                    </svg>
+                  </button>
+                  <button
+                    className="zoom-value"
+                    data-tip={t('ribbonZoomDialogTip')}
+                    disabled={!doc}
+                    onClick={() => setShowZoomDialog(true)}
+                  >
+                    {Math.round(zoom)}%
+                  </button>
+                </>
+              )}
             </div>
           </footer>
+          {statusBarMenu && (
+            <div
+              ref={statusBarMenuRef}
+              className="status-ctx-menu"
+              role="menu"
+              aria-label="Customize Status Bar"
+              style={{ left: `${statusBarMenu.x}px`, top: `${statusBarMenu.y}px` }}
+            >
+              <div className="status-ctx-menu-header">Customize Status Bar</div>
+              {(
+                [
+                  ['page', t('appGoToPage')],
+                  ['words', t('ribbonWordCount')],
+                  ['language', t('ribbonProofingLanguage')],
+                  ['proofing', t('appSpellingTitle')],
+                  ['trackChanges', t('ribbonTrackChanges')],
+                  ['zoom', t('ribbonZoomDialog')],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={statusBarPrefs[key]}
+                  className="status-ctx-menu-item"
+                  data-status-toggle={key}
+                  onClick={() => toggleStatusBarPref(key)}
+                >
+                  <span className="status-ctx-menu-check" aria-hidden="true">
+                    {statusBarPrefs[key] ? '✓' : ''}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -13571,11 +14398,25 @@ export function App() {
         />
       )}
 
+      {doc && (
+        <MiniToolbar
+          open={miniToolbarAnchor !== null && !readMode}
+          anchorRect={miniToolbarAnchor}
+          rows={miniToolbarRows}
+          onDismiss={dismissMiniToolbar}
+          fadeOnMove={miniToolbarSource !== 'context'}
+          insideElements={() => [document.querySelector('.ctx-menu')]}
+        />
+      )}
+
       {doc && ctxMenu && (
         <EditorContextMenu
           editor={editor}
           menu={ctxMenu}
-          onClose={() => setCtxMenu(null)}
+          onClose={() => {
+            setCtxMenu(null)
+            dismissMiniToolbar()
+          }}
           onCommand={runCommand}
           onViewImage={setViewImage}
           onSaveImageAs={saveImageAs}

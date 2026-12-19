@@ -13,10 +13,26 @@ import {
   isLargeFilterSheet,
   readLargeFilterPage,
 } from './large-filter'
+import {
+  type AverageFilterMode,
+  buildValuesFilterColumn,
+  DYNAMIC_DATE_FILTER_OPTIONS,
+  type DynamicDateFilterKind,
+  evaluateAverageFilter,
+  evaluateDynamicDateFilter,
+  evaluateTop10Filter,
+  type FilterRowValue,
+  type SortByColorSpec,
+  type Top10Criteria,
+  type Top10Direction,
+  type Top10Unit,
+} from './filter-enhancements'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
 import { largeFilterSelectValuesMessage } from './i18n/large-filter'
 import { t as appText } from './i18n/locale'
 import { formatNumberForDisplay } from './numfmt-fix'
+import { normalizeHexColor } from './selection-format'
+import './LargeFilterPanel.css'
 
 const PANEL_KEY = 'FILTER_PANEL_POPUP'
 const VALUES_SERVICE = 'sheets-filter.generate-filter-values.service'
@@ -31,6 +47,7 @@ interface Target {
   model: FilterModel
   column: number
   apply: (criteria: IFilterColumn | null) => Promise<void>
+  onSortByColor?: (spec: SortByColorSpec) => void | Promise<void>
 }
 
 interface StockValueParams {
@@ -48,6 +65,190 @@ interface Installed {
 }
 const installations = new WeakMap<UniverRuntime, Installed>()
 const patchedModels = new WeakSet<FilterModel>()
+
+/** Reusable Excel-parity filter enhancements bar: Sort by Color, Top 10,
+ * Above/Below Average, and Dynamic Date Filters. */
+export function FilterEnhancementsMenu({
+  cellColors,
+  fontColors,
+  busy = false,
+  onSortByColor,
+  onApplyTop10,
+  onApplyAverage,
+  onApplyDynamicDate,
+}: {
+  readonly cellColors: readonly string[]
+  readonly fontColors: readonly string[]
+  readonly busy?: boolean
+  readonly onSortByColor?: ((spec: SortByColorSpec) => void) | undefined
+  readonly onApplyTop10: (criteria: Top10Criteria) => void
+  readonly onApplyAverage: (mode: AverageFilterMode) => void
+  readonly onApplyDynamicDate: (kind: DynamicDateFilterKind) => void
+}): React.JSX.Element {
+  const [openSection, setOpenSection] = useState<'none' | 'color' | 'top10' | 'date'>('none')
+  const [top10Dir, setTop10Dir] = useState<Top10Direction>('top')
+  const [top10Count, setTop10Count] = useState<number>(10)
+  const [top10Unit, setTop10Unit] = useState<Top10Unit>('items')
+
+  const toggleSection = (section: 'color' | 'top10' | 'date'): void => {
+    setOpenSection((prev) => (prev === section ? 'none' : section))
+  }
+
+  const hasColors = cellColors.length > 0 || fontColors.length > 0
+
+  return (
+    <div className="lfp-enhancements" aria-label="Advanced filter and sort tools">
+      <div className="lfp-section-row">
+        {hasColors && onSortByColor && (
+          <button
+            type="button"
+            className={`lfp-chip-btn ${openSection === 'color' ? 'active' : ''}`}
+            disabled={busy}
+            onClick={() => toggleSection('color')}
+          >
+            Sort by Color
+          </button>
+        )}
+        <button
+          type="button"
+          className={`lfp-chip-btn ${openSection === 'top10' ? 'active' : ''}`}
+          disabled={busy}
+          onClick={() => toggleSection('top10')}
+        >
+          Top 10…
+        </button>
+        <button
+          type="button"
+          className="lfp-chip-btn"
+          disabled={busy}
+          onClick={() => onApplyAverage('above')}
+        >
+          Above Avg
+        </button>
+        <button
+          type="button"
+          className="lfp-chip-btn"
+          disabled={busy}
+          onClick={() => onApplyAverage('below')}
+        >
+          Below Avg
+        </button>
+        <button
+          type="button"
+          className={`lfp-chip-btn ${openSection === 'date' ? 'active' : ''}`}
+          disabled={busy}
+          onClick={() => toggleSection('date')}
+        >
+          Date Filters…
+        </button>
+      </div>
+
+      {openSection === 'color' && hasColors && onSortByColor && (
+        <div className="lfp-subpanel" aria-label="Sort by Color">
+          {cellColors.length > 0 && (
+            <>
+              <span className="lfp-color-group-label">Cell Fill Color (On Top)</span>
+              <div className="lfp-color-swatches">
+                {cellColors.map((hex) => (
+                  <button
+                    key={`fill-${hex}`}
+                    type="button"
+                    className="lfp-color-swatch-btn"
+                    onClick={() =>
+                      onSortByColor({ kind: 'cellColor', color: hex, position: 'top' })
+                    }
+                  >
+                    <span className="lfp-color-dot" style={{ backgroundColor: hex }} />
+                    {hex}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {fontColors.length > 0 && (
+            <>
+              <span className="lfp-color-group-label">Font Color (On Top)</span>
+              <div className="lfp-color-swatches">
+                {fontColors.map((hex) => (
+                  <button
+                    key={`font-${hex}`}
+                    type="button"
+                    className="lfp-color-swatch-btn"
+                    onClick={() =>
+                      onSortByColor({ kind: 'fontColor', color: hex, position: 'top' })
+                    }
+                  >
+                    <span className="lfp-color-dot" style={{ backgroundColor: hex }} />
+                    {hex}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {openSection === 'top10' && (
+        <div className="lfp-subpanel" aria-label="Top 10 AutoFilter">
+          <div className="lfp-top10-controls">
+            <select
+              aria-label="Top or Bottom"
+              value={top10Dir}
+              onChange={(e) => setTop10Dir(e.target.value as Top10Direction)}
+            >
+              <option value="top">Top</option>
+              <option value="bottom">Bottom</option>
+            </select>
+            <input
+              type="number"
+              min={1}
+              max={top10Unit === 'percent' ? 100 : 10_000}
+              aria-label="Top 10 Count"
+              value={top10Count}
+              onChange={(e) => setTop10Count(Math.max(1, Number(e.target.value) || 1))}
+            />
+            <select
+              aria-label="Items or Percent"
+              value={top10Unit}
+              onChange={(e) => setTop10Unit(e.target.value as Top10Unit)}
+            >
+              <option value="items">Items</option>
+              <option value="percent">Percent</option>
+            </select>
+            <button
+              type="button"
+              className="lfp-chip-btn active"
+              disabled={busy}
+              onClick={() =>
+                onApplyTop10({ direction: top10Dir, count: top10Count, unit: top10Unit })
+              }
+            >
+              Apply
+            </button>
+          </div>
+        </div>
+      )}
+
+      {openSection === 'date' && (
+        <div className="lfp-subpanel" aria-label="Dynamic Date Filters">
+          <div className="lfp-date-grid">
+            {DYNAMIC_DATE_FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.kind}
+                type="button"
+                className="lfp-chip-btn"
+                disabled={busy}
+                onClick={() => onApplyDynamicDate(opt.kind)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 /** Reuse Univer's anchored popup, permission checks, sort actions and
  * condition editor. Only the streamed value checklist needs a new view. */
@@ -143,6 +344,7 @@ export function streamedFilterTarget(
   sheet: UniverWorksheet,
   column: number,
   apply: Target['apply'],
+  onSortByColor?: Target['onSortByColor'],
 ): Target | undefined {
   const model = filterModelFor(runtime, sheet)
   if (!model) return
@@ -152,7 +354,7 @@ export function streamedFilterTarget(
     model.getFilteredOutRowsExceptCol = () => new Set()
     patchedModels.add(model)
   }
-  return { state, model, column, apply }
+  return { state, model, column, apply, ...(onSortByColor ? { onSortByColor } : {}) }
 }
 
 function FilterModes({
@@ -223,6 +425,28 @@ function ValuesPanel({
   const close = () => void commands.executeCommand(CLOSE_PANEL)
   const page = result?.query === query && result.offset === offset ? result.page : undefined
 
+  // Collect fill/font colors observed on the current streamed value page.
+  const pageCellColors: string[] = []
+  const pageFontColors: string[] = []
+  if (page) {
+    const bgSeen = new Set<string>()
+    const fgSeen = new Set<string>()
+    for (const item of page.values) {
+      if (item.styleIndex === undefined) continue
+      const style = state.file.styles[item.styleIndex]
+      const bg = normalizeHexColor(style?.fillColor ?? null)
+      if (bg && !bgSeen.has(bg)) {
+        bgSeen.add(bg)
+        pageCellColors.push(bg)
+      }
+      const fg = normalizeHexColor(style?.fontColor ?? null)
+      if (fg && !fgSeen.has(fg)) {
+        fgSeen.add(fg)
+        pageFontColors.push(fg)
+      }
+    }
+  }
+
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -260,6 +484,75 @@ function ValuesPanel({
     if (list.current) list.current.scrollTop = 0
   }, [page])
 
+  async function collectAllColumnEntries(): Promise<FilterPage['values'] | null> {
+    const all: FilterPage['values'][number][] = []
+    let scanOffset = 0
+    while (mounted.current) {
+      const scanned = await readLargeFilterPage(
+        state,
+        model,
+        column,
+        '',
+        scanOffset,
+        PAGE_SIZE,
+        () => mounted.current,
+      )
+      if (!scanned) return null
+      if (scanned.total > MAX_BULK_VALUES) {
+        setError(largeFilterSelectValuesMessage())
+        return null
+      }
+      all.push(...scanned.values)
+      scanOffset += scanned.values.length
+      if (scanOffset >= scanned.total || !scanned.values.length) break
+    }
+    return all
+  }
+
+  async function applyEnhancedPredicate(
+    evaluate: (rows: readonly FilterRowValue[]) => Set<number>,
+  ): Promise<void> {
+    setBusy(true)
+    setError('')
+    try {
+      const entries = await collectAllColumnEntries()
+      if (!entries || !mounted.current) return
+      // Expand each distinct value by its multiplicity so percentiles and
+      // arithmetic averages match the underlying row distribution.
+      const expanded: { row: number; text: string; value: unknown; isDate: boolean }[] = []
+      let syntheticRow = 0
+      for (const entry of entries) {
+        const pattern =
+          entry.styleIndex === undefined
+            ? undefined
+            : state.file.styles[entry.styleIndex]?.numberFormat
+        const isDate = Boolean(pattern && numfmt.getFormatInfo(pattern)?.isDate)
+        const count = Math.max(1, entry.count)
+        const numeric =
+          entry.text !== '' && Number.isFinite(Number(entry.text)) ? Number(entry.text) : entry.text
+        for (let i = 0; i < count; i += 1) {
+          expanded.push({ row: syntheticRow, text: entry.text, value: numeric, isDate })
+          syntheticRow += 1
+        }
+      }
+      const matchedRowIds = evaluate(expanded)
+      const matchedTexts = new Set<string>()
+      for (const item of expanded) {
+        if (matchedRowIds.has(item.row)) matchedTexts.add(item.text)
+      }
+      if (!mounted.current) return
+      if (matchedTexts.size === 0) {
+        setError('No values match this filter.')
+        return
+      }
+      await target.apply(buildValuesFilterColumn(column, matchedTexts))
+    } catch (err: unknown) {
+      if (mounted.current) setError(String(err))
+    } finally {
+      if (mounted.current) setBusy(false)
+    }
+  }
+
   async function apply(clear = false) {
     setBusy(true)
     setError('')
@@ -270,27 +563,11 @@ function ValuesPanel({
       }
       let picked: ReadonlySet<string> = selection.values
       if (selection.all) {
+        const entries = await collectAllColumnEntries()
+        if (!entries) return
         const included = new Set<string>()
-        let offset = 0
-        while (mounted.current) {
-          const page = await readLargeFilterPage(
-            state,
-            model,
-            column,
-            '',
-            offset,
-            PAGE_SIZE,
-            () => mounted.current,
-          )
-          if (!page) return
-          if (page.total > MAX_BULK_VALUES) {
-            setError(largeFilterSelectValuesMessage())
-            return
-          }
-          for (const value of page.values)
-            if (selected(selection, value.text)) included.add(value.text)
-          offset += page.values.length
-          if (offset >= page.total || !page.values.length) break
+        for (const value of entries) {
+          if (selected(selection, value.text)) included.add(value.text)
         }
         picked = included
       }
@@ -352,6 +629,30 @@ function ValuesPanel({
           </button>
         ))}
       </div>
+
+      <FilterEnhancementsMenu
+        cellColors={pageCellColors}
+        fontColors={pageFontColors}
+        busy={busy}
+        onSortByColor={
+          target.onSortByColor
+            ? (spec) => {
+                void target.onSortByColor?.(spec)
+                close()
+              }
+            : undefined
+        }
+        onApplyTop10={(top10) =>
+          void applyEnhancedPredicate((rows) => evaluateTop10Filter(rows, top10))
+        }
+        onApplyAverage={(avgMode) =>
+          void applyEnhancedPredicate((rows) => evaluateAverageFilter(rows, avgMode).matchedRows)
+        }
+        onApplyDynamicDate={(dateKind) =>
+          void applyEnhancedPredicate((rows) => evaluateDynamicDateFilter(rows, dateKind))
+        }
+      />
+
       <input
         className="streamed-filter-search"
         type="search"

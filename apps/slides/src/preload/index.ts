@@ -20,6 +20,7 @@ import type {
   AddImageBytesOp,
   AddInkOp,
   AddMediaBytesOp,
+  SetMediaPlaybackOp,
   ReplacePictureBytesOp,
   AddModel3dOp,
   SetModel3dViewOp,
@@ -412,6 +413,9 @@ const api: SlidesApi = {
   addMediaBytes: (op: AddMediaBytesOp) => ipcRenderer.invoke('slides:add-media-bytes', op),
   getMediaData: (slideIndex: number, sourceId: string) =>
     ipcRenderer.invoke('slides:media-data', slideIndex, sourceId),
+  getMediaPlayback: (slideIndex: number, sourceId: string) =>
+    ipcRenderer.invoke('slides:get-media-playback', slideIndex, sourceId),
+  setMediaPlayback: (op: SetMediaPlaybackOp) => ipcRenderer.invoke('slides:set-media-playback', op),
   pickModel3d: () => ipcRenderer.invoke('slides:pick-model3d'),
   addModel3d: (op: AddModel3dOp) => ipcRenderer.invoke('slides:add-model3d', op),
   getModel3dData: (slideIndex: number, sourceId: string) =>

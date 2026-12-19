@@ -5,6 +5,9 @@
  * numeric cell and SERIES otherwise; an APPEND hook's answer outranks it,
  * so this one flips the choice whenever the modifier was down when the drag
  * ended (public issue genoffice#808).
+ *
+ * Also exports Excel AutoFill date-series helpers (Fill Weekdays, Fill Months,
+ * Fill Years) built on the workbook's 1900/1904 serial date math.
  */
 import {
   CellValueType,
@@ -21,7 +24,95 @@ import {
   type IAutoFillLocation,
 } from '@univerjs/sheets'
 
+import { stepDate } from './fill-series'
 import type { UniverRuntime } from './univer-state'
+
+export type AutoFillDateOption = 'days' | 'weekdays' | 'months' | 'years'
+
+export const AUTO_FILL_DATE_OPTIONS: readonly AutoFillDateOption[] = [
+  'days',
+  'weekdays',
+  'months',
+  'years',
+]
+
+/// Generates `count` Excel date serials starting at `startSerial`, stepping by
+/// `step` weekdays (skipping Saturday and Sunday). Preserves any fractional time.
+export function fillWeekdays(
+  startSerial: number,
+  count: number,
+  step = 1,
+  date1904 = false,
+): number[] {
+  if (!Number.isFinite(startSerial) || count <= 0) return []
+  const result: number[] = [startSerial]
+  let current = startSerial
+  const effectiveStep = step === 0 ? 1 : Math.trunc(step)
+  for (let index = 1; index < count; index += 1) {
+    current = stepDate(current, 'weekday', effectiveStep, date1904)
+    result.push(current)
+  }
+  return result
+}
+
+/// Generates `count` Excel date serials starting at `startSerial`, stepping by
+/// `step` calendar months from the anchor so month-end clamping (e.g. Jan 31 ->
+/// Feb 28 -> Mar 31) does not permanently drift to the 28th.
+export function fillMonths(
+  startSerial: number,
+  count: number,
+  step = 1,
+  date1904 = false,
+): number[] {
+  if (!Number.isFinite(startSerial) || count <= 0) return []
+  const result: number[] = [startSerial]
+  const effectiveStep = step === 0 ? 1 : Math.trunc(step)
+  for (let index = 1; index < count; index += 1) {
+    result.push(stepDate(startSerial, 'month', effectiveStep * index, date1904))
+  }
+  return result
+}
+
+/// Generates `count` Excel date serials starting at `startSerial`, stepping by
+/// `step` calendar years from the anchor (preserving leap-day clamping).
+export function fillYears(
+  startSerial: number,
+  count: number,
+  step = 1,
+  date1904 = false,
+): number[] {
+  if (!Number.isFinite(startSerial) || count <= 0) return []
+  const result: number[] = [startSerial]
+  const effectiveStep = step === 0 ? 1 : Math.trunc(step)
+  for (let index = 1; index < count; index += 1) {
+    result.push(stepDate(startSerial, 'year', effectiveStep * index, date1904))
+  }
+  return result
+}
+
+/// Dispatches an Excel AutoFill Options date mode (`days` | `weekdays` |
+/// `months` | `years`) from `startSerial` for `count` total cells.
+export function applyAutoFillDateOption(
+  startSerial: number,
+  count: number,
+  option: AutoFillDateOption,
+  step = 1,
+  date1904 = false,
+): number[] {
+  if (!Number.isFinite(startSerial) || count <= 0) return []
+  switch (option) {
+    case 'days': {
+      const effectiveStep = step === 0 ? 1 : Math.trunc(step)
+      return Array.from({ length: count }, (_, index) => startSerial + effectiveStep * index)
+    }
+    case 'weekdays':
+      return fillWeekdays(startSerial, count, step, date1904)
+    case 'months':
+      return fillMonths(startSerial, count, step, date1904)
+    case 'years':
+      return fillYears(startSerial, count, step, date1904)
+  }
+}
 
 export function invertedFillType(
   source: IAutoFillLocation['source'],

@@ -18,6 +18,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { moveBack, resizedFrame, srcRectFromRect, type CropHandle, type Matrix } from './crop-frame'
 import { useEscOverlay } from './esc-overlay'
+import './w2a-enhancements.css'
 
 export interface CropRect {
   l: number
@@ -50,9 +51,121 @@ interface Props {
 }
 
 type HandleId = CropHandle
+export type ImageScaleHandle = 'nw' | 'ne' | 'se' | 'sw'
 
 const HANDLE_SIZE = 8
 const HANDLE_HALF = HANDLE_SIZE / 2
+const IMG_HANDLE_SIZE = 10
+const IMG_HANDLE_HALF = IMG_HANDLE_SIZE / 2
+const MIN_CROP_FRAME = 20
+const MIN_IMG_SIZE = 20
+
+/**
+ * Resize the crop frame with optional PowerPoint modifiers:
+ * - Default: delegates to resizedFrame (free single-edge/corner crop).
+ * - Ctrl: symmetrical center crop (opposite edge moves equally about center).
+ * - Shift: aspect-ratio locked crop (maintains start.w / start.h).
+ * - Ctrl+Shift: symmetrical aspect-locked crop about the frame center.
+ */
+export function computeCropFrameResize(
+  handle: CropHandle,
+  start: NodeBox,
+  dx: number,
+  dy: number,
+  opts: { ctrl?: boolean; shift?: boolean } = {},
+): NodeBox {
+  const { ctrl = false, shift = false } = opts
+  if (!ctrl && !shift) return resizedFrame(handle, start, dx, dy)
+
+  const ratio = start.w / Math.max(start.h, 1e-6)
+  const cx = start.x + start.w / 2
+  const cy = start.y + start.h / 2
+
+  if (ctrl && !shift) {
+    let w = start.w
+    let h = start.h
+    if (handle.includes('w')) w = Math.max(MIN_CROP_FRAME, start.w - 2 * dx)
+    else if (handle.includes('e')) w = Math.max(MIN_CROP_FRAME, start.w + 2 * dx)
+    if (handle.includes('n')) h = Math.max(MIN_CROP_FRAME, start.h - 2 * dy)
+    else if (handle.includes('s')) h = Math.max(MIN_CROP_FRAME, start.h + 2 * dy)
+    return { x: cx - w / 2, y: cy - h / 2, w, h }
+  }
+
+  // Shift (aspect-locked), optionally combined with Ctrl (symmetrical about center)
+  const mult = ctrl ? 2 : 1
+  const minW = Math.max(MIN_CROP_FRAME, MIN_CROP_FRAME * ratio)
+  const minH = minW / ratio
+
+  let w: number
+  let h: number
+  const hasH = handle.includes('w') || handle.includes('e')
+  const hasV = handle.includes('n') || handle.includes('s')
+
+  if (hasH && hasV) {
+    const rawW = handle.includes('w') ? start.w - mult * dx : start.w + mult * dx
+    const rawH = handle.includes('n') ? start.h - mult * dy : start.h + mult * dy
+    const scaleX = rawW / Math.max(start.w, 1e-6)
+    const scaleY = rawH / Math.max(start.h, 1e-6)
+    const scale = Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY
+    w = Math.max(minW, start.w * scale)
+    h = Math.max(minH, w / ratio)
+  } else if (hasH) {
+    const rawW = handle.includes('w') ? start.w - mult * dx : start.w + mult * dx
+    w = Math.max(minW, rawW)
+    h = Math.max(minH, w / ratio)
+  } else {
+    const rawH = handle.includes('n') ? start.h - mult * dy : start.h + mult * dy
+    h = Math.max(minH, rawH)
+    w = Math.max(minW, h * ratio)
+  }
+
+  if (ctrl) {
+    return { x: cx - w / 2, y: cy - h / 2, w, h }
+  }
+
+  let x = start.x
+  let y = start.y
+  if (handle.includes('w')) x = start.x + start.w - w
+  else if (!handle.includes('e')) x = cx - w / 2
+  if (handle.includes('n')) y = start.y + start.h - h
+  else if (!handle.includes('s')) y = cy - h / 2
+  return { x, y, w, h }
+}
+
+/**
+ * Scale the underlying full image via one of its 4 white corner handles while keeping
+ * its aspect ratio locked (opposite corner stays fixed, or center stays fixed with Ctrl).
+ */
+export function scaleImageBox(
+  corner: ImageScaleHandle,
+  start: NodeBox,
+  dx: number,
+  dy: number,
+  centered = false,
+): NodeBox {
+  const ratio = start.w / Math.max(start.h, 1e-6)
+  const mult = centered ? 2 : 1
+  const rawW = corner.includes('w') ? start.w - mult * dx : start.w + mult * dx
+  const rawH = corner.includes('n') ? start.h - mult * dy : start.h + mult * dy
+  const scaleX = rawW / Math.max(start.w, 1e-6)
+  const scaleY = rawH / Math.max(start.h, 1e-6)
+  const chosenScale = Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY
+  const minW = Math.max(MIN_IMG_SIZE, MIN_IMG_SIZE * ratio)
+  const w = Math.max(minW, start.w * chosenScale)
+  const h = w / ratio
+
+  if (centered) {
+    return {
+      x: start.x + (start.w - w) / 2,
+      y: start.y + (start.h - h) / 2,
+      w,
+      h,
+    }
+  }
+  const x = corner.includes('w') ? start.x + start.w - w : start.x
+  const y = corner.includes('n') ? start.y + start.h - h : start.y
+  return { x, y, w, h }
+}
 
 /**
  * Swallow the next `click` the browser synthesizes from the current mousedown.
@@ -114,6 +227,13 @@ function handlePositions(cx: number, cy: number, cw: number, ch: number) {
   } as Record<HandleId, { x: number; y: number }>
 }
 
+const IMG_CORNERS: ReadonlyArray<{ id: ImageScaleHandle; cursor: string }> = [
+  { id: 'nw', cursor: 'nwse-resize' },
+  { id: 'ne', cursor: 'nesw-resize' },
+  { id: 'se', cursor: 'nwse-resize' },
+  { id: 'sw', cursor: 'nesw-resize' },
+]
+
 export function CropOverlay({
   box,
   fullBox,
@@ -131,20 +251,21 @@ export function CropOverlay({
   const [cw, setCw] = useState(box.w)
   const [ch, setCh] = useState(box.h)
 
-  // the picture itself can be dragged under the frame, as far as the pointer goes
-  const [pan, setPan] = useState({ x: 0, y: 0 })
-  const full = { x: fullBox.x + pan.x, y: fullBox.y + pan.y, w: fullBox.w, h: fullBox.h }
+  // The underlying full image can be panned under the crop frame OR scaled via its 4 corner white handles
+  const [full, setFull] = useState<NodeBox>(fullBox)
+
+  type DragKind = CropHandle | 'pan' | `img-${ImageScaleHandle}`
 
   const dragRef = useRef<{
-    handle: CropHandle | 'pan'
+    handle: DragKind
     startMouseX: number
     startMouseY: number
     frame: NodeBox
-    pan: { x: number; y: number }
+    full: NodeBox
   } | null>(null)
 
   const onMouseDown = useCallback(
-    (handle: CropHandle | 'pan', e: React.MouseEvent) => {
+    (handle: DragKind, e: React.MouseEvent) => {
       e.stopPropagation()
       e.preventDefault()
       dragRef.current = {
@@ -152,10 +273,10 @@ export function CropOverlay({
         startMouseX: e.clientX,
         startMouseY: e.clientY,
         frame: { x: cx, y: cy, w: cw, h: ch },
-        pan,
+        full,
       }
     },
-    [cx, cy, cw, ch, pan],
+    [cx, cy, cw, ch, full],
   )
 
   useEffect(() => {
@@ -168,10 +289,18 @@ export function CropOverlay({
       const rawDy = (e.clientY - d.startMouseY) / scale
       const [dx, dy] = matrix ? moveBack(matrix, rawDx, rawDy) : [rawDx, rawDy]
       if (d.handle === 'pan') {
-        setPan({ x: d.pan.x + dx, y: d.pan.y + dy })
+        setFull({ x: d.full.x + dx, y: d.full.y + dy, w: d.full.w, h: d.full.h })
         return
       }
-      const next = resizedFrame(d.handle, d.frame, dx, dy)
+      if (d.handle.startsWith('img-')) {
+        const corner = d.handle.slice(4) as ImageScaleHandle
+        setFull(scaleImageBox(corner, d.full, dx, dy, e.ctrlKey))
+        return
+      }
+      const next = computeCropFrameResize(d.handle as CropHandle, d.frame, dx, dy, {
+        ctrl: e.ctrlKey,
+        shift: e.shiftKey,
+      })
       setCx(next.x)
       setCy(next.y)
       setCw(next.w)
@@ -189,16 +318,10 @@ export function CropOverlay({
   }, [matrix, zoom])
 
   const confirm = useCallback(() => {
-    const r = srcRectFromRect(
-      { x: fullBox.x + pan.x, y: fullBox.y + pan.y, w: fullBox.w, h: fullBox.h },
-      cx,
-      cy,
-      cw,
-      ch,
-    )
+    const r = srcRectFromRect(full, cx, cy, cw, ch)
     const isEmpty = !r.l && !r.t && !r.r && !r.b
     onConfirm(isEmpty ? null : r, { x: cx, y: cy, w: cw, h: ch })
-  }, [fullBox, pan, cx, cy, cw, ch, onConfirm])
+  }, [full, cx, cy, cw, ch, onConfirm])
 
   // Keyboard: Enter confirm, Esc cancel. A layout effect, like the outside press below: the
   // overlay is never in the page without them, where a passive effect waits for the first paint
@@ -333,6 +456,27 @@ export function CropOverlay({
           style={{ left: cx, top: cy, width: cw, height: ch }}
           onMouseDown={(e) => e.stopPropagation()}
         />
+
+        {/* 4 corner white resize handles on the outer full-image ghost frame */}
+        {IMG_CORNERS.map(({ id, cursor }) => {
+          const px = id.includes('e') ? fullRight : full.x
+          const py = id.includes('s') ? fullBottom : full.y
+          return (
+            <div
+              key={`img-${id}`}
+              className="crop-img-handle"
+              data-img-handle={id}
+              style={{
+                left: px - IMG_HANDLE_HALF,
+                top: py - IMG_HANDLE_HALF,
+                width: IMG_HANDLE_SIZE,
+                height: IMG_HANDLE_SIZE,
+                cursor,
+              }}
+              onMouseDown={(e) => onMouseDown(`img-${id}`, e)}
+            />
+          )
+        })}
 
         {/* The 8 handles */}
         {(Object.entries(handles) as [HandleId, { x: number; y: number }][]).map(([id, pos]) => (

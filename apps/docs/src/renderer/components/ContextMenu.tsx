@@ -20,9 +20,11 @@ import {
   type CellVAlign,
 } from '../editor/table-ops'
 import { IconCellAlign } from './table-icons'
+import { IconPasteMerge, IconPasteSource, IconPasteText } from './icons'
 import { spellcheckEnabled } from '../spellcheck-pref'
 import { misspellingAt, spellWordAt, spellingDismissed, wordSetAside } from '../editor/spell-menu'
 import {
+  PASTE_OPTION_ENTRIES,
   commentRows,
   headingFoldRows,
   noteRows,
@@ -143,6 +145,7 @@ function CtxSubmenu({ children, grown }: { children: ReactNode; grown?: unknown 
   return (
     <div
       ref={ref}
+      role="menu"
       className="ctx-submenu ctx-submenu-scroll"
       style={fit ? { top: fit.top, maxHeight: fit.maxHeight } : undefined}
     >
@@ -171,6 +174,30 @@ export function EditorContextMenu({
   const { t, lang } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   const [submenu, setSubmenu] = useState<string | null>(null)
+  const activeElRef = useRef<HTMLButtonElement | null>(null)
+  const pendingFocusSubmenu = useRef(false)
+
+  const setActiveButton = (btn: HTMLButtonElement | null) => {
+    const prev = activeElRef.current
+    if (prev && prev !== btn) {
+      prev.classList.remove('ctx-item-active')
+      prev.removeAttribute('data-ctx-active')
+    }
+    activeElRef.current = btn
+    if (btn) {
+      btn.classList.add('ctx-item-active')
+      btn.setAttribute('data-ctx-active', 'true')
+      btn.focus()
+    }
+  }
+
+  useEffect(() => {
+    if (!pendingFocusSubmenu.current || !submenu) return
+    pendingFocusSubmenu.current = false
+    const sub = ref.current?.querySelector('.ctx-submenu')
+    const first = sub?.querySelector<HTMLButtonElement>('.ctx-item:not(:disabled)') ?? null
+    if (first) setActiveButton(first)
+  }, [submenu])
 
   const clickPos = menu.pos ?? editor.state.selection.from
   const story = menu.story ?? null
@@ -275,8 +302,125 @@ export function EditorContextMenu({
     const close = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose()
     }
+    const topNavRows = (root: HTMLElement): HTMLButtonElement[][] => {
+      const result: HTMLButtonElement[][] = []
+      for (const child of Array.from(root.children)) {
+        if (child instanceof HTMLButtonElement && child.classList.contains('ctx-item')) {
+          if (!child.disabled) result.push([child])
+        } else if (child.classList.contains('ctx-item-wrap')) {
+          const trigger = child.querySelector<HTMLButtonElement>(
+            ':scope > .ctx-item:not(:disabled)',
+          )
+          if (trigger) result.push([trigger])
+        } else if (child.classList.contains('ctx-paste-row')) {
+          const btns = Array.from(
+            child.querySelectorAll<HTMLButtonElement>('.ctx-paste-btn:not(:disabled)'),
+          )
+          if (btns.length > 0) result.push(btns)
+        }
+      }
+      return result
+    }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        return
+      }
+      const root = ref.current
+      if (!root) return
+      const current = activeElRef.current?.isConnected ? activeElRef.current : null
+      const inSubmenu = Boolean(current && current.closest('.ctx-submenu'))
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const delta = e.key === 'ArrowDown' ? 1 : -1
+        if (inSubmenu) {
+          const sub = current!.closest('.ctx-submenu')!
+          const items = Array.from(
+            sub.querySelectorAll<HTMLButtonElement>('.ctx-item:not(:disabled)'),
+          )
+          if (items.length === 0) return
+          const idx = items.indexOf(current!)
+          const next = items[(idx + delta + items.length) % items.length]!
+          setActiveButton(next)
+          return
+        }
+        const navRows = topNavRows(root)
+        if (navRows.length === 0) return
+        const rowIdx = current ? navRows.findIndex((row) => row.includes(current)) : -1
+        const nextRowIdx =
+          rowIdx < 0
+            ? delta > 0
+              ? 0
+              : navRows.length - 1
+            : (rowIdx + delta + navRows.length) % navRows.length
+        setSubmenu(null)
+        setActiveButton(navRows[nextRowIdx]![0]!)
+        return
+      }
+
+      if (e.key === 'ArrowRight') {
+        if (!current) return
+        if (current.classList.contains('ctx-paste-btn')) {
+          e.preventDefault()
+          const row = current.closest('.ctx-paste-row')
+          const btns = row
+            ? Array.from(row.querySelectorAll<HTMLButtonElement>('.ctx-paste-btn:not(:disabled)'))
+            : []
+          const idx = btns.indexOf(current)
+          if (idx >= 0 && btns.length > 1) {
+            setActiveButton(btns[(idx + 1) % btns.length]!)
+          }
+          return
+        }
+        const subKey = current.dataset.submenu
+        if (subKey && !current.disabled) {
+          e.preventDefault()
+          pendingFocusSubmenu.current = true
+          setSubmenu(subKey)
+        }
+        return
+      }
+
+      if (e.key === 'ArrowLeft') {
+        if (current?.classList.contains('ctx-paste-btn')) {
+          e.preventDefault()
+          const row = current.closest('.ctx-paste-row')
+          const btns = row
+            ? Array.from(row.querySelectorAll<HTMLButtonElement>('.ctx-paste-btn:not(:disabled)'))
+            : []
+          const idx = btns.indexOf(current)
+          if (idx >= 0 && btns.length > 1) {
+            setActiveButton(btns[(idx - 1 + btns.length) % btns.length]!)
+          }
+          return
+        }
+        if (inSubmenu || submenu !== null) {
+          e.preventDefault()
+          const openKey = submenu
+          setSubmenu(null)
+          if (openKey) {
+            const parentBtn = root.querySelector<HTMLButtonElement>(
+              `:scope > .ctx-item-wrap > .ctx-item[data-submenu="${openKey}"]`,
+            )
+            if (parentBtn) setActiveButton(parentBtn)
+          }
+        }
+        return
+      }
+
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (!current || current.disabled) return
+        e.preventDefault()
+        const subKey = current.dataset.submenu
+        if (subKey && !inSubmenu) {
+          pendingFocusSubmenu.current = true
+          setSubmenu(subKey)
+        } else {
+          current.click()
+        }
+      }
     }
     window.addEventListener('mousedown', close)
     window.addEventListener('keydown', onKey)
@@ -290,7 +434,7 @@ export function EditorContextMenu({
       window.removeEventListener('blur', onClose)
       offChrome?.()
     }
-  }, [onClose])
+  }, [onClose, submenu])
 
   const run = (action: () => void) => () => {
     onClose()
@@ -380,9 +524,15 @@ export function EditorContextMenu({
     },
   ) => (
     <button
+      role="menuitem"
       className="ctx-item"
       disabled={opts.disabled}
-      onMouseEnter={() => setSubmenu(opts.submenuKey ?? null)}
+      data-submenu={opts.submenuKey}
+      aria-haspopup={opts.submenuKey ? 'menu' : undefined}
+      onMouseEnter={() => {
+        setActiveButton(null)
+        setSubmenu(opts.submenuKey ?? null)
+      }}
       onClick={opts.submenuKey ? undefined : opts.onClick}
     >
       <span className="ctx-label">{label}</span>
@@ -394,10 +544,20 @@ export function EditorContextMenu({
   const entry = (row: CtxEntry, key: number, submenuKey?: string | null) => (
     <button
       key={key}
+      role="menuitem"
       className={row.strong ? 'ctx-item ctx-item-strong' : 'ctx-item'}
       data-ctx={row.id}
+      data-submenu={submenuKey ?? undefined}
+      aria-haspopup={submenuKey ? 'menu' : undefined}
       disabled={row.disabled}
-      onMouseEnter={submenuKey === undefined ? undefined : () => setSubmenu(submenuKey)}
+      onMouseEnter={
+        submenuKey === undefined
+          ? () => setActiveButton(null)
+          : () => {
+              setActiveButton(null)
+              setSubmenu(submenuKey)
+            }
+      }
       onClick={row.command ? run(() => onCommand(row.command!, row.payload)) : undefined}
     >
       <span className="ctx-label">
@@ -563,6 +723,7 @@ export function EditorContextMenu({
     return (
       <div
         ref={ref}
+        role="menu"
         className="ctx-menu"
         style={{ left: pos.left, top: pos.top, minWidth: MENU_WIDTH }}
         onContextMenu={(e) => e.preventDefault()}
@@ -574,6 +735,7 @@ export function EditorContextMenu({
   return (
     <div
       ref={ref}
+      role="menu"
       className="ctx-menu"
       style={{ left: pos.left, top: pos.top, minWidth: MENU_WIDTH }}
       onContextMenu={(e) => e.preventDefault()}
@@ -629,8 +791,44 @@ export function EditorContextMenu({
         disabled: !canEdit,
         onClick: run(() => void pasteFromClipboard(editor)),
       })}
+      {!onPicture && (
+        <div
+          className="ctx-paste-row"
+          role="group"
+          aria-label={t('appPasteOptions')}
+          data-testid="ctx-paste-options"
+        >
+          <span className="ctx-paste-row-label">{t('appPasteOptions')}:</span>
+          <div className="ctx-paste-row-btns">
+            {PASTE_OPTION_ENTRIES.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className="ctx-paste-btn"
+                data-ctx={opt.id}
+                data-tip={t(opt.labelKey)}
+                title={t(opt.labelKey)}
+                aria-label={t(opt.labelKey)}
+                disabled={!canEdit}
+                onMouseEnter={() => {
+                  setActiveButton(null)
+                  setSubmenu(null)
+                }}
+                onClick={run(() => onCommand(opt.command, opt.payload))}
+              >
+                {opt.mode === 'source' ? (
+                  <IconPasteSource size={15} />
+                ) : opt.mode === 'merge' ? (
+                  <IconPasteMerge size={15} />
+                ) : (
+                  <IconPasteText size={15} />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {!onPicture &&
-        !inTable &&
         !headingFold &&
         item(t('appPasteSpecial'), {
           disabled: !canEdit,
@@ -717,7 +915,7 @@ export function EditorContextMenu({
         </>
       )}
       {comment && !onPicture && !cells && commentSection}
-      {!onPicture && !inTable && (
+      {!onPicture && (
         <>
           <div className="ctx-sep" />
           {item(t('appFontMenu'), { key: '⌘D', onClick: run(() => onCommand('font-dialog')) })}

@@ -72,6 +72,9 @@ export type {
   NotesPageText,
   PageHeaderFooter,
   PageMasterPlaceholder,
+  MediaPlaybackSettings,
+  MediaStartMode,
+  MediaVolumeLevel,
 } from '@genoffice/pptx-engine'
 import type {
   HandoutSetup,
@@ -80,6 +83,7 @@ import type {
   PageHeaderFooter,
   PageMasterKind,
   PageMasterPlaceholder,
+  MediaPlaybackSettings,
 } from '@genoffice/pptx-engine'
 
 // Canonical definitions of AI-related types live in @genoffice/ai-provider / @genoffice/agent-core (shared with docs)
@@ -765,7 +769,15 @@ export type EditBackgroundOp = {
   fitWidthPx: number
 } & (
   | { kind: 'solid'; color: string }
-  | { kind: 'gradient'; from: string; to: string; angleDeg?: number; radial?: boolean }
+  | {
+      kind: 'gradient'
+      from: string
+      to: string
+      /** Full multi-stop gradient list (overrides from/to when >= 2 stops are provided) */
+      stops?: Array<{ pos: number; color: string }>
+      angleDeg?: number
+      radial?: boolean
+    }
   | { kind: 'image'; mode: 'stretch' | 'tile'; pick?: boolean; sourceSlideIndex?: number }
   | { kind: 'reset' }
   | { kind: 'hideGraphics'; hidden: boolean }
@@ -1888,6 +1900,13 @@ export interface AddMediaResult {
   warning?: string
 }
 
+/** Update media playback settings on an audio/video element */
+export interface SetMediaPlaybackOp {
+  slideIndex: number
+  sourceId: string
+  patch: Partial<MediaPlaybackSettings>
+}
+
 export interface SetLinkOp {
   slideIndex: number
   sourceId: string
@@ -2267,6 +2286,23 @@ export interface ExportPdfOp {
   links?: ExportPdfLink[][]
   /** @font-face rules (data: URLs) for faces the SVG text uses that the print window lacks */
   fontCss?: string
+  /** PDF page layout: full-page slides (default), handouts (2/3/4/6/9), notes pages, or outline */
+  layout?:
+    'full' | 'handout2' | 'handout3' | 'handout4' | 'handout6' | 'handout9' | 'notes' | 'outline'
+  /** Whether to include hidden slides identified in `hiddenIndices` */
+  includeHidden?: boolean
+  /** 0-based indices within `pages` that correspond to hidden slides */
+  hiddenIndices?: number[]
+  /** Draw a thin border frame around full-page slides and handout thumbnails */
+  frameSlides?: boolean
+  /** Subset of slides to export: 1-based inclusive `{ from, to }` or 0-based index array */
+  slideRange?: { from: number; to: number } | number[]
+  /** Per-slide speaker notes (same order as `pages`) for the `'notes'` layout */
+  notes?: string[]
+  /** Per-slide outline items (same order as `pages`) for the `'outline'` layout */
+  outline?: Array<{ number: number; title: string; lines: string[] }>
+  /** Page orientation for handouts / notes / outline */
+  orientation?: 'portrait' | 'landscape'
 }
 
 export interface ExportPdfResult {
@@ -2284,6 +2320,12 @@ export interface HandoutPageTexts {
 
 export interface PrintSlidesOp {
   pngsBase64: string[]
+  /** Optional vector SVG / PNG pages (takes precedence over pngsBase64 when present) */
+  pages?: Array<{ svg: string } | { png: string } | { src: string }>
+  /** Optional @font-face rules (data: URLs) for vector SVG text */
+  fontCss?: string
+  /** Print color mode: full color (default), grayscale, or pure black and white */
+  colorMode?: 'color' | 'grayscale' | 'pureBW'
   widthPx: number
   heightPx: number
   /** Layout: full slides / handouts (N per page) / notes pages (slide + notes text) */
@@ -2794,6 +2836,12 @@ export interface SlidesApi {
     slideIndex: number,
     sourceId: string,
   ) => Promise<{ kind: 'video' | 'audio'; dataUrl: string } | null>
+  /** Read persisted playback settings (trim, fade, volume, start, loop, hide, fullScreen, rewind) for an audio/video element */
+  getMediaPlayback: (slideIndex: number, sourceId: string) => Promise<MediaPlaybackSettings | null>
+  /** Update media playback settings on an audio/video element (undoable) */
+  setMediaPlayback: (
+    op: SetMediaPlaybackOp,
+  ) => Promise<{ slide: RenderSlide; playback: MediaPlaybackSettings } | null>
   /** Show a dialog to pick a 3D model (.glb) and read it */
   pickModel3d: () => Promise<{ name: string; bytes: Uint8Array } | null>
   addModel3d: (op: AddModel3dOp) => Promise<{ slide: RenderSlide; sourceId: string } | null>

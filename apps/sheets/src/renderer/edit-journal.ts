@@ -286,6 +286,15 @@ export interface HeaderFooterParts {
   readonly right?: string
 }
 
+export interface CustomMarginsJournal {
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly bottom: number
+  readonly header: number
+  readonly footer: number
+}
+
 export interface PageSetupJournalState {
   orientation?: 'portrait' | 'landscape'
   /// OOXML paper-size code (1 = Letter, 9 = A4, …).
@@ -296,9 +305,15 @@ export interface PageSetupJournalState {
   fitToHeight?: number
   /// Scale and fit are exclusive; whichever the user touched last wins.
   fitToPage?: boolean
+  pageOrder?: 'downThenOver' | 'overThenDown'
   margins?: 'normal' | 'wide' | 'narrow'
+  customMargins?: CustomMarginsJournal
   printGridlines?: boolean
   printHeadings?: boolean
+  centerHorizontally?: boolean
+  centerVertically?: boolean
+  blackAndWhite?: boolean
+  draft?: boolean
   showGridlines?: boolean
   /// sheetView/@zoomScale (10-400): normal-view zoom percent. Excel persists
   /// zoom in the file; unjournaled, the post-save session reload snapped the
@@ -314,6 +329,8 @@ export interface PageSetupJournalState {
   printArea?: string | null
   /// Rows repeated at the top of every page ("1:2"), or null to clear.
   printTitles?: string | null
+  /// Columns repeated at the left of every page ("A:B"), or null to clear.
+  printTitleColumns?: string | null
   /// Frozen pane counts (0/0 = unfrozen); saved as sheetView <pane>.
   frozenRows?: number
   frozenColumns?: number
@@ -403,8 +420,14 @@ export function recordPageSetup(
   sheetId: string,
   patch: PageSetupJournalState,
 ): void {
-  const state = journal.pageSetup.get(sheetId) ?? {}
-  journal.pageSetup.set(sheetId, { ...state, ...patch })
+  const next: Record<string, unknown> = { ...(journal.pageSetup.get(sheetId) ?? {}) }
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) delete next[key]
+    else next[key] = value
+  }
+  if (patch.customMargins !== undefined) delete next['margins']
+  else if (patch.margins !== undefined) delete next['customMargins']
+  journal.pageSetup.set(sheetId, next as PageSetupJournalState)
 }
 
 export function toSavePageSetupStates(

@@ -13,6 +13,14 @@ import {
   type PrintPreviewHost,
   type PrintRange,
 } from './page-layout-actions'
+import {
+  MARGIN_PRESETS,
+  parsePrintTitleColumnsInput,
+  parsePrintTitleRowsInput,
+  type ExtendedPageSetupInput,
+  type PageOrder,
+  type PrintMargins,
+} from './print-settings'
 import { assemblePrintHtml, type PaperGeometry } from './print-html'
 
 type MarginsPreset = 'normal' | 'wide' | 'narrow' | 'custom'
@@ -21,12 +29,29 @@ type Scaling = 'none' | 'sheet' | 'columns' | 'rows' | 'fit-file' | 'custom'
 interface Settings {
   readonly orientation: 'portrait' | 'landscape'
   readonly paperSize: number
+  readonly pageOrder: PageOrder
   readonly margins: MarginsPreset
+  readonly customMargins: PrintMargins
   readonly scaling: Scaling
   readonly scale: number
+  readonly printTitleRows: string
+  readonly printTitleColumns: string
   readonly printGridlines: boolean
   readonly printHeadings: boolean
+  readonly centerHorizontally: boolean
+  readonly centerVertically: boolean
+  readonly blackAndWhite: boolean
+  readonly draft: boolean
 }
+
+const MARGIN_FIELDS: readonly (readonly [keyof PrintMargins, string])[] = [
+  ['top', 'Top (in)'],
+  ['bottom', 'Bottom (in)'],
+  ['left', 'Left (in)'],
+  ['right', 'Right (in)'],
+  ['header', 'Header (in)'],
+  ['footer', 'Footer (in)'],
+]
 
 const PAPERS: readonly { readonly code: number; readonly label: string }[] = [
   { code: 1, label: 'Letter' },
@@ -58,14 +83,23 @@ function initialSettings(host: PrintPreviewHost): Settings {
         : setup.fitToWidth === 0 && setup.fitToHeight === 1
           ? 'rows'
           : 'fit-file'
+  const baseMargins: PrintMargins = setup.margins ?? MARGIN_PRESETS.normal
   return {
     orientation: setup.orientation,
     paperSize: setup.paperSize,
+    pageOrder: setup.pageOrder ?? 'downThenOver',
     margins: host.marginsPreset,
+    customMargins: { ...baseMargins },
     scaling,
     scale: setup.fitToPage ? 100 : setup.scale,
+    printTitleRows: setup.printTitles ?? '',
+    printTitleColumns: setup.printTitleColumns ?? '',
     printGridlines: setup.printGridlines,
     printHeadings: setup.printHeadings,
+    centerHorizontally: setup.centerHorizontally ?? false,
+    centerVertically: setup.centerVertically ?? false,
+    blackAndWhite: setup.blackAndWhite ?? false,
+    draft: setup.draft ?? false,
   }
 }
 
@@ -83,12 +117,19 @@ function fitFor(scaling: Scaling): { fitToWidth: number; fitToHeight: number } |
 }
 
 /// The sheet's own fit-to-page page counts stay untouched under 'fit-file'.
-function overridesFor(settings: Settings): PageSetupJournalState {
+export function overridesFor(settings: Settings): PageSetupJournalState & ExtendedPageSetupInput {
   const fit = fitFor(settings.scaling)
+  const trimmedRows = settings.printTitleRows.trim()
+  const parsedRows = trimmedRows === '' ? null : parsePrintTitleRowsInput(trimmedRows)
+  const trimmedCols = settings.printTitleColumns.trim()
+  const parsedCols = trimmedCols === '' ? null : parsePrintTitleColumnsInput(trimmedCols)
   return {
     orientation: settings.orientation,
     paperSize: settings.paperSize,
-    ...(settings.margins === 'custom' ? {} : { margins: settings.margins }),
+    pageOrder: settings.pageOrder,
+    ...(settings.margins === 'custom'
+      ? { customMargins: settings.customMargins }
+      : { margins: settings.margins }),
     ...(fit
       ? { ...fit, fitToPage: true }
       : settings.scaling === 'fit-file'
@@ -96,6 +137,20 @@ function overridesFor(settings: Settings): PageSetupJournalState {
         : { scale: settings.scaling === 'none' ? 100 : settings.scale, fitToPage: false }),
     printGridlines: settings.printGridlines,
     printHeadings: settings.printHeadings,
+    centerHorizontally: settings.centerHorizontally,
+    centerVertically: settings.centerVertically,
+    blackAndWhite: settings.blackAndWhite,
+    draft: settings.draft,
+    ...(trimmedRows === ''
+      ? { printTitles: null }
+      : parsedRows !== null
+        ? { printTitles: parsedRows }
+        : {}),
+    ...(trimmedCols === ''
+      ? { printTitleColumns: null }
+      : parsedCols !== null
+        ? { printTitleColumns: parsedCols }
+        : {}),
   }
 }
 
@@ -104,16 +159,24 @@ export function PrintDialog({
   onClose,
   onPageSetup,
   revision,
+  defaultRange,
+  allSheets,
 }: {
   readonly host: PrintPreviewHost
   readonly onClose: () => void
   readonly onPageSetup: () => void
   /// Bumped when Page Setup (Header & Footer) closes so the preview re-lays out.
   readonly revision: number
+  /// Initial print scope ('active' | 'workbook' | 'selection').
+  readonly defaultRange?: PrintRange
+  /// Convenience flag to open in entire-workbook (all visible sheets) mode.
+  readonly allSheets?: boolean
 }): React.JSX.Element {
   const { t } = useI18n()
   const [settings, setSettings] = useState<Settings>(() => initialSettings(host))
-  const [range, setRange] = useState<PrintRange>('active')
+  const [range, setRange] = useState<PrintRange>(() =>
+    allSheets ? 'workbook' : (defaultRange ?? 'active'),
+  )
   const [printers, setPrinters] = useState<PrinterInfo[]>([])
   const [deviceName, setDeviceName] = useState(DEFAULT_PRINTER)
   const [copies, setCopies] = useState(1)
@@ -398,15 +461,20 @@ export function PrintDialog({
                 value={settings.margins}
                 onChange={(event) => {
                   const margins = event.target.value as MarginsPreset
-                  update({ margins }, margins === 'custom' ? null : `margins:${margins}`)
+                  if (margins === 'custom') {
+                    update({ margins }, null)
+                  } else {
+                    update(
+                      { margins, customMargins: { ...MARGIN_PRESETS[margins] } },
+                      `margins:${margins}`,
+                    )
+                  }
                 }}
               >
                 <option value="normal">{t('dlgPrintMarginsNormal')}</option>
                 <option value="wide">{t('dlgPrintMarginsWide')}</option>
                 <option value="narrow">{t('dlgPrintMarginsNarrow')}</option>
-                {host.marginsPreset === 'custom' && (
-                  <option value="custom">{t('dlgPrintMarginsCustom')}</option>
-                )}
+                <option value="custom">{t('dlgPrintMarginsCustom')}</option>
               </select>
             </label>
             <label>
@@ -430,6 +498,32 @@ export function PrintDialog({
                 <option value="custom">{t('dlgPrintCustomScale')}</option>
               </select>
             </label>
+            {settings.margins === 'custom' &&
+              MARGIN_FIELDS.map(([field, label]) => (
+                <label key={field}>
+                  {label}
+                  <input
+                    type="number"
+                    min={0}
+                    max={3}
+                    step={0.05}
+                    aria-label={label}
+                    value={settings.customMargins[field]}
+                    onChange={(event) => {
+                      const raw = Number(event.target.value)
+                      const clamped = Number.isFinite(raw) ? Math.min(3, Math.max(0, raw)) : 0
+                      const nextMargins: PrintMargins = {
+                        ...settings.customMargins,
+                        [field]: clamped,
+                      }
+                      update(
+                        { margins: 'custom', customMargins: nextMargins },
+                        `custom-margins:${nextMargins.top},${nextMargins.bottom},${nextMargins.left},${nextMargins.right},${nextMargins.header},${nextMargins.footer}`,
+                      )
+                    }}
+                  />
+                </label>
+              ))}
             {settings.scaling === 'custom' && (
               <label className="dialog-span">
                 {t('dlgPrintCustomScalePercent')}
@@ -445,6 +539,64 @@ export function PrintDialog({
                 />
               </label>
             )}
+            <label className="dialog-span">
+              Page order
+              <select
+                aria-label="Page order"
+                value={settings.pageOrder}
+                onChange={(event) => {
+                  const pageOrder = event.target.value as PageOrder
+                  update({ pageOrder }, `page-order:${pageOrder}`)
+                }}
+              >
+                <option value="downThenOver">Down, then over</option>
+                <option value="overThenDown">Over, then down</option>
+              </select>
+            </label>
+            <label>
+              Rows to repeat at top
+              <input
+                type="text"
+                placeholder="1:2"
+                aria-label="Rows to repeat at top"
+                value={settings.printTitleRows}
+                onChange={(event) => {
+                  const printTitleRows = event.target.value
+                  const trimmed = printTitleRows.trim()
+                  const parsed = trimmed === '' ? null : parsePrintTitleRowsInput(trimmed)
+                  update(
+                    { printTitleRows },
+                    trimmed === ''
+                      ? 'print-titles:clear'
+                      : parsed !== null
+                        ? `print-titles:${parsed}`
+                        : null,
+                  )
+                }}
+              />
+            </label>
+            <label>
+              Columns to repeat at left
+              <input
+                type="text"
+                placeholder="A:B"
+                aria-label="Columns to repeat at left"
+                value={settings.printTitleColumns}
+                onChange={(event) => {
+                  const printTitleColumns = event.target.value
+                  const trimmed = printTitleColumns.trim()
+                  const parsed = trimmed === '' ? null : parsePrintTitleColumnsInput(trimmed)
+                  update(
+                    { printTitleColumns },
+                    trimmed === ''
+                      ? 'print-title-columns:clear'
+                      : parsed !== null
+                        ? `print-title-columns:${parsed}`
+                        : null,
+                  )
+                }}
+              />
+            </label>
             <label className="dialog-check">
               <input
                 type="checkbox"
@@ -470,6 +622,58 @@ export function PrintDialog({
                 }
               />
               {t('dlgPrintHeadings')}
+            </label>
+            <label className="dialog-check">
+              <input
+                type="checkbox"
+                checked={settings.centerHorizontally}
+                onChange={(event) =>
+                  update(
+                    { centerHorizontally: event.target.checked },
+                    `center-horizontally:${event.target.checked ? '1' : '0'}`,
+                  )
+                }
+              />
+              Center horizontally
+            </label>
+            <label className="dialog-check">
+              <input
+                type="checkbox"
+                checked={settings.centerVertically}
+                onChange={(event) =>
+                  update(
+                    { centerVertically: event.target.checked },
+                    `center-vertically:${event.target.checked ? '1' : '0'}`,
+                  )
+                }
+              />
+              Center vertically
+            </label>
+            <label className="dialog-check">
+              <input
+                type="checkbox"
+                checked={settings.blackAndWhite}
+                onChange={(event) =>
+                  update(
+                    { blackAndWhite: event.target.checked },
+                    `black-and-white:${event.target.checked ? '1' : '0'}`,
+                  )
+                }
+              />
+              Black and white
+            </label>
+            <label className="dialog-check">
+              <input
+                type="checkbox"
+                checked={settings.draft}
+                onChange={(event) =>
+                  update(
+                    { draft: event.target.checked },
+                    `draft:${event.target.checked ? '1' : '0'}`,
+                  )
+                }
+              />
+              Draft quality
             </label>
           </div>
           <div className="print-preview">

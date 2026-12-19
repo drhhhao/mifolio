@@ -43,6 +43,8 @@ import {
 } from './print-html'
 import {
   clampTitleRows,
+  parsePrintTitleColumnsInput,
+  parsePrintTitleRowsInput,
   resolveEffectivePageSetup,
   type EffectivePageSetup,
   type HeaderFooterPictureSlot,
@@ -339,6 +341,13 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
         record({ printTitles: '1:1' }, t('appRow1Repeats'))
         return
       }
+      if (value !== 'selection' && value !== '') {
+        const parsed = parsePrintTitleRowsInput(value)
+        if (parsed !== null) {
+          record({ printTitles: parsed }, t('appRowsRepeat', { rows: parsed }))
+        }
+        return
+      }
       const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
       if (!range) {
         ctx.setMessage(t('appSelectRepeatRows'))
@@ -349,6 +358,65 @@ export function handlePageLayoutCommand(ctx: PageLayoutContext, rest: string): v
       // its top rows instead of being dropped downstream as an over-cap span.
       const rows = clampTitleRows(start, range.getRow() + range.getHeight())
       record({ printTitles: rows }, t('appRowsRepeat', { rows }))
+      return
+    }
+    case 'print-title-columns': {
+      if (value === 'clear') {
+        record({ printTitleColumns: null }, 'Print title columns cleared')
+        return
+      }
+      if (value === 'selection') {
+        const range = runtime.univerAPI.getActiveWorkbook()?.getActiveRange()
+        if (!range) return
+        const startCol = range.getColumn()
+        const endCol = Math.min(startCol + range.getWidth() - 1, startCol + 20)
+        const cols = `${columnLabel(startCol)}:${columnLabel(endCol)}`
+        record({ printTitleColumns: cols }, `Columns ${cols} repeat`)
+        return
+      }
+      const parsed = parsePrintTitleColumnsInput(value)
+      if (parsed !== null) {
+        record({ printTitleColumns: parsed }, `Columns ${parsed} repeat`)
+      }
+      return
+    }
+    case 'page-order': {
+      if (value !== 'downThenOver' && value !== 'overThenDown') return
+      record({ pageOrder: value }, value === 'downThenOver' ? 'Down, then over' : 'Over, then down')
+      return
+    }
+    case 'custom-margins': {
+      const parts = value.split(',').map(Number)
+      if (parts.length !== 6 || parts.some((n) => !Number.isFinite(n) || n < 0 || n > 10)) return
+      const [top, bottom, left, right, header, footer] = parts as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ]
+      record({ customMargins: { top, bottom, left, right, header, footer } }, 'Custom margins')
+      return
+    }
+    case 'center-horizontally': {
+      const on = value === '1' || value === 'true'
+      record({ centerHorizontally: on }, on ? 'Center horizontally' : 'Align horizontally to left')
+      return
+    }
+    case 'center-vertically': {
+      const on = value === '1' || value === 'true'
+      record({ centerVertically: on }, on ? 'Center vertically' : 'Align vertically to top')
+      return
+    }
+    case 'black-and-white': {
+      const on = value === '1' || value === 'true'
+      record({ blackAndWhite: on }, on ? 'Black and white' : 'Color printing')
+      return
+    }
+    case 'draft': {
+      const on = value === '1' || value === 'true'
+      record({ draft: on }, on ? 'Draft quality' : 'Normal quality')
       return
     }
     default:
@@ -511,7 +579,10 @@ export function createPrintPreviewHost(ctx: PageLayoutContext): PrintPreviewHost
     pages === null ? undefined : (page: number) => page >= pages.from && page <= pages.to
   return {
     setup,
-    marginsPreset: journal.margins ?? (fileSetup?.margins === undefined ? 'normal' : 'custom'),
+    marginsPreset:
+      journal.customMargins !== undefined
+        ? 'custom'
+        : (journal.margins ?? (fileSetup?.margins === undefined ? 'normal' : 'custom')),
     hasSelection,
     sheetCount: printableSheets().length,
     async buildJob(range, overrides) {

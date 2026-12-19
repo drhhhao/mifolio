@@ -40,8 +40,14 @@ import {
 } from '../show-object-actions'
 import { ActionFlash, type ActionFlashState } from './ActionFlash'
 import { useTransitionSound } from './use-transition-sound'
-import { ShowMediaLayer } from './ShowMediaLayer'
+import {
+  ShowMediaLayer,
+  stopAllAcrossSlidesMedia,
+  type MediaPlaybackOptions,
+} from './ShowMediaLayer'
+import { SlideThumb } from '../SlideThumb'
 import { useI18n } from '../i18n/locale'
+import './ShowOverlays.css'
 import { transitionPlay, type TransitionPlay } from '../transition-options'
 import { needsParts, snapshotStage, TransitionCanvas } from './TransitionCanvas'
 import { MorphStage, morphOption } from './MorphStage'
@@ -49,18 +55,24 @@ import { ContextMenu } from './ContextMenu'
 import {
   gotoPosition,
   INITIAL_SHOW_KEYS,
+  INITIAL_SHOW_ZOOM,
   isInkPointer,
   nextPointer,
+  panZoomState,
   showMayMove,
   heldInput,
   showHold,
+  toggleShowZoom,
   type ShowInput,
   pushVisited,
   reduceShowKey,
   toggleScreen,
+  zoomCssTransform,
+  zoomIntoPoint,
   type ShowKeyState,
   type ShowPointer,
   type ShowScreen,
+  type ShowZoomState,
 } from '../show-keys'
 import { InkLayer } from './ShowInk'
 import { useShowInk } from '../use-show-ink'
@@ -109,6 +121,7 @@ export function SlideShowView({
   keepLinkedInk,
   onUsePresenterView,
   resumeSequence,
+  playbackBySlide,
 }: {
   slides: RenderSlide[]
   images: Map<string, HTMLImageElement>
@@ -154,6 +167,8 @@ export function SlideShowView({
   keepLinkedInk?: (ink: ShowInk) => Promise<boolean>
   /** The custom show a link led to in Presenter View when Use Slide Show was picked: it goes on here */
   resumeSequence?: ShowSeqState
+  /** Per-slide media playback options (trim, fade, volume, loop, play across slides, full screen) */
+  playbackBySlide?: Readonly<Record<number, Readonly<Record<string, MediaPlaybackOptions>>>>
 }) {
   const { t } = useI18n()
   // Playback sequence (original indexes): hidden pages skipped (except the start page); custom shows use the given order
@@ -220,6 +235,16 @@ export function SlideShowView({
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const menuRef = useRef(menu)
   menuRef.current = menu
+  /** "See All Slides" visual thumbnail grid overlay (G) */
+  const [showGrid, setShowGrid] = useState(false)
+  const showGridRef = useRef(showGrid)
+  showGridRef.current = showGrid
+  /** Zoom Into Slide magnifying tool (2x zoom + drag pan) */
+  const [zoom, setZoom] = useState<ShowZoomState>(INITIAL_SHOW_ZOOM)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const [panning, setPanning] = useState(false)
+  const panDragRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
   /** the "keep your ink?" question, up while the show is still on */
   const [askKeep, setAskKeep] = useState(false)
   /** Keep was answered and the linked presentation is being asked about: no second answer meanwhile */
@@ -289,7 +314,7 @@ export function SlideShowView({
     void Promise.all(slides.map((_, i) => window.slidesApi.getSlideLinks(i))).then((lists) => {
       if (!cancelled)
         linksRef.current = lists.map(
-          (list) => new Map(list.map(({ sourceId, target }) => [sourceId, target])),
+          (list) => new Map((list ?? []).map(({ sourceId, target }) => [sourceId, target])),
         )
     })
     void Promise.all(slides.map((_, i) => window.slidesApi.getRunLinks(i))).then((lists) => {
@@ -297,7 +322,9 @@ export function SlideShowView({
         runLinksRef.current = lists.map(
           (list) =>
             new Map(
-              list.map((l) => [`${l.sourceId}:${l.paraIndex}:${l.runIndex}`, l.target] as const),
+              (list ?? []).map(
+                (l) => [`${l.sourceId}:${l.paraIndex}:${l.runIndex}`, l.target] as const,
+              ),
             ),
         )
     })
@@ -596,7 +623,20 @@ export function SlideShowView({
     // runs once per reveal, on the order that now holds the slide
   }, [order]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => setLaser(null), [pos, lap])
+  useEffect(() => {
+    setLaser(null)
+    setZoom(INITIAL_SHOW_ZOOM)
+  }, [pos, lap])
+
+  useEffect(() => {
+    if (blank !== 'none') setZoom(INITIAL_SHOW_ZOOM)
+  }, [blank])
+
+  useEffect(() => {
+    if (ended) stopAllAcrossSlidesMedia()
+  }, [ended])
+
+  useEffect(() => () => stopAllAcrossSlidesMedia(), [])
 
   /** Out of a custom show an action linked to, back onto the link's slide */
   const { leave: leaveLinkedShow, returnSlide } = sequence
@@ -826,12 +866,32 @@ export function SlideShowView({
         }
         return
       }
+      if (showGridRef.current) {
+        if (e.key === 'Escape' || e.key === 'g' || e.key === 'G') {
+          e.preventDefault()
+          e.stopPropagation()
+          setShowGrid(false)
+        }
+        return
+      }
+      if ((zoomRef.current.scale > 1 || zoomRef.current.active) && e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        setZoom(INITIAL_SHOW_ZOOM)
+        return
+      }
       const r = reduceShowKey(showKeysRef.current, e.key, e)
       if (!r) return
       e.preventDefault()
       if (kiosk && !kioskTakesKey(r.action.type)) return
       setKeys(ended || recordMode ? { ...r.state, screen: 'none' } : r.state)
       switch (r.action.type) {
+        case 'toggleGrid':
+          if (!ended) setShowGrid((v) => !v)
+          return
+        case 'toggleZoom':
+          if (!ended) setZoom((z) => toggleShowZoom(z))
+          return
         case 'nextHidden':
           showHidden()
           return
@@ -896,7 +956,14 @@ export function SlideShowView({
 
   const onRootClick = (e: React.MouseEvent) => {
     if ((kiosk && !kioskTakesClick(!!nested, ended)) || !takes('click')) return
-    if ((e.target as Element).closest('.ctx-menu, .modal-backdrop')) return
+    if (showGridRef.current) return
+    if (zoomRef.current.active || zoomRef.current.scale > 1) return
+    if (
+      (e.target as Element).closest(
+        '.ctx-menu, .modal-backdrop, .ss-floating-tools, .ss-grid-overlay',
+      )
+    )
+      return
     if (showKeysRef.current.screen !== 'none') {
       setKeys(INITIAL_SHOW_KEYS)
       return
@@ -987,6 +1054,14 @@ export function SlideShowView({
         }}
         onContextMenu={(e) => {
           e.preventDefault()
+          if (zoomRef.current.scale > 1 || zoomRef.current.active) {
+            setZoom(INITIAL_SHOW_ZOOM)
+            return
+          }
+          if (showGridRef.current) {
+            setShowGrid(false)
+            return
+          }
           if (!covered || !takes('menu') || kiosk) return
           setMenu({ x: e.clientX, y: e.clientY })
         }}
@@ -1018,9 +1093,58 @@ export function SlideShowView({
                 data-duration={anim.play?.durationMs}
               >
                 <div
-                  style={{ position: 'relative', width: fitW, margin: '0 auto' }}
+                  className={`ss-zoom-viewport${panning ? ' panning' : ''}${
+                    zoom.scale > 1 ? ' ss-zoom-in' : zoom.active ? ' ss-zoom-armed' : ''
+                  }`}
+                  style={{
+                    position: 'relative',
+                    width: fitW,
+                    margin: '0 auto',
+                    ...zoomCssTransform(zoom),
+                  }}
+                  onPointerDown={(e) => {
+                    if (zoom.scale <= 1 || e.button !== 0) return
+                    const rect = e.currentTarget.getBoundingClientRect()
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    panDragRef.current = {
+                      x: e.clientX,
+                      y: e.clientY,
+                      w: rect.width || 1,
+                      h: rect.height || 1,
+                    }
+                    setPanning(true)
+                  }}
+                  onPointerMove={(e) => {
+                    const drag = panDragRef.current
+                    if (!drag) return
+                    const dx = (e.clientX - drag.x) / drag.w
+                    const dy = (e.clientY - drag.y) / drag.h
+                    drag.x = e.clientX
+                    drag.y = e.clientY
+                    setZoom((z) => panZoomState(z, dx, dy))
+                  }}
+                  onPointerUp={() => {
+                    panDragRef.current = null
+                    setPanning(false)
+                  }}
+                  onPointerCancel={() => {
+                    panDragRef.current = null
+                    setPanning(false)
+                  }}
                   onClick={(e) => {
                     if (!takes('click')) return
+                    if (zoom.active && zoom.scale === 1) {
+                      e.stopPropagation()
+                      const rect = e.currentTarget.getBoundingClientRect()
+                      const nx = (e.clientX - rect.left) / (rect.width || 1)
+                      const ny = (e.clientY - rect.top) / (rect.height || 1)
+                      setZoom(zoomIntoPoint(nx, ny, 2))
+                      return
+                    }
+                    if (zoom.scale > 1) {
+                      e.stopPropagation()
+                      return
+                    }
                     const acted = objectActionAt(e, 'click')
                     if (acted) runObjectAction(acted)
                     // a sound or a highlight alone: the click is the object's, not a page turn
@@ -1082,6 +1206,7 @@ export function SlideShowView({
                     epoch={player.epoch}
                     mediaBase={player.mediaBase}
                     interactive={!held}
+                    playbackById={playbackBySlide?.[order[pos]!]}
                   />
                   <InkLayer
                     strokes={ink.strokes}
@@ -1150,7 +1275,85 @@ export function SlideShowView({
             <div className="ss-counter">
               {pos + 1} / {order.length}
             </div>
+            {!kiosk && blank === 'none' && (
+              <div
+                className={`ss-floating-tools${showGrid || zoom.active || zoom.scale > 1 ? ' active' : ''}`}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className={`ss-floating-btn${showGrid ? ' on' : ''}`}
+                  data-tip="See All Slides (G)"
+                  aria-label="See All Slides"
+                  aria-pressed={showGrid}
+                  onClick={() => setShowGrid((v) => !v)}
+                >
+                  ⊞
+                </button>
+                <button
+                  type="button"
+                  className={`ss-floating-btn${zoom.active || zoom.scale > 1 ? ' on' : ''}`}
+                  data-tip={zoom.scale > 1 ? 'Reset Zoom (Esc)' : 'Zoom Into Slide (+)'}
+                  aria-label="Zoom Into Slide"
+                  aria-pressed={zoom.active || zoom.scale > 1}
+                  onClick={() => setZoom((z) => toggleShowZoom(z))}
+                >
+                  {zoom.scale > 1 ? '⊖' : '⊕'}
+                </button>
+              </div>
+            )}
             {blank !== 'none' && <div className={blank === 'black' ? 'ss-black' : 'ss-white'} />}
+            {showGrid && (
+              <div
+                className="ss-grid-overlay"
+                role="dialog"
+                aria-modal="true"
+                aria-label="See All Slides"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="ss-grid-header">
+                  <div>
+                    <div className="ss-grid-title">All Slides ({order.length})</div>
+                    <div className="ss-grid-hint">
+                      Click a slide to jump, or press G / Esc to close
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="ss-grid-close"
+                    onClick={() => setShowGrid(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="ss-grid-cards">
+                  {order.map((idx, i) => {
+                    const s = slides[idx]!
+                    const title = slideTitleText(s) || t('paneCsdSlideN', { n: idx + 1 })
+                    return (
+                      <button
+                        type="button"
+                        key={`${idx}-${i}`}
+                        className={`ss-grid-card${i === pos ? ' current' : ''}`}
+                        onClick={() => {
+                          setEnded(false)
+                          setShowGrid(false)
+                          goTo(i, false)
+                        }}
+                      >
+                        <div className="ss-grid-thumb">
+                          <SlideThumb slide={s} images={images} width={220} />
+                        </div>
+                        <div className="ss-grid-meta">
+                          <span className="ss-grid-num">{idx + 1}</span>
+                          <span className="ss-grid-label">{title}</span>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </>
         )}
         {askKeep && (

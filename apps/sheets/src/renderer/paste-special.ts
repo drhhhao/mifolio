@@ -9,12 +9,12 @@
  * SetRangeValuesCommand writes the block, so it undoes in one step and
  * reaches the edit journal like any paste.
  *
- * Limits: Operation works on values (a formula in the source or target
- * contributes its cached value; Excel would wrap the formulas). A transposed
- * paste writes a formula cell's value too, since relative references would
- * need rotating, not shifting. Merged cells in the source are pasted as
- * their anchor cell. A block past the sheet edge inserts the missing
- * rows/columns first, so that paste undoes in two steps.
+ * Operations preserve live formulas by wrapping target/source expressions
+ * (e.g., `=(old)+(new)`), and Transpose relocates relative A1 references by
+ * the coordinate delta from each source cell to its transposed target cell.
+ * Merged cells in the source are pasted as their anchor cell. A block past
+ * the sheet edge inserts the missing rows/columns first, so that paste undoes
+ * in two steps.
  */
 import {
   CellValueType,
@@ -37,7 +37,11 @@ import {
 } from '@univerjs/sheets'
 import { COPY_TYPE, ISheetClipboardService } from '@univerjs/sheets-ui'
 
-import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import {
+  columnIndex,
+  columnLabel,
+  formatAddress,
+} from '@genoffice/xlsx-gateway/domain/cell-address'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import type { UniverRuntime } from './univer-state'
 
@@ -203,9 +207,38 @@ function numericValue(cell: SourceCell | ICellData | null | undefined): number |
   return Number.isFinite(n) ? n : null
 }
 
+const MAX_EXCEL_ROW = 1_048_575
+const MAX_EXCEL_COL = 16_383
+
+const OPERATION_SYMBOLS: Readonly<Record<Exclude<PasteSpecialOperation, 'none'>, string>> = {
+  add: '+',
+  subtract: '-',
+  multiply: '*',
+  divide: '/',
+}
+
+function formulaExpressionBody(formula: string): string {
+  const trimmed = formula.trim()
+  return trimmed.startsWith('=') ? trimmed.slice(1).trim() : trimmed
+}
+
+function formatNumericOperand(value: number): string {
+  return value < 0 ? `(${value})` : String(value)
+}
+
+export interface ApplyOperationOptions {
+  /// Pre-relocated source formula, when the paste type preserves formulas.
+  readonly sourceFormula?: string | null
+  /// When false (e.g. Paste Values + Operation), source contributes its cached
+  /// numeric value rather than its formula; target's own formula is still wrapped.
+  readonly useSourceFormula?: boolean
+}
+
 /**
- * Excel's Operation on one cell: the pasted number combines with the number
- * already in the target. Text or boolean on either side leaves the target
+ * Excel's Operation on one cell: combines the pasted operand with the value or
+ * formula already in the target. When either side is a live formula, wraps the
+ * operands into a live formula (e.g. `=(old)+(new)`) instead of flattening to
+ * static numbers. Text or boolean on a non-formula side leaves the target
  * alone; a blank target counts as 0, a blank source changes nothing.
  * Returns null when the target must stay as it is.
  */
@@ -213,7 +246,43 @@ export function applyOperation(
   target: Nullable<ICellData>,
   source: SourceCell,
   operation: PasteSpecialOperation,
+  options?: ApplyOperationOptions,
 ): ICellData | null {
+  if (operation === 'none') return null
+  if (isBlankSourceCell(source)) return null
+
+  const useSourceFormula = options?.useSourceFormula !== false
+  const rawSourceFormula =
+    useSourceFormula && options?.sourceFormula !== undefined
+      ? options.sourceFormula
+      : useSourceFormula && typeof source?.f === 'string' && source.f.trim() !== ''
+        ? source.f
+        : null
+  const rawTargetFormula = typeof target?.f === 'string' && target.f.trim() !== '' ? target.f : null
+
+  if (rawSourceFormula !== null || rawTargetFormula !== null) {
+    const s = rawSourceFormula === null ? numericValue(source) : null
+    if (rawSourceFormula === null && s === null) return null
+    const hasTarget = !!target && target.v !== null && target.v !== undefined && target.v !== ''
+    const tv = rawTargetFormula === null ? (hasTarget ? numericValue(target) : 0) : null
+    if (rawTargetFormula === null && tv === null) return null
+
+    const lhs =
+      rawTargetFormula !== null
+        ? `(${formulaExpressionBody(rawTargetFormula)})`
+        : formatNumericOperand(tv as number)
+    const rhs =
+      rawSourceFormula !== null
+        ? `(${formulaExpressionBody(rawSourceFormula)})`
+        : formatNumericOperand(s as number)
+    return {
+      f: `=${lhs}${OPERATION_SYMBOLS[operation]}${rhs}`,
+      si: null,
+      v: null,
+      p: null,
+    }
+  }
+
   const s = numericValue(source)
   if (s === null) return null
   const hasTarget = !!target && target.v !== null && target.v !== undefined && target.v !== ''
@@ -230,9 +299,109 @@ export function applyOperation(
       return s === 0
         ? { v: '#DIV/0!', t: CellValueType.STRING, f: null, si: null }
         : { v: tv / s, t: CellValueType.NUMBER, f: null, si: null }
-    case 'none':
-      return null
   }
+}
+
+/// Pure A1 formula reference relocator: shifts relative column/row coordinates
+/// by `(rowDelta, columnDelta)`, honoring `$` absolute locks, string literals,
+/// quoted sheet qualifiers, and out-of-bounds `#REF!` collapse.
+export function relocateFormulaA1(formula: string, rowDelta: number, columnDelta: number): string {
+  if ((rowDelta === 0 && columnDelta === 0) || !formula.startsWith('=')) return formula
+
+  const shiftRef = (
+    colAbs: string,
+    colLetters: string,
+    rowAbs: string,
+    rowDigits: string,
+  ): string | null => {
+    let col: number
+    try {
+      col = columnIndex(colLetters.toUpperCase())
+    } catch {
+      return null
+    }
+    const row = Number(rowDigits) - 1
+    if (col > MAX_EXCEL_COL || row < 0 || row > MAX_EXCEL_ROW) return null
+    const nextCol = colAbs ? col : col + columnDelta
+    const nextRow = rowAbs ? row : row + rowDelta
+    if (nextCol < 0 || nextCol > MAX_EXCEL_COL || nextRow < 0 || nextRow > MAX_EXCEL_ROW) {
+      return '#REF!'
+    }
+    return `${colAbs}${columnLabel(nextCol)}${rowAbs}${nextRow + 1}`
+  }
+
+  const refPattern = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?::(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7}))?/
+  let out = '='
+  let i = 1
+  while (i < formula.length) {
+    const ch = formula[i]!
+    // Double-quoted string literal: copy verbatim, including escaped "".
+    if (ch === '"') {
+      let end = i + 1
+      while (end < formula.length) {
+        if (formula[end] === '"') {
+          if (formula[end + 1] === '"') end += 2
+          else {
+            end += 1
+            break
+          }
+        } else {
+          end += 1
+        }
+      }
+      out += formula.slice(i, end)
+      i = end
+      continue
+    }
+    // Single-quoted sheet qualifier: copy verbatim up through '!'.
+    if (ch === "'") {
+      let end = i + 1
+      while (end < formula.length) {
+        if (formula[end] === "'") {
+          if (formula[end + 1] === "'") end += 2
+          else {
+            end += 1
+            break
+          }
+        } else {
+          end += 1
+        }
+      }
+      if (formula[end] === '!') end += 1
+      out += formula.slice(i, end)
+      i = end
+      continue
+    }
+    const prev = i > 1 ? formula[i - 1]! : ''
+    const boundaryBefore = prev === '' || !/[A-Za-z0-9_.]/.test(prev)
+    if (boundaryBefore && (ch === '$' || /[A-Za-z]/.test(ch))) {
+      const match = refPattern.exec(formula.slice(i))
+      if (match) {
+        const nextChar = formula[i + match[0].length] ?? ''
+        const boundaryAfter = nextChar === '' || !/[A-Za-z0-9_(!]/.test(nextChar)
+        if (boundaryAfter) {
+          const first = shiftRef(match[1]!, match[2]!, match[3]!, match[4]!)
+          if (first !== null) {
+            if (match[6] !== undefined) {
+              const second = shiftRef(match[5]!, match[6]!, match[7]!, match[8]!)
+              if (second !== null) {
+                out += first === '#REF!' || second === '#REF!' ? '#REF!' : `${first}:${second}`
+                i += match[0].length
+                continue
+              }
+            } else {
+              out += first
+              i += match[0].length
+              continue
+            }
+          }
+        }
+      }
+    }
+    out += ch
+    i += 1
+  }
+  return out
 }
 
 /// `=A1` on the same sheet, `='Q1 data'!A1` across sheets (quoted like Excel).
@@ -276,8 +445,16 @@ export function transformCell(
 ): ICellData | null {
   const { source, target } = input
   if (options.skipBlanks && isBlankSourceCell(source)) return null
+  const formula =
+    source?.f && typeof source.f === 'string'
+      ? relocate(source.f, input.rowDelta, input.columnDelta)
+      : null
   if (options.operation !== 'none' && pasteTypeCarriesValues(options.type)) {
-    const combined = applyOperation(target, source, options.operation)
+    const useSourceFormula = options.type !== 'values' && options.type !== 'values-numfmt'
+    const combined = applyOperation(target, source, options.operation, {
+      sourceFormula: useSourceFormula ? formula : null,
+      useSourceFormula,
+    })
     if (combined === null) return null
     if (options.type === 'values-numfmt' || options.type === 'formulas-numfmt') {
       const n = numfmtOnly(source?.s)
@@ -289,10 +466,6 @@ export function transformCell(
     }
     return combined
   }
-  const formula =
-    source?.f && typeof source.f === 'string' && !options.transpose
-      ? relocate(source.f, input.rowDelta, input.columnDelta)
-      : null
   const value: ICellData = formula
     ? { f: formula, si: null, v: null, p: null }
     : { v: source?.v ?? null, t: source?.t ?? null, f: null, si: null, p: source?.p ?? null }
@@ -585,7 +758,10 @@ export async function applyPasteSpecial(
   if (!grid) return { ok: false, reason: 'nothing' }
   const lexer = injector.get(LexerTreeBuilder)
   const relocate: RelocateFormula = (formula, rowDelta, columnDelta) =>
-    lexer.moveFormulaRefOffset(formula, columnDelta, rowDelta)
+    lexer
+      ? lexer.moveFormulaRefOffset(formula, columnDelta, rowDelta)
+      : relocateFormulaA1(formula, rowDelta, columnDelta)
+  const resolveTargetShared = sharedFormulaResolverFor(runtime, targetSheet.getSheetId())
   const startRow = selection.getRow()
   const startColumn = selection.getColumn()
   const built = buildPasteGrid(
@@ -596,7 +772,14 @@ export async function applyPasteSpecial(
       startColumn,
       rows: selection.getHeight(),
       columns: selection.getWidth(),
-      cellAt: (row, column) => targetSheet.getCell(row, column),
+      cellAt: (row, column) => {
+        const shown = targetSheet.getCell(row, column)
+        const raw = targetSheet.getCellRaw(row, column)
+        const f =
+          raw?.f ?? (raw?.si ? resolveTargetShared(row, column, raw.si) : null) ?? shown?.f ?? null
+        if (!shown && !raw) return null
+        return f ? { ...(shown ?? raw), f } : shown
+      },
     },
     relocate,
     linkSheetName,
@@ -651,4 +834,223 @@ export async function applyPasteSpecial(
     selections: [{ range, primary: null }],
   })
   return { ok: true }
+}
+
+/// Keys recognized after tapping Ctrl when Univer's floating Paste Options
+/// popup (`ClipboardPopupMenu`) is visible right after paste.
+export const PASTE_POPUP_SHORTCUTS = {
+  v: 'values',
+  f: 'formulas',
+  r: 'formats',
+  w: 'col-widths',
+  t: 'transpose',
+} as const
+export type PastePopupShortcutAction =
+  (typeof PASTE_POPUP_SHORTCUTS)[keyof typeof PASTE_POPUP_SHORTCUTS]
+
+const OPTIONAL_PASTE_COMMAND_ID = 'sheet.command.optional-paste'
+const OPTIONAL_PASTE_TYPES: Readonly<
+  Record<Exclude<PastePopupShortcutAction, 'transpose'>, string>
+> = {
+  values: 'SPECIAL_PASTE_VALUE',
+  formulas: 'SPECIAL_PASTE_FORMULA',
+  formats: 'SPECIAL_PASTE_FORMAT',
+  'col-widths': 'SPECIAL_PASTE_COL_WIDTH',
+}
+
+interface ClipboardPopupServiceLike {
+  getPasteMenuVisible?: () => boolean
+  setShowMenu?: (show: boolean) => void
+  showMenu$?: {
+    subscribe: (observer: (visible: boolean) => void) => { unsubscribe: () => void }
+  }
+}
+
+export interface PastePopupShortcutsOptions {
+  /// Event target receiving keyboard/pointer events (defaults to `window`).
+  readonly eventTarget?: EventTarget
+  /// Root node queried for Univer's floating ClipboardPopupMenu trigger (defaults to `document`).
+  readonly root?: ParentNode
+  /// Custom handler for Transpose (`T`); defaults to undoing the paste and applying Transpose.
+  readonly onTranspose?: () => Promise<void>
+}
+
+function findPastePopupTrigger(root: ParentNode | null): HTMLElement | null {
+  if (!root) return null
+  const icon = root.querySelector('.univerjs-icon-paste-special-double-icon')
+  if (!icon) return null
+  const trigger =
+    icon.closest<HTMLElement>('button, [role="button"], [aria-haspopup], .univer-flex') ??
+    icon.parentElement
+  return trigger instanceof HTMLElement ? trigger : null
+}
+
+function isEditableFormTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (target.isContentEditable && !target.closest('[data-u-comp="editor"]')) return true
+  return false
+}
+
+/**
+ * Installs Excel-style `(Ctrl)` Paste Options popup keyboard shortcuts:
+ * when Univer's floating `ClipboardPopupMenu` is visible right after paste,
+ * tapping `Ctrl` focuses/opens the popup and pressing `V` (Values),
+ * `F` (Formulas), `R` (Formats), `W` (Col Widths), or `T` (Transpose)
+ * executes that paste variant immediately.
+ *
+ * Returns a disposer that removes all listeners and subscriptions.
+ */
+export function installPastePopupShortcuts(
+  runtime: UniverRuntime,
+  options: PastePopupShortcutsOptions = {},
+): () => void {
+  const eventTarget = options.eventTarget ?? (typeof window !== 'undefined' ? window : null)
+  const root = options.root ?? (typeof document !== 'undefined' ? document : null)
+  if (!eventTarget) return () => {}
+
+  let clipboardService: ClipboardPopupServiceLike | null = null
+  try {
+    clipboardService = runtime.univer
+      .__getInjector()
+      .get(ISheetClipboardService) as unknown as ClipboardPopupServiceLike
+  } catch {
+    clipboardService = null
+  }
+
+  let ctrlTapPending = false
+  let armed = false
+
+  const isMenuVisible = (): boolean => {
+    if (clipboardService?.getPasteMenuVisible) {
+      return clipboardService.getPasteMenuVisible()
+    }
+    const trigger = findPastePopupTrigger(root)
+    return trigger !== null && trigger.isConnected
+  }
+
+  const focusAndOpenPopup = (): void => {
+    const trigger = findPastePopupTrigger(root)
+    if (!trigger) return
+    if (trigger.tabIndex < 0) trigger.tabIndex = 0
+    trigger.focus()
+    if (trigger.getAttribute('aria-expanded') !== 'true') {
+      trigger.click()
+    }
+  }
+
+  const executeAction = (action: PastePopupShortcutAction): void => {
+    if (action === 'transpose') {
+      void (async () => {
+        if (options.onTranspose) {
+          await options.onTranspose()
+        } else {
+          const source = await readPasteSpecialSource(runtime)
+          await runtime.univerAPI.executeCommand('univer.command.undo')
+          await applyPasteSpecial(runtime, source, {
+            type: 'all',
+            operation: 'none',
+            skipBlanks: false,
+            transpose: true,
+            link: false,
+          })
+        }
+        clipboardService?.setShowMenu?.(false)
+      })()
+      return
+    }
+    void runtime.univerAPI
+      .executeCommand(OPTIONAL_PASTE_COMMAND_ID, { type: OPTIONAL_PASTE_TYPES[action] })
+      .then(() => {
+        clipboardService?.setShowMenu?.(false)
+      })
+  }
+
+  const onKeyDown = (rawEvent: Event): void => {
+    const event = rawEvent as KeyboardEvent
+    if (event.key === 'Control') {
+      if (
+        !event.repeat &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey &&
+        !isEditableFormTarget(event.target) &&
+        isMenuVisible()
+      ) {
+        ctrlTapPending = true
+      } else {
+        ctrlTapPending = false
+      }
+      return
+    }
+
+    // Any key pressed while Control is held cancels a standalone Ctrl tap.
+    ctrlTapPending = false
+
+    if (!armed) return
+
+    if (event.key === 'Escape') {
+      armed = false
+      event.preventDefault()
+      clipboardService?.setShowMenu?.(false)
+      return
+    }
+
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      armed = false
+      return
+    }
+
+    const key = event.key.toLowerCase()
+    if (!(key in PASTE_POPUP_SHORTCUTS)) {
+      armed = false
+      return
+    }
+
+    if (!isMenuVisible()) {
+      armed = false
+      return
+    }
+
+    const action = PASTE_POPUP_SHORTCUTS[key as keyof typeof PASTE_POPUP_SHORTCUTS]
+    armed = false
+    event.preventDefault()
+    event.stopPropagation()
+    executeAction(action)
+  }
+
+  const onKeyUp = (rawEvent: Event): void => {
+    const event = rawEvent as KeyboardEvent
+    if (event.key !== 'Control') return
+    if (!ctrlTapPending) return
+    ctrlTapPending = false
+    if (!isMenuVisible()) return
+    armed = true
+    event.preventDefault()
+    focusAndOpenPopup()
+  }
+
+  const onPointerDown = (): void => {
+    ctrlTapPending = false
+    armed = false
+  }
+
+  const subscription = clipboardService?.showMenu$?.subscribe((visible) => {
+    if (!visible) {
+      ctrlTapPending = false
+      armed = false
+    }
+  })
+
+  eventTarget.addEventListener('keydown', onKeyDown, true)
+  eventTarget.addEventListener('keyup', onKeyUp, true)
+  eventTarget.addEventListener('pointerdown', onPointerDown, true)
+
+  return () => {
+    eventTarget.removeEventListener('keydown', onKeyDown, true)
+    eventTarget.removeEventListener('keyup', onKeyUp, true)
+    eventTarget.removeEventListener('pointerdown', onPointerDown, true)
+    subscription?.unsubscribe()
+  }
 }

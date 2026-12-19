@@ -1,0 +1,94 @@
+/* Export as PDF options dialog — tokens only from packages/ui/src/tokens.css */
+
+.export-pdf-dialog {
+  width: 440px;
+  max-width: 92vw;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.export-pdf-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  padding: 10px 12px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.export-pdf-section legend {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 0 4px;
+}
+
+.export-pdf-radio,
+.export-pdf-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.export-pdf-radio input,
+.export-pdf-check input {
+  margin: 0;
+  accent-color: var(--sidebar-accent);
+}
+
+.export-pdf-check.disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.export-pdf-select {
+  width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--toolbar-field-border);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.export-pdf-range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 22px;
+}
+
+.export-pdf-range-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.export-pdf-range-row input {
+  width: 64px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--toolbar-field-border);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.export-pdf-range-row.invalid input {
+  border-color: var(--danger);
+}
+
+.export-pdf-summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+}

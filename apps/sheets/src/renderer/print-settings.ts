@@ -30,6 +30,18 @@ export type HeaderFooterPictureSlot = NonNullable<
   WorkbookPagePrintSettings['headerFooterPictures']
 >[number]
 
+export type PageOrder = 'downThenOver' | 'overThenDown'
+
+export interface ExtendedPageSetupInput {
+  readonly pageOrder?: PageOrder | undefined
+  readonly customMargins?: PrintMargins | undefined
+  readonly printTitleColumns?: string | null | undefined
+  readonly centerHorizontally?: boolean | undefined
+  readonly centerVertically?: boolean | undefined
+  readonly blackAndWhite?: boolean | undefined
+  readonly draft?: boolean | undefined
+}
+
 /// Concrete values the print layout consumes; every field resolved.
 export interface EffectivePageSetup {
   readonly orientation: 'portrait' | 'landscape'
@@ -42,16 +54,24 @@ export interface EffectivePageSetup {
   readonly fitToWidth: number
   readonly fitToHeight: number
   readonly fitToPage: boolean
+  /// Page pagination order (`downThenOver` default vs `overThenDown`).
+  readonly pageOrder?: PageOrder
   /// Inches.
   readonly margins: PrintMargins
   readonly printGridlines: boolean
   readonly printHeadings: boolean
+  /// Center table horizontally / vertically within the printable margin box.
+  readonly centerHorizontally?: boolean
+  readonly centerVertically?: boolean
+  /// Render in black & white (no cell fills, black ink/borders, monochrome overlays).
+  readonly blackAndWhite?: boolean
+  /// Draft quality (no fills, no gridlines, no charts/drawings).
+  readonly draft?: boolean
   /// Plain A1 ranges to print ([] = the used range).
   readonly printAreas: readonly string[]
   /// Rows repeated at the top of every page ("1:2"), or null.
   readonly printTitles: string | null
-  /// Columns repeated at the left of every page ("A:B"), or null; file-only
-  /// (the session edits title rows).
+  /// Columns repeated at the left of every page ("A:B"), or null.
   readonly printTitleColumns: string | null
   /// The odd-page (default) header/footer.
   readonly header: HeaderFooterParts | null
@@ -68,7 +88,7 @@ export interface EffectivePageSetup {
 }
 
 /// Inches, mirroring the gateway's margin presets.
-const MARGIN_PRESETS: Record<'normal' | 'wide' | 'narrow', PrintMargins> = {
+export const MARGIN_PRESETS: Record<'normal' | 'wide' | 'narrow', PrintMargins> = {
   normal: { left: 0.7, right: 0.7, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
   wide: { left: 1, right: 1, top: 1, bottom: 1, header: 0.5, footer: 0.5 },
   narrow: { left: 0.25, right: 0.25, top: 0.75, bottom: 0.75, header: 0.3, footer: 0.3 },
@@ -152,29 +172,33 @@ function mapTitleRowsToScreen(
 }
 
 export function resolveEffectivePageSetup(
-  journal: PageSetupJournalState,
-  file: WorkbookPagePrintSettings | null,
+  journal: PageSetupJournalState & ExtendedPageSetupInput,
+  file: (WorkbookPagePrintSettings & ExtendedPageSetupInput) | null,
   names: FilePrintNames | null,
   /// This session's structural edits: file-sourced print names live in
   /// original workbook coordinates and must shift into screen space
   /// (journal-sourced values are already screen space).
   ops: readonly StructuralJournalOp[] = [],
 ): EffectivePageSetup {
-  const clampMargin = (value: number): number => Math.min(Math.max(value, 0), MAX_MARGIN_INCHES)
-  const fileMargins = file?.margins
+  const clampMargin = (value: number): number =>
+    Number.isFinite(value) ? Math.min(Math.max(value, 0), MAX_MARGIN_INCHES) : 0
+  const clampAllMargins = (m: PrintMargins): PrintMargins => ({
+    left: clampMargin(m.left),
+    right: clampMargin(m.right),
+    top: clampMargin(m.top),
+    bottom: clampMargin(m.bottom),
+    header: clampMargin(m.header),
+    footer: clampMargin(m.footer),
+  })
+  const fileMargins = file?.customMargins ?? file?.margins
   const margins =
-    journal.margins !== undefined
-      ? MARGIN_PRESETS[journal.margins]
-      : fileMargins !== undefined
-        ? {
-            left: clampMargin(fileMargins.left),
-            right: clampMargin(fileMargins.right),
-            top: clampMargin(fileMargins.top),
-            bottom: clampMargin(fileMargins.bottom),
-            header: clampMargin(fileMargins.header),
-            footer: clampMargin(fileMargins.footer),
-          }
-        : MARGIN_PRESETS.normal
+    journal.customMargins !== undefined
+      ? clampAllMargins(journal.customMargins)
+      : journal.margins !== undefined
+        ? MARGIN_PRESETS[journal.margins]
+        : fileMargins !== undefined
+          ? clampAllMargins(fileMargins)
+          : MARGIN_PRESETS.normal
   const fitToPage = journal.fitToPage ?? file?.fitToPage ?? false
   // OOXML default when fitToPage is on and fitToWidth/fitToHeight are
   // absent is 1 page on that axis.
@@ -190,6 +214,10 @@ export function resolveEffectivePageSetup(
     journal.printTitles !== undefined
       ? journal.printTitles
       : mapTitleRowsToScreen(printTitleRowsFromFormula(names?.printTitles), ops)
+  const printTitleColumns =
+    journal.printTitleColumns !== undefined
+      ? journal.printTitleColumns
+      : mapTitleColumnsToScreen(printTitleColumnsFromFormula(names?.printTitles), ops)
   const header =
     journal.header !== undefined
       ? journal.header
@@ -221,15 +249,17 @@ export function resolveEffectivePageSetup(
     fitToWidth,
     fitToHeight,
     fitToPage,
+    pageOrder: journal.pageOrder ?? file?.pageOrder ?? 'downThenOver',
     margins,
     printGridlines: journal.printGridlines ?? file?.printGridlines ?? false,
     printHeadings: journal.printHeadings ?? file?.printHeadings ?? false,
+    centerHorizontally: journal.centerHorizontally ?? file?.centerHorizontally ?? false,
+    centerVertically: journal.centerVertically ?? file?.centerVertically ?? false,
+    blackAndWhite: journal.blackAndWhite ?? file?.blackAndWhite ?? false,
+    draft: journal.draft ?? file?.draft ?? false,
     printAreas: printArea,
     printTitles,
-    printTitleColumns: mapTitleColumnsToScreen(
-      printTitleColumnsFromFormula(names?.printTitles),
-      ops,
-    ),
+    printTitleColumns,
     header,
     footer,
     firstPage,
@@ -316,8 +346,9 @@ export function printTitleColumnsFromFormula(formula: string | undefined): strin
   return null
 }
 
-/// Print-title rows repeat atop every page: the layout caps the span at 21 rows.
+/// Print-title rows/columns repeat on every page: the layout caps each span at 21.
 export const MAX_PRINT_TITLE_ROWS = 21
+export const MAX_PRINT_TITLE_COLUMNS = 21
 
 /**
  * Clamp a 1-based title-row span to the layout cap, anchoring at the start
@@ -328,6 +359,51 @@ export function clampTitleRows(start: number, end: number): string {
   const safeStart = Number.isFinite(start) ? Math.max(1, Math.floor(start)) : 1
   const safeEnd = Number.isFinite(end) ? Math.floor(end) : safeStart
   return `${safeStart}:${Math.min(Math.max(safeEnd, safeStart), safeStart + MAX_PRINT_TITLE_ROWS - 1)}`
+}
+
+/**
+ * Parses a user-entered column-repeat span such as `"A:B"`, `"$A:$C"`, or `"A"`
+ * into normalized `"A:B"` (or `null` when empty/invalid/exceeding cap).
+ */
+export function parsePrintTitleColumnsInput(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\$/g, '').toUpperCase()
+  if (trimmed === '') return null
+  const single = /^([A-Z]{1,3})$/.exec(trimmed)
+  if (single) {
+    try {
+      const idx = columnIndex(single[1]!)
+      return `${columnLabel(idx)}:${columnLabel(idx)}`
+    } catch {
+      return null
+    }
+  }
+  const span = /^([A-Z]{1,3}):([A-Z]{1,3})$/.exec(trimmed)
+  if (!span) return null
+  try {
+    const start = columnIndex(span[1]!)
+    const end = columnIndex(span[2]!)
+    if (start > end || end - start >= MAX_PRINT_TITLE_COLUMNS) return null
+    return `${columnLabel(start)}:${columnLabel(end)}`
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Parses a user-entered row-repeat span such as `"1:2"`, `"$1:$3"`, or `"1"`
+ * into normalized `"1:2"` (or `null` when empty/invalid/exceeding cap).
+ */
+export function parsePrintTitleRowsInput(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\$/g, '')
+  if (trimmed === '') return null
+  const single = /^([1-9]\d{0,6})$/.exec(trimmed)
+  if (single) return `${single[1]}:${single[1]}`
+  const span = /^([1-9]\d{0,6}):([1-9]\d{0,6})$/.exec(trimmed)
+  if (!span) return null
+  const start = Number(span[1])
+  const end = Number(span[2])
+  if (start > end || end - start >= MAX_PRINT_TITLE_ROWS) return null
+  return `${start}:${end}`
 }
 
 /// `$B$4:$A$1` → A1:B4; the print layout reads corners positionally.

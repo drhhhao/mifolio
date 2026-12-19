@@ -21,12 +21,38 @@ import {
   type InlineSegments,
 } from '../text-layout/inline-segments'
 import { isMultiSelectModifier, MultiSelect } from './multi-select'
+import { ColumnSelect } from './column-select'
 import { retypedCellParas } from './retyped-cell-paras'
 import { pictureDisplaySrc, type PictureVector } from './picture-vectors'
 import { CrossCellDrag } from './cross-cell-drag'
+import { createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { Editor, Extension, Node, type AnyExtension } from '@tiptap/core'
 import { SHAPE_INLINE_WRAP } from './floating-z-order'
-import { resizeDragOf, snappedDragPointer, snappedResize } from './drawing-grid'
+import {
+  clearAlignmentGuides,
+  computeModifiedResize,
+  resizeDragOf,
+  snappedDragPointer,
+  snappedResize,
+  type ResizeHandleDirection,
+} from './drawing-grid'
+import {
+  LAYOUT_WRAP_OPTIONS,
+  LayoutOptionsPopover,
+  normalizeActiveWrap,
+  type LayoutWrapMode,
+} from '../components/LayoutOptionsPopover'
+import {
+  CanvasCropOverlay,
+  ZERO_CROP,
+  isZeroCrop,
+  toCropEdges,
+  toSrcRectCrop,
+  type OnCanvasCropDragResult,
+  type SrcRectCrop,
+} from '../components/CanvasCropOverlay'
+import '../components/docs-objects.css'
 import { selectBoxAt, selectedBoxPlugin } from './selected-box'
 import { boxWithSize } from './shape-size'
 import {
@@ -951,6 +977,12 @@ export const DocInlineImage = Node.create({
       layers: { default: null as PictureLayer[] | null },
       /** recolor (a:lum / a:grayscl / a:biLevel) and fill placement (a:fillRect) the xml carries (display only) */
       effects: { default: null as ImageEffects | null, rendered: false },
+      /** non-destructive on-canvas source crop (a:srcRect fractions 0..1) */
+      crop: { default: null as SrcRectCrop | null, rendered: false },
+      cropTop: { default: null as number | null, rendered: false },
+      cropRight: { default: null as number | null, rendered: false },
+      cropBottom: { default: null as number | null, rendered: false },
+      cropLeft: { default: null as number | null, rendered: false },
       fillRect: {
         default: null as { l: number; t: number; r: number; b: number } | null,
         rendered: false,
@@ -1016,7 +1048,16 @@ export const DocInlineImage = Node.create({
       )
     }
     styles.push(...pictureLayerDecls(node.attrs.layers as PictureLayer[] | null))
-    styles.push(...runPicturePaintDecls(node.attrs))
+    const runCrop = node.attrs.crop as SrcRectCrop | null
+    if (runCrop && !isZeroCrop(runCrop)) {
+      const pct = (v: number) => `${Number((v * 100).toFixed(3))}%`
+      styles.push(
+        `object-view-box:inset(${pct(runCrop.t)} ${pct(runCrop.r)} ${pct(runCrop.b)} ${pct(runCrop.l)})`,
+        'object-fit:fill',
+      )
+    } else {
+      styles.push(...runPicturePaintDecls(node.attrs))
+    }
     const xf = pictureTransformFns(node.attrs.rotDeg, node.attrs.flipH, node.attrs.flipV)
     const px = (v: number) => `${v.toFixed(1)}px`
     const wrap = node.attrs.wrap as string | null
@@ -4601,6 +4642,10 @@ export const DocProtected = Node.create({
       imageHeightPx: { default: null as number | null },
       /** source crop (a:srcRect) fractions, display-only */
       imageCrop: { default: null as { l: number; t: number; r: number; b: number } | null },
+      cropTop: { default: null as number | null, rendered: false },
+      cropRight: { default: null as number | null, rendered: false },
+      cropBottom: { default: null as number | null, rendered: false },
+      cropLeft: { default: null as number | null, rendered: false },
       /** a:lum / a:grayscl / a:biLevel recolor, display-only */
       imageEffects: { default: null as ImageEffects | null },
       /** fill placement (a:fillRect) fractions (negative = bleed), display-only */
@@ -4898,6 +4943,7 @@ export const DocProtected = Node.create({
       imageResizePlugin(),
       shapeRotatePlugin(),
       floatingObjectDragPlugin(),
+      floatingObjectChromePlugin(),
       selectedBoxPlugin(),
       objectMultiSelectPlugin(floatingObjectUnitAt),
     ]
@@ -5128,14 +5174,44 @@ function shapeRotatorStyle(box: TextboxDisplay): string {
  * still carries the rotation everywhere chrome-free (pagination preview,
  * cells, HTML export), which is why the editor spec suppresses it.
  */
+function boxResizeHandlesSpec(): DomSpec[] {
+  return IMAGE_RESIZE_HANDLES.map((direction): DomSpec => [
+    'span',
+    {
+      class: `box-resize-handle box-resize-handle-${direction}`,
+      'data-resize-handle': direction,
+      contenteditable: 'false',
+      draggable: 'false',
+      'aria-hidden': 'true',
+    },
+  ])
+}
+
+function layoutOptionsTriggerSpec(): DomSpec {
+  return [
+    'span',
+    {
+      class: 'doc-layout-options-trigger',
+      'data-layout-options-trigger': '1',
+      contenteditable: 'false',
+      draggable: 'false',
+      role: 'button',
+      title: 'Layout Options',
+      'aria-label': 'Layout Options',
+    },
+    '⌸',
+  ]
+}
+
 function shapeRotatorSpec(box: TextboxDisplay, boxSpec: DomSpec): DomSpec {
   const style = shapeRotatorStyle(box)
   return [
     'div',
     { class: 'box-rotator', ...(style ? { style } : {}) },
     boxSpec,
-    ['span', { class: 'box-resize-handle', contenteditable: 'false' }],
+    ...boxResizeHandlesSpec(),
     ['span', { class: 'box-rotate-handle', contenteditable: 'false' }],
+    layoutOptionsTriggerSpec(),
   ]
 }
 
@@ -5463,7 +5539,14 @@ function protectedDomSpec(node: PmNode): DomSpec {
       const spec = renderFieldSpec(fieldDisplay as FieldDisplay)
       if (spec) children.push(spec)
     }
-    return ['div', attrs, moveHandleSpec(t('editorMoveTextbox')), ...children]
+    const hasFloatingBox = boxes.some((b) => b.floating || b.wrapSide)
+    return [
+      'div',
+      attrs,
+      moveHandleSpec(t('editorMoveTextbox')),
+      ...(hasFloatingBox ? [imageAnchorMarkerSpec()] : []),
+      ...children,
+    ]
   }
   // empty section-break paragraphs (page-per-section converter output): Word
   // shows nothing here, so render a near-invisible strip (hover reveals it)
@@ -5909,7 +5992,7 @@ function protectedDomSpec(node: PmNode): DomSpec {
       moveHandleSpec(t('editorMoveChart')),
       renderChartSpec(chartDisplay as ChartDisplay),
       ...(caption ? [['div', { class: 'doc-chart-caption' }, caption] as DomSpec] : []),
-      ['span', { class: 'box-resize-handle', contenteditable: 'false' }],
+      ...boxResizeHandlesSpec(),
     ]
   }
   if (fieldDisplay) {
@@ -6074,16 +6157,30 @@ const IMAGE_RESIZE_HANDLES: readonly ImageResizeHandle[] = [
 ]
 
 function imageSelectionControlsSpec(): DomSpec[] {
-  return IMAGE_RESIZE_HANDLES.map((direction): DomSpec => [
-    'span',
-    {
-      class: `img-resize-handle img-resize-handle-${direction}`,
-      'data-resize-handle': direction,
-      contenteditable: 'false',
-      draggable: 'false',
-      'aria-hidden': 'true',
-    },
-  ])
+  return [
+    ...IMAGE_RESIZE_HANDLES.map((direction): DomSpec => [
+      'span',
+      {
+        class: `img-resize-handle img-resize-handle-${direction}`,
+        'data-resize-handle': direction,
+        contenteditable: 'false',
+        draggable: 'false',
+        'aria-hidden': 'true',
+      },
+    ]),
+    [
+      'span',
+      {
+        class: 'doc-img-rotate-handle',
+        contenteditable: 'false',
+        draggable: 'false',
+        title: 'Rotate',
+        'aria-label': 'Rotate',
+      },
+      '↻',
+    ],
+    layoutOptionsTriggerSpec(),
+  ]
 }
 
 function imageAnchorMarkerSpec(): DomSpec {
@@ -6092,7 +6189,9 @@ function imageAnchorMarkerSpec(): DomSpec {
     {
       class: 'doc-image-anchor-marker',
       contenteditable: 'false',
-      'aria-hidden': 'true',
+      draggable: 'false',
+      title: 'Drag to re-anchor object',
+      'aria-label': 'Anchor',
     },
     '⚓',
   ]
@@ -7055,23 +7154,38 @@ function startRunPictureResize(
   const freeSizeAt = (e: MouseEvent) => {
     const dx = (e.clientX - startX) / zoom
     const dy = (e.clientY - startY) / zoom
-    if (corner) {
-      const delta =
-        (dx * (west ? -1 : 1) * frame.w + dy * (north ? -1 : 1) * frame.h) /
-        Math.max(1, frame.w * frame.w + frame.h * frame.h)
-      const scale = Math.max(Math.max(12 / frame.w, 12 / frame.h), 1 + delta)
-      return { w: frame.w * scale, h: frame.h * scale }
-    }
-    if (west || east) return { w: Math.max(12, frame.w + (west ? -dx : dx)), h: frame.h }
-    return { w: frame.w, h: Math.max(12, frame.h + (north ? -dy : dy)) }
+    const m = computeModifiedResize({
+      handle: direction,
+      startW: frame.w,
+      startH: frame.h,
+      dx,
+      dy,
+      defaultLockAspect: corner,
+      shiftKey: e.shiftKey,
+      ctrlKey: e.ctrlKey,
+      minW: 12,
+      minH: 12,
+    })
+    return { w: m.w, h: m.h, symmetric: m.symmetric, aspectLocked: m.aspectLocked }
   }
   const gridDrag = resizeDragOf(img, zoom, frame, sides, {
     floats: !!attrs.wrap,
     locked: corner,
     min: { w: 12, h: 12 },
   })
-  const sizeAt = (e: MouseEvent) =>
-    acrossAxes(axes, gridDrag ? snappedResize(img, gridDrag, freeSizeAt(e), e) : freeSizeAt(e))
+  const sizeAt = (e: MouseEvent) => {
+    const free = freeSizeAt(e)
+    const snapped =
+      gridDrag && !free.symmetric
+        ? snappedResize(
+            img,
+            { ...gridDrag, locked: free.aspectLocked },
+            { w: free.w, h: free.h },
+            e,
+          )
+        : { w: free.w, h: free.h }
+    return { ...acrossAxes(axes, snapped), symmetric: free.symmetric }
+  }
   const priorStyle = img.getAttribute('style')
   const overlay = attrs.wrap === 'front' || attrs.wrap === 'behind'
   const margins = axes.swap && !overlay ? getComputedStyle(img) : null
@@ -7099,9 +7213,10 @@ function startRunPictureResize(
   const onUp = (e: MouseEvent) => {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
+    clearAlignmentGuides()
     if (priorStyle == null) img.removeAttribute('style')
     else img.setAttribute('style', priorStyle)
-    const { w, h } = sizeAt(e)
+    const { w, h, symmetric } = sizeAt(e)
     const node = view.state.doc.nodeAt(pos)
     if (!node || node.type.name !== 'docInlineImage') return
     const next: Record<string, unknown> = {
@@ -7109,7 +7224,9 @@ function startRunPictureResize(
       heightPx: Math.max(1, Math.round(h)),
     }
     if (next.widthPx === Math.round(startW) && next.heightPx === Math.round(startH)) return
-    const moved = extentShiftPx(axes, sides, start, { w, h })
+    const moved = symmetric
+      ? { x: -(w - startW) / 2, y: -(h - startH) / 2 }
+      : extentShiftPx(axes, sides, start, { w, h })
     const movedX = Math.round(moved.x * EMU_PER_PX)
     const movedY = Math.round(moved.y * EMU_PER_PX)
     if (node.attrs.wrap && movedX && node.attrs.offsetXEmu != null) {
@@ -7238,6 +7355,7 @@ function startRunPictureDrag(view: EditorView, event: MouseEvent): boolean {
   const onUp = (e: MouseEvent) => {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
+    clearAlignmentGuides()
     img.style.transform = baseTransform
     document.body.classList.remove('docs-run-pic-dragging')
     const current = view.state.doc.nodeAt(pos)
@@ -7347,12 +7465,26 @@ function floatingRunPicturePlugin(): Plugin {
       }
       function onHandleDown(event: MouseEvent) {
         if (event.button !== 0) return
-        const handle = (event.target as HTMLElement).closest(
-          '.img-resize-handle',
-        ) as HTMLElement | null
-        const direction = handle?.dataset.resizeHandle as ImageResizeHandle | undefined
         const hit = selectedFloatingRunPicture(view)
-        if (!direction || !IMAGE_RESIZE_HANDLES.includes(direction) || !hit) return
+        if (!hit) return
+        const target = event.target as HTMLElement
+        const layoutBtn = target.closest('.doc-layout-options-trigger') as HTMLElement | null
+        if (layoutBtn) {
+          event.preventDefault()
+          event.stopPropagation()
+          openLayoutOptionsForNode(view, hit.pos, layoutBtn.getBoundingClientRect())
+          return
+        }
+        const rotHandle = target.closest('.doc-img-rotate-handle') as HTMLElement | null
+        if (rotHandle) {
+          event.preventDefault()
+          event.stopPropagation()
+          startImageRotate(view, hit.pos, hit.img, event, 'run', place)
+          return
+        }
+        const handle = target.closest('.img-resize-handle') as HTMLElement | null
+        const direction = handle?.dataset.resizeHandle as ImageResizeHandle | undefined
+        if (!direction || !IMAGE_RESIZE_HANDLES.includes(direction)) return
         // keeps the focus (and so the selection) in the editor
         event.preventDefault()
         event.stopPropagation()
@@ -7423,6 +7555,13 @@ function imageResizePlugin(): Plugin {
               : parseFloat(getComputedStyle(boxEl).height) || boxes![0].heightPx || 113
             const startX = event.clientX
             const startY = event.clientY
+            const rawDir = target.dataset.resizeHandle as ResizeHandleDirection | undefined
+            const direction: ResizeHandleDirection =
+              rawDir && IMAGE_RESIZE_HANDLES.includes(rawDir) ? rawDir : 'se'
+            const west = direction.includes('w')
+            const east = direction.includes('e')
+            const north = direction.includes('n')
+            const south = direction.includes('s')
 
             // horizontal lines resize in length only (their saved extent is zero-height)
             const lockH = !isChart && isStraightLineKind(boxes![0].prst)
@@ -7431,32 +7570,77 @@ function imageResizePlugin(): Plugin {
             // the resize UI caps at the render cap, but a chart authored wider
             // than it (its extent is honored now) must not snap down mid-drag
             const maxW = isChart ? Math.max(CHART_MAX_WIDTH_PX, chart?.widthPx ?? 0) : Infinity
-            const freeSizeAt = (e: MouseEvent) => ({
-              w: Math.min(maxW, Math.max(minW, startW + (e.clientX - startX) / zoom)),
-              h: lockH ? startH : Math.max(minH, startH + (e.clientY - startY) / zoom),
-            })
+            const rotator = !isChart
+              ? (boxWrapper.querySelector('.box-rotator') as HTMLElement | null)
+              : null
+            const priorRotLeft = rotator?.style.left ?? ''
+            const priorRotTop = rotator?.style.top ?? ''
+            const startRotLeft =
+              rotator && /^-?\d+(?:\.\d+)?px$/.test(rotator.style.left)
+                ? parseFloat(rotator.style.left)
+                : null
+            const startRotTop =
+              rotator && /^-?\d+(?:\.\d+)?px$/.test(rotator.style.top)
+                ? parseFloat(rotator.style.top)
+                : null
+            const freeSizeAt = (e: MouseEvent) =>
+              computeModifiedResize({
+                handle: direction,
+                startW,
+                startH,
+                dx: (e.clientX - startX) / zoom,
+                dy: (e.clientY - startY) / zoom,
+                defaultLockAspect: false,
+                shiftKey: e.shiftKey,
+                ctrlKey: e.ctrlKey,
+                minW,
+                minH,
+                maxW,
+                lockH,
+              })
             const gridDrag = resizeDragOf(
               boxEl,
               zoom,
               { w: startW, h: startH },
-              { east: true, south: !lockH },
+              { west, east, north: north && !lockH, south: south && !lockH },
               { floats: true, min: { w: minW, h: minH } },
             )
             const sizeAt = (e: MouseEvent) => {
               const free = freeSizeAt(e)
-              if (!gridDrag) return free
-              const snapped = snappedResize(boxWrapper, gridDrag, free, e)
-              return { w: Math.min(maxW, snapped.w), h: snapped.h }
+              if (!gridDrag || free.symmetric) return free
+              const snapped = snappedResize(
+                boxWrapper,
+                { ...gridDrag, locked: free.aspectLocked },
+                { w: free.w, h: free.h },
+                e,
+              )
+              const w = Math.min(maxW, snapped.w)
+              const h = snapped.h
+              return {
+                ...free,
+                w,
+                h,
+                shiftX: west ? startW - w : 0,
+                shiftY: north ? startH - h : 0,
+              }
             }
             const onMove = (e: MouseEvent) => {
-              const { w, h } = sizeAt(e)
+              const { w, h, shiftX, shiftY } = sizeAt(e)
               boxEl.style.width = `${w}px`
               boxEl.style.height = `${h}px`
+              if (rotator && startRotLeft !== null)
+                rotator.style.left = `${startRotLeft + shiftX}px`
+              if (rotator && startRotTop !== null) rotator.style.top = `${startRotTop + shiftY}px`
             }
             const onUp = (e: MouseEvent) => {
               window.removeEventListener('mousemove', onMove)
               window.removeEventListener('mouseup', onUp)
-              const { w, h } = sizeAt(e)
+              clearAlignmentGuides()
+              if (rotator) {
+                rotator.style.left = priorRotLeft
+                rotator.style.top = priorRotTop
+              }
+              const { w, h, shiftX, shiftY } = sizeAt(e)
               const node = view.state.doc.nodeAt(boxPos)
               if (!node) return
               if (isChart) {
@@ -7483,16 +7667,30 @@ function imageResizePlugin(): Plugin {
                 px,
                 rel: Math.round(px) === was ? (rel ?? null) : null,
               })
-              const next = boxWithSize(box, {
+              let next = boxWithSize(box, {
                 w: dragged(w, box.widthPx, box.sizeRel?.w),
                 ...(lockH ? {} : { h: dragged(h, box.heightPx, box.sizeRel?.h) }),
               })
-              view.dispatch(
-                view.state.tr.setNodeMarkup(boxPos, undefined, {
-                  ...node.attrs,
-                  textboxes: [next],
-                }),
-              )
+              const dxEmu = Math.round(shiftX * EMU_PER_PX)
+              const dyEmu = Math.round(shiftY * EMU_PER_PX)
+              if (next.floating && (dxEmu || dyEmu)) {
+                next = {
+                  ...next,
+                  ...(dxEmu ? { offsetXEmu: (next.offsetXEmu ?? 0) + dxEmu } : {}),
+                  ...(dyEmu ? { offsetYEmu: (next.offsetYEmu ?? 0) + dyEmu } : {}),
+                }
+              }
+              const nextAttrs: Record<string, unknown> = {
+                ...node.attrs,
+                textboxes: [next],
+              }
+              if (dxEmu && node.attrs.imageOffsetXEmu != null) {
+                nextAttrs.imageOffsetXEmu = Number(node.attrs.imageOffsetXEmu) + dxEmu
+              }
+              if (dyEmu && node.attrs.imageOffsetYEmu != null) {
+                nextAttrs.imageOffsetYEmu = Number(node.attrs.imageOffsetYEmu) + dyEmu
+              }
+              view.dispatch(view.state.tr.setNodeMarkup(boxPos, undefined, nextAttrs))
             }
             window.addEventListener('mousemove', onMove)
             window.addEventListener('mouseup', onUp)
@@ -7573,35 +7771,53 @@ function imageResizePlugin(): Plugin {
               (e.clientX - startX) / zoom,
               (e.clientY - startY) / zoom,
             )
-            let w = frame.w
-            let h = frame.h
-            if ((west || east) && (north || south)) {
-              // Project the pointer onto the aspect-ratio diagonal. Corner
-              // handles keep picture proportions, matching Word's default.
-              const sx = west ? -1 : 1
-              const sy = north ? -1 : 1
-              const delta =
-                (dx * sx * frame.w + dy * sy * frame.h) /
-                Math.max(1, frame.w * frame.w + frame.h * frame.h)
-              const minScale = Math.max(24 / frame.w, 24 / frame.h)
-              const scale = Math.max(minScale, 1 + delta)
-              w = frame.w * scale
-              h = frame.h * scale
-            } else if (west || east) {
-              w = Math.max(24, frame.w + (west ? -dx : dx))
-            } else if (north || south) {
-              h = Math.max(24, frame.h + (north ? -dy : dy))
+            const corner = (west || east) && (north || south)
+            const mod = computeModifiedResize({
+              handle: direction,
+              startW: frame.w,
+              startH: frame.h,
+              dx,
+              dy,
+              defaultLockAspect: corner,
+              shiftKey: e.shiftKey,
+              ctrlKey: e.ctrlKey,
+              minW: 24,
+              minH: 24,
+            })
+            let w = mod.w
+            let h = mod.h
+            if (gridDrag && !mod.symmetric) {
+              ;({ w, h } = snappedResize(
+                wrapper,
+                { ...gridDrag, locked: mod.aspectLocked },
+                { w, h },
+                e,
+              ))
             }
-            if (gridDrag) ({ w, h } = snappedResize(wrapper, gridDrag, { w, h }, e))
             const size = acrossAxes(axes, { w, h })
-            const moved = extentShiftPx(axes, sides, start, size)
+            const moved = mod.symmetric
+              ? { x: -(size.w - start.w) / 2, y: -(size.h - start.h) / 2 }
+              : extentShiftPx(axes, sides, start, size)
             return {
               frameW: w,
               frameH: h,
               w: size.w,
               h: size.h,
-              shiftX: axes.swap ? (west ? frame.w - w : 0) : moved.x,
-              shiftY: axes.swap ? (north ? frame.h - h : 0) : moved.y,
+              symmetric: mod.symmetric,
+              shiftX: mod.symmetric
+                ? -(w - frame.w) / 2
+                : axes.swap
+                  ? west
+                    ? frame.w - w
+                    : 0
+                  : moved.x,
+              shiftY: mod.symmetric
+                ? -(h - frame.h) / 2
+                : axes.swap
+                  ? north
+                    ? frame.h - h
+                    : 0
+                  : moved.y,
             }
           }
 
@@ -7635,6 +7851,7 @@ function imageResizePlugin(): Plugin {
           const onUp = (e: MouseEvent) => {
             window.removeEventListener('mousemove', onMove)
             window.removeEventListener('mouseup', onUp)
+            clearAlignmentGuides()
             // A plain click on the handle must not rewrite the stored size
             if (Math.abs(e.clientX - startX) < 2 && Math.abs(e.clientY - startY) < 2) {
               restorePreview()
@@ -7653,7 +7870,9 @@ function imageResizePlugin(): Plugin {
               imageWidthPx: w,
               imageHeightPx: h,
             }
-            const moved = extentShiftPx(axes, sides, start, { w, h })
+            const moved = geometry.symmetric
+              ? { x: -(w - start.w) / 2, y: -(h - start.h) / 2 }
+              : extentShiftPx(axes, sides, start, { w, h })
             const movedX = Math.round(moved.x * EMU_PER_PX)
             const movedY = Math.round(moved.y * EMU_PER_PX)
             if (movedX && node.attrs.imageOffsetXEmu != null) {
@@ -7674,11 +7893,71 @@ function imageResizePlugin(): Plugin {
 }
 
 /**
- * Round rotation grip of a selected shape: drag around the box centre to turn
- * it (PowerPoint parity). Shift snaps the angle to 15° steps. The live preview
- * rewrites the visual box transform; the commit stores the angle as the box's
- * model rotDeg (a:xfrm@rot), so saving and the node view's own textbox style
- * keep the shape turned.
+ * Shared rotation gesture for selected images (block images, inline run pictures,
+ * and floating run pictures). Shift snaps to 15-degree steps.
+ */
+function startImageRotate(
+  view: EditorView,
+  pos: number,
+  targetEl: HTMLElement,
+  event: MouseEvent,
+  kind: 'block' | 'run',
+  onPreview?: () => void,
+): boolean {
+  const node = view.state.doc.nodeAt(pos)
+  if (!node) return false
+  event.preventDefault()
+  event.stopPropagation()
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+  view.focus()
+
+  const rect = targetEl.getBoundingClientRect()
+  const centreX = rect.left + rect.width / 2
+  const centreY = rect.top + rect.height / 2
+  const rotKey = kind === 'block' ? 'imageRotDeg' : 'rotDeg'
+  const startRot = Number(node.attrs[rotKey] ?? 0)
+  const pointerAngle = (e: MouseEvent): number =>
+    (Math.atan2(e.clientY - centreY, e.clientX - centreX) * 180) / Math.PI
+  const startAngle = pointerAngle(event)
+  const angleAt = (e: MouseEvent): number => {
+    const raw = Math.round(startRot + pointerAngle(e) - startAngle)
+    const deg = ((raw % 360) + 360) % 360
+    return e.shiftKey ? (Math.round(deg / 15) * 15) % 360 : deg
+  }
+  const baseTransform = targetEl.style.transform
+  const stripRotate = (t: string) => t.replace(/\brotate\([^)]*\)/g, '').trim()
+  const keptTransform = stripRotate(baseTransform)
+  let deg = startRot
+  const onMove = (e: MouseEvent) => {
+    deg = angleAt(e)
+    targetEl.style.transform = keptTransform
+      ? `${keptTransform} rotate(${deg}deg)`
+      : `rotate(${deg}deg)`
+    onPreview?.()
+  }
+  const onUp = (e: MouseEvent) => {
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', onUp)
+    deg = angleAt(e)
+    targetEl.style.transform = baseTransform
+    if (deg === startRot) return
+    const current = view.state.doc.nodeAt(pos)
+    if (!current) return
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, {
+      ...current.attrs,
+      [rotKey]: deg === 0 ? null : deg,
+    })
+    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+    onPreview?.()
+  }
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+  return true
+}
+
+/**
+ * Round rotation grip of a selected shape or image: drag around the box centre
+ * to turn it (Word/PowerPoint parity). Shift snaps the angle to 15-degree steps.
  */
 function shapeRotatePlugin(): Plugin {
   return new Plugin({
@@ -7687,6 +7966,38 @@ function shapeRotatePlugin(): Plugin {
         mousedown: (view, event) => {
           if (event.button !== 0) return false
           const target = event.target as HTMLElement
+          if (target.classList?.contains('doc-img-rotate-handle')) {
+            if (!view.editable) return true
+            const inlinePic = target.closest(`.${INLINE_PIC_CLASS}`) as HTMLElement | null
+            if (inlinePic) {
+              const img = inlinePic.querySelector('img') as HTMLElement | null
+              if (!img) return false
+              let runPos = -1
+              view.state.doc.descendants((node, p) => {
+                if (runPos !== -1) return false
+                if (node.type.name === 'docInlineImage' && view.nodeDOM(p) === inlinePic) runPos = p
+                return runPos === -1
+              })
+              if (runPos === -1) return false
+              return startImageRotate(view, runPos, img, event, 'run')
+            }
+            const wrapper = target.closest('.doc-protected') as HTMLElement | null
+            const imgWrap = target.closest('.doc-img-wrap') as HTMLElement | null
+            const turnEl = (
+              imgWrap?.classList.contains('doc-img-crop')
+                ? imgWrap
+                : wrapper?.querySelector('img.doc-protected-img')
+            ) as HTMLElement | null
+            if (!wrapper || !turnEl) return false
+            let imgPos = -1
+            view.state.doc.descendants((node, p) => {
+              if (imgPos !== -1) return false
+              if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) imgPos = p
+              return imgPos === -1
+            })
+            if (imgPos === -1) return false
+            return startImageRotate(view, imgPos, turnEl, event, 'block')
+          }
           if (!target.classList?.contains('box-rotate-handle')) return false
           // read-only docs offer no rotation: swallow the press on the grip so
           // it cannot fall through to the move/resize handlers
@@ -8417,6 +8728,123 @@ export function pictureIntoLine(
   return tr
 }
 
+/**
+ * Pick the nearest paragraph anchor vertically for a dragged anchor marker.
+ */
+export function pickVerticalParagraphAnchor(
+  anchors: readonly ImageParagraphAnchor[],
+  clientY: number,
+): ImageParagraphAnchor | null {
+  if (anchors.length === 0) return null
+  let best = anchors[0]
+  let bestDist = Infinity
+  for (const a of anchors) {
+    const mid = (a.rect.top + a.rect.bottom) / 2
+    const dist =
+      clientY >= a.rect.top && clientY <= a.rect.bottom
+        ? Math.abs(clientY - mid) * 0.5
+        : Math.min(Math.abs(clientY - a.rect.top), Math.abs(clientY - a.rect.bottom))
+    if (dist < bestDist) {
+      bestDist = dist
+      best = a
+    }
+  }
+  return best
+}
+
+function startAnchorMarkerDrag(
+  view: EditorView,
+  anchorEl: HTMLElement,
+  event: MouseEvent,
+): boolean {
+  if (!view.editable || document.body.classList.contains('docs-crop-active')) return false
+  const wrapper = anchorEl.closest('.doc-protected') as HTMLElement | null
+  if (!wrapper) return false
+  let pos = -1
+  view.state.doc.descendants((node, p) => {
+    if (pos !== -1) return false
+    if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) pos = p
+    return pos === -1
+  })
+  if (pos === -1) return false
+  const node = view.state.doc.nodeAt(pos)
+  if (!node || node.attrs.imageAnchorLocked || node.attrs.blockRevision) return false
+
+  event.preventDefault()
+  event.stopPropagation()
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+  view.focus()
+
+  const zoom = canvasZoomOf(wrapper)
+  const wrapperRect = wrapper.getBoundingClientRect()
+  const anchors = imageParagraphAnchors(view, pos, wrapper)
+  if (anchors.length === 0) return true
+
+  const origTransform = anchorEl.style.transform
+  const origLeft = anchorEl.style.left
+  let targetAnchor: ImageParagraphAnchor | null = null
+  let highlightedDom: HTMLElement | null = null
+  const setHighlight = (dom: HTMLElement | null) => {
+    if (highlightedDom === dom) return
+    highlightedDom?.classList.remove('doc-anchor-drop-target')
+    highlightedDom = dom
+    highlightedDom?.classList.add('doc-anchor-drop-target')
+  }
+
+  const onMove = (e: MouseEvent) => {
+    const picked = pickVerticalParagraphAnchor(anchors, e.clientY)
+    targetAnchor = picked
+    setHighlight(picked?.dom ?? null)
+    if (picked) {
+      const markerY = (picked.rect.top - wrapperRect.top) / zoom
+      const markerX = (picked.rect.left - wrapperRect.left) / zoom - 32
+      anchorEl.style.transform = `translateY(${markerY.toFixed(1)}px)`
+      anchorEl.style.left = `${markerX.toFixed(1)}px`
+      anchorEl.dataset.anchorTargetPos = String(picked.pos)
+    }
+  }
+
+  const onUp = () => {
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', onUp)
+    setHighlight(null)
+    anchorEl.style.transform = origTransform
+    anchorEl.style.left = origLeft
+    delete anchorEl.dataset.anchorTargetPos
+
+    const currentNode = view.state.doc.nodeAt(pos)
+    if (!currentNode || !targetAnchor) return
+    // Already anchored directly before this paragraph: no-op
+    if (targetAnchor.pos === pos + currentNode.nodeSize) return
+
+    const dyPx = (wrapperRect.top - targetAnchor.rect.top) / zoom
+    const dyEmu = Math.round(dyPx * EMU_PER_PX)
+    const nextAttrs: Record<string, unknown> = { ...currentNode.attrs }
+    if (nextAttrs.imageOffsetYEmu != null) {
+      nextAttrs.imageOffsetYEmu = Number(nextAttrs.imageOffsetYEmu) + dyEmu
+    } else if (dyEmu) {
+      nextAttrs.imageOffsetYEmu = dyEmu
+    }
+    const boxes = currentNode.attrs.textboxes as TextboxDisplay[] | null
+    if (Array.isArray(boxes) && boxes.length > 0) {
+      nextAttrs.textboxes = boxes.map((b) =>
+        b.floating ? { ...b, offsetYEmu: (b.offsetYEmu ?? 0) + dyEmu } : b,
+      )
+    }
+
+    const movedNode = currentNode.type.create(nextAttrs, currentNode.content, currentNode.marks)
+    const tr = view.state.tr.delete(pos, pos + currentNode.nodeSize)
+    const insertPos = tr.mapping.map(targetAnchor.pos)
+    tr.insert(insertPos, movedNode)
+    tr.setSelection(NodeSelection.create(tr.doc, insertPos))
+    view.dispatch(tr)
+  }
+
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+  return true
+}
+
 function floatingObjectDragPlugin(): Plugin {
   return new Plugin({
     props: {
@@ -8425,6 +8853,17 @@ function floatingObjectDragPlugin(): Plugin {
           if (event.button !== 0) return false
           const target = event.target as HTMLElement | null
           if (!target) return false
+          const anchorMarkerEl = target.closest?.('.doc-image-anchor-marker') as HTMLElement | null
+          if (anchorMarkerEl) {
+            return startAnchorMarkerDrag(view, anchorMarkerEl, event)
+          }
+          // ignore clicks on floating chrome triggers and rotate handles
+          if (
+            target.closest?.('.doc-layout-options-trigger') ||
+            target.closest?.('.doc-img-rotate-handle')
+          ) {
+            return false
+          }
           // a picture in a line of text: Word's In Line with Text drag
           const runImg = target.closest?.('img.doc-inline-img') as HTMLImageElement | null
           if (
@@ -8660,6 +9099,7 @@ function floatingObjectDragPlugin(): Plugin {
           const onUp = (e: MouseEvent) => {
             window.removeEventListener('mousemove', onMove)
             window.removeEventListener('mouseup', onUp)
+            clearAlignmentGuides()
             if (visual) visual.style.transform = baseTransform
             if (anchorMarker) {
               anchorMarker.style.transform = anchorMarkerTransform
@@ -8778,6 +9218,361 @@ function floatingObjectDragPlugin(): Plugin {
 
           window.addEventListener('mousemove', onMove)
           window.addEventListener('mouseup', onUp)
+          return true
+        },
+      },
+    },
+  })
+}
+
+let activeLayoutPortal: { container: HTMLDivElement; root: Root } | null = null
+let activeCropPortal: { container: HTMLDivElement; root: Root } | null = null
+
+export function closeLayoutOptionsPopover(): void {
+  if (!activeLayoutPortal) return
+  const { container, root } = activeLayoutPortal
+  activeLayoutPortal = null
+  root.unmount()
+  container.remove()
+}
+
+export function exitCanvasCropMode(): void {
+  if (!activeCropPortal) return
+  const { container, root } = activeCropPortal
+  activeCropPortal = null
+  root.unmount()
+  container.remove()
+  document.body.classList.remove('docs-crop-active')
+}
+
+function withTextboxWrapFields(box: TextboxDisplay, wrap: string | null): TextboxDisplay {
+  const next: TextboxDisplay = { ...box }
+  delete next.floating
+  delete next.behind
+  delete next.noWrap
+  delete next.wrapSides
+  delete next.wrapDistPx
+  delete next.wrapSide
+  delete next.wrapEdgePx
+  delete next.wrapGapPx
+  delete next.bandTopPx
+  delete next.bandBottomPx
+  delete next.bandOverflow
+  delete next.bandBeside
+  delete next.pageBand
+  if (wrap === 'front') return { ...next, floating: true, noWrap: true }
+  if (wrap === 'behind') return { ...next, floating: true, behind: true, noWrap: true }
+  if (wrap === 'square-left' || wrap === 'tight-left' || wrap === 'through-left') {
+    return {
+      ...next,
+      wrapSides: true,
+      wrapSide: 'left',
+      wrapEdgePx: box.wrapEdgePx ?? 0,
+      wrapGapPx: box.wrapGapPx ?? 12,
+    }
+  }
+  if (wrap === 'square-right' || wrap === 'tight-right' || wrap === 'through-right') {
+    return {
+      ...next,
+      wrapSides: true,
+      wrapSide: 'right',
+      wrapEdgePx: box.wrapEdgePx ?? 0,
+      wrapGapPx: box.wrapGapPx ?? 12,
+    }
+  }
+  if (wrap === 'topBottom') {
+    const top = box.bandTopPx ?? Math.round((box.offsetYEmu ?? 0) / EMU_PER_PX)
+    const bottom = box.bandBottomPx ?? top + (box.heightPx ?? 0)
+    return { ...next, floating: true, bandTopPx: top, bandBottomPx: bottom }
+  }
+  return next
+}
+
+/**
+ * Apply one of the six Word Layout Options wrap modes cleanly to a node at `pos`.
+ */
+export function applyLayoutWrapToView(
+  view: EditorView,
+  pos: number,
+  mode: LayoutWrapMode,
+): boolean {
+  const node = view.state.doc.nodeAt(pos)
+  const option = LAYOUT_WRAP_OPTIONS.find((o) => o.mode === mode)
+  if (!node || !option) return false
+  const wrap = option.wrapValue
+
+  if (node.type.name === 'docInlineImage') {
+    const attrs: Record<string, unknown> = { ...node.attrs, wrap }
+    if (!wrap || !node.attrs.wrap) {
+      Object.assign(attrs, {
+        offsetXEmu: null,
+        offsetYEmu: null,
+        relH: null,
+        relV: null,
+        lineCenterV: false,
+      })
+    }
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, attrs)
+    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+    view.focus()
+    return true
+  }
+
+  if (node.type.name !== 'docProtected') return false
+  const boxes = node.attrs.textboxes as TextboxDisplay[] | null
+  if (Array.isArray(boxes) && boxes.length > 0) {
+    const nextBoxes = boxes.map((b, i) => (i === 0 ? withTextboxWrapFields(b, wrap) : b))
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, {
+      ...node.attrs,
+      textboxes: nextBoxes,
+      imageWrap: wrap ?? SHAPE_INLINE_WRAP,
+    })
+    view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+    view.focus()
+    return true
+  }
+
+  const cleared =
+    wrap === null
+      ? { imagePosH: null, imagePosV: null, imageOffsetXEmu: null, imageOffsetYEmu: null }
+      : {}
+  const tr = view.state.tr.setNodeMarkup(pos, undefined, {
+    ...node.attrs,
+    imageWrap: wrap,
+    ...cleared,
+  })
+  view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+  view.focus()
+  return true
+}
+
+function activeWrapOfNode(node: PmNode): LayoutWrapMode {
+  if (node.type.name === 'docInlineImage') {
+    return normalizeActiveWrap(node.attrs.wrap as string | null)
+  }
+  const boxes = node.attrs.textboxes as TextboxDisplay[] | null
+  if (Array.isArray(boxes) && boxes.length > 0) {
+    const box = boxes[0]
+    if (box.behind) return 'behind'
+    if (box.wrapSide)
+      return normalizeActiveWrap(node.attrs.imageWrap as string | null) === 'tight'
+        ? 'tight'
+        : 'square'
+    if (box.bandBottomPx != null || box.pageBand) return 'topBottom'
+    if (box.floating) return 'front'
+    return 'inline'
+  }
+  return normalizeActiveWrap(node.attrs.imageWrap as string | null)
+}
+
+function openLayoutOptionsForNode(
+  view: EditorView,
+  pos: number,
+  anchorRect: { left: number; top: number; right: number; bottom: number },
+): void {
+  closeLayoutOptionsPopover()
+  const node = view.state.doc.nodeAt(pos)
+  if (!node) return
+  const canCrop =
+    (node.type.name === 'docProtected' && node.attrs.blockType === 'image') ||
+    (node.type.name === 'docInlineImage' && !node.attrs.rule)
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  activeLayoutPortal = { container, root }
+  root.render(
+    createElement(LayoutOptionsPopover, {
+      anchorRect,
+      activeWrap: activeWrapOfNode(node),
+      canCrop,
+      onSelectWrap: (mode: LayoutWrapMode) => {
+        applyLayoutWrapToView(view, pos, mode)
+      },
+      onStartCrop: canCrop
+        ? () => {
+            enterCanvasCropMode(view, pos)
+          }
+        : undefined,
+      onClose: closeLayoutOptionsPopover,
+    }),
+  )
+}
+
+/**
+ * Enter non-destructive on-canvas crop mode for the selected image (or image at `explicitPos`).
+ * Updates a:srcRect attributes (imageCrop / crop + cropTop/cropRight/cropBottom/cropLeft)
+ * without destructively replacing the source bitmap.
+ */
+export function enterCanvasCropMode(view: EditorView, explicitPos?: number): boolean {
+  exitCanvasCropMode()
+  if (!view.editable) return false
+  const sel = view.state.selection
+  const pos = explicitPos !== undefined ? explicitPos : sel instanceof NodeSelection ? sel.from : -1
+  if (pos < 0) return false
+  const node = view.state.doc.nodeAt(pos)
+  if (!node) return false
+
+  const isBlockImg = node.type.name === 'docProtected' && node.attrs.blockType === 'image'
+  const isRunImg = node.type.name === 'docInlineImage' && !node.attrs.rule
+  if (!isBlockImg && !isRunImg) return false
+
+  const dom = view.nodeDOM(pos)
+  if (!(dom instanceof HTMLElement)) return false
+  const visualEl = isBlockImg
+    ? (dom.querySelector('.doc-img-wrap') as HTMLElement | null)
+    : dom instanceof HTMLImageElement
+      ? dom
+      : (dom.querySelector('img') as HTMLElement | null)
+  if (!visualEl) return false
+
+  const rect = visualEl.getBoundingClientRect()
+  const zoom = canvasZoomOf(visualEl)
+  const startWidthPx = isBlockImg
+    ? Number(node.attrs.imageWidthPx) || visualEl.offsetWidth || rect.width / zoom
+    : Number(node.attrs.widthPx) || visualEl.offsetWidth || rect.width / zoom
+  const startHeightPx = isBlockImg
+    ? Number(node.attrs.imageHeightPx) || visualEl.offsetHeight || rect.height / zoom
+    : Number(node.attrs.heightPx) || visualEl.offsetHeight || rect.height / zoom
+  if (!(startWidthPx > 0) || !(startHeightPx > 0)) return false
+
+  const existingCrop: SrcRectCrop = isBlockImg
+    ? ((node.attrs.imageCrop as SrcRectCrop | null) ??
+      toSrcRectCrop({
+        cropTop: Number(node.attrs.cropTop ?? 0),
+        cropRight: Number(node.attrs.cropRight ?? 0),
+        cropBottom: Number(node.attrs.cropBottom ?? 0),
+        cropLeft: Number(node.attrs.cropLeft ?? 0),
+      }))
+    : ((node.attrs.crop as SrcRectCrop | null) ??
+      toSrcRectCrop({
+        cropTop: Number(node.attrs.cropTop ?? 0),
+        cropRight: Number(node.attrs.cropRight ?? 0),
+        cropBottom: Number(node.attrs.cropBottom ?? 0),
+        cropLeft: Number(node.attrs.cropLeft ?? 0),
+      }))
+
+  const imageSrc = isBlockImg
+    ? pictureDisplaySrc(String(node.attrs.imageDataUrl ?? ''), node.attrs.imageVector)
+    : pictureDisplaySrc(String(node.attrs.dataUrl ?? ''), node.attrs.vector)
+
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  activeCropPortal = { container, root }
+
+  const onCommit = (res: OnCanvasCropDragResult) => {
+    exitCanvasCropMode()
+    const current = view.state.doc.nodeAt(pos)
+    if (!current) return
+    const nextCrop = isZeroCrop(res.crop) ? null : res.crop
+    const edges = toCropEdges(nextCrop ?? ZERO_CROP)
+    if (isBlockImg) {
+      const nextAttrs: Record<string, unknown> = {
+        ...current.attrs,
+        imageCrop: nextCrop,
+        ...edges,
+        imageWidthPx: Math.max(8, Math.round(res.widthPx)),
+        imageHeightPx: Math.max(8, Math.round(res.heightPx)),
+      }
+      const dxEmu = Math.round(res.shiftXPx * EMU_PER_PX)
+      const dyEmu = Math.round(res.shiftYPx * EMU_PER_PX)
+      if (dxEmu && current.attrs.imageOffsetXEmu != null) {
+        nextAttrs.imageOffsetXEmu = Number(current.attrs.imageOffsetXEmu) + dxEmu
+      }
+      if (dyEmu && current.attrs.imageOffsetYEmu != null) {
+        nextAttrs.imageOffsetYEmu = Number(current.attrs.imageOffsetYEmu) + dyEmu
+      }
+      const tr = view.state.tr.setNodeMarkup(pos, undefined, nextAttrs)
+      view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+    } else {
+      const nextAttrs: Record<string, unknown> = {
+        ...current.attrs,
+        crop: nextCrop,
+        ...edges,
+        widthPx: Math.max(8, Math.round(res.widthPx)),
+        heightPx: Math.max(8, Math.round(res.heightPx)),
+      }
+      const dxEmu = Math.round(res.shiftXPx * EMU_PER_PX)
+      const dyEmu = Math.round(res.shiftYPx * EMU_PER_PX)
+      if (current.attrs.wrap && dxEmu && current.attrs.offsetXEmu != null) {
+        nextAttrs.offsetXEmu = Number(current.attrs.offsetXEmu) + dxEmu
+      }
+      if (current.attrs.wrap && dyEmu && current.attrs.offsetYEmu != null) {
+        nextAttrs.offsetYEmu = Number(current.attrs.offsetYEmu) + dyEmu
+      }
+      const tr = view.state.tr.setNodeMarkup(pos, undefined, nextAttrs)
+      view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, pos)))
+    }
+    view.focus()
+  }
+
+  root.render(
+    createElement(CanvasCropOverlay, {
+      targetRect: {
+        left: rect.left,
+        top: rect.top,
+        width: rect.width,
+        height: rect.height,
+      },
+      imageSrc,
+      zoom,
+      startWidthPx,
+      startHeightPx,
+      initialCrop: existingCrop,
+      onCommit,
+      onCancel: exitCanvasCropMode,
+    }),
+  )
+  return true
+}
+
+function floatingObjectChromePlugin(): Plugin {
+  return new Plugin({
+    view(view) {
+      const onToggleCrop = () => {
+        if (activeCropPortal) exitCanvasCropMode()
+        else enterCanvasCropMode(view)
+      }
+      view.dom.addEventListener('docs:toggle-canvas-crop', onToggleCrop)
+      return {
+        destroy: () => {
+          view.dom.removeEventListener('docs:toggle-canvas-crop', onToggleCrop)
+          closeLayoutOptionsPopover()
+          exitCanvasCropMode()
+        },
+      }
+    },
+    props: {
+      handleDOMEvents: {
+        mousedown: (view, event) => {
+          if (event.button !== 0 || !view.editable) return false
+          const target = event.target as HTMLElement | null
+          const trigger = target?.closest?.('.doc-layout-options-trigger') as HTMLElement | null
+          if (!trigger) return false
+          event.preventDefault()
+          event.stopPropagation()
+
+          let pos = -1
+          const inlinePic = trigger.closest(`.${INLINE_PIC_CLASS}`) as HTMLElement | null
+          if (inlinePic) {
+            view.state.doc.descendants((node, p) => {
+              if (pos !== -1) return false
+              if (node.type.name === 'docInlineImage' && view.nodeDOM(p) === inlinePic) pos = p
+              return pos === -1
+            })
+          } else {
+            const wrapper = trigger.closest('.doc-protected') as HTMLElement | null
+            if (wrapper) {
+              view.state.doc.descendants((node, p) => {
+                if (pos !== -1) return false
+                if (node.type.name === 'docProtected' && view.nodeDOM(p) === wrapper) pos = p
+                return pos === -1
+              })
+            }
+          }
+          if (pos === -1) return false
+          view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+          openLayoutOptionsForNode(view, pos, trigger.getBoundingClientRect())
           return true
         },
       },
@@ -9265,6 +10060,7 @@ const declaredExtensions = [
   DelMark,
   UndoRedo.configure({ depth: 1000 }),
   MultiSelect,
+  ColumnSelect,
   SearchHighlightExtension,
   FormattingMarksExtension,
   PendingCommentHighlightExtension,

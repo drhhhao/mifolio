@@ -4,6 +4,8 @@
  * transform (keep emphasis and structure, format text and paragraphs like
  * typing at the insertion point).
  */
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import type { Mark, Node as PmNode } from '@tiptap/pm/model'
@@ -11,7 +13,11 @@ import { DOMParser as PmDOMParser, Fragment, Slice as PmSlice } from '@tiptap/pm
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
 import { editorExtensions } from '../src/renderer/editor/extensions'
+import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
+import { PasteOptionsChip } from '../src/renderer/components/PasteOptionsChip'
+import { insertTableAt } from '../src/renderer/components/ribbon-tabs'
 import {
+  applyTablePasteMode,
   armPlainPaste,
   beginForeignPaste,
   capturePasteRestore,
@@ -20,8 +26,11 @@ import {
   consumeForeignPaste,
   defaultPasteMode,
   forceNextPasteMode,
+  htmlContainsTable,
+  isTablePasteContext,
   lastForeignPasteMode,
   mergeFormattingFragment,
+  parseTableFromHtml,
   revertPaste,
   setDefaultPasteMode,
   stashPastePayload,
@@ -32,11 +41,28 @@ import {
   type PasteRestore,
 } from '../src/renderer/editor/paste-options'
 import { pasteTextSlice } from '../src/renderer/editor/paste-text'
-import { isForeignPasteHtml } from '../src/renderer/editor/paste-web-html'
 
-class FakeClipboardEvent extends Event {
-  clipboardData = null
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+Object.assign(window, { desktop: { onLanguageChanged: () => () => undefined } })
+setModuleLang('en')
+
+class FakeDataTransfer {
+  private data = new Map<string, string>()
+  setData(type: string, value: string) {
+    this.data.set(type, value)
+  }
+  getData(type: string) {
+    return this.data.get(type) ?? ''
+  }
 }
+class FakeClipboardEvent extends Event {
+  clipboardData: FakeDataTransfer | null
+  constructor(type: string, init?: { clipboardData?: FakeDataTransfer }) {
+    super(type)
+    this.clipboardData = init?.clipboardData ?? null
+  }
+}
+;(globalThis as Record<string, unknown>).DataTransfer = FakeDataTransfer
 ;(globalThis as Record<string, unknown>).ClipboardEvent = FakeClipboardEvent
 
 const FOREIGN = `<meta charset='utf-8'><p style="font-family: Arial;">web text</p>`
@@ -86,11 +112,22 @@ describe('default paste mode setting', () => {
 })
 
 describe('per-paste handshake', () => {
-  it('arms only for foreign HTML', () => {
+  it('arms for both foreign and internal rich HTML, keeping internal default runs intact', () => {
     expect(beginForeignPaste(FOREIGN)).toBe(true)
     expect(consumeForeignPaste()).toBe('source')
-    expect(beginForeignPaste(INTERNAL)).toBe(false)
+    // Internal rich paste arms the chip handshake too, defaulting to 'source'
+    // (consumeForeignPaste returns null so transformPasted preserves internal runs)
+    expect(beginForeignPaste(INTERNAL)).toBe(true)
     expect(consumeForeignPaste()).toBeNull()
+    expect(lastForeignPasteMode()).toBe('source')
+    // Explicit override modes apply to internal HTML as well
+    forceNextPasteMode('merge')
+    expect(beginForeignPaste(INTERNAL)).toBe(true)
+    expect(consumeForeignPaste()).toBe('merge')
+    forceNextPasteMode('text')
+    expect(beginForeignPaste(INTERNAL)).toBe(true)
+    expect(consumeForeignPaste()).toBe('text')
+    expect(takeTextReroute()).toBe(true)
     expect(beginForeignPaste('')).toBe(false)
   })
 
@@ -287,7 +324,7 @@ function makePasteEditor() {
         }
         const dom = new window.DOMParser().parseFromString(html, 'text/html')
         let content = PmDOMParser.fromSchema(view.state.schema).parse(dom.body).content
-        if (isForeignPasteHtml(html) && lastForeignPasteMode() === 'merge') {
+        if (lastForeignPasteMode() === 'merge') {
           const schema = view.state.schema
           const marks = view.state.storedMarks ?? $from.marks()
           content = mergeFormattingFragment(
@@ -450,6 +487,226 @@ describe('chip re-apply restores the insertion point', () => {
     const restore = pasteWithRestore(editor, ARIAL_P, 'web text', 'source')
     editor.commands.setContent('<p>replaced</p>')
     expect(revertPaste(editor.state, restore)).toBeNull()
+    editor.destroy()
+  })
+})
+
+describe('PasteOptionsChip (Ctrl)+K/M/T trigger and internal rich paste', () => {
+  it('appears on internal rich paste and switches mode via Ctrl then M / T / K hands-free', () => {
+    const editor = makePasteEditor()
+    caretIntoEmptyParagraph(editor)
+    vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({
+      left: 100,
+      right: 120,
+      top: 100,
+      bottom: 120,
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    act(() => {
+      root.render(
+        createElement(LocaleProvider, {
+          initial: 'en',
+          children: createElement(PasteOptionsChip, { editor }),
+        }),
+      )
+    })
+
+    // Simulate an internal rich paste (with data-pm-slice)
+    const internalRich = `<div data-pm-slice="1 1 []"><p><span style="font-family: Arial;">internal text</span></p></div>`
+    act(() => {
+      expect(beginForeignPaste(internalRich)).toBe(true)
+      stashPastePayload({ html: internalRich, text: 'internal text', mode: 'source' })
+      editor.view.pasteHTML(internalRich, fakePasteEvent(internalRich, 'internal text'))
+    })
+    expect(host.querySelector('[data-testid="paste-options-chip"]')).not.toBeNull()
+    expect(host.querySelector('.paste-chip-menu')).toBeNull()
+
+    // Ctrl+Z (combo) must NOT open the paste options popover
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }))
+    })
+    expect(host.querySelector('.paste-chip-menu')).toBeNull()
+
+    // Standalone Ctrl opens the popover
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }))
+    })
+    expect(host.querySelector('.paste-chip-menu')).not.toBeNull()
+
+    // Pressing M switches to Merge Formatting and dismisses the chip hands-free
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(host.querySelector('[data-testid="paste-options-chip"]')).toBeNull()
+    expect(runFonts(editor)).toEqual(['host:Calibri', 'internal text:Calibri'])
+
+    // Paste again, open with Ctrl, press T for Keep Text Only
+    act(() => {
+      caretIntoEmptyParagraph(editor)
+      beginForeignPaste(ARIAL_P)
+      stashPastePayload({ html: ARIAL_P, text: 'web text', mode: 'source' })
+      editor.view.pasteHTML(ARIAL_P, fakePasteEvent(ARIAL_P, 'web text'))
+    })
+    expect(host.querySelector('[data-testid="paste-options-chip"]')).not.toBeNull()
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }))
+    })
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'T', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(host.querySelector('[data-testid="paste-options-chip"]')).toBeNull()
+
+    // Paste with merge, open with Ctrl, press K for Keep Source
+    act(() => {
+      caretIntoEmptyParagraph(editor)
+      forceNextPasteMode('merge')
+      beginForeignPaste(ARIAL_P)
+      stashPastePayload({ html: ARIAL_P, text: 'web text', mode: 'merge' })
+      editor.view.pasteHTML(ARIAL_P, fakePasteEvent(ARIAL_P, 'web text'))
+    })
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control' }))
+    })
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true }),
+      )
+    })
+    expect(host.querySelector('[data-testid="paste-options-chip"]')).toBeNull()
+    expect(runFonts(editor).some((r) => r === 'web text:Arial')).toBe(true)
+
+    act(() => root.unmount())
+    host.remove()
+    editor.destroy()
+  })
+})
+
+describe('contextual table paste modes', () => {
+  const PASTED_TABLE_HTML =
+    '<table><tr><td><p>X1</p></td><td><p>X2</p></td></tr><tr><td><p>Y1</p></td><td><p>Y2</p></td></tr></table>'
+
+  function makeTableDoc(): { editor: Editor; cellPositions: number[] } {
+    const editor = makeEditor()
+    insertTableAt(editor, 2, 2)
+    const cellPositions: number[] = []
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'docTableCell') cellPositions.push(pos)
+    })
+    // Fill cells A1, A2, B1, B2
+    const labels = ['A1', 'A2', 'B1', 'B2']
+    let tr = editor.state.tr
+    for (let i = cellPositions.length - 1; i >= 0; i--) {
+      tr = tr.insertText(labels[i]!, cellPositions[i]! + 2)
+    }
+    editor.view.dispatch(tr)
+    cellPositions.length = 0
+    editor.state.doc.descendants((node, pos) => {
+      if (node.type.name === 'docTableCell') cellPositions.push(pos)
+    })
+    return { editor, cellPositions }
+  }
+
+  function tableGridText(editor: Editor): string[][] {
+    const rows: string[][] = []
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'docTableRow') {
+        const row: string[] = []
+        node.forEach((cell) => row.push(cell.textContent))
+        rows.push(row)
+        return false
+      }
+      return true
+    })
+    return rows
+  }
+
+  it('detects table paste context only when caret is inside a table and HTML has a table', () => {
+    const { editor, cellPositions } = makeTableDoc()
+    expect(htmlContainsTable(PASTED_TABLE_HTML)).toBe(true)
+    expect(htmlContainsTable('<p>plain</p>')).toBe(false)
+    editor.commands.setTextSelection(cellPositions[0]! + 2)
+    expect(isTablePasteContext(editor.state, PASTED_TABLE_HTML)).toBe(true)
+    expect(isTablePasteContext(editor.state, '<p>plain</p>')).toBe(false)
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    expect(isTablePasteContext(editor.state, PASTED_TABLE_HTML)).toBe(false)
+    editor.destroy()
+  })
+
+  it('overwrite replaces cells starting at the focused cell and expands grid as needed', () => {
+    const { editor, cellPositions } = makeTableDoc()
+    // Focus bottom-right cell (1, 1) -> pasting 2x2 expands table to 3x3
+    editor.commands.setTextSelection(cellPositions[3]! + 2)
+    const pasted = parseTableFromHtml(PASTED_TABLE_HTML, editor.state.schema)!
+    const tr = applyTablePasteMode(editor.state, pasted, 'overwrite')
+    expect(tr).not.toBeNull()
+    editor.view.dispatch(tr!)
+    expect(tableGridText(editor)).toEqual([
+      ['A1', 'A2', ''],
+      ['B1', 'X1', 'X2'],
+      ['', 'Y1', 'Y2'],
+    ])
+    editor.destroy()
+  })
+
+  it('nest inserts a docNestedTable inside the focused cell', () => {
+    const { editor, cellPositions } = makeTableDoc()
+    editor.commands.setTextSelection(cellPositions[0]! + 2)
+    const pasted = parseTableFromHtml(PASTED_TABLE_HTML, editor.state.schema)!
+    const tr = applyTablePasteMode(editor.state, pasted, 'nest')
+    expect(tr).not.toBeNull()
+    editor.view.dispatch(tr!)
+    let nestedFound = false
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'docNestedTable') {
+        nestedFound = true
+        expect(node.attrs.model.rows).toHaveLength(2)
+      }
+      return true
+    })
+    expect(nestedFound).toBe(true)
+    editor.destroy()
+  })
+
+  it('merge appends pasted rows after the selected row', () => {
+    const { editor, cellPositions } = makeTableDoc()
+    editor.commands.setTextSelection(cellPositions[0]! + 2)
+    const pasted = parseTableFromHtml(PASTED_TABLE_HTML, editor.state.schema)!
+    const tr = applyTablePasteMode(editor.state, pasted, 'merge')
+    expect(tr).not.toBeNull()
+    editor.view.dispatch(tr!)
+    expect(tableGridText(editor)).toEqual([
+      ['A1', 'A2'],
+      ['X1', 'X2'],
+      ['Y1', 'Y2'],
+      ['B1', 'B2'],
+    ])
+    editor.destroy()
+  })
+
+  it('insertRows inserts pasted rows above the focused row', () => {
+    const { editor, cellPositions } = makeTableDoc()
+    editor.commands.setTextSelection(cellPositions[2]! + 2) // row 1 (B1)
+    const pasted = parseTableFromHtml(PASTED_TABLE_HTML, editor.state.schema)!
+    const tr = applyTablePasteMode(editor.state, pasted, 'insertRows')
+    expect(tr).not.toBeNull()
+    editor.view.dispatch(tr!)
+    expect(tableGridText(editor)).toEqual([
+      ['A1', 'A2'],
+      ['X1', 'X2'],
+      ['Y1', 'Y2'],
+      ['B1', 'B2'],
+    ])
     editor.destroy()
   })
 })

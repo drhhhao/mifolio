@@ -1,6 +1,45 @@
 import type { ActionCommandId } from '../../shared/commands'
+import type { PasteMode } from '../editor/paste-options'
 import type { RevisionRange } from '../editor/revisions'
 import type { StringKey } from '../i18n/locale'
+
+/** Compact Paste Options icon row entry shown inside the right-click menu. */
+export interface PasteOptionEntry {
+  mode: PasteMode
+  id: string
+  labelKey: StringKey
+  command: 'paste-as'
+  payload: PasteMode
+  shortcutKey: 'K' | 'M' | 'T'
+}
+
+/** Word's three Paste Options icons: Keep Source, Merge Formatting, Keep Text Only. */
+export const PASTE_OPTION_ENTRIES: readonly PasteOptionEntry[] = [
+  {
+    mode: 'source',
+    id: 'paste-option-source',
+    labelKey: 'appPasteKeepSource',
+    command: 'paste-as',
+    payload: 'source',
+    shortcutKey: 'K',
+  },
+  {
+    mode: 'merge',
+    id: 'paste-option-merge',
+    labelKey: 'appPasteMergeFormat',
+    command: 'paste-as',
+    payload: 'merge',
+    shortcutKey: 'M',
+  },
+  {
+    mode: 'text',
+    id: 'paste-option-text',
+    labelKey: 'appPasteTextOnly',
+    command: 'paste-as',
+    payload: 'text',
+    shortcutKey: 'T',
+  },
+]
 
 /** one row of a right-click section: an item running a command, or a submenu of such items */
 export interface CtxEntry {

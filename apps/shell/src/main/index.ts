@@ -7706,7 +7706,8 @@ const devPidFile = () => join(app.getPath('userData'), 'dev-instance.pid')
 /** Hidden-window exporters, one per editor module (HEADLESS_TARGETS says which formats each takes). */
 const headlessExporters: HeadlessExporters = {
   docs: exportDocsHeadless,
-  sheets: (input, outPath) => exportSheetsPdfHeadless(input, outPath),
+  sheets: (input, outPath, _format, options) =>
+    exportSheetsPdfHeadless(input, outPath, undefined, options),
   slides: (input, outPath) => exportSlidesPdfHeadless(input, outPath),
   markdown: (input, outPath) => exportMarkdownPdfHeadless(input, outPath),
   html: exportHtmlHeadless,

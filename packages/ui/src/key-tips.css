@@ -1,0 +1,56 @@
+/* Windows Office Alt KeyTip badges (KeyTips.tsx).
+ * Chrome tokens only — no raw hex or rgb() values. */
+
+.gs-keytip-badge {
+  position: absolute;
+  z-index: 150;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--keytip-border);
+  border-radius: 3px;
+  background: var(--keytip-bg);
+  color: var(--keytip-text);
+  box-shadow: var(--keytip-shadow);
+  font-family: var(--gs-font-sans, inherit);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.gs-keytip-badge--bottom {
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+}
+
+.gs-keytip-badge--bottom-right {
+  right: -2px;
+  bottom: -4px;
+}
+
+.gs-keytip-badge--top-right {
+  right: -2px;
+  top: -4px;
+}
+
+.gs-keytip-badge--inline {
+  position: static;
+  margin-left: 4px;
+}
+
+.gs-keytip-badge--dimmed {
+  opacity: 0.32;
+}
+
+.gs-keytip-matched {
+  opacity: 0.6;
+}

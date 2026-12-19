@@ -26,9 +26,15 @@ import type {
 } from '../../shared/ipc'
 import { AnimatedSlideStage, useAnimPlayer } from './AnimatedSlide'
 import { useTransitionSound } from './use-transition-sound'
-import { ShowMediaLayer } from './ShowMediaLayer'
+import {
+  ShowMediaLayer,
+  stopAllAcrossSlidesMedia,
+  type MediaPlaybackOptions,
+} from './ShowMediaLayer'
 import { useI18n } from '../i18n/locale'
 import { SlideThumb } from '../SlideThumb'
+import { slideTitleText } from '../zoom-actions'
+import './ShowOverlays.css'
 import { notesMathOf } from '../notes-math'
 import { notesSegments, type NotesMath } from '../../shared/notes-math'
 import { InkLayer } from './ShowInk'
@@ -44,6 +50,8 @@ import { KeepInkDialog } from './KeepInkDialog'
 import {
   gotoPosition,
   INITIAL_SHOW_KEYS,
+  INITIAL_SHOW_ZOOM,
+  panZoomState,
   reduceAudienceNav,
   isInkPointer,
   reduceShowKey,
@@ -51,8 +59,12 @@ import {
   showHold,
   slideClickDoes,
   toggleScreen,
+  toggleShowZoom,
+  zoomCssTransform,
+  zoomIntoPoint,
   type ShowKeyState,
   type ShowScreen,
+  type ShowZoomState,
 } from '../show-keys'
 import { liftShowCurtain } from '../show-actions'
 import { leaveShowFullscreen } from '../show-fullscreen'
@@ -118,6 +130,7 @@ export function PresenterView({
   keepLinkedInk,
   resumeLinked,
   resumeSequence,
+  playbackBySlide,
 }: {
   slides: RenderSlide[]
   images: Map<string, HTMLImageElement>
@@ -146,6 +159,8 @@ export function PresenterView({
   resumeLinked?: LinkedShow
   /** The custom show a link led to in the full-screen show, handed over the same way */
   resumeSequence?: ShowSeqState
+  /** Per-slide media playback options (trim, fade, volume, loop, play across slides, full screen) */
+  playbackBySlide?: Readonly<Record<number, Readonly<Record<string, MediaPlaybackOptions>>>>
 }) {
   const { t } = useI18n()
   // Playback sequence (original indexes): hidden pages skipped; the start page kept even if hidden (consistent with SlideShowView)
@@ -208,6 +223,16 @@ export function PresenterView({
   const [laserColor, setLaserColor] = useState(DEFAULT_LASER_COLOR)
   /** how the audience window shows its own arrow while no tool is in hand */
   const [audienceArrow, setAudienceArrow] = useState<'arrow' | 'hidden' | 'visible'>('arrow')
+  /** "See All Slides" visual thumbnail grid overlay (G) */
+  const [showGrid, setShowGrid] = useState(false)
+  const showGridRef = useRef(showGrid)
+  showGridRef.current = showGrid
+  /** Zoom Into Slide magnifying tool (2x zoom + drag pan) */
+  const [zoom, setZoom] = useState<ShowZoomState>(INITIAL_SHOW_ZOOM)
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  const [panning, setPanning] = useState(false)
+  const panDragRef = useRef<{ x: number; y: number; w: number; h: number } | null>(null)
   const [askKeep, setAskKeep] = useState(false)
   /** Keep was answered and the linked presentation is being asked about: no second answer meanwhile */
   const keepingRef = useRef(false)
@@ -350,7 +375,17 @@ export function PresenterView({
     linkedUp,
     deckToken,
   ])
-  useEffect(() => setLaser(null), [pos, lap])
+  useEffect(() => {
+    setLaser(null)
+    setZoom(INITIAL_SHOW_ZOOM)
+  }, [pos, lap])
+  useEffect(() => {
+    if (blank !== 'none') setZoom(INITIAL_SHOW_ZOOM)
+  }, [blank])
+  useEffect(() => {
+    if (ended) stopAllAcrossSlidesMedia()
+  }, [ended])
+  useEffect(() => () => stopAllAcrossSlidesMedia(), [])
   // back from a linked presentation: the audience window gets this slide's ink again
   const strokesRef = useRef(ink.strokes)
   strokesRef.current = ink.strokes
@@ -675,12 +710,34 @@ export function PresenterView({
         e.stopPropagation()
       }
       if (taken !== 'run') return
+      if (showGridRef.current) {
+        if (e.key === 'Escape' || e.key === 'g' || e.key === 'G') {
+          spentKeys.add(e)
+          e.preventDefault()
+          e.stopPropagation()
+          setShowGrid(false)
+        }
+        return
+      }
+      if ((zoomRef.current.scale > 1 || zoomRef.current.active) && e.key === 'Escape') {
+        spentKeys.add(e)
+        e.preventDefault()
+        e.stopPropagation()
+        setZoom(INITIAL_SHOW_ZOOM)
+        return
+      }
       const r = reduceShowKey(showKeysRef.current, e.key, e)
       if (!r) return
       spentKeys.add(e)
       e.preventDefault()
       setKeys(ended ? { ...r.state, screen: 'none' } : r.state)
       switch (r.action.type) {
+        case 'toggleGrid':
+          if (!ended) setShowGrid((v) => !v)
+          return
+        case 'toggleZoom':
+          if (!ended) setZoom((z) => toggleShowZoom(z))
+          return
         case 'nextHidden':
           showHidden()
           return
@@ -747,6 +804,14 @@ export function PresenterView({
   }, [])
 
   const onStagePointerDown = (e: React.PointerEvent) => {
+    if (zoom.scale > 1 && e.button === 0) {
+      const r = stageboxRef.current?.getBoundingClientRect()
+      if (!r || r.width === 0 || r.height === 0) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      panDragRef.current = { x: e.clientX, y: e.clientY, w: r.width, h: r.height }
+      setPanning(true)
+      return
+    }
     if (tool === 'none' || tool === 'laser' || blank !== 'none') return
     const p = normPoint(e)
     if (!p) return
@@ -755,6 +820,15 @@ export function PresenterView({
   }
 
   const onStagePointerMove = (e: React.PointerEvent) => {
+    const drag = panDragRef.current
+    if (drag) {
+      const dx = (e.clientX - drag.x) / drag.w
+      const dy = (e.clientY - drag.y) / drag.h
+      drag.x = e.clientX
+      drag.y = e.clientY
+      setZoom((z) => panZoomState(z, dx, dy))
+      return
+    }
     const p = normPoint(e)
     if (!p) return
     if (tool === 'laser') {
@@ -767,7 +841,14 @@ export function PresenterView({
     } else if (tool !== 'none') ink.drag(tool, p.x, p.y)
   }
 
-  const onStagePointerUp = ink.release
+  const onStagePointerUp = () => {
+    if (panDragRef.current) {
+      panDragRef.current = null
+      setPanning(false)
+      return
+    }
+    ink.release()
+  }
 
   const onStagePointerLeave = useCallback(() => {
     if (tool === 'laser') {
@@ -861,7 +942,7 @@ export function PresenterView({
           <div
             className="pv-stage"
             onClick={
-              clickDoes === 'nothing'
+              clickDoes === 'nothing' || zoom.active || zoom.scale > 1
                 ? undefined
                 : () => (clickDoes === 'act' ? next() : setKeys(INITIAL_SHOW_KEYS))
             }
@@ -871,15 +952,24 @@ export function PresenterView({
             ) : (
               <div
                 ref={stageboxRef}
-                className={`pv-stagebox${tool !== 'none' ? ` pv-tool-${tool}` : ''}`}
-                style={{ width: fitW, height: fitH }}
+                className={`pv-stagebox${tool !== 'none' ? ` pv-tool-${tool}` : ''}${
+                  zoom.scale > 1 ? ' ss-zoom-in' : zoom.active ? ' ss-zoom-armed' : ''
+                }${panning ? ' panning' : ''}`}
+                style={{ width: fitW, height: fitH, overflow: 'hidden' }}
                 onPointerDown={onStagePointerDown}
                 onPointerMove={onStagePointerMove}
                 onPointerUp={onStagePointerUp}
                 onPointerCancel={onStagePointerUp}
                 onPointerLeave={onStagePointerLeave}
+                onContextMenu={(e) => {
+                  if (zoom.scale > 1 || zoom.active) {
+                    e.preventDefault()
+                    setZoom(INITIAL_SHOW_ZOOM)
+                  }
+                }}
                 onMouseMove={(e) => {
-                  if (held || tool !== 'none' || blank !== 'none') return
+                  if (held || tool !== 'none' || blank !== 'none' || zoom.active || zoom.scale > 1)
+                    return
                   const over = objectActionAt(slidePoint(e), 'hover')
                   // as in the show: a mouse-over jump does not chain into the slide it lands on
                   if (!over) hoverArmedRef.current = true
@@ -890,6 +980,18 @@ export function PresenterView({
                   hoveredRef.current = over?.sourceId ?? null
                 }}
                 onClick={(e) => {
+                  if (zoom.active && zoom.scale === 1) {
+                    e.stopPropagation()
+                    const r = e.currentTarget.getBoundingClientRect()
+                    const nx = (e.clientX - r.left) / (r.width || 1)
+                    const ny = (e.clientY - r.top) / (r.height || 1)
+                    setZoom(zoomIntoPoint(nx, ny, 2))
+                    return
+                  }
+                  if (zoom.scale > 1) {
+                    e.stopPropagation()
+                    return
+                  }
                   // a trigger object plays its effects, here and on the audience screen
                   // a black or white screen takes the click that lifts it
                   if (clickDoes !== 'act') return
@@ -898,37 +1000,48 @@ export function PresenterView({
                   if (clickSlideAt(slidePoint(e))) e.stopPropagation()
                 }}
               >
-                <AnimatedSlideStage
-                  slide={slide}
-                  images={images}
-                  width={fitW}
-                  states={player.states}
-                />
-                <ShowMediaLayer
-                  key={order[pos]!}
-                  slide={slide}
-                  slideIndex={order[pos]!}
-                  width={fitW}
-                  commands={player.mediaCmds}
-                  triggerSounds={player.triggerSounds}
-                  epoch={player.epoch}
-                  mediaBase={player.mediaBase}
-                  muted
-                  interactive={false}
-                />
-                <InkLayer
-                  strokes={ink.strokes}
-                  laser={laser}
-                  laserColor={laserColor}
-                  width={fitW}
-                  height={fitH}
-                />
-                <ActionFlash
-                  flash={flash}
-                  slideWidth={slide.widthPx}
-                  slideHeight={slide.heightPx}
-                  onDone={() => setFlash(null)}
-                />
+                <div
+                  className={`ss-zoom-viewport${panning ? ' panning' : ''}`}
+                  style={{
+                    width: fitW,
+                    height: fitH,
+                    position: 'relative',
+                    ...zoomCssTransform(zoom),
+                  }}
+                >
+                  <AnimatedSlideStage
+                    slide={slide}
+                    images={images}
+                    width={fitW}
+                    states={player.states}
+                  />
+                  <ShowMediaLayer
+                    key={order[pos]!}
+                    slide={slide}
+                    slideIndex={order[pos]!}
+                    width={fitW}
+                    commands={player.mediaCmds}
+                    triggerSounds={player.triggerSounds}
+                    epoch={player.epoch}
+                    mediaBase={player.mediaBase}
+                    muted
+                    interactive={false}
+                    playbackById={playbackBySlide?.[order[pos]!]}
+                  />
+                  <InkLayer
+                    strokes={ink.strokes}
+                    laser={laser}
+                    laserColor={laserColor}
+                    width={fitW}
+                    height={fitH}
+                  />
+                  <ActionFlash
+                    flash={flash}
+                    slideWidth={slide.widthPx}
+                    slideHeight={slide.heightPx}
+                    onDone={() => setFlash(null)}
+                  />
+                </div>
                 {blank !== 'none' && (
                   <div
                     className={blank === 'black' ? 'pv-black' : 'pv-white'}
@@ -1005,6 +1118,27 @@ export function PresenterView({
                 aria-label={t('panePresenterBlackTip')}
               >
                 ▮
+              </button>
+              <button
+                className={`pv-tool-btn${showGrid ? ' pv-tool-on' : ''}`}
+                onClick={() => setShowGrid((v) => !v)}
+                data-tip="See All Slides (G)"
+                aria-label="See All Slides"
+                aria-pressed={showGrid}
+              >
+                ⊞
+              </button>
+              <button
+                className={`pv-tool-btn${zoom.active || zoom.scale > 1 ? ' pv-tool-on' : ''}`}
+                onClick={() => {
+                  setTool('none')
+                  setZoom((z) => toggleShowZoom(z))
+                }}
+                data-tip={zoom.scale > 1 ? 'Reset Zoom (Esc)' : 'Zoom Into Slide (+)'}
+                aria-label="Zoom Into Slide"
+                aria-pressed={zoom.active || zoom.scale > 1}
+              >
+                {zoom.scale > 1 ? '⊖' : '⊕'}
               </button>
             </div>
             <div className="pv-nav">
@@ -1102,6 +1236,51 @@ export function PresenterView({
           </div>
         ))}
       </div>
+      {showGrid && (
+        <div
+          className="ss-grid-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="See All Slides"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="ss-grid-header">
+            <div>
+              <div className="ss-grid-title">All Slides ({order.length})</div>
+              <div className="ss-grid-hint">Click a slide to jump, or press G / Esc to close</div>
+            </div>
+            <button type="button" className="ss-grid-close" onClick={() => setShowGrid(false)}>
+              Close
+            </button>
+          </div>
+          <div className="ss-grid-cards">
+            {order.map((idx, i) => {
+              const s = slides[idx]!
+              const title = slideTitleText(s) || t('paneCsdSlideN', { n: idx + 1 })
+              return (
+                <button
+                  type="button"
+                  key={`${idx}-${i}`}
+                  className={`ss-grid-card${i === pos ? ' current' : ''}`}
+                  onClick={() => {
+                    setEnded(false)
+                    setShowGrid(false)
+                    goTo(i, false)
+                  }}
+                >
+                  <div className="ss-grid-thumb">
+                    <SlideThumb slide={s} images={images} width={220} />
+                  </div>
+                  <div className="ss-grid-meta">
+                    <span className="ss-grid-num">{idx + 1}</span>
+                    <span className="ss-grid-label">{title}</span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
       {askKeep && (
         <KeepInkDialog
           onDiscard={() => leave()}

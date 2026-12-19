@@ -18,6 +18,7 @@
  * band's corner).
  */
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
 
 const IS_MAC = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
@@ -99,17 +100,31 @@ export interface RibbonCollapse {
   readonly density: RibbonDensity
   /** true when the call site passed the compact labels */
   readonly compactEnabled: boolean
+  /** true when the ribbon is collapsed and temporarily open as a floating peek overlay */
+  readonly peeking: boolean
+  /** active tab label/id while peeking, or null when not peeking */
+  readonly peekTab: string | null
   readonly rootRef: RefObject<HTMLDivElement | null>
   /** class list for the ribbon root (append to the app's own classes) */
   readonly rootClass: string
   readonly toggle: () => void
   /** cycle full ↔ compact (no-op when the call site did not opt in) */
   readonly toggleCompact: () => void
-  /** call from every tab button's click handler */
+  /** temporarily show the command band as a floating overlay without reflowing the canvas */
+  readonly openPeek: (tab?: string) => void
+  /** dismiss the temporary peek overlay */
+  readonly closePeek: () => void
+  /**
+   * Office-style tab click handler: while collapsed, single-clicking a tab opens
+   * the floating peek overlay (or closes it if clicking the already-peeking tab);
+   * while expanded, switches tabs without collapsing (double-click collapses).
+   */
+  readonly onTabClick: <T extends string>(tab: T, activeTab: T, setTab: (tab: T) => void) => void
+  /** call from every tab button's click handler (legacy two-state Mac collapse behavior) */
   readonly onTabPress: (wasActive: boolean) => void
   /** double-click on a tab toggles, like Office; attach to the tab row */
   readonly onTabsDoubleClick: (e: MouseEvent) => void
-  /** `active` whenever the band is visible: a collapsed tab row has no selected tab */
+  /** `active` whenever the band is visible (expanded or peeking): a collapsed idle tab row has no selected tab */
   readonly tabClass: (isActive: boolean) => string
   /** hover tip: the selected tab offers Collapse, every tab offers Expand while collapsed */
   readonly tabTip: (isActive: boolean) => string | undefined
@@ -127,10 +142,14 @@ export function useRibbonCollapse(
         ? 'collapsed'
         : 'full',
   )
+  const [peeking, setPeeking] = useState(false)
+  const [peekTab, setPeekTab] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const collapsed = density === 'collapsed'
   const densityRef = useRef(density)
   densityRef.current = density
+  const peekingRef = useRef(peeking)
+  peekingRef.current = peeking
 
   const persist = useCallback(
     (next: RibbonDensity) => {
@@ -145,10 +164,23 @@ export function useRibbonCollapse(
     [compactEnabled, storageKey],
   )
 
+  const closePeek = useCallback(() => {
+    setPeeking(false)
+    setPeekTab(null)
+  }, [])
+
+  const openPeek = useCallback((tab?: string) => {
+    if (densityRef.current !== 'collapsed') return
+    setPeeking(true)
+    if (tab !== undefined) setPeekTab(tab)
+  }, [])
+
   const toggle = useCallback(() => {
     // the band control hides the band or brings it back at full size; compact is
     // not a stopping point for it
     const next: RibbonDensity = densityRef.current === 'collapsed' ? 'full' : 'collapsed'
+    setPeeking(false)
+    setPeekTab(null)
     persist(next)
     setDensity(next)
   }, [persist])
@@ -158,13 +190,15 @@ export function useRibbonCollapse(
     // from collapsed this reveals the band compactly, matching what the user
     // just asked for rather than jumping straight back to full
     const next: RibbonDensity = densityRef.current === 'compact' ? 'full' : 'compact'
+    setPeeking(false)
+    setPeekTab(null)
     persist(next)
     setDensity(next)
   }, [compactEnabled, persist])
 
   // state before each of the last two presses: a double-click arrives after its
-  // two clicks already ran onTabPress, and must end up toggled relative to the
-  // state before the first of them
+  // two clicks already ran onTabPress / onTabClick, and must end up toggled
+  // relative to the state before the first of them
   const pressHistory = useRef<RibbonDensity[]>([])
 
   const onTabPress = useCallback(
@@ -173,6 +207,23 @@ export function useRibbonCollapse(
       if (densityRef.current === 'collapsed' || wasActive) toggle()
     },
     [toggle],
+  )
+
+  const onTabClick = useCallback(
+    <T extends string>(tab: T, activeTab: T, setTab: (tab: T) => void) => {
+      pressHistory.current = [...pressHistory.current.slice(-1), densityRef.current]
+      if (densityRef.current === 'collapsed') {
+        if (peekingRef.current && tab === activeTab) {
+          closePeek()
+        } else {
+          setTab(tab)
+          openPeek(tab)
+        }
+        return
+      }
+      setTab(tab)
+    },
+    [closePeek, openPeek],
   )
 
   const onTabsDoubleClick = useCallback(
@@ -186,6 +237,34 @@ export function useRibbonCollapse(
     },
     [toggle],
   )
+
+  // Peek overlay dismissal: Escape, outside clicks, window blur, and command execution.
+  const peekActive = collapsed && peeking
+  useDismissablePopover(peekActive, closePeek, { inside: () => [rootRef.current] })
+  useEscapeLayer(peekActive, closePeek)
+
+  useEffect(() => {
+    if (!peekActive) return
+    const root = rootRef.current
+    if (!root) return
+    const onBodyClick = (e: globalThis.MouseEvent) => {
+      const target = e.target as Element | null
+      if (!target || !target.closest('[data-ribbon-body]')) return
+      if (target.closest('[data-keep-peek]')) return
+      if (target.closest('[role="menuitem"], [role="option"]')) {
+        closePeek()
+        return
+      }
+      const btn = target.closest('button')
+      if (!btn || btn.disabled) return
+      // Keep the overlay open while the user is opening a dropdown or submenu inside the band.
+      const hasPopup = btn.getAttribute('aria-haspopup')
+      if (hasPopup && hasPopup !== 'false') return
+      closePeek()
+    }
+    root.addEventListener('click', onBodyClick)
+    return () => root.removeEventListener('click', onBodyClick)
+  }, [peekActive, closePeek])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -203,7 +282,7 @@ export function useRibbonCollapse(
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle, toggleCompact, compactEnabled])
 
-  const tabClass = (isActive: boolean) => (isActive && !collapsed ? 'active' : '')
+  const tabClass = (isActive: boolean) => (isActive && (!collapsed || peekActive) ? 'active' : '')
   const tabTip = (isActive: boolean) => {
     if (collapsed) return `${labels.expand} (${RIBBON_TOGGLE_SHORTCUT})`
     if (!isActive) return undefined
@@ -215,16 +294,21 @@ export function useRibbonCollapse(
   }
 
   const rootClass = `ribbon-collapsible${collapsed ? ' ribbon-collapsed' : ''}${
-    density === 'compact' ? ' ribbon-compact' : ''
-  }`
+    peekActive ? ' ribbon-peeking' : ''
+  }${density === 'compact' ? ' ribbon-compact' : ''}`
   return {
     collapsed,
     density,
     compactEnabled,
+    peeking: peekActive,
+    peekTab: peekActive ? peekTab : null,
     rootRef,
     rootClass,
     toggle,
     toggleCompact,
+    openPeek,
+    closePeek,
+    onTabClick,
     onTabPress,
     onTabsDoubleClick,
     tabClass,

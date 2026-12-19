@@ -1,0 +1,115 @@
+/* Component-local styles for LargeFilterPanel enhancements (Sort by Color,
+ * Top 10, Above/Below Average, Dynamic Date Filters).
+ * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+
+.lfp-enhancements {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  margin: 6px 0;
+  font-size: 12px;
+}
+
+.lfp-section-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.lfp-chip-btn {
+  padding: 3px 7px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lfp-chip-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.lfp-chip-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.lfp-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+}
+
+.lfp-top10-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lfp-top10-controls select,
+.lfp-top10-controls input {
+  padding: 3px 6px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.lfp-top10-controls input[type='number'] {
+  width: 56px;
+}
+
+.lfp-date-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.lfp-color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.lfp-color-swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lfp-color-swatch-btn:hover {
+  background: var(--hover);
+}
+
+.lfp-color-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid var(--border-strong);
+  display: inline-block;
+}
+
+.lfp-color-group-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}

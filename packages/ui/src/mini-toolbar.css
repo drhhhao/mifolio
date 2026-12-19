@@ -1,0 +1,114 @@
+/* Shared Office-style floating formatting Mini Toolbar (MiniToolbar.tsx).
+ * Chrome tokens only — no raw hex or rgb() values. */
+
+.gs-mini-toolbar {
+  position: fixed;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6, 6px);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-menu);
+  font-family: var(--gs-font-sans, inherit);
+  font-size: 12px;
+  user-select: none;
+  transition: opacity 90ms ease-out;
+}
+
+.gs-mini-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+}
+
+.gs-mini-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--toolbar-divider);
+  flex-shrink: 0;
+}
+
+.gs-mini-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--toolbar-ink);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.gs-mini-toolbar-btn:hover:not(:disabled) {
+  background: var(--toolbar-hover);
+  color: var(--text);
+}
+
+.gs-mini-toolbar-btn:active:not(:disabled) {
+  background: var(--toolbar-pressed);
+}
+
+.gs-mini-toolbar-btn:focus-visible {
+  outline: 2px solid var(--accent, var(--sidebar-accent));
+  outline-offset: -1px;
+}
+
+.gs-mini-toolbar-btn.is-active {
+  background: var(--accent-soft, var(--sidebar-accent-soft));
+  color: var(--accent, var(--sidebar-accent));
+  border-color: var(--border-hover);
+}
+
+.gs-mini-toolbar-btn:disabled {
+  color: var(--text-dim);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gs-mini-toolbar-color {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+.gs-mini-toolbar-swatch {
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.gs-mini-toolbar-caret {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-dim);
+  margin-left: 1px;
+}
+
+.gs-mini-toolbar-custom {
+  display: inline-flex;
+  align-items: center;
+}
+
+.gs-mini-toolbar-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}

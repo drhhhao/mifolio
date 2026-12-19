@@ -8,6 +8,7 @@ import {
   BaselineOffset,
   BooleanNumber,
   BorderStyleTypes,
+  BorderType,
   EDITOR_ACTIVATED,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
@@ -15,6 +16,8 @@ import {
   IContextService,
   IUndoRedoService,
   LocaleService,
+  TextDecoration,
+  TextDirection,
   WrapStrategy,
   type ICellData,
   type IStyleData,
@@ -53,9 +56,16 @@ import {
 } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import {
   applyFlashFillTemplate,
-  flashFillFirstSource,
+  flashFillSourceColumns,
   inferFlashFillTemplate,
 } from '@genoffice/xlsx-gateway/domain/flash-fill'
+import {
+  PATTERN_TYPES,
+  type FillSpec,
+  type PatternType,
+} from '@genoffice/xlsx-gateway/domain/style-color'
+import { CENTER_ACROSS_END_KEY } from './center-continuous'
+import { SHRINK_TO_FIT_KEY } from './numfmt-fix'
 import type {
   WorkbookChartEdit,
   WorkbookStyleEdit,
@@ -235,7 +245,13 @@ function cellEditorHoldsText(runtime: UniverRuntime): boolean {
 /// Every other command treats the whole remainder after the first colon as
 /// the argument, because arguments like number-format patterns
 /// ("h:mm:ss AM/PM") legitimately contain colons.
-const EXTRA_SEGMENT_COMMANDS = new Set(['cellprot', 'sort-custom', 'border'])
+const EXTRA_SEGMENT_COMMANDS = new Set([
+  'cellprot',
+  'sort-custom',
+  'border',
+  'fill-pattern',
+  'fill-gradient',
+])
 
 /// Univer's built-in header sizes, restored when headings toggle back on.
 const DEFAULT_ROW_HEADER_WIDTH = 46
@@ -1599,9 +1615,21 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           // Toggle: Excel's double-underline button removes an existing
           // double underline. setValue merges the style patch range-wide.
           const current = style.ul as { s?: number; t?: number } | undefined
-          const isDouble = current?.s === BooleanNumber.TRUE && current.t === 10
+          const isDouble = current?.s === BooleanNumber.TRUE && current.t === TextDecoration.DOUBLE
           range.setValue({
-            s: { ul: isDouble ? null : { s: BooleanNumber.TRUE, t: 10 } },
+            s: { ul: isDouble ? null : { s: BooleanNumber.TRUE, t: TextDecoration.DOUBLE } },
+          } as unknown as ICellData)
+          break
+        }
+        if (argument === 'singleAccounting') {
+          range.setValue({
+            s: { ul: { s: BooleanNumber.TRUE, t: TextDecoration.SINGLE } },
+          } as unknown as ICellData)
+          break
+        }
+        if (argument === 'doubleAccounting') {
+          range.setValue({
+            s: { ul: { s: BooleanNumber.TRUE, t: TextDecoration.DOUBLE } },
           } as unknown as ICellData)
           break
         }
@@ -1621,7 +1649,7 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         // Inside the cell editor the buttons work on the selected characters
         // ("1st" with a raised "st"); Univer's inline command toggles the run
         // style and arms the typing style when the caret is collapsed.
-        if (cellEditorHoldsText(runtime)) {
+        if (!argument && cellEditorHoldsText(runtime)) {
           void runtime.univerAPI.executeCommand(
             name === 'superscript'
               ? SetInlineFormatSuperscriptCommand.id
@@ -1629,12 +1657,22 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           )
           break
         }
-        // Whole-cell font vertAlign; the two are mutually exclusive, and
-        // pressing the active one returns the cell to the baseline.
+        // Whole-cell font vertAlign; explicit :on/:off comes from Format Cells,
+        // bare command toggles the active offset back to the baseline.
         const offset =
           name === 'superscript' ? BaselineOffset.SUPERSCRIPT : BaselineOffset.SUBSCRIPT
+        const nextVa =
+          argument === 'on'
+            ? offset
+            : argument === 'off'
+              ? style.va === offset
+                ? null
+                : (style.va ?? null)
+              : style.va === offset
+                ? null
+                : offset
         range.setValue({
-          s: { va: style.va === offset ? null : offset },
+          s: { va: nextVa },
         } as unknown as ICellData)
         break
       }
@@ -1654,12 +1692,45 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         )
         break
       case 'align':
-        // justify/distributed set the raw style key (same mutation shape,
-        // journals identically). The facade helper only accepts
-        // 'left' | 'center' | 'normal' — and 'normal' (confusingly) maps to
-        // RIGHT — so translate 'right' before calling it; anything else
-        // would hit its throwing default branch.
-        if (argument === 'justify' || argument === 'distributed') {
+        // justify/distributed/fill/centerContinuous set the raw style keys.
+        // The facade helper only accepts 'left' | 'center' | 'normal' — and
+        // 'normal' maps to RIGHT — so translate 'right' before calling it.
+        if (argument === 'centerContinuous') {
+          const top = range.getRow()
+          const left = range.getColumn()
+          const rows = range.getHeight()
+          const cols = range.getWidth()
+          const right = left + cols - 1
+          const sheet = worksheet?.getSheet()
+          if (rows * cols <= 10_000 && cols > 1) {
+            const matrix: ICellData[][] = Array.from({ length: rows }, (_, r) =>
+              Array.from({ length: cols }, (_, c) => {
+                const existingCustom: Record<string, unknown> = {
+                  ...(sheet?.getCellRaw(top + r, left + c)?.custom as
+                    Record<string, unknown> | undefined),
+                }
+                if (c === 0) {
+                  existingCustom[CENTER_ACROSS_END_KEY] = right
+                } else {
+                  delete existingCustom[CENTER_ACROSS_END_KEY]
+                }
+                return {
+                  s: { ht: 2, tb: WrapStrategy.OVERFLOW },
+                  custom: existingCustom,
+                } as unknown as ICellData
+              }),
+            )
+            range.setValues(matrix)
+          } else {
+            range.setValue({
+              s: { ht: 2, tb: WrapStrategy.OVERFLOW },
+            } as unknown as ICellData)
+          }
+        } else if (argument === 'fill') {
+          range.setValue({
+            s: { ht: 5 },
+          } as unknown as ICellData)
+        } else if (argument === 'justify' || argument === 'distributed') {
           range.setValue({
             s: { ht: argument === 'justify' ? 4 : 6 },
           } as unknown as ICellData)
@@ -1669,6 +1740,42 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           )
         }
         break
+      case 'shrink': {
+        const enable = argument === 'on'
+        if (enable) range.setWrap(false)
+        const rows = range.getHeight()
+        const cols = range.getWidth()
+        if (rows * cols <= 10_000) {
+          const top = range.getRow()
+          const left = range.getColumn()
+          const sheet = worksheet?.getSheet()
+          const matrix: ICellData[][] = Array.from({ length: rows }, (_, r) =>
+            Array.from({ length: cols }, (_, c) => {
+              const existingCustom: Record<string, unknown> = {
+                ...(sheet?.getCellRaw(top + r, left + c)?.custom as
+                  Record<string, unknown> | undefined),
+              }
+              if (enable) existingCustom[SHRINK_TO_FIT_KEY] = true
+              else delete existingCustom[SHRINK_TO_FIT_KEY]
+              return { custom: existingCustom }
+            }),
+          )
+          range.setValues(matrix)
+        }
+        break
+      }
+      case 'text-dir': {
+        const td =
+          argument === 'ltr'
+            ? TextDirection.LEFT_TO_RIGHT
+            : argument === 'rtl'
+              ? TextDirection.RIGHT_TO_LEFT
+              : TextDirection.UNSPECIFIED
+        range.setValue({
+          s: { td },
+        } as unknown as ICellData)
+        break
+      }
       case 'valign':
         range.setVerticalAlignment(argument as 'top' | 'middle' | 'bottom')
         break
@@ -1778,7 +1885,8 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         }
         const rawWorksheet = sheet?.getSheet()
         const existingMerges = rawWorksheet?.getConfig().mergeData ?? []
-        const plan = planRibbonMergeAction({ argument, selection, existingMerges })
+        const mergeArg = argument === 'on' ? 'cells' : argument === 'off' ? 'unmerge' : argument
+        const plan = planRibbonMergeAction({ argument: mergeArg, selection, existingMerges })
         if (plan.kind === 'noop') return
         void (async () => {
           try {
@@ -1931,6 +2039,100 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           range.setBackground(argument)
           const fillColor = normalizeHexColor(argument)
           if (fillColor) recordFullHeightColumnStyle({ fillColor }, undoTopBefore)
+        }
+        break
+      }
+      case 'fill-pattern': {
+        const pattern = PATTERN_TYPES.includes(argument as PatternType)
+          ? (argument as PatternType)
+          : null
+        const fg = normalizeHexColor(extra)
+        if (!pattern || !fg) return
+        range.setBackground(fg)
+        const state = ctx.lazyWorkbookRef.current
+        const sheetId = worksheet?.getSheetId()
+        if (
+          state &&
+          sheetId &&
+          !isSheetRemoved(state.editJournal, sheetId) &&
+          range.getHeight() * range.getWidth() <= 10_000
+        ) {
+          const fillSpec: FillSpec = { pattern, fg }
+          for (let r = range.getRow(); r < range.getRow() + range.getHeight(); r += 1) {
+            for (let c = range.getColumn(); c < range.getColumn() + range.getWidth(); c += 1) {
+              recordNeutralStyleEdit(state.editJournal, sheetId, r, c, { fill: fillSpec })
+            }
+          }
+          ctx.setPendingEdits(journalSize(state.editJournal))
+        }
+        break
+      }
+      case 'fill-gradient': {
+        const [rawC1 = '', rawC2 = ''] = extra.split(':')
+        const c1 = normalizeHexColor(rawC1)
+        const c2 = normalizeHexColor(rawC2)
+        if (!c1 || !c2) return
+        range.setBackground(c1)
+        const gradientFill: FillSpec =
+          argument === 'fromCorner'
+            ? {
+                gradient: {
+                  type: 'path',
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  stops: [
+                    { position: 0, color: c1 },
+                    { position: 1, color: c2 },
+                  ],
+                },
+              }
+            : argument === 'fromCenter'
+              ? {
+                  gradient: {
+                    type: 'path',
+                    left: 0.5,
+                    right: 0.5,
+                    top: 0.5,
+                    bottom: 0.5,
+                    stops: [
+                      { position: 0, color: c1 },
+                      { position: 1, color: c2 },
+                    ],
+                  },
+                }
+              : {
+                  gradient: {
+                    type: 'linear',
+                    angle:
+                      argument === 'vertical'
+                        ? 90
+                        : argument === 'diagonalUp'
+                          ? 315
+                          : argument === 'diagonalDown'
+                            ? 45
+                            : 0,
+                    stops: [
+                      { position: 0, color: c1 },
+                      { position: 1, color: c2 },
+                    ],
+                  },
+                }
+        const state = ctx.lazyWorkbookRef.current
+        const sheetId = worksheet?.getSheetId()
+        if (
+          state &&
+          sheetId &&
+          !isSheetRemoved(state.editJournal, sheetId) &&
+          range.getHeight() * range.getWidth() <= 10_000
+        ) {
+          for (let r = range.getRow(); r < range.getRow() + range.getHeight(); r += 1) {
+            for (let c = range.getColumn(); c < range.getColumn() + range.getWidth(); c += 1) {
+              recordNeutralStyleEdit(state.editJournal, sheetId, r, c, { fill: gradientFill })
+            }
+          }
+          ctx.setPendingEdits(journalSize(state.editJournal))
         }
         break
       }
@@ -2200,59 +2402,74 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       }
       case 'rotate': {
         // Wire values map to Univer's set-text-rotation: a number of
-        // degrees (counterclockwise positive) or 'v' for stacked text.
-        const value = argument === 'vertical' ? 'v' : Number(argument)
-        if (value !== 'v' && !Number.isFinite(value)) return
+        // degrees in [-90, 90] (counterclockwise positive) or 'v' for stacked text.
+        const raw = argument === 'vertical' ? 'v' : Number(argument)
+        if (raw !== 'v' && !Number.isFinite(raw)) return
+        const value = raw === 'v' ? 'v' : Math.max(-90, Math.min(90, Math.round(raw)))
         void runtime.univerAPI.executeCommand('sheet.command.set-text-rotation', { value })
         break
       }
       case 'flash-fill': {
         if (!worksheet) return
         const targetColumn = range.getColumn()
-        if (targetColumn === 0) {
-          ctx.setMessage(t('appFlashFillNeedsLeft'))
-          return
-        }
+        const maxColumns = worksheet.getMaxColumns()
         const startRow = range.getRow()
         let endRow = startRow + range.getHeight() - 1
         if (range.getHeight() === 1) {
-          // Single-cell selection: follow the column to the left downward.
+          // Single-cell selection: probe downward along the nearest adjacent
+          // populated column (left first, then right for right-side sources).
           const probeRows = Math.min(1000, worksheet.getMaxRows() - startRow)
-          const probe = worksheet
-            .getRange(startRow, targetColumn - 1, probeRows, 1)
-            .getValues() as (string | number | boolean | null | undefined)[][]
-          let last = startRow
-          for (const [offset, rowValues] of probe.entries()) {
-            const value = rowValues[0]
-            if (value === null || value === undefined || String(value) === '') break
-            last = startRow + offset
+          const probeSpan = (col: number): number => {
+            if (col < 0 || col >= maxColumns) return startRow
+            const probe = worksheet.getRange(startRow, col, probeRows, 1).getValues() as (
+              string | number | boolean | null | undefined
+            )[][]
+            let last = startRow
+            for (const [offset, rowValues] of probe.entries()) {
+              const value = rowValues[0]
+              if (value === null || value === undefined || String(value) === '') break
+              last = startRow + offset
+            }
+            return last
           }
-          endRow = last
+          const leftEnd = targetColumn > 0 ? probeSpan(targetColumn - 1) : startRow
+          const rightEnd = targetColumn + 1 < maxColumns ? probeSpan(targetColumn + 1) : startRow
+          endRow = Math.max(leftEnd, rightEnd)
         }
         const rowCount = endRow - startRow + 1
         if (rowCount < 2) {
           ctx.setMessage(t('appFlashFillNeedsRows'))
           return
         }
-        const firstSource = flashFillFirstSource(targetColumn, (column) =>
-          (
+        const columnCache = new Map<number, (string | number | boolean | null | undefined)[]>()
+        const readColumn = (column: number): (string | number | boolean | null | undefined)[] => {
+          const cached = columnCache.get(column)
+          if (cached) return cached
+          const values = (
             worksheet.getRange(startRow, column, rowCount, 1).getValues() as (
               string | number | boolean | null | undefined
             )[][]
-          ).some(([value]) => String(value ?? '').trim() !== ''),
+          ).map(([v]) => v)
+          columnCache.set(column, values)
+          return values
+        }
+        const sourceCols = flashFillSourceColumns(targetColumn, maxColumns, (column) =>
+          readColumn(column).some((value) => String(value ?? '').trim() !== ''),
         )
-        const grid = worksheet
-          .getRange(startRow, firstSource, rowCount, targetColumn - firstSource + 1)
-          .getValues() as (string | number | boolean | null | undefined)[][]
-        const sourceOf = (
-          row: readonly (string | number | boolean | null | undefined)[],
-        ): string[] => row.slice(0, -1).map((value) => String(value ?? ''))
+        if (sourceCols.length === 0) {
+          ctx.setMessage(t('appFlashFillNeedsLeft'))
+          return
+        }
+        const targetColValues = readColumn(targetColumn)
+        const sourceColumnsData = sourceCols.map((col) => readColumn(col))
+        const sourceOfRow = (rowIdx: number): string[] =>
+          sourceColumnsData.map((colVals) => String(colVals[rowIdx] ?? ''))
         const examples: { source: string[]; output: string }[] = []
-        for (const row of grid) {
-          const target = row[row.length - 1]
+        for (let r = 0; r < rowCount; r += 1) {
+          const target = targetColValues[r]
           if (target !== null && target !== undefined && String(target) !== '') {
-            examples.push({ source: sourceOf(row), output: String(target) })
-            if (examples.length >= 3) break
+            examples.push({ source: sourceOfRow(r), output: String(target) })
+            if (examples.length >= 5) break
           }
         }
         if (examples.length === 0) {
@@ -2265,12 +2482,12 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           return
         }
         let filled = 0
-        const matrix: (string | number | boolean)[][] = grid.map((row) => {
-          const current = row[row.length - 1]
+        const matrix: (string | number | boolean)[][] = Array.from({ length: rowCount }, (_, r) => {
+          const current = targetColValues[r]
           if (current !== null && current !== undefined && String(current) !== '') {
             return [current]
           }
-          const source = sourceOf(row)
+          const source = sourceOfRow(r)
           if (source.every((value) => value.trim() === '')) return ['']
           filled += 1
           return [applyFlashFillTemplate(template, source)]
@@ -2370,19 +2587,28 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         return
       }
       case 'border': {
-        const type = BORDER_COMMAND_TYPES[argument]
-        if (!type) return
         // `extra` is "<#color>[:<line-style>]" — the ribbon sends only the
-        // color, the Format Cells dialog appends an ST_BorderStyle name
+        // color, the Format Cells dialog appends an ST_BorderStyle name.
         const [colorPart = '', stylePart = ''] = extra.split(':')
         const borderStyle =
           BORDER_LINE_STYLE_TYPES[stylePart] ??
           (argument === 'thick-outer' ? BorderStyleTypes.MEDIUM : BorderStyleTypes.THIN)
-        range.setBorder(
-          type,
-          borderStyle,
-          /^#[0-9a-fA-F]{6}$/.test(colorPart) ? colorPart : '#000000',
-        )
+        const color = /^#[0-9a-fA-F]{6}$/.test(colorPart) ? colorPart : '#000000'
+        if (argument === 'diagonalUp' || argument === 'diagonalDown') {
+          const edgeKey = argument === 'diagonalUp' ? 'bl_tr' : 'tl_br'
+          range.setValue({
+            s: { bd: { [edgeKey]: { s: borderStyle, cl: { rgb: color } } } },
+          } as unknown as ICellData)
+          break
+        }
+        const type =
+          argument === 'insideH'
+            ? BorderType.HORIZONTAL
+            : argument === 'insideV'
+              ? BorderType.VERTICAL
+              : BORDER_COMMAND_TYPES[argument]
+        if (!type) return
+        range.setBorder(type, borderStyle, color)
         break
       }
       default:

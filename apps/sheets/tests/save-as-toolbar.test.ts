@@ -11,9 +11,10 @@ const shellSrc = read('src/renderer/ExcelShell.tsx')
 const iconSrc = read('src/renderer/ribbon-icons.tsx')
 
 describe('Save As quick-access command', () => {
-  it('renders a dedicated, independently enabled button beside Save', () => {
+  it('renders a dedicated, independently enabled QAT command beside Save', () => {
+    expect(shellSrc).toContain('<QatBar')
     expect(shellSrc).toMatch(
-      /<SaveIcon \/>[\s\S]*?disabled=\{!canSaveAs\}[\s\S]*?onClick=\{onSaveAs\}[\s\S]*?<SaveAsIcon \/>/,
+      /icon:\s*<SaveIcon \/>[\s\S]*?id:\s*'save-as'[\s\S]*?disabled:\s*!canSaveAs[\s\S]*?onClick:\s*onSaveAs[\s\S]*?icon:\s*<SaveAsIcon \/>/,
     )
   })
 

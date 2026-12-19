@@ -1,49 +1,78 @@
 /**
- * Post-paste floating "Paste options" chip (Word parity): after pasting
- * foreign HTML (web pages, Word, mail), a small button appears at the end of
- * the pasted content offering the three paste modes — keep source formatting,
- * merge formatting, keep text only. Choosing one undoes the paste, restores
- * the insertion point and re-applies the SAME clipboard payload through the
- * editor's full paste pipeline; "always use this choice" persists the mode
- * as the default for pasting from other programs (editor/paste-options.ts).
+ * Post-paste floating "Paste options" chip (Word parity): after pasting rich
+ * HTML (web pages, Word, mail, or same-app rich copies), a small button
+ * appears at the end of the pasted content offering the three paste modes —
+ * keep source formatting, merge formatting, keep text only — plus contextual
+ * table paste modes when pasting a table into a table cell. Pressing
+ * standalone Ctrl opens the popover, and pressing K / M / T immediately
+ * switches mode and dismisses hands-free.
  *
  * Mounted at the app root with fixed positioning (coordsAtPos speaks viewport
  * coordinates, the AiAskPopover pattern); repositions while the document
  * scrolls and hides on any other document change.
  */
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
+  applyTablePasteMode,
   beginForeignPaste,
   capturePasteRestore,
   defaultPasteMode,
   forceNextPasteMode,
+  isTablePasteContext,
+  parseTableFromHtml,
   revertPaste,
   setDefaultPasteMode,
   takePastePayload,
   type PasteMode,
   type PastePayload,
   type PasteRestore,
+  type TablePasteMode,
 } from '../editor/paste-options'
-import { IconPaste } from './icons'
+import { IconPaste, IconPasteMerge, IconPasteSource, IconPasteText } from './icons'
 
 type ChipState = {
   payload: PastePayload
   from: number
   to: number
   mode: PasteMode
+  tableMode: TablePasteMode | null
+  tableContext: boolean
   restore: PasteRestore
 }
 
 type PastedRange = Pick<ChipState, 'from' | 'to' | 'restore'>
 
-const MODE_KEYS: Array<[PasteMode, StringKey]> = [
-  ['source', 'appPasteKeepSource'],
-  ['merge', 'appPasteMergeFormat'],
-  ['text', 'appPasteTextOnly'],
+const MODE_ITEMS: Array<{
+  mode: PasteMode
+  key: StringKey
+  shortcut: 'K' | 'M' | 'T'
+}> = [
+  { mode: 'source', key: 'appPasteKeepSource', shortcut: 'K' },
+  { mode: 'merge', key: 'appPasteMergeFormat', shortcut: 'M' },
+  { mode: 'text', key: 'appPasteTextOnly', shortcut: 'T' },
 ]
+
+const TABLE_MODE_ITEMS: Array<{ mode: TablePasteMode; label: string }> = [
+  { mode: 'overwrite', label: 'Overwrite Cells' },
+  { mode: 'nest', label: 'Nest Table' },
+  { mode: 'merge', label: 'Merge Table' },
+  { mode: 'insertRows', label: 'Insert as New Rows' },
+]
+
+const SHORTCUT_TO_MODE: Record<string, PasteMode> = {
+  k: 'source',
+  m: 'merge',
+  t: 'text',
+}
+
+function ModeIcon({ mode }: { mode: PasteMode }) {
+  if (mode === 'source') return <IconPasteSource size={14} />
+  if (mode === 'merge') return <IconPasteMerge size={14} />
+  return <IconPasteText size={14} />
+}
 
 const GAP = 6
 const EDGE = 8
@@ -118,7 +147,14 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
         reapplied.current = pasted
         return
       }
-      setChip(payload && pasted ? { payload, mode: payload.mode, ...pasted } : null)
+      const tableContext = Boolean(
+        payload && beforeState.current && isTablePasteContext(beforeState.current, payload.html),
+      )
+      setChip(
+        payload && pasted
+          ? { payload, mode: payload.mode, tableMode: null, tableContext, ...pasted }
+          : null,
+      )
       setOpen(false)
     }
     editor.on('beforeTransaction', onBeforeTransaction)
@@ -155,20 +191,115 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
     }
   }, [editor, chip])
 
-  // Esc closes the menu, then the chip; outside clicks close the menu
+  const applyMode = useCallback(
+    (mode: PasteMode, dismissAfter = false) => {
+      if (!chip) return
+      if (mode === chip.mode && chip.tableMode === null) {
+        setOpen(false)
+        if (dismissAfter) setChip(null)
+        editor.commands.focus()
+        return
+      }
+      const view = editor.view
+      const revert = revertPaste(view.state, chip.restore)
+      if (!revert) {
+        setChip(null)
+        setOpen(false)
+        return
+      }
+      reapplying.current = true
+      try {
+        view.dispatch(revert.setMeta(REVERT_META, true))
+        forceNextPasteMode(mode)
+        beginForeignPaste(chip.payload.html)
+        const data = new DataTransfer()
+        data.setData('text/html', chip.payload.html)
+        if (chip.payload.text) data.setData('text/plain', chip.payload.text)
+        view.pasteHTML(
+          chip.payload.html,
+          new ClipboardEvent('paste', { clipboardData: data }) as ClipboardEvent,
+        )
+      } finally {
+        reapplying.current = false
+      }
+      const pasted = reapplied.current
+      if (dismissAfter) {
+        setChip(null)
+      } else {
+        setChip((prev) => (prev && pasted ? { ...prev, ...pasted, mode, tableMode: null } : null))
+      }
+      setOpen(false)
+      editor.commands.focus()
+    },
+    [chip, editor],
+  )
+
+  const applyTableMode = useCallback(
+    (tableMode: TablePasteMode) => {
+      if (!chip) return
+      const view = editor.view
+      const revert = revertPaste(view.state, chip.restore)
+      if (!revert) {
+        setChip(null)
+        setOpen(false)
+        return
+      }
+      reapplying.current = true
+      try {
+        view.dispatch(revert.setMeta(REVERT_META, true))
+        const parsedTable = parseTableFromHtml(chip.payload.html, view.state.schema)
+        const tr = parsedTable ? applyTablePasteMode(view.state, parsedTable, tableMode) : null
+        if (tr) view.dispatch(tr)
+      } finally {
+        reapplying.current = false
+      }
+      const pasted = reapplied.current
+      setChip((prev) => (prev && pasted ? { ...prev, ...pasted, tableMode } : null))
+      setOpen(false)
+      editor.commands.focus()
+    },
+    [chip, editor],
+  )
+
+  // Word's (Ctrl) trigger + K/M/T quick keys + Escape dismissal + outside click
   useEffect(() => {
     if (!chip) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      // mark the Escape consumed — other window listeners (the story view's
-      // own Esc) must not act on a key that was dismissing the chip
-      event.preventDefault()
-      if (open) setOpen(false)
-      else {
-        setChip(null)
-        // focus may sit inside the chip (menu buttons, the checkbox) —
-        // dismissing returns it to the document like Word does
-        editor.commands.focus()
+    let ctrlAlone = false
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Control') {
+        if (!event.altKey && !event.shiftKey && !event.metaKey && !event.repeat) {
+          ctrlAlone = true
+        }
+        return
+      }
+      ctrlAlone = false
+      if (event.key === 'Escape') {
+        // mark the Escape consumed — other window listeners (the story view's
+        // own Esc) must not act on a key that was dismissing the chip
+        event.preventDefault()
+        if (open) setOpen(false)
+        else {
+          setChip(null)
+          // focus may sit inside the chip (menu buttons, the checkbox) —
+          // dismissing returns it to the document like Word does
+          editor.commands.focus()
+        }
+        return
+      }
+      if (open && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const mode = SHORTCUT_TO_MODE[event.key.toLowerCase()]
+        if (mode) {
+          event.preventDefault()
+          event.stopPropagation()
+          applyMode(mode, true)
+        }
+      }
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key === 'Control' && ctrlAlone) {
+        ctrlAlone = false
+        event.preventDefault()
+        setOpen((v) => !v)
       }
     }
     const onPointerDown = (event: MouseEvent) => {
@@ -178,48 +309,17 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
     // listener registers earlier (the view is entered before a paste creates
     // the chip) — in the bubble phase it ran first and one Escape dismissed
     // the chip AND left the view
-    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
     window.addEventListener('mousedown', onPointerDown)
     return () => {
-      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('mousedown', onPointerDown)
     }
-  }, [editor, chip, open])
+  }, [editor, chip, open, applyMode])
 
   if (!chip || !pos) return null
-
-  const applyMode = (mode: PasteMode) => {
-    if (mode === chip.mode) {
-      setOpen(false)
-      return
-    }
-    const view = editor.view
-    const revert = revertPaste(view.state, chip.restore)
-    if (!revert) {
-      setChip(null)
-      setOpen(false)
-      return
-    }
-    reapplying.current = true
-    try {
-      view.dispatch(revert.setMeta(REVERT_META, true))
-      forceNextPasteMode(mode)
-      beginForeignPaste(chip.payload.html)
-      const data = new DataTransfer()
-      data.setData('text/html', chip.payload.html)
-      if (chip.payload.text) data.setData('text/plain', chip.payload.text)
-      view.pasteHTML(
-        chip.payload.html,
-        new ClipboardEvent('paste', { clipboardData: data }) as ClipboardEvent,
-      )
-    } finally {
-      reapplying.current = false
-    }
-    const pasted = reapplied.current
-    setChip((prev) => (prev && pasted ? { ...prev, ...pasted, mode } : null))
-    setOpen(false)
-    editor.commands.focus()
-  }
 
   const remembered = defaultPasteMode() === chip.mode
 
@@ -238,22 +338,48 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
         onClick={() => setOpen((v) => !v)}
       >
         <IconPaste size={16} />
+        <span className="paste-chip-hint">(Ctrl)</span>
         <span className="paste-chip-caret">▾</span>
       </button>
       {open && (
         <div className="paste-chip-menu" role="menu">
-          {MODE_KEYS.map(([mode, key]) => (
+          {MODE_ITEMS.map(({ mode, key, shortcut }) => (
             <button
               key={mode}
               role="menuitemradio"
-              aria-checked={chip.mode === mode}
-              className={`paste-chip-item ${chip.mode === mode ? 'active' : ''}`}
+              aria-checked={chip.mode === mode && chip.tableMode === null}
+              data-paste-mode={mode}
+              className={`paste-chip-item ${chip.mode === mode && chip.tableMode === null ? 'active' : ''}`}
               onClick={() => applyMode(mode)}
             >
-              <span className="paste-chip-check">{chip.mode === mode ? '✓' : ''}</span>
-              {t(key)}
+              <span className="paste-chip-check">
+                {chip.mode === mode && chip.tableMode === null ? '✓' : ''}
+              </span>
+              <span className="paste-chip-ico">
+                <ModeIcon mode={mode} />
+              </span>
+              <span className="paste-chip-label">{t(key)}</span>
+              <span className="paste-chip-shortcut">{shortcut}</span>
             </button>
           ))}
+          {chip.tableContext && (
+            <>
+              <div className="paste-chip-sep" />
+              {TABLE_MODE_ITEMS.map(({ mode, label }) => (
+                <button
+                  key={mode}
+                  role="menuitemradio"
+                  aria-checked={chip.tableMode === mode}
+                  data-table-paste-mode={mode}
+                  className={`paste-chip-item ${chip.tableMode === mode ? 'active' : ''}`}
+                  onClick={() => applyTableMode(mode)}
+                >
+                  <span className="paste-chip-check">{chip.tableMode === mode ? '✓' : ''}</span>
+                  <span className="paste-chip-label">{label}</span>
+                </button>
+              ))}
+            </>
+          )}
           <div className="paste-chip-sep" />
           <label className="paste-chip-remember">
             <input

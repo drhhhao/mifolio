@@ -2,7 +2,7 @@
  * Headless export host: the single entry every dialog-free export path can be
  * driven through without a visible editor window.
  *
- *   <app binary> --headless-export <input> --to <format> --out <path> [--json]
+ *   <app binary> --headless-export <input> --to <format> --out <path> [--all-sheets] [--json]
  *
  * Routing is by input extension; each editor module owns the hidden-window
  * export of its own format and reuses the very same renderer pipeline the
@@ -24,11 +24,45 @@ import {
 
 type HeadlessFailure = Extract<HeadlessExportOutcome, { ok: false }>
 
+/** CLI flag that instructs sheets headless PDF export to include every worksheet. */
+export const HEADLESS_ALL_SHEETS_FLAG = '--all-sheets'
+
+/** Options forwarded to the sheets headless PDF exporter. */
+export interface HeadlessSheetsExportOptions {
+  /** Export all worksheets in the workbook instead of only the active sheet. */
+  allSheets?: boolean
+}
+
+/** Headless export request extended with optional sheets-specific flags. */
+export type HeadlessExportRequestWithOptions = HeadlessExportRequest & HeadlessSheetsExportOptions
+
+/** Returns true when `--all-sheets` is present in an Electron/CLI argv vector. */
+export function hasAllSheetsFlag(argv: readonly string[]): boolean {
+  return argv.includes(HEADLESS_ALL_SHEETS_FLAG)
+}
+
+/** Attaches `--all-sheets` from `argv` onto a parsed headless export request. */
+export function withHeadlessExportFlags(
+  request: HeadlessExportRequest,
+  argv: readonly string[],
+): HeadlessExportRequestWithOptions {
+  if (!hasAllSheetsFlag(argv)) return request
+  return { ...request, allSheets: true }
+}
+
 /** Per-module hidden-window exporters, injected so this file stays testable. */
-export type HeadlessExporters = Record<
-  HeadlessExportModule,
-  (input: string, outPath: string, format: HeadlessExportFormat) => Promise<void>
->
+export type HeadlessExporters = {
+  docs: (input: string, outPath: string, format: HeadlessExportFormat) => Promise<void>
+  sheets: (
+    input: string,
+    outPath: string,
+    format: HeadlessExportFormat,
+    options?: HeadlessSheetsExportOptions,
+  ) => Promise<void>
+  slides: (input: string, outPath: string, format: HeadlessExportFormat) => Promise<void>
+  markdown: (input: string, outPath: string, format: HeadlessExportFormat) => Promise<void>
+  html: (input: string, outPath: string, format: HeadlessExportFormat) => Promise<void>
+}
 
 /** Disk probes, injected so the host is testable without touching the filesystem. */
 export interface HeadlessFs {
@@ -64,7 +98,7 @@ const MTIME_SLACK_MS = 2_000
 
 /** Checks a caller-supplied path pair before any window is created. */
 export function validateHeadlessPaths(
-  request: HeadlessExportRequest,
+  request: HeadlessExportRequestWithOptions,
   fs: HeadlessFs = realFs,
 ): { ok: true; input: string; outPath: string; module: HeadlessExportModule } | HeadlessFailure {
   const input = resolve(request.input)
@@ -87,6 +121,13 @@ export function validateHeadlessPaths(
       ok: false,
       code: HEADLESS_EXIT.badArgs,
       message: `cannot export ${input} to ${request.targetFormat} (this input supports: ${HEADLESS_TARGETS[module].join(', ')})`,
+    }
+  }
+  if (request.allSheets && module !== 'sheets') {
+    return {
+      ok: false,
+      code: HEADLESS_EXIT.badArgs,
+      message: `${HEADLESS_ALL_SHEETS_FLAG} is only supported for spreadsheet inputs (got ${input})`,
     }
   }
   const outPath = resolve(request.outPath)
@@ -119,15 +160,29 @@ export function validateHeadlessPaths(
  * caller can render the envelope and pick the exit code in one place.
  */
 export async function runHeadlessExport(
-  request: HeadlessExportRequest,
+  request: HeadlessExportRequestWithOptions,
   exporters: HeadlessExporters,
   fs: HeadlessFs = realFs,
+  argv?: readonly string[],
 ): Promise<HeadlessExportOutcome> {
-  const checked = validateHeadlessPaths(request, fs)
+  const allSheets = request.allSheets ?? hasAllSheetsFlag(argv ?? process.argv)
+  const effectiveRequest: HeadlessExportRequestWithOptions = allSheets
+    ? { ...request, allSheets: true }
+    : request
+  const checked = validateHeadlessPaths(effectiveRequest, fs)
   if (!checked.ok) return checked
   const startedAt = Date.now()
   try {
-    await exporters[checked.module](checked.input, checked.outPath, request.targetFormat)
+    if (checked.module === 'sheets') {
+      await exporters.sheets(
+        checked.input,
+        checked.outPath,
+        effectiveRequest.targetFormat,
+        allSheets ? { allSheets: true } : undefined,
+      )
+    } else {
+      await exporters[checked.module](checked.input, checked.outPath, effectiveRequest.targetFormat)
+    }
   } catch (err) {
     return {
       ok: false,

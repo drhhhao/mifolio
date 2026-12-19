@@ -16,10 +16,48 @@ export const DEFAULT_GRID_ORIGIN_TWIPS = { horizontal: 1800, vertical: 1440 }
 const MIN_SPACING_TWIPS = 15
 const SNAP_KEY = 'aidocs.snapToDrawingGrid'
 const SNAP_OBJECTS_KEY = 'aidocs.snapToObjects'
-/** how near a side has to come to another object's side to take it, in px of the page */
+const SNAP_GUIDES_KEY = 'aidocs.snapToAlignmentGuides'
+/** how near a side or center has to come to a guide or sibling to snap, in px of the page */
 const OBJECT_SNAP_PX = 6
 const OBJECTS =
   '.doc-protected .doc-textbox, .doc-img-wrap, img.doc-inline-img, .doc-chart-canvas svg'
+const GUIDE_LAYER_CLASS = 'doc-align-guide-layer'
+
+export type AlignmentGuideKind = 'page-center' | 'page-margin' | 'sibling-edge' | 'sibling-center'
+
+export interface SnapTarget {
+  /** coordinate in client px along this axis */
+  pos: number
+  /** perpendicular span start in client px */
+  start: number
+  /** perpendicular span end in client px */
+  end: number
+  kind: AlignmentGuideKind
+}
+
+export interface AlignmentGuide {
+  axis: 'x' | 'y'
+  /** line position in client px */
+  pos: number
+  /** line start along the perpendicular axis in client px */
+  start: number
+  /** line end along the perpendicular axis in client px */
+  end: number
+  kind: AlignmentGuideKind
+}
+
+export interface AlignmentSnapResult {
+  left: number
+  top: number
+  guides: AlignmentGuide[]
+}
+
+export interface BoxBounds {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 
 export interface GridGeometry {
   /** px between grid points */
@@ -174,12 +212,26 @@ export const setSnapsToGrid = (on: boolean): void => store(SNAP_KEY, on)
 export const snapsToObjects = (): boolean => stored(SNAP_OBJECTS_KEY)
 export const setSnapsToObjects = (on: boolean): void => store(SNAP_OBJECTS_KEY, on)
 
+/** "Alignment Guides": green Word-style snap lines for page center, margins, and sibling objects (on by default) */
+export const snapsToGuides = (): boolean => {
+  try {
+    return localStorage.getItem(SNAP_GUIDES_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+export const setSnapsToGuides = (on: boolean): void => store(SNAP_GUIDES_KEY, on)
+
 interface ClientGrid {
   x: number
   y: number
   stepX: number
   stepY: number
   zoom: number
+  /** full page bounds in client px when the page has measurable layout geometry */
+  pageRect: { left: number; top: number; right: number; bottom: number } | null
+  /** text-area margin bounds in client px when the page has measurable layout geometry */
+  marginRect: { left: number; top: number; right: number; bottom: number } | null
 }
 
 /** the grid in client px of the page that shows at `clientY` on the canvas holding `el` */
@@ -193,29 +245,59 @@ function clientGrid(el: Element, clientY: number): ClientGrid | null {
     const wrap = pass.wrap.getBoundingClientRect()
     const box = pageBoxAt(pass.boxes, (clientY - wrap.top) / zoom)
     // the first page keeps the reading below, unless it is centred on a wider paper
-    if (box && (box !== pass.boxes[0] || pass.wrap.classList.contains('paper-mixed')))
+    if (box && (box !== pass.boxes[0] || pass.wrap.classList.contains('paper-mixed'))) {
+      const pLeft = wrap.left + box.left * zoom
+      const pTop = wrap.top + box.top * zoom
+      const pRight = pLeft + box.width * zoom
+      const pBottom = pTop + box.height * zoom
+      const hasGeom = box.width > 0 && box.height > 0
       return {
         x: wrap.left + (box.left + (active.origin?.x ?? box.margin.left)) * zoom,
         y: wrap.top + (box.top + (active.origin?.y ?? box.margin.top)) * zoom,
         stepX: active.stepX * zoom,
         stepY: active.stepY * zoom,
         zoom,
+        pageRect: hasGeom ? { left: pLeft, top: pTop, right: pRight, bottom: pBottom } : null,
+        marginRect: hasGeom
+          ? {
+              left: pLeft + box.margin.left * zoom,
+              top: pTop + box.margin.top * zoom,
+              right: pRight - box.margin.right * zoom,
+              bottom: pBottom - box.margin.bottom * zoom,
+            }
+          : null,
       }
+    }
   }
   const rect = page.getBoundingClientRect()
   const style = getComputedStyle(page)
+  const padL = parseFloat(style.paddingLeft) || 0
+  const padR = parseFloat(style.paddingRight) || 0
+  const padT = parseFloat(style.paddingTop) || 0
+  const padB = parseFloat(style.paddingBottom) || 0
   const inset = (edge: 'Left' | 'Top') =>
     active.origin
       ? (edge === 'Left' ? page.clientLeft : page.clientTop) +
         (edge === 'Left' ? active.origin.x : active.origin.y)
-      : (edge === 'Left' ? page.clientLeft : page.clientTop) +
-        (parseFloat(style[`padding${edge}`]) || 0)
+      : (edge === 'Left' ? page.clientLeft : page.clientTop) + (edge === 'Left' ? padL : padT)
+  const hasGeom = rect.width > 0 && rect.height > 0
   return {
     x: rect.left + inset('Left') * zoom,
     y: rect.top + inset('Top') * zoom,
     stepX: active.stepX * zoom,
     stepY: active.stepY * zoom,
     zoom,
+    pageRect: hasGeom
+      ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+      : null,
+    marginRect: hasGeom
+      ? {
+          left: rect.left + (page.clientLeft + padL) * zoom,
+          top: rect.top + (page.clientTop + padT) * zoom,
+          right: rect.right - padR * zoom,
+          bottom: rect.bottom - padB * zoom,
+        }
+      : null,
   }
 }
 
@@ -227,30 +309,203 @@ const MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
 /** the key held to let go of the grid for this drag: Command on a Mac, Alt elsewhere */
 export const overridesSnap = (e: DragEvent): boolean => (MAC ? e.metaKey : e.altKey) === true
 
-interface Sides {
-  x: number[]
-  y: number[]
+/** collect page center, page margins, sibling edges, and sibling centers in client px */
+export function pageAlignmentTargets(
+  el: Element,
+  clientY: number,
+  options?: { includePage?: boolean; includeSiblings?: boolean },
+): { x: SnapTarget[]; y: SnapTarget[]; zoom: number } {
+  const x: SnapTarget[] = []
+  const y: SnapTarget[] = []
+  const grid = clientGrid(el, clientY)
+  const zoom = grid?.zoom ?? 1
+  const includePage = options?.includePage ?? true
+  const includeSiblings = options?.includeSiblings ?? true
+
+  if (includePage && grid?.pageRect && grid.marginRect) {
+    const p = grid.pageRect
+    const m = grid.marginRect
+    // Page margins (L/R/T/B)
+    x.push(
+      { pos: m.left, start: p.top, end: p.bottom, kind: 'page-margin' },
+      { pos: m.right, start: p.top, end: p.bottom, kind: 'page-margin' },
+    )
+    y.push(
+      { pos: m.top, start: p.left, end: p.right, kind: 'page-margin' },
+      { pos: m.bottom, start: p.left, end: p.right, kind: 'page-margin' },
+    )
+    // Page center (H & V)
+    const pageCenterX = (p.left + p.right) / 2
+    const pageCenterY = (p.top + p.bottom) / 2
+    x.push({ pos: pageCenterX, start: p.top, end: p.bottom, kind: 'page-center' })
+    y.push({ pos: pageCenterY, start: p.left, end: p.right, kind: 'page-center' })
+    // Margin-box center when margins are asymmetric
+    const marginCenterX = (m.left + m.right) / 2
+    const marginCenterY = (m.top + m.bottom) / 2
+    if (Math.abs(marginCenterX - pageCenterX) > 1) {
+      x.push({ pos: marginCenterX, start: p.top, end: p.bottom, kind: 'page-center' })
+    }
+    if (Math.abs(marginCenterY - pageCenterY) > 1) {
+      y.push({ pos: marginCenterY, start: p.left, end: p.right, kind: 'page-center' })
+    }
+  }
+
+  if (includeSiblings) {
+    const page = el.closest('.doc-page')
+    if (page) {
+      for (const other of page.querySelectorAll(OBJECTS)) {
+        if (other === el || other.contains(el) || el.contains(other)) continue
+        const box = other.getBoundingClientRect()
+        if (box.width <= 0 || box.height <= 0) continue
+        if (box.bottom < 0 || box.top > window.innerHeight) continue
+        x.push(
+          { pos: box.left, start: box.top, end: box.bottom, kind: 'sibling-edge' },
+          { pos: box.right, start: box.top, end: box.bottom, kind: 'sibling-edge' },
+          {
+            pos: box.left + box.width / 2,
+            start: box.top,
+            end: box.bottom,
+            kind: 'sibling-center',
+          },
+        )
+        y.push(
+          { pos: box.top, start: box.left, end: box.right, kind: 'sibling-edge' },
+          { pos: box.bottom, start: box.left, end: box.right, kind: 'sibling-edge' },
+          {
+            pos: box.top + box.height / 2,
+            start: box.left,
+            end: box.right,
+            kind: 'sibling-center',
+          },
+        )
+      }
+    }
+  }
+
+  return { x, y, zoom }
 }
 
-/** the sides, in client px, of the objects showing on the page of `el` other than `el` itself */
-function otherObjectSides(el: Element): Sides {
-  const sides: Sides = { x: [], y: [] }
-  const page = el.closest('.doc-page')
-  if (!page) return sides
-  for (const other of page.querySelectorAll(OBJECTS)) {
-    if (other === el || other.contains(el) || el.contains(other)) continue
-    const box = other.getBoundingClientRect()
-    if (box.width <= 0 || box.height <= 0) continue
-    if (box.bottom < 0 || box.top > window.innerHeight) continue
-    sides.x.push(box.left, box.right)
-    sides.y.push(box.top, box.bottom)
+/**
+ * Pure alignment snap calculation: snaps moving object edges AND centers to
+ * page center, page margins, sibling edges, and sibling centers within thresholdPx.
+ */
+export function computeAlignmentSnap(
+  moving: BoxBounds,
+  targets: { x: readonly SnapTarget[]; y: readonly SnapTarget[] },
+  thresholdPx = OBJECT_SNAP_PX,
+): AlignmentSnapResult {
+  const snapAxis = (
+    axis: 'x' | 'y',
+    start: number,
+    size: number,
+    perpStart: number,
+    perpSize: number,
+    list: readonly SnapTarget[],
+  ): { nextStart: number; guide: AlignmentGuide | null } => {
+    let bestShift: number | null = null
+    let bestTarget: SnapTarget | null = null
+    const anchors = size > 0 ? [start, start + size / 2, start + size] : [start]
+
+    for (const target of list) {
+      for (const anchor of anchors) {
+        const shift = target.pos - anchor
+        if (
+          Math.abs(shift) <= thresholdPx &&
+          (bestShift === null || Math.abs(shift) < Math.abs(bestShift))
+        ) {
+          bestShift = shift
+          bestTarget = target
+        }
+      }
+    }
+
+    if (bestShift === null || !bestTarget) {
+      return { nextStart: start, guide: null }
+    }
+
+    const nextStart = start + bestShift
+    const isPageGuide = bestTarget.kind === 'page-center' || bestTarget.kind === 'page-margin'
+    const lineStart = isPageGuide ? bestTarget.start : Math.min(bestTarget.start, perpStart)
+    const lineEnd = isPageGuide ? bestTarget.end : Math.max(bestTarget.end, perpStart + perpSize)
+    return {
+      nextStart,
+      guide: {
+        axis,
+        pos: bestTarget.pos,
+        start: lineStart,
+        end: lineEnd,
+        kind: bestTarget.kind,
+      },
+    }
   }
-  return sides
+
+  const rx = snapAxis('x', moving.left, moving.width, moving.top, moving.height, targets.x)
+  const ry = snapAxis('y', moving.top, moving.height, rx.nextStart, moving.width, targets.y)
+  const guides: AlignmentGuide[] = []
+  if (rx.guide) guides.push(rx.guide)
+  if (ry.guide) guides.push(ry.guide)
+  return { left: rx.nextStart, top: ry.nextStart, guides }
+}
+
+/** Paint crisp Word-style green alignment guide lines in a fixed overlay layer. */
+export function renderAlignmentGuides(guides: readonly AlignmentGuide[]): void {
+  if (typeof document === 'undefined') return
+  if (guides.length === 0) {
+    clearAlignmentGuides()
+    return
+  }
+  let layer = document.querySelector<HTMLElement>(`body > .${GUIDE_LAYER_CLASS}`)
+  if (!layer) {
+    layer = document.createElement('div')
+    layer.className = GUIDE_LAYER_CLASS
+    layer.setAttribute('aria-hidden', 'true')
+    layer.style.position = 'fixed'
+    layer.style.inset = '0'
+    layer.style.pointerEvents = 'none'
+    layer.style.zIndex = '9999'
+    document.body.appendChild(layer)
+  }
+  layer.replaceChildren()
+  for (const g of guides) {
+    const line = document.createElement('div')
+    line.className = `doc-align-guide-line doc-align-guide-line--${g.axis}`
+    line.dataset.guideKind = g.kind
+    line.style.position = 'fixed'
+    line.style.pointerEvents = 'none'
+    line.style.background = 'var(--success)'
+    if (g.axis === 'x') {
+      line.style.left = `${Math.round(g.pos)}px`
+      line.style.top = `${Math.round(g.start)}px`
+      line.style.width = '1px'
+      line.style.height = `${Math.max(1, Math.round(g.end - g.start))}px`
+    } else {
+      line.style.left = `${Math.round(g.start)}px`
+      line.style.top = `${Math.round(g.pos)}px`
+      line.style.width = `${Math.max(1, Math.round(g.end - g.start))}px`
+      line.style.height = '1px'
+    }
+    layer.appendChild(line)
+  }
+}
+
+/** Remove any active alignment guide lines (call on pointerup / drag end). */
+export function clearAlignmentGuides(): void {
+  if (typeof document === 'undefined') return
+  document.querySelector(`body > .${GUIDE_LAYER_CLASS}`)?.remove()
 }
 
 interface Snapper {
-  /** where a span starting at `start` goes: a side of it onto another object's side, else its start onto the grid */
-  place(axis: 'x' | 'y', start: number, size: number): number
+  /** where a span starting at `start` goes: alignment guides / sibling sides first, else grid */
+  place(
+    axis: 'x' | 'y',
+    start: number,
+    size: number,
+    perpStart?: number,
+    perpSize?: number,
+  ): {
+    pos: number
+    guide: AlignmentGuide | null
+  }
 }
 
 /** what this drag snaps to, on the page showing at `clientY`; null when it snaps to nothing */
@@ -258,20 +513,42 @@ function snapperFor(el: Element, e: DragEvent, clientY: number): Snapper | null 
   if (overridesSnap(e)) return null
   const toGrid = snapsToGrid()
   const toObjects = snapsToObjects()
-  const grid = toGrid || toObjects ? clientGrid(el, clientY) : null
+  const grid = clientGrid(el, clientY)
   if (!grid) return null
-  const sides = toObjects ? otherObjectSides(el) : null
+  const hasPageGeom = !!grid.pageRect
+  const toGuides = snapsToGuides() && hasPageGeom
+  if (!toGrid && !toObjects && !toGuides) return null
+
+  const targets =
+    toObjects || toGuides
+      ? pageAlignmentTargets(el, clientY, {
+          includePage: toGuides,
+          includeSiblings: toObjects || toGuides,
+        })
+      : { x: [], y: [], zoom: grid.zoom }
   const reach = OBJECT_SNAP_PX * grid.zoom
+
   return {
-    place(axis, start, size) {
-      let best: number | null = null
-      for (const side of sides?.[axis] ?? [])
-        for (const shift of size ? [side - start, side - start - size] : [side - start])
-          if (Math.abs(shift) <= reach && (best === null || Math.abs(shift) < Math.abs(best)))
-            best = shift
-      if (best !== null) return start + best
-      if (!toGrid) return start
-      return snapToStep(start, grid[axis], axis === 'x' ? grid.stepX : grid.stepY)
+    place(axis, start, size, perpStart = 0, perpSize = 0) {
+      const list = axis === 'x' ? targets.x : targets.y
+      if (list.length > 0) {
+        const res = computeAlignmentSnap(
+          axis === 'x'
+            ? { left: start, top: perpStart, width: size, height: perpSize }
+            : { left: perpStart, top: start, width: perpSize, height: size },
+          axis === 'x' ? { x: list, y: [] } : { x: [], y: list },
+          reach,
+        )
+        const guide = res.guides[0] ?? null
+        if (guide) {
+          return { pos: axis === 'x' ? res.left : res.top, guide }
+        }
+      }
+      if (!toGrid) return { pos: start, guide: null }
+      return {
+        pos: snapToStep(start, grid[axis], axis === 'x' ? grid.stepX : grid.stepY),
+        guide: null,
+      }
     },
   }
 }
@@ -280,13 +557,14 @@ function snapperFor(el: Element, e: DragEvent, clientY: number): Snapper | null 
 export function snappedPoint(el: Element, e: DragEvent): { x: number; y: number } {
   const snap = snapperFor(el, e, e.clientY)
   if (!snap) return { x: e.clientX, y: e.clientY }
-  return { x: snap.place('x', e.clientX, 0), y: snap.place('y', e.clientY, 0) }
+  return { x: snap.place('x', e.clientX, 0).pos, y: snap.place('y', e.clientY, 0).pos }
 }
 
 /**
  * The pointer of a move drag that began at `start` with the object's box at
- * `box`: where the pointer has to be for the box to sit on the grid, or with
- * a side on a side of another object.
+ * `box`: where the pointer has to be for the box to sit on a page/sibling
+ * alignment guide or on the drawing grid. Paints green alignment guides when
+ * snapped (caller must call clearAlignmentGuides() on drag end).
  */
 export function snappedDragPointer(
   el: Element,
@@ -296,11 +574,22 @@ export function snappedDragPointer(
 ): { x: number; y: number } {
   const left = box.left + (e.clientX - start.x)
   const top = box.top + (e.clientY - start.y)
+  const width = box.width ?? 0
+  const height = box.height ?? 0
   const snap = snapperFor(el, e, top)
-  if (!snap) return { x: e.clientX, y: e.clientY }
+  if (!snap) {
+    clearAlignmentGuides()
+    return { x: e.clientX, y: e.clientY }
+  }
+  const rx = snap.place('x', left, width, top, height)
+  const ry = snap.place('y', top, height, rx.pos, width)
+  const guides: AlignmentGuide[] = []
+  if (rx.guide) guides.push(rx.guide)
+  if (ry.guide) guides.push(ry.guide)
+  renderAlignmentGuides(guides)
   return {
-    x: e.clientX + snap.place('x', left, box.width ?? 0) - left,
-    y: e.clientY + snap.place('y', top, box.height ?? 0) - top,
+    x: e.clientX + rx.pos - left,
+    y: e.clientY + ry.pos - top,
   }
 }
 
@@ -318,7 +607,7 @@ export interface ResizeDrag {
   min: { w: number; h: number }
 }
 
-/** the size of a handle drag, in page px, with its moving sides taken to the grid */
+/** the size of a handle drag, in page px, with its moving sides taken to the grid/guides */
 export function snappedResize(
   el: Element,
   drag: ResizeDrag,
@@ -326,29 +615,42 @@ export function snappedResize(
   e: DragEvent,
 ): { w: number; h: number } {
   const snap = snapperFor(el, e, drag.box.top)
-  if (!snap) return size
+  if (!snap) {
+    clearAlignmentGuides()
+    return size
+  }
   const { box, zoom, start } = drag
   let { w, h } = size
+  const guides: AlignmentGuide[] = []
   if (drag.x) {
     const out = drag.x === 'right' ? 1 : -1
     const from = box[drag.x]
-    const to = snap.place('x', from + out * (w - start.w) * zoom, 0)
-    const next = start.w + (out * (to - from)) / zoom
+    const res = snap.place('x', from + out * (w - start.w) * zoom, 0, box.top, box.bottom - box.top)
+    const next = start.w + (out * (res.pos - from)) / zoom
     if (next >= drag.min.w) {
       if (drag.locked) h = (h * next) / w
       w = next
+      if (res.guide) guides.push(res.guide)
     }
   }
   if (drag.y && !(drag.locked && drag.x)) {
     const out = drag.y === 'bottom' ? 1 : -1
     const from = box[drag.y]
-    const to = snap.place('y', from + out * (h - start.h) * zoom, 0)
-    const next = start.h + (out * (to - from)) / zoom
+    const res = snap.place(
+      'y',
+      from + out * (h - start.h) * zoom,
+      0,
+      box.left,
+      box.right - box.left,
+    )
+    const next = start.h + (out * (res.pos - from)) / zoom
     if (next >= drag.min.h) {
       if (drag.locked) w = (w * next) / h
       h = next
+      if (res.guide) guides.push(res.guide)
     }
   }
+  renderAlignmentGuides(guides)
   return { w, h }
 }
 
@@ -373,4 +675,121 @@ export function resizeDragOf(
   const y = handle.south ? 'bottom' : handle.north && options.floats ? 'top' : null
   if (!x && !y) return null
   return { box, zoom, start, x, y, locked: options.locked, min: options.min }
+}
+
+export type ResizeHandleDirection = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+
+export interface ModifiedResizeInput {
+  handle: ResizeHandleDirection
+  startW: number
+  startH: number
+  dx: number
+  dy: number
+  /** true for image corners (default locked); false for shapes/edges (default unlocked) */
+  defaultLockAspect: boolean
+  /** Shift toggles aspect-ratio lock */
+  shiftKey: boolean
+  /** Ctrl scales symmetrically around the box center */
+  ctrlKey: boolean
+  minW?: number
+  minH?: number
+  maxW?: number
+  maxH?: number
+  lockH?: boolean
+}
+
+export interface ModifiedResizeOutput {
+  w: number
+  h: number
+  /** top-left offset shift in px (for floating objects) */
+  shiftX: number
+  shiftY: number
+  aspectLocked: boolean
+  symmetric: boolean
+}
+
+/**
+ * Pure 8-handle resize geometry supporting Shift (aspect-ratio lock toggle)
+ * and Ctrl (center-symmetric scaling) for both images and shapes/textboxes/charts.
+ */
+export function computeModifiedResize(input: ModifiedResizeInput): ModifiedResizeOutput {
+  const {
+    handle,
+    startW,
+    startH,
+    dx,
+    dy,
+    defaultLockAspect,
+    shiftKey,
+    ctrlKey,
+    minW = 12,
+    minH = 8,
+    maxW = Infinity,
+    maxH = Infinity,
+    lockH = false,
+  } = input
+  const west = handle.includes('w')
+  const east = handle.includes('e')
+  const north = handle.includes('n')
+  const south = handle.includes('s')
+  const corner = (west || east) && (north || south)
+  const aspectLocked = !lockH && defaultLockAspect !== shiftKey
+  const sym = ctrlKey ? 2 : 1
+  const aspect = startW / Math.max(1, startH)
+
+  let w = startW
+  let h = startH
+
+  if (corner) {
+    const sx = west ? -1 : 1
+    const sy = north ? -1 : 1
+    if (aspectLocked) {
+      const delta =
+        (dx * sym * sx * startW + dy * sym * sy * startH) /
+        Math.max(1, startW * startW + startH * startH)
+      const minScale = Math.max(minW / startW, minH / startH)
+      const maxScale = Math.min(maxW / startW, maxH / startH)
+      const scale = Math.min(maxScale, Math.max(minScale, 1 + delta))
+      w = startW * scale
+      h = startH * scale
+    } else {
+      w = Math.min(maxW, Math.max(minW, startW + dx * sx * sym))
+      h = lockH ? startH : Math.min(maxH, Math.max(minH, startH + dy * sy * sym))
+    }
+  } else if (west || east) {
+    const sx = west ? -1 : 1
+    w = Math.min(maxW, Math.max(minW, startW + dx * sx * sym))
+    if (aspectLocked) {
+      h = Math.min(maxH, Math.max(minH, w / aspect))
+      w = Math.min(maxW, Math.max(minW, h * aspect))
+    }
+  } else if (north || south) {
+    const sy = north ? -1 : 1
+    h = lockH ? startH : Math.min(maxH, Math.max(minH, startH + dy * sy * sym))
+    if (aspectLocked) {
+      w = Math.min(maxW, Math.max(minW, h * aspect))
+      h = Math.min(maxH, Math.max(minH, w / aspect))
+    }
+  }
+
+  let shiftX = 0
+  let shiftY = 0
+  if (ctrlKey) {
+    shiftX = -(w - startW) / 2
+    shiftY = -(h - startH) / 2
+  } else {
+    if (west) shiftX = startW - w
+    else if (!east && aspectLocked) shiftX = -(w - startW) / 2
+    if (north) shiftY = startH - h
+    else if (!south && aspectLocked) shiftY = -(h - startH) / 2
+  }
+
+  return {
+    w,
+    h,
+    shiftX: shiftX || 0,
+    shiftY: shiftY || 0,
+    aspectLocked,
+    symmetric: ctrlKey,
+  }
 }

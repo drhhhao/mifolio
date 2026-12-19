@@ -11,34 +11,86 @@ import {
 import { AddMarkStep, RemoveMarkStep, type Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { EditorView } from '@tiptap/pm/view'
-import { wordSegmentAt } from './word-range'
+import type { Span } from './word-range'
 
 /**
- * Ctrl/⌘+click adds a non-contiguous selection range, the way OnlyOffice and
- * browsers do. Asked for in genoffice#2013 ("requested in OnlyOffice for many
- * years").
+ * Word-aligned Ctrl/⌘ pointer selection:
  *
- * ProseMirror's Selection is a single `{from, to}` pair, so the added ranges
- * live in plugin state and are painted as decorations. The live selection stays
- * the one ProseMirror owns: the caret, typing and every existing op keep
- * working on it unchanged. This deliberately does NOT implement multi-caret
- * editing — that means rewriting the core's insertion path, not a plugin.
+ *  - Ctrl/⌘+Click (without drag) selects the sentence under the cursor
+ *    (using Intl.Segmenter with granularity: 'sentence' and a punctuation
+ *    fallback), matching Microsoft Word's sentence selection gesture.
+ *  - Ctrl/⌘+Drag adds a non-contiguous selection range, preserving the
+ *    pre-drag selection alongside the newly dragged range (genoffice#2013).
  *
- * The click is captured on the mouseup side (handleClick), not from a task
- * queued by the mousedown handler: a modifier click leaves the browser
- * selection untouched, so at mouseup the state still holds the range the user
- * had before the click — that one joins the added ranges, and the click's own
- * range is the word under the cursor, which becomes the live selection.
- * Returning true from handleClick suppresses ProseMirror's own
- * selectNodeModifier path, which would otherwise turn the whole paragraph into
- * a NodeSelection. A plain mousedown clears the added ranges, and a modifier
- * drag adds both the pre-drag range and the dragged one.
+ * ProseMirror's Selection is a single `{from, to}` pair, so added
+ * non-contiguous ranges live in plugin state and are painted as decorations.
+ * The live selection stays the one ProseMirror owns. Returning true from
+ * handleClick suppresses ProseMirror's own selectNodeModifier path, which
+ * would otherwise turn the whole paragraph into a NodeSelection. A plain
+ * mousedown clears the added ranges.
  *
  * The added ranges take part in three operations: a mark change applied to the
  * live selection (bold, font, color, … from the ribbon, a shortcut or a dialog)
  * is replayed on every added range by appendTransaction; copy/cut put all
  * ranges on the clipboard; Backspace/Delete and cut remove them all.
  */
+
+const SENTENCE_SEGMENTER: Intl.Segmenter | null =
+  typeof Intl !== 'undefined' && 'Segmenter' in Intl
+    ? new Intl.Segmenter(undefined, { granularity: 'sentence' })
+    : null
+
+/** Punctuation-based fallback when Intl.Segmenter is unavailable. */
+function fallbackSentenceSpans(text: string): Span[] {
+  const spans: Span[] = []
+  const re = /[^.!?。！？…]+(?:[.!?。！？…]+["'”’)\]]*\s*|\s*$)|[.!?。！？…]+["'”’)\]]*\s*/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text)) !== null) {
+    if (match[0].length === 0) break
+    spans.push({ start: match.index, end: match.index + match[0].length })
+  }
+  return spans
+}
+
+/**
+ * The sentence span containing `off` in `text`, using `Intl.Segmenter`
+ * (`granularity: 'sentence'`) with a clean punctuation fallback. Returns null
+ * when `text` has no non-whitespace content.
+ */
+export function sentenceSegmentAt(text: string, off: number, useFallbackOnly = false): Span | null {
+  if (!text || !text.trim()) return null
+  const clamped = Math.max(0, Math.min(off, text.length))
+  const spans: Span[] = []
+  if (SENTENCE_SEGMENTER && !useFallbackOnly) {
+    for (const seg of SENTENCE_SEGMENTER.segment(text)) {
+      spans.push({ start: seg.index, end: seg.index + seg.segment.length })
+    }
+  } else {
+    spans.push(...fallbackSentenceSpans(text))
+  }
+  let lastNonBlank: Span | null = null
+  for (const span of spans) {
+    const slice = text.slice(span.start, span.end)
+    if (!slice.trim()) continue
+    lastNonBlank = span
+    if (clamped >= span.start && clamped < span.end) return span
+    if (clamped === span.end && span.end === text.length) return span
+  }
+  return lastNonBlank
+}
+
+/** Resolve the sentence range in `doc` containing `pos`, or null outside a textblock. */
+export function sentenceRangeAt(doc: Node, pos: number): MultiSelectRange | null {
+  if (pos < 0 || pos > doc.content.size) return null
+  const $pos = doc.resolve(pos)
+  if (!$pos.parent.isTextblock) return null
+  // NUL stands in for leaf nodes so offsets stay aligned with ProseMirror positions
+  const text = $pos.parent.textBetween(0, $pos.parent.content.size, '\0', '\0')
+  const seg = sentenceSegmentAt(text, $pos.parentOffset)
+  if (!seg) return null
+  const base = $pos.start()
+  return { from: base + seg.start, to: base + seg.end }
+}
 
 /** one added range, in document coordinates */
 export interface MultiSelectRange {
@@ -136,44 +188,18 @@ function mapRanges(ranges: readonly MultiSelectRange[], mapping: Mapping): Multi
 }
 
 /**
- * The word the click landed on, by the app's own word segmentation — the
- * shared `Intl.Segmenter`-based `wordSegmentAt`, the base unit the format
- * painter's word range is built from. Null when the click is outside a text
- * block or on no word — then the click adds nothing of its own.
+ * Word's Ctrl/⌘+Click gesture: clears any non-contiguous ranges and selects
+ * the sentence under `pos` as the live TextSelection.
  */
-function wordRangeAt(view: EditorView, pos: number): MultiSelectRange | null {
-  const { doc } = view.state
-  if (pos < 0 || pos > doc.content.size) return null
-  const $pos = doc.resolve(pos)
-  if (!$pos.parent.isTextblock) return null
-  // NUL stands in for leaf nodes: never word-like, so offsets stay aligned
-  const text = $pos.parent.textBetween(0, $pos.parent.content.size, '\0', '\0')
-  const seg = wordSegmentAt(text, $pos.parentOffset)
-  if (!seg) return null
-  const base = $pos.start()
-  return { from: base + seg.start, to: base + seg.end }
-}
-
-/**
- * The click's own range is the word under the cursor, which becomes the live
- * selection; the range the user had before joins the added ranges (a
- * plain-text selection only — a node selection is not a text range).
- */
-function addClickedWord(view: EditorView, pos: number, before: Selection | null): void {
-  const ranges: MultiSelectRange[] = []
-  if (before instanceof TextSelection && before.from < before.to) {
-    ranges.push({ from: before.from, to: before.to })
-  }
-  const word = wordRangeAt(view, pos)
-  if (word) ranges.push(word)
-  addRanges(view, ranges)
-  if (word) {
-    view.dispatch(
-      view.state.tr
-        .setSelection(TextSelection.create(view.state.doc, word.from, word.to))
-        .setMeta('pointer', true),
-    )
-  }
+function selectClickedSentence(view: EditorView, pos: number): void {
+  clearMultiSelect(view)
+  const sentence = sentenceRangeAt(view.state.doc, pos)
+  if (!sentence) return
+  view.dispatch(
+    view.state.tr
+      .setSelection(TextSelection.create(view.state.doc, sentence.from, sentence.to))
+      .setMeta('pointer', true),
+  )
 }
 
 /** every selected range — the added ones plus the live selection — sorted and merged */
@@ -359,15 +385,17 @@ export const MultiSelect = Extension.create<MultiSelectOptions>({
       if (!dragged) return
       const { from, to } = view.state.selection
       if (from < to) {
-        addRanges(view, [
-          { from: before.from, to: before.to },
-          { from, to },
-        ])
+        const next: MultiSelectRange[] = []
+        if (before instanceof TextSelection && before.from < before.to) {
+          next.push({ from: before.from, to: before.to })
+        }
+        next.push({ from, to })
+        addRanges(view, next)
         return
       }
-      // moved past the threshold but dragged no text (pointer jitter): a click
+      // moved past the threshold but dragged no text (pointer jitter): treat as sentence click
       const hit = view.posAtCoords({ left: e.clientX, top: e.clientY })
-      if (hit) addClickedWord(view, hit.pos, before)
+      if (hit) selectClickedSentence(view, hit.pos)
     }
 
     return [
@@ -434,10 +462,16 @@ export const MultiSelect = Extension.create<MultiSelectOptions>({
             // the app follows the link; the paragraph must not become a NodeSelection
             // here either, or the next key typed would replace it
             if (isNavigationTarget(e)) return true
-            const before = beforeGesture
+            if (
+              gestureStart &&
+              (Math.abs(e.clientX - gestureStart.x) > 4 || Math.abs(e.clientY - gestureStart.y) > 4)
+            ) {
+              // Pointer moved past the drag threshold: let onGestureEnd add the dragged range
+              return true
+            }
             beforeGesture = null
             gestureStart = null
-            addClickedWord(view, pos, before)
+            selectClickedSentence(view, pos)
             // never let PM's selectClickedNode turn the paragraph into a NodeSelection
             return true
           },

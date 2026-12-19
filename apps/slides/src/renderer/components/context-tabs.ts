@@ -5,12 +5,22 @@ import type { RenderNode } from '@genoffice/pptx-render'
  * selection-wide commands (outline) apply
  */
 export type ContextElementType =
-  'table' | 'chart' | 'picture' | 'model3d' | 'shape' | 'textShape' | 'pictures' | 'mixed' | null
+  | 'table'
+  | 'chart'
+  | 'picture'
+  | 'media'
+  | 'model3d'
+  | 'shape'
+  | 'textShape'
+  | 'pictures'
+  | 'mixed'
+  | null
 export type ContextTab =
   | 'tableDesign'
   | 'tableLayout'
   | 'chartDesign'
   | 'pictureFormat'
+  | 'mediaPlayback'
   | 'model3dFormat'
   | 'smartArtDesign'
   | 'shapeFormat'
@@ -41,6 +51,7 @@ export function isDiagramNode(node: RenderNode | undefined | null): boolean {
 
 export function contextElementTypeForNode(node: RenderNode): ContextElementType {
   if (node.type === 'picture' && node.model3d) return 'model3d'
+  if (node.type === 'picture' && node.media) return 'media'
   if (node.type === 'picture' && node.ole) return 'shape'
   if (node.type === 'table' || node.type === 'chart' || node.type === 'picture') return node.type
   if (isShapeNode(node)) return nodeHasVisibleText(node) ? 'textShape' : 'shape'
@@ -70,6 +81,7 @@ export function contextTabForElement(type: ContextElementType): ContextTab | nul
   if (type === 'table') return 'tableDesign'
   if (type === 'chart') return 'chartDesign'
   if (type === 'model3d') return 'model3dFormat'
+  if (type === 'media') return 'mediaPlayback'
   // Mixed selections use picture-format: its outline command spans the whole
   // selection while picture-only tools (crop/transparency) stay disabled
   if (type === 'picture' || type === 'pictures' || type === 'mixed') return 'pictureFormat'
@@ -92,11 +104,12 @@ export function contextualTabFor(node: RenderNode): ContextTab | null {
   return contextTabForElement(contextElementTypeForNode(node))
 }
 
-/** Every tab a selection offers, in strip order: a table has Design and Layout */
+/** Every tab a selection offers, in strip order: a table has Design and Layout; media has Picture Format and Playback */
 export function contextTabsForElement(type: ContextElementType): ContextTab[] {
   const tab = contextTabForElement(type)
   if (!tab) return []
   // shapes selected with pictures have both format tabs, as in PowerPoint
   if (type === 'mixed') return ['shapeFormat', tab]
+  if (type === 'media') return ['pictureFormat', 'mediaPlayback']
   return tab === 'tableDesign' ? ['tableDesign', 'tableLayout'] : [tab]
 }

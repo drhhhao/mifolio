@@ -10,6 +10,10 @@ import { notesMathHtml, type NotesMath } from './notes-math'
 export type PrintLayout =
   'full' | 'handout2' | 'handout3' | 'handout4' | 'handout6' | 'handout9' | 'notes' | 'outline'
 export type PrintOrientation = 'portrait' | 'landscape'
+/** PowerPoint print color mode: full color, grayscale, or pure black and white */
+export type PrintColorMode = 'color' | 'grayscale' | 'pureBW'
+/** One slide in a print document: vector SVG (selectable text) or bitmap URL/base64 PNG fallback */
+export type PrintSlidePage = { svg: string } | { png: string } | { src: string }
 
 /** one slide of the Outline layout: its number, its title and its other text, as the Outline view lists them */
 export interface PrintOutlineItem {
@@ -27,6 +31,12 @@ export const isHandoutLayout = (layout: PrintLayout): boolean => layout.startsWi
 export interface PrintDocOptions {
   /** One image URL per slide, in print order (data: or blob: URLs) */
   srcs: string[]
+  /** Optional vector SVG / PNG pages (takes precedence over `srcs` when present) */
+  pages?: PrintSlidePage[]
+  /** Optional @font-face rules (data: URLs) for vector SVG text */
+  fontCss?: string
+  /** Color mode: full color (default), grayscale, or pure black and white */
+  colorMode?: PrintColorMode
   /** Slide aspect ratio (width / height); sets the page size of the 'full' layout */
   ratio: number
   layout: PrintLayout
@@ -273,6 +283,11 @@ const placed = (b: { x: number; y: number; w: number; h: number }) =>
 export function buildPrintDocumentHtml(options: PrintDocOptions): string {
   // a picture with no address is left out rather than taking the whole document down
   const o = { ...options, srcs: options.srcs.filter((src) => typeof src === 'string') }
+  const items: PrintSlidePage[] = o.pages
+    ? o.pages.filter((p) => p != null)
+    : o.srcs.map((src) => ({ src }))
+  const hasSvg = items.some((item) => 'svg' in item)
+  const colorMode: PrintColorMode = o.colorMode ?? 'color'
   const layout = o.layout
   const isFull = layout === 'full'
   const landscape = !isFull && o.orientation === 'landscape'
@@ -296,6 +311,12 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
       /[&<>"']/g,
       (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
     )
+  const renderSlideItem = (item: PrintSlidePage): string => {
+    if ('svg' in item) return item.svg
+    if ('png' in item) return `<img src="data:image/png;base64,${escAttr(item.png)}">`
+    return `<img src="${escAttr(item.src)}">`
+  }
+  const safeFontCss = o.fontCss ? `${o.fontCss.replace(/<\/style/gi, '')}\n` : ''
 
   // header, date, footer and page number boxes, placed as fractions of the master's page
   const pageTexts = (texts: NotesPageText[], page: { cx: number; cy: number }, scale: number) =>
@@ -328,11 +349,11 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
 
   let body: string
   if (isFull) {
-    body = o.srcs.map((src) => `<div class="page full"><img src="${escAttr(src)}"></div>`).join('')
+    body = items.map((item) => `<div class="page full">${renderSlideItem(item)}</div>`).join('')
   } else if (layout === 'outline') {
     body = outline
-      .map((items, page) => {
-        const text = items
+      .map((pageItems, page) => {
+        const text = pageItems
           .map(
             (item) =>
               `<div class="ol"><span class="ol-num">${item.number}</span>` +
@@ -346,10 +367,10 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
       .join('')
   } else if (layout === 'notes') {
     // Notes page: slide on top + notes text below; with a notes master, on the master's sheet
-    body = o.srcs
-      .map((src, i) => {
+    body = items
+      .map((item, i) => {
         const page =
-          `<img src="${escAttr(src)}">` +
+          renderSlideItem(item) +
           `<div class="note">${notesMathHtml(o.notes?.[i] ?? '', o.notesMaths?.[i] ?? [], esc)}</div>`
         if (!sheet) return `<div class="page notes">${page}</div>`
         const texts = pageTexts(o.notesTexts?.[i] ?? [], sheet.page, sheet.scale)
@@ -359,13 +380,13 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
   } else {
     // Handouts: perPage thumbnails per page (with 3, ruled lines on the right for handwriting)
     const pages: string[] = []
-    for (let i = 0; i < o.srcs.length; i += perPage) {
-      const cells = o.srcs
+    for (let i = 0; i < items.length; i += perPage) {
+      const cells = items
         .slice(i, i + perPage)
-        .map((src, k) => {
+        .map((item, k) => {
           const number = o.numbers?.[i + k]
           return (
-            `<div class="cell"><div class="thumb"><img src="${escAttr(src)}">` +
+            `<div class="cell"><div class="thumb">${renderSlideItem(item)}` +
             (number === undefined ? '' : `<span class="num">${number}</span>`) +
             '</div>' +
             (perPage === 3 ? '<div class="rules"></div>' : '') +
@@ -389,6 +410,33 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
     ? '\n.page.handout { position: relative; }\n.page.handout .pf { display: flex; overflow: hidden; box-sizing: border-box; padding: 0.05in 0.1in; white-space: pre-wrap; }'
     : ''
   const frameCss = o.frame && isFull ? '.page.full > img { border: 1px solid #bbb; }' : ''
+  // a slide too tall for its share of the notes page is scaled down to it, as on a landscape sheet
+  const notesSlideCapped =
+    landscape ||
+    (pageW - 2 * NOTES_PAGE.padding) / normalizePrintRatio(o.ratio) >
+      (pageH - 2 * NOTES_PAGE.padding) * NOTES_PAGE.slideMaxShare
+  const svgCss = hasSvg
+    ? `\n.page > svg { display: block; width: 100%; height: 100%; box-sizing: border-box; }
+.page.full > svg { ${o.frame ? 'border: 1px solid #bbb;' : ''} }
+.page.handout .cell svg { display: block; width: 100%; height: auto; max-height: 100%; min-height: 0; border: ${o.frame ? '1px solid #bbb' : '0'}; box-sizing: border-box; }
+.page.notes svg { display: block; ${sheet ? `${placed(sheet.boxes.slide)}` : `width: ${notesSlideCapped ? 'auto' : '100%'}; ${notesSlideCapped ? `max-height: ${Math.round(NOTES_PAGE.slideMaxShare * 100)}%; align-self: center;` : 'height: auto;'} border: 1px solid #bbb;`} box-sizing: border-box; }`
+    : ''
+  const colorCss =
+    colorMode === 'grayscale'
+      ? '\n.print-color-grayscale .page img, .print-color-grayscale .page svg { filter: grayscale(100%); }'
+      : colorMode === 'pureBW'
+        ? '\n.print-color-purebw .page img, .print-color-purebw .page svg { filter: url(#genoffice-pure-bw) grayscale(100%) contrast(400%); }'
+        : ''
+  const pureBwFilterDef =
+    colorMode === 'pureBW'
+      ? '<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs><filter id="genoffice-pure-bw"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 0 1 1 1"/><feFuncG type="discrete" tableValues="0 0 1 1 1"/><feFuncB type="discrete" tableValues="0 0 1 1 1"/></feComponentTransfer></filter></defs></svg>'
+      : ''
+  const bodyAttr =
+    colorMode === 'grayscale'
+      ? ' class="print-color-grayscale"'
+      : colorMode === 'pureBW'
+        ? ' class="print-color-purebw"'
+        : ''
   const outlineCss = `.page.outline { position: relative; padding: ${OUTLINE.marginIn}in; }
 .page.outline .pf { position: absolute; display: flex; overflow: hidden; box-sizing: border-box; padding: 0.05in 0.1in; white-space: pre-wrap; }
 .page.outline .ol-body { height: 100%; overflow: hidden; }
@@ -414,13 +462,8 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
         : isFull
           ? '.page.full > img { object-fit: contain; box-sizing: border-box; }\n'
           : ''
-  // a slide too tall for its share of the notes page is scaled down to it, as on a landscape sheet
-  const notesSlideCapped =
-    landscape ||
-    (pageW - 2 * NOTES_PAGE.padding) / normalizePrintRatio(o.ratio) >
-      (pageH - 2 * NOTES_PAGE.padding) * NOTES_PAGE.slideMaxShare
   // Preview chrome (never printed): gray gaps, page shadows, PowerPoint-style page badges
-  const total = layout === 'outline' ? outline.length : printPageCount(o.srcs.length, layout)
+  const total = layout === 'outline' ? outline.length : printPageCount(items.length, layout)
   const previewCss = o.preview
     ? `
 body { counter-reset: pg; background: transparent; padding: 18px 0 6px; }
@@ -446,7 +489,7 @@ body { counter-reset: pg; background: transparent; padding: 18px 0 6px; }
 .page.notes .pf { display: flex; overflow: hidden; box-sizing: border-box; padding: 0.05in 0.1in; white-space: pre-wrap; }`
     : flowNotesCss
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-@page { size: ${pageW}in ${pageH}in; margin: 0; }
+${safeFontCss}@page { size: ${pageW}in ${pageH}in; margin: 0; }
 html, body { margin: 0; padding: 0; font-family: -apple-system, 'Segoe UI', sans-serif; }
 .page { width: ${pageW}in; height: ${pageH}in; overflow: hidden; page-break-after: always; box-sizing: border-box; }
 .page:last-of-type { page-break-after: auto; }
@@ -463,7 +506,7 @@ ${handoutGridCss}${handoutTextCss}
   background: repeating-linear-gradient(#fff 0 0.28in, #ccc 0.28in calc(0.28in + 1px));
 }
 ${notesCss}
-${layoutCss}${frameCss}
+${layoutCss}${frameCss}${svgCss}${colorCss}
 ${previewCss}
-</style></head><body>${body}</body></html>`
+</style></head><body${bodyAttr}>${pureBwFilterDef}${body}</body></html>`
 }

@@ -9,15 +9,24 @@ import {
   HIGHLIGHT_CAP,
   RESULTS_LIST_CAP,
   SCAN_THRESHOLD,
+  SPECIAL_TOKENS,
+  applyReplaceFormat,
   compileFind,
   expandReplacement,
+  extractTextboxStories,
   findInDoc,
   findInDocAsync,
+  hasFormatFilter,
   matchContext,
+  searchExtraStories,
+  type CrossStoryMatch,
+  type ExtraStoryItem,
   type FindMatch,
   type FindMode,
   type FindOptions,
+  type FormatFilter,
 } from '../editor/find'
+import './FindPanelExtra.css'
 import {
   GOTO_TARGETS,
   goToPosition,
@@ -48,7 +57,7 @@ export function findMatches(
 
 export type FindTab = 'find' | 'replace' | 'goto'
 
-interface FindPanelProps {
+export interface FindPanelProps {
   editor: Editor
   onClose: () => void
   /** Ctrl+F / menu Find bump this to put focus back in the find field while the panel is already open */
@@ -61,6 +70,173 @@ interface FindPanelProps {
   stepRequest?: { dir: 1 | -1; nonce: number } | null
   /** last pagination pass, for page / section / line targets */
   layout?: () => PageLayout | null
+  /** Non-body stories (headers, footers, footnotes, endnotes) to scan alongside body & textboxes */
+  extraStories?: readonly ExtraStoryItem[]
+  /** Callback when the user clicks a cross-story match in the results list */
+  onSelectStoryMatch?: (match: CrossStoryMatch) => void
+}
+
+const PARAGRAPH_STYLE_OPTIONS = [
+  { value: '', label: 'Any style' },
+  { value: 'Normal', label: 'Normal' },
+  { value: 'Heading1', label: 'Heading 1' },
+  { value: 'Heading2', label: 'Heading 2' },
+  { value: 'Heading3', label: 'Heading 3' },
+  { value: 'Heading4', label: 'Heading 4' },
+  { value: 'Heading5', label: 'Heading 5' },
+  { value: 'Heading6', label: 'Heading 6' },
+  { value: 'Title', label: 'Title' },
+  { value: 'Subtitle', label: 'Subtitle' },
+  { value: 'Quote', label: 'Quote' },
+] as const
+
+const HIGHLIGHT_OPTIONS = [
+  { value: '', label: 'Any highlight' },
+  { value: 'yellow', label: 'Yellow' },
+  { value: 'green', label: 'Green' },
+  { value: 'cyan', label: 'Cyan' },
+  { value: 'magenta', label: 'Magenta' },
+  { value: 'blue', label: 'Blue' },
+  { value: 'red', label: 'Red' },
+  { value: 'lightGray', label: 'Light Gray' },
+] as const
+
+const TEXT_COLOR_PRESETS = [
+  { value: '', label: 'Any color' },
+  { value: '000000', label: 'Black' },
+  { value: 'C00000', label: 'Dark Red' },
+  { value: 'FF0000', label: 'Red' },
+  { value: '0070C0', label: 'Blue' },
+  { value: '00B050', label: 'Green' },
+  { value: '7030A0', label: 'Purple' },
+  { value: 'ED7D31', label: 'Orange' },
+] as const
+
+const EMPTY_FORMAT: FormatFilter = {}
+
+function cycleTriState(v: boolean | null | undefined): boolean | null {
+  if (v === null || v === undefined) return true
+  if (v === true) return false
+  return null
+}
+
+function summarizeFormat(f: FormatFilter): string[] {
+  const tags: string[] = []
+  if (f.fontFamily?.trim()) tags.push(`Font: ${f.fontFamily.trim()}`)
+  if (f.bold === true) tags.push('Bold')
+  else if (f.bold === false) tags.push('Not Bold')
+  if (f.italic === true) tags.push('Italic')
+  else if (f.italic === false) tags.push('Not Italic')
+  if (f.underline === true) tags.push('Underline')
+  else if (f.underline === false) tags.push('Not Underline')
+  if (f.color?.trim()) tags.push(`Color: #${f.color.replace(/^#/, '')}`)
+  if (f.highlight?.trim()) tags.push(`Highlight: ${f.highlight}`)
+  if (f.paragraphStyle?.trim()) tags.push(`Style: ${f.paragraphStyle}`)
+  return tags
+}
+
+function FormatFilterPanel({
+  title,
+  value,
+  onChange,
+}: {
+  title: string
+  value: FormatFilter
+  onChange: (next: FormatFilter) => void
+}) {
+  const patch = (p: Partial<FormatFilter>) => onChange({ ...value, ...p })
+  const triClass = (v: boolean | null | undefined) => (v === true ? 'on' : v === false ? 'off' : '')
+  const triText = (name: string, v: boolean | null | undefined) =>
+    v === false ? `Not ${name}` : name
+
+  return (
+    <div className="find-format-panel" role="group" aria-label={title}>
+      <div className="find-format-header">
+        <span>{title}</span>
+        {hasFormatFilter(value) && (
+          <button type="button" className="find-format-chip" onClick={() => onChange(EMPTY_FORMAT)}>
+            Clear Format
+          </button>
+        )}
+      </div>
+      <div className="find-format-toggles">
+        <button
+          type="button"
+          className={`find-format-chip ${triClass(value.bold)}`}
+          aria-pressed={value.bold === true}
+          onClick={() => patch({ bold: cycleTriState(value.bold) })}
+        >
+          {triText('Bold', value.bold)}
+        </button>
+        <button
+          type="button"
+          className={`find-format-chip ${triClass(value.italic)}`}
+          aria-pressed={value.italic === true}
+          onClick={() => patch({ italic: cycleTriState(value.italic) })}
+        >
+          {triText('Italic', value.italic)}
+        </button>
+        <button
+          type="button"
+          className={`find-format-chip ${triClass(value.underline)}`}
+          aria-pressed={value.underline === true}
+          onClick={() => patch({ underline: cycleTriState(value.underline) })}
+        >
+          {triText('Underline', value.underline)}
+        </button>
+      </div>
+      <div className="find-format-grid">
+        <label className="find-format-field">
+          <span>Font Family</span>
+          <input
+            type="text"
+            placeholder="e.g. Arial, Calibri"
+            value={value.fontFamily ?? ''}
+            onChange={(e) => patch({ fontFamily: e.target.value || null })}
+          />
+        </label>
+        <label className="find-format-field">
+          <span>Paragraph Style</span>
+          <select
+            value={value.paragraphStyle ?? ''}
+            onChange={(e) => patch({ paragraphStyle: e.target.value || null })}
+          >
+            {PARAGRAPH_STYLE_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="find-format-field">
+          <span>Text Color</span>
+          <select
+            value={value.color ?? ''}
+            onChange={(e) => patch({ color: e.target.value || null })}
+          >
+            {TEXT_COLOR_PRESETS.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="find-format-field">
+          <span>Highlight</span>
+          <select
+            value={value.highlight ?? ''}
+            onChange={(e) => patch({ highlight: e.target.value || null })}
+          >
+            {HIGHLIGHT_OPTIONS.map((h) => (
+              <option key={h.value} value={h.value}>
+                {h.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </div>
+  )
 }
 
 const SCAN_DEBOUNCE_MS = 150
@@ -105,6 +281,8 @@ export function FindPanel({
   focusGoToNonce,
   stepRequest,
   layout,
+  extraStories,
+  onSelectStoryMatch,
 }: FindPanelProps) {
   const { t } = useI18n()
   const canEdit = editor.isEditable
@@ -114,11 +292,17 @@ export function FindPanel({
   const [query, setQuery] = useState('')
   const [replacement, setReplacement] = useState('')
   const [matches, setMatches] = useState<FindMatch[]>([])
+  const [storyMatches, setStoryMatches] = useState<CrossStoryMatch[]>([])
   const [index, setIndex] = useState(0)
   const [matchCase, setMatchCase] = useState(false)
   const [wholeWord, setWholeWord] = useState(false)
   const [mode, setMode] = useState<FindMode>('literal')
   const [matchWidth, setMatchWidth] = useState(false)
+  const [findFormat, setFindFormat] = useState<FormatFilter>(EMPTY_FORMAT)
+  const [replaceFormat, setReplaceFormat] = useState<FormatFilter>(EMPTY_FORMAT)
+  const [showFindFormat, setShowFindFormat] = useState(false)
+  const [showReplaceFormat, setShowReplaceFormat] = useState(false)
+  const [showSpecialMenu, setShowSpecialMenu] = useState<'find' | 'replace' | null>(null)
   const [error, setError] = useState<StringKey | null>(null)
   const [showResults, setShowResults] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -136,8 +320,14 @@ export function FindPanel({
   const [hasSelection, setHasSelection] = useState(() => !editor.state.selection.empty)
 
   const options = useMemo<FindOptions>(
-    () => ({ matchCase, wholeWord, mode, matchWidth }),
-    [matchCase, wholeWord, mode, matchWidth],
+    () => ({
+      matchCase,
+      wholeWord,
+      mode,
+      matchWidth,
+      format: hasFormatFilter(findFormat) ? findFormat : null,
+    }),
+    [matchCase, wholeWord, mode, matchWidth, findFormat],
   )
 
   const highlight = useCallback(
@@ -185,17 +375,26 @@ export function FindPanel({
       setScanning(false)
       // hits of a superseded query must never drive Next / Replace
       matchesRef.current = []
-      if (!q) {
+      if (!q && !hasFormatFilter(opts.format)) {
         setError(null)
+        setStoryMatches([])
         return commit([], 0)
       }
       const compiled = compileFind(q, opts)
       if (!compiled.ok) {
         setError(ERROR_KEYS[compiled.error] ?? 'appFindErrInvalid')
+        setStoryMatches([])
         return commit([], 0)
       }
       setError(null)
       const doc = editor.state.doc
+      // Cross-story scan covers headers, footers, footnotes, endnotes, and textboxes
+      const allStories: ExtraStoryItem[] = [...extractTextboxStories(doc), ...(extraStories ?? [])]
+      setStoryMatches(
+        !scopeRef.current && allStories.length > 0
+          ? searchExtraStories(allStories, compiled.query, opts)
+          : [],
+      )
       if (doc.nodeSize <= SCAN_THRESHOLD.nodeSize)
         return commit(findInDoc(doc, compiled.query, opts), keepIndex)
       const token = { aborted: false }
@@ -210,7 +409,7 @@ export function FindPanel({
       })
       return null
     },
-    [editor, options, commit],
+    [editor, options, extraStories, commit],
   )
 
   const refreshRef = useRef(refresh)
@@ -292,9 +491,12 @@ export function FindPanel({
   // and would overwrite the pending scan for the new needle with stale text.
   const queryRef = useRef(query)
   queryRef.current = query
+  const hasActiveFindFormatRef = useRef(false)
+  hasActiveFindFormatRef.current = hasFormatFilter(findFormat)
   useEffect(() => {
     const onUpdate = () => {
-      if (queryRef.current) scheduleRefresh(queryRef.current, 'current')
+      if (queryRef.current || hasActiveFindFormatRef.current)
+        scheduleRefresh(queryRef.current, 'current')
     }
     editor.on('update', onUpdate)
     return () => {
@@ -371,7 +573,28 @@ export function FindPanel({
     if (next.wholeWord !== undefined) setWholeWord(next.wholeWord)
     if (next.mode !== undefined) setMode(next.mode)
     if (next.matchWidth !== undefined) setMatchWidth(next.matchWidth)
+    if (next.format !== undefined) setFindFormat(next.format ?? EMPTY_FORMAT)
     refresh(query, index, merged)
+  }
+
+  const insertSpecialToken = (which: 'find' | 'replace', code: string) => {
+    const input = which === 'replace' ? replaceInputRef.current : inputRef.current
+    const currentVal = which === 'replace' ? replacement : query
+    const start = input?.selectionStart ?? currentVal.length
+    const end = input?.selectionEnd ?? currentVal.length
+    const nextVal = `${currentVal.slice(0, start)}${code}${currentVal.slice(end)}`
+    if (which === 'replace') {
+      setReplacement(nextVal)
+    } else {
+      setQuery(nextVal)
+      queryRef.current = nextVal
+      scheduleRefresh(nextVal)
+    }
+    setShowSpecialMenu(null)
+    requestAnimationFrame(() => {
+      input?.focus()
+      input?.setSelectionRange(start + code.length, start + code.length)
+    })
   }
 
   const goTo = useCallback(
@@ -409,12 +632,22 @@ export function FindPanel({
     if (stepNonce) stepRef.current(stepDir)
   }, [stepNonce, stepDir])
 
-  /** insert the replacement, splitting the block wherever the template had a paragraph mark */
+  /** insert the replacement (or apply format-only when replacement text is empty with replaceFormat), splitting blocks on ^p */
   const applyReplacement = useCallback(
     (tr: Transaction, m: FindMatch) => {
+      const hasRepFmt = hasFormatFilter(replaceFormat)
+      if (!replacement && hasRepFmt) {
+        applyReplaceFormat(tr, editor.state.schema, m.from, m.to, replaceFormat)
+        tr.setMeta(HEADING_BODY_KEEP, true)
+        return
+      }
       const segs = expandReplacement(replacement, m, mode)
       const joined = segs.join('\u0000')
       tr.insertText(joined, m.from, m.to).setMeta(HEADING_BODY_KEEP, true)
+      const endPos = m.from + joined.length
+      if (hasRepFmt) {
+        applyReplaceFormat(tr, editor.state.schema, m.from, endPos, replaceFormat)
+      }
       const splitsAt: number[] = []
       let offset = 0
       for (let k = 0; k < segs.length - 1; k++) {
@@ -427,7 +660,7 @@ export function FindPanel({
         tr.split(p)
       }
     },
-    [replacement, mode],
+    [replacement, mode, replaceFormat, editor.state.schema],
   )
 
   const replaceOne = useCallback(() => {
@@ -500,12 +733,19 @@ export function FindPanel({
     </button>
   )
 
-  const count = query
+  const hasActiveSearch = Boolean(query) || hasFormatFilter(findFormat)
+  const totalHits = matches.length + storyMatches.length
+  const findFormatTags = summarizeFormat(findFormat)
+  const replaceFormatTags = summarizeFormat(replaceFormat)
+
+  const count = hasActiveSearch
     ? scanning
       ? '…'
-      : matches.length === 0
+      : totalHits === 0
         ? t('appNoResults')
-        : `${index + 1}/${matches.length}`
+        : matches.length > 0
+          ? `${index + 1}/${matches.length}${storyMatches.length > 0 ? ` (+${storyMatches.length})` : ''}`
+          : `${storyMatches.length}`
     : ''
 
   return (
@@ -596,18 +836,69 @@ export function FindPanel({
               setOption({ mode: mode === 'regex' ? 'literal' : 'regex' }),
             )}
             {chip(matchWidth, 'Ａa', 'appMatchWidth', () => setOption({ matchWidth: !matchWidth }))}
+            <div className="find-format-wrap">
+              <button
+                type="button"
+                className={`find-opt ${showFindFormat || hasFormatFilter(findFormat) ? 'on' : ''}`}
+                aria-expanded={showFindFormat}
+                onClick={() => setShowFindFormat((v) => !v)}
+              >
+                Format ▾
+              </button>
+              <button
+                type="button"
+                className={`find-opt ${showSpecialMenu === 'find' ? 'on' : ''}`}
+                aria-expanded={showSpecialMenu === 'find'}
+                onClick={() => setShowSpecialMenu((cur) => (cur === 'find' ? null : 'find'))}
+              >
+                Special ▾
+              </button>
+              {showSpecialMenu === 'find' && (
+                <div className="find-special-menu" role="menu" aria-label="Special tokens">
+                  {SPECIAL_TOKENS.map((tok) => (
+                    <button
+                      key={tok.code}
+                      type="button"
+                      role="menuitem"
+                      className="find-special-item"
+                      onClick={() => insertSpecialToken('find', tok.code)}
+                    >
+                      <span>{tok.label.replace(/\s*\([^)]+\)$/, '')}</span>
+                      <span className="find-special-code">{tok.code}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <span className="find-spacer" />
-            {query && matches.length > 0 && (
+            {hasActiveSearch && totalHits > 0 && (
               <button
                 type="button"
                 className={`find-opt find-results-toggle ${showResults ? 'on' : ''}`}
                 aria-expanded={showResults}
                 onClick={() => setShowResults((v) => !v)}
               >
-                {t('appFindResults', { count: matches.length })}
+                {t('appFindResults', { count: totalHits })}
               </button>
             )}
           </div>
+          {findFormatTags.length > 0 && (
+            <div className="find-format-summary">
+              <span>Find format:</span>
+              {findFormatTags.map((tag) => (
+                <span key={tag} className="find-format-badge">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+          {showFindFormat && (
+            <FormatFilterPanel
+              title="Find Format"
+              value={findFormat}
+              onChange={(next) => setOption({ format: hasFormatFilter(next) ? next : null })}
+            />
+          )}
           <div className="find-row find-scope">
             <label className="find-hint find-highlight-all">
               <input
@@ -640,42 +931,101 @@ export function FindPanel({
             </div>
           )}
           {tab === 'replace' && canEdit && (
-            <div className="find-row">
-              <input
-                ref={replaceInputRef}
-                className="find-input"
-                placeholder={t('appReplacePlaceholder')}
-                aria-label={t('appReplacePlaceholder')}
-                value={replacement}
-                onChange={(e) => setReplacement(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') replaceOne()
-                  if (e.key === 'Escape') close()
-                }}
-              />
-              <button
-                type="button"
-                className="find-action"
-                onClick={replaceOne}
-                disabled={matches.length === 0 || scanning}
-              >
-                {t('appReplace')}
-              </button>
-              <button
-                type="button"
-                className="find-action"
-                onClick={replaceAll}
-                disabled={matches.length === 0 || scanning}
-              >
-                {t('appReplaceAll')}
-              </button>
-            </div>
+            <>
+              <div className="find-row">
+                <input
+                  ref={replaceInputRef}
+                  className="find-input"
+                  placeholder={t('appReplacePlaceholder')}
+                  aria-label={t('appReplacePlaceholder')}
+                  value={replacement}
+                  onChange={(e) => setReplacement(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') replaceOne()
+                    if (e.key === 'Escape') close()
+                  }}
+                />
+                <div className="find-format-wrap">
+                  <button
+                    type="button"
+                    className={`find-opt ${showReplaceFormat || hasFormatFilter(replaceFormat) ? 'on' : ''}`}
+                    aria-expanded={showReplaceFormat}
+                    onClick={() => setShowReplaceFormat((v) => !v)}
+                  >
+                    Format ▾
+                  </button>
+                  <button
+                    type="button"
+                    className={`find-opt ${showSpecialMenu === 'replace' ? 'on' : ''}`}
+                    aria-expanded={showSpecialMenu === 'replace'}
+                    onClick={() =>
+                      setShowSpecialMenu((cur) => (cur === 'replace' ? null : 'replace'))
+                    }
+                  >
+                    Special ▾
+                  </button>
+                  {showSpecialMenu === 'replace' && (
+                    <div
+                      className="find-special-menu"
+                      role="menu"
+                      aria-label="Special replacement tokens"
+                    >
+                      {SPECIAL_TOKENS.slice(0, 4).map((tok) => (
+                        <button
+                          key={tok.code}
+                          type="button"
+                          role="menuitem"
+                          className="find-special-item"
+                          onClick={() => insertSpecialToken('replace', tok.code)}
+                        >
+                          <span>{tok.label.replace(/\s*\([^)]+\)$/, '')}</span>
+                          <span className="find-special-code">{tok.code}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="find-action"
+                  onClick={replaceOne}
+                  disabled={matches.length === 0 || scanning}
+                >
+                  {t('appReplace')}
+                </button>
+                <button
+                  type="button"
+                  className="find-action"
+                  onClick={replaceAll}
+                  disabled={matches.length === 0 || scanning}
+                >
+                  {t('appReplaceAll')}
+                </button>
+              </div>
+              {replaceFormatTags.length > 0 && (
+                <div className="find-format-summary">
+                  <span>Replace format:</span>
+                  {replaceFormatTags.map((tag) => (
+                    <span key={tag} className="find-format-badge">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {showReplaceFormat && (
+                <FormatFilterPanel
+                  title="Replace Format"
+                  value={replaceFormat}
+                  onChange={setReplaceFormat}
+                />
+              )}
+            </>
           )}
-          {showResults && matches.length > 0 && (
+          {showResults && totalHits > 0 && (
             <div
               className="find-results"
               role="listbox"
-              aria-label={t('appFindResults', { count: matches.length })}
+              aria-label={t('appFindResults', { count: totalHits })}
             >
               {matches.slice(0, RESULTS_LIST_CAP).map((m, i) => {
                 const ctx = matchContext(m)
@@ -697,6 +1047,33 @@ export function FindPanel({
               {matches.length > RESULTS_LIST_CAP && (
                 <div className="find-results-note">
                   {t('appFindResultsCapped', { shown: RESULTS_LIST_CAP, total: matches.length })}
+                </div>
+              )}
+              {storyMatches.length > 0 && (
+                <div className="find-story-section">
+                  {storyMatches.slice(0, RESULTS_LIST_CAP).map((sm, i) => {
+                    const ctx = matchContext(sm)
+                    return (
+                      <button
+                        type="button"
+                        key={`${sm.story}-${sm.storyId}-${sm.paragraphIndex}-${sm.offset}-${i}`}
+                        role="option"
+                        aria-selected={false}
+                        className="find-result"
+                        onClick={() => {
+                          if (sm.docPos !== undefined) {
+                            scrollTo({ from: sm.docPos, to: sm.docPos + 1 })
+                          }
+                          onSelectStoryMatch?.(sm)
+                        }}
+                      >
+                        <span className="find-story-badge">{sm.label}</span>
+                        <span className="find-result-ctx">{ctx.before}</span>
+                        <mark>{ctx.hit}</mark>
+                        <span className="find-result-ctx">{ctx.after}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               )}
             </div>

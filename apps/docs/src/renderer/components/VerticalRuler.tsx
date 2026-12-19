@@ -10,9 +10,11 @@ import {
   INDENT_SNAP_TWIPS,
   MAX_RULER_INCHES,
   MIN_BODY_TWIPS,
+  buildRulerAltSegments,
   clampMarginDrag,
   rulerTicks,
   snapIndentTwips,
+  type RulerAltSegment,
 } from './Ruler'
 
 const twipsToPx = (twips: number) => (twips / 1440) * 96
@@ -158,6 +160,7 @@ export function VerticalRuler({
   zoom = 1,
   top = 0,
   onMarginsChange,
+  onOpenPageSetup,
 }: {
   section: SectionSettings
   editor: Editor | null
@@ -166,6 +169,8 @@ export function VerticalRuler({
   /** where the strip starts in the document area (below the horizontal ruler), px */
   top?: number
   onMarginsChange?: (margins: { top: number; bottom: number }) => void
+  /** Called when the user double-clicks the gray top or bottom margin zone. */
+  onOpenPageSetup?: () => void
 }) {
   const dims = verticalRulerDims(section)
   const measure = useMeasurement()
@@ -174,6 +179,7 @@ export function VerticalRuler({
   const marginBottom = twipsToPx(dims.marginBottom)
   const barRef = useRef<HTMLDivElement>(null)
   const [pageTop, setPageTop] = useState<number | null>(null)
+  const [altSegments, setAltSegments] = useState<RulerAltSegment[] | null>(null)
   useRulerFollow(editor, () => {
     const bar = barRef.current
     if (!bar) return
@@ -208,12 +214,13 @@ export function VerticalRuler({
     const orig = side === 'top' ? dims.marginTop : dims.marginBottom
     const origAbs = marginAbs(side, orig)
     const startY = e.clientY
+    let lastClientY = startY
     const guide = dragGuide(rect)
     // a plain click leaves an off-grid margin alone: only a moved pointer snaps
-    const absAt = (ev: MouseEvent) =>
-      ev.clientY === startY
+    const absAt = (clientY: number, altKey: boolean) =>
+      clientY === startY
         ? origAbs
-        : snapIndentTwips(origAbs + (ev.clientY - startY) * twipsPerPx, !ev.altKey)
+        : snapIndentTwips(origAbs + (clientY - startY) * twipsPerPx, !altKey)
     const preview = (m: number) => {
       const zone = zoneRefs.current[side]
       if (!zone) return
@@ -223,22 +230,48 @@ export function VerticalRuler({
         zone.style.height = `${twipsToPx(m)}px`
       }
     }
+    const updateAlt = (m: number, showAlt: boolean) => {
+      if (!showAlt) {
+        setAltSegments(null)
+        return
+      }
+      const topM = side === 'top' ? m : dims.marginTop
+      const botM = side === 'bottom' ? m : dims.marginBottom
+      setAltSegments(
+        buildRulerAltSegments([0, topM, dims.pageHeight - botM, dims.pageHeight], measure.format),
+      )
+    }
     const onMouseMove = (ev: MouseEvent) => {
-      const m = clampVerticalMarginDrag(side, absAt(ev), dims)
+      lastClientY = ev.clientY
+      const m = clampVerticalMarginDrag(side, absAt(ev.clientY, ev.altKey), dims)
       preview(m)
       guide.moveTo(rect.top + marginAbs(side, m) / twipsPerPx)
+      updateAlt(m, ev.altKey)
+    }
+    const onKeyToggle = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Alt') return
+      const m = clampVerticalMarginDrag(side, absAt(lastClientY, ev.altKey), dims)
+      preview(m)
+      guide.moveTo(rect.top + marginAbs(side, m) / twipsPerPx)
+      updateAlt(m, ev.altKey)
     }
     const onMouseUp = (ev: MouseEvent) => {
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('keydown', onKeyToggle)
+      window.removeEventListener('keyup', onKeyToggle)
       guide.remove()
-      const m = clampVerticalMarginDrag(side, absAt(ev), dims)
+      setAltSegments(null)
+      const m = clampVerticalMarginDrag(side, absAt(ev.clientY, ev.altKey), dims)
       if (m !== orig) commit(side, m)
       else preview(orig)
     }
     guide.moveTo(rect.top + origAbs / twipsPerPx)
+    if (e.altKey) updateAlt(orig, true)
     document.addEventListener('mousemove', onMouseMove)
     document.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('keydown', onKeyToggle)
+    window.addEventListener('keyup', onKeyToggle)
   }
 
   const handleMarginKeyDown = (e: ReactKeyboardEvent<HTMLElement>, side: 'top' | 'bottom') => {
@@ -287,6 +320,10 @@ export function VerticalRuler({
                 zoneRefs.current.top = el
               }}
               style={{ top: 0, height: marginTop }}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                onOpenPageSetup?.()
+              }}
             />
             <div
               className="vruler-zone"
@@ -294,6 +331,10 @@ export function VerticalRuler({
                 zoneRefs.current.bottom = el
               }}
               style={{ top: height - marginBottom, height: marginBottom }}
+              onDoubleClick={(e) => {
+                e.stopPropagation()
+                onOpenPageSetup?.()
+              }}
             />
             {ticks.map((tk) =>
               tk.kind === 'num' ? (
@@ -307,6 +348,26 @@ export function VerticalRuler({
                   style={{ top: twipsToPx(tk.pos) }}
                 />
               ),
+            )}
+            {altSegments && altSegments.length > 0 && (
+              <div
+                className="vruler-alt-readout"
+                data-testid="vruler-alt-readout"
+                aria-live="polite"
+              >
+                {altSegments.map((seg, i) => (
+                  <span
+                    key={i}
+                    className="vruler-alt-seg"
+                    style={{
+                      top: Math.max(0, twipsToPx(seg.leftTwips)),
+                      height: Math.max(0, twipsToPx(seg.widthTwips)),
+                    }}
+                  >
+                    {seg.label}
+                  </span>
+                ))}
+              </div>
             )}
             {onMarginsChange && marginHandle('top')}
             {onMarginsChange && marginHandle('bottom')}

@@ -1,0 +1,526 @@
+/* Floating object controls: Layout Options trigger & popover, image rotation handle,
+ * 8-handle shape/chart resize handles, draggable anchor marker, on-canvas crop handles,
+ * and green dynamic alignment guides. Uses design tokens from packages/ui/src/tokens.css only. */
+
+/* Image rotation handle (mirrors .box-rotate-handle above selected images) */
+.doc-img-rotate-handle {
+  display: none;
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--object-handle-bg);
+  border: 1.5px solid var(--object-select);
+  color: var(--object-select);
+  align-items: center;
+  justify-content: center;
+  font: 11px/1 sans-serif;
+  cursor: grab;
+  z-index: 7;
+  user-select: none;
+  box-shadow: var(--shadow-btn-hover);
+}
+
+.doc-img-rotate-handle::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 1.5px;
+  height: 10px;
+  transform: translateX(-50%);
+  background: var(--object-select);
+  pointer-events: none;
+}
+
+.doc-img-rotate-handle:active {
+  cursor: grabbing;
+}
+
+.ProseMirror-focused
+  .doc-protected[data-doc-protected='image'].ProseMirror-selectednode
+  .doc-img-rotate-handle,
+.ProseMirror-focused .doc-inline-pic.ProseMirror-selectednode > .doc-img-rotate-handle,
+.doc-run-pic-frame > .doc-img-rotate-handle {
+  display: flex;
+}
+
+/* Floating Layout Options trigger icon beside top-right corner of selected objects */
+.doc-layout-options-trigger {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: -30px;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  align-items: center;
+  justify-content: center;
+  font: 14px/1 sans-serif;
+  cursor: pointer;
+  z-index: 8;
+  user-select: none;
+  box-shadow: var(--shadow-btn-hover);
+}
+
+.doc-layout-options-trigger:hover {
+  background: var(--bg-hover);
+  border-color: var(--object-select);
+  color: var(--object-select);
+}
+
+.ProseMirror-focused
+  .doc-protected[data-doc-protected='image'].ProseMirror-selectednode
+  .doc-layout-options-trigger,
+.ProseMirror-focused .doc-inline-pic.ProseMirror-selectednode > .doc-layout-options-trigger,
+.doc-run-pic-frame > .doc-layout-options-trigger,
+.ProseMirror-focused
+  .doc-protected.ProseMirror-selectednode
+  .box-rotator
+  > .doc-layout-options-trigger {
+  display: flex;
+}
+
+/* Floating Layout Options popover */
+.doc-layout-popover {
+  position: fixed;
+  z-index: 10000;
+  min-width: 224px;
+  padding: 10px;
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-menu);
+  color: var(--text-primary);
+  font-family: var(--gs-font-sans);
+  font-size: var(--text-caption);
+  user-select: none;
+}
+
+.doc-layout-popover-title {
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.doc-layout-popover-section {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin: 8px 0 4px;
+}
+
+.doc-layout-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.doc-layout-popover-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: var(--radius-6);
+  border: 1px solid transparent;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 11px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.doc-layout-popover-btn:hover {
+  background: var(--bg-hover-strong);
+  border-color: var(--border-hover);
+}
+
+.doc-layout-popover-btn[aria-pressed='true'] {
+  background: var(--sidebar-accent-soft);
+  border-color: var(--object-select);
+  color: var(--object-select);
+  font-weight: 600;
+}
+
+.doc-layout-popover-inline-row {
+  display: flex;
+  gap: 6px;
+}
+
+.doc-layout-popover-inline-row .doc-layout-popover-btn {
+  flex: 1;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding: 6px 8px;
+}
+
+.doc-layout-popover-footer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.doc-layout-popover-crop-btn {
+  padding: 4px 10px;
+  border-radius: var(--radius-6);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.doc-layout-popover-crop-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--object-select);
+}
+
+/* 8-handle resize grips on shapes, textboxes, and charts */
+.box-resize-handle-nw {
+  top: -5px;
+  left: -5px;
+  right: auto;
+  bottom: auto;
+  cursor: nwse-resize;
+}
+
+.box-resize-handle-n {
+  top: -5px;
+  left: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.box-resize-handle-ne {
+  top: -5px;
+  right: -5px;
+  left: auto;
+  bottom: auto;
+  cursor: nesw-resize;
+}
+
+.box-resize-handle-e {
+  top: 50%;
+  right: -5px;
+  left: auto;
+  bottom: auto;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.box-resize-handle-se {
+  right: -5px;
+  bottom: -5px;
+  left: auto;
+  top: auto;
+  cursor: nwse-resize;
+}
+
+.box-resize-handle-s {
+  bottom: -5px;
+  left: 50%;
+  right: auto;
+  top: auto;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.box-resize-handle-sw {
+  bottom: -5px;
+  left: -5px;
+  right: auto;
+  top: auto;
+  cursor: nesw-resize;
+}
+
+.box-resize-handle-w {
+  top: 50%;
+  left: -5px;
+  right: auto;
+  bottom: auto;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+/* Draggable anchor marker */
+.ProseMirror-focused .doc-protected.ProseMirror-selectednode > .doc-image-anchor-marker {
+  display: flex;
+  pointer-events: auto;
+  cursor: ns-resize;
+  border-radius: var(--radius-6);
+}
+
+.ProseMirror-focused .doc-protected.ProseMirror-selectednode > .doc-image-anchor-marker:hover {
+  background: var(--sidebar-accent-soft);
+  color: var(--object-select);
+}
+
+.doc-anchor-drop-target {
+  outline: 1.5px dashed var(--object-select);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* On-canvas non-destructive crop overlay (black L/T handles) */
+.doc-canvas-crop-overlay {
+  position: fixed;
+  z-index: 9998;
+  pointer-events: auto;
+  box-sizing: border-box;
+  border: 1.5px solid var(--text-primary);
+}
+
+.doc-canvas-crop-ghost {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.32;
+  overflow: hidden;
+}
+
+.doc-canvas-crop-ghost img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: fill;
+}
+
+.doc-canvas-crop-handle {
+  position: absolute;
+  z-index: 2;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.doc-canvas-crop-handle::before,
+.doc-canvas-crop-handle::after {
+  content: '';
+  position: absolute;
+  background: var(--text-primary);
+}
+
+.doc-canvas-crop-handle-nw {
+  top: -4px;
+  left: -4px;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+}
+.doc-canvas-crop-handle-nw::before {
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 4px;
+}
+.doc-canvas-crop-handle-nw::after {
+  top: 0;
+  left: 0;
+  width: 4px;
+  height: 14px;
+}
+
+.doc-canvas-crop-handle-ne {
+  top: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  cursor: nesw-resize;
+}
+.doc-canvas-crop-handle-ne::before {
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 4px;
+}
+.doc-canvas-crop-handle-ne::after {
+  top: 0;
+  right: 0;
+  width: 4px;
+  height: 14px;
+}
+
+.doc-canvas-crop-handle-sw {
+  bottom: -4px;
+  left: -4px;
+  width: 18px;
+  height: 18px;
+  cursor: nesw-resize;
+}
+.doc-canvas-crop-handle-sw::before {
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  height: 4px;
+}
+.doc-canvas-crop-handle-sw::after {
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  height: 14px;
+}
+
+.doc-canvas-crop-handle-se {
+  bottom: -4px;
+  right: -4px;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+}
+.doc-canvas-crop-handle-se::before {
+  bottom: 0;
+  right: 0;
+  width: 14px;
+  height: 4px;
+}
+.doc-canvas-crop-handle-se::after {
+  bottom: 0;
+  right: 0;
+  width: 4px;
+  height: 14px;
+}
+
+.doc-canvas-crop-handle-n {
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 12px;
+  cursor: ns-resize;
+}
+.doc-canvas-crop-handle-n::before {
+  top: 0;
+  left: 2px;
+  width: 20px;
+  height: 4px;
+}
+.doc-canvas-crop-handle-n::after {
+  top: 4px;
+  left: 10px;
+  width: 4px;
+  height: 5px;
+}
+
+.doc-canvas-crop-handle-s {
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 12px;
+  cursor: ns-resize;
+}
+.doc-canvas-crop-handle-s::before {
+  bottom: 0;
+  left: 2px;
+  width: 20px;
+  height: 4px;
+}
+.doc-canvas-crop-handle-s::after {
+  bottom: 4px;
+  left: 10px;
+  width: 4px;
+  height: 5px;
+}
+
+.doc-canvas-crop-handle-w {
+  top: 50%;
+  left: -4px;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 24px;
+  cursor: ew-resize;
+}
+.doc-canvas-crop-handle-w::before {
+  top: 2px;
+  left: 0;
+  width: 4px;
+  height: 20px;
+}
+.doc-canvas-crop-handle-w::after {
+  top: 10px;
+  left: 4px;
+  width: 5px;
+  height: 4px;
+}
+
+.doc-canvas-crop-handle-e {
+  top: 50%;
+  right: -4px;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 24px;
+  cursor: ew-resize;
+}
+.doc-canvas-crop-handle-e::before {
+  top: 2px;
+  right: 0;
+  width: 4px;
+  height: 20px;
+}
+.doc-canvas-crop-handle-e::after {
+  top: 10px;
+  right: 4px;
+  width: 5px;
+  height: 4px;
+}
+
+.doc-canvas-crop-bar {
+  position: absolute;
+  bottom: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-menu);
+  white-space: nowrap;
+}
+
+.doc-canvas-crop-bar button {
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.doc-canvas-crop-bar button.primary {
+  background: var(--color-btn-primary);
+  color: var(--color-btn-primary-text);
+  border-color: var(--color-btn-primary);
+}
+
+/* Hide editor chrome in crop mode and print */
+body.docs-crop-active .doc-img-rotate-handle,
+body.docs-crop-active .doc-layout-options-trigger {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+@media print {
+  .doc-img-rotate-handle,
+  .doc-layout-options-trigger,
+  .doc-layout-popover,
+  .doc-align-guide-layer,
+  .doc-canvas-crop-overlay {
+    display: none !important;
+  }
+}

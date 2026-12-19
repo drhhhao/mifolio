@@ -1,0 +1,293 @@
+/* Component-local styles for upgraded FormatCellsDialog tabs.
+ * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+
+.fc-section-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fc-alignment-layout {
+  display: grid;
+  grid-template-columns: 1fr 148px;
+  gap: 14px;
+  align-items: start;
+}
+
+.fc-check-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.fc-orientation-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  padding: 10px;
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.fc-orientation-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  align-self: flex-start;
+}
+
+.fc-angle-dial {
+  width: 96px;
+  height: 104px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text);
+}
+
+.fc-angle-dial-arc {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+
+.fc-angle-dial-dot {
+  fill: var(--text-tertiary);
+}
+
+.fc-angle-dial-dot.active {
+  fill: var(--accent);
+}
+
+.fc-angle-dial-hand {
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.fc-angle-dial-text {
+  fill: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fc-angle-spinner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.fc-angle-spinner input {
+  width: 62px;
+  text-align: right;
+}
+
+.fc-vertical-toggle {
+  width: 100%;
+  padding: 4px 6px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fc-vertical-toggle.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.fc-font-preview-box {
+  grid-column: 1 / -1;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  background: var(--surface-subtle);
+  min-height: 68px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 12px;
+}
+
+.fc-preview-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.fc-font-preview-sample {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fc-border-layout {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.fc-border-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fc-border-presets-row {
+  display: flex;
+  gap: 6px;
+}
+
+.fc-border-preset-btn {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fc-border-preset-btn:hover {
+  background: var(--hover);
+}
+
+.fc-border-diagram-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.fc-border-diagram {
+  width: 210px;
+  height: 132px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.fc-border-guide {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.fc-border-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  cursor: pointer;
+  fill: none;
+}
+
+.fc-border-sample-text {
+  fill: var(--text-secondary);
+  font-size: 13px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.fc-border-edge-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.fc-border-edge-btn {
+  padding: 4px 6px;
+  font-size: 11px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fc-border-edge-btn:hover {
+  background: var(--hover);
+}
+
+.fc-border-edge-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.fc-fill-mode-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+}
+
+.fc-fill-mode-btn {
+  padding: 5px 12px;
+  font-size: 12px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fc-fill-mode-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.fc-fill-preview {
+  grid-column: 1 / -1;
+  height: 44px;
+  border-radius: var(--radius-medium);
+  border: 1px solid var(--border-strong);
+  position: relative;
+  overflow: hidden;
+}
+
+.fc-custom-template-list {
+  max-height: 148px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.fc-custom-template-btn {
+  text-align: left;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  cursor: pointer;
+}
+
+.fc-custom-template-btn:hover {
+  background: var(--hover);
+}
+
+.fc-custom-template-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-weight: 600;
+}

@@ -1,8 +1,14 @@
 /** @vitest-environment jsdom */
-import { CellValueType, type ICellData } from '@univerjs/core'
+import { BorderStyleTypes, CellValueType, type ICellData, type IStyleData } from '@univerjs/core'
 import { describe, expect, it } from 'vitest'
 
-import { clippedCopyEmfMerge, copyEmfCellDisplay } from '../src/renderer/copy-emf'
+import {
+  buildCopyEmfPayload,
+  clippedCopyEmfMerge,
+  copyEmfCellDisplay,
+  normalizeEmfHexColor,
+} from '../src/renderer/copy-emf'
+import type { UniverRuntime } from '../src/renderer/univer-state'
 
 describe('copyEmfCellDisplay', () => {
   it('leaves empty cells empty and left-aligned', () => {
@@ -34,6 +40,102 @@ describe('copyEmfCellDisplay', () => {
 
   it('renders strings left-aligned and verbatim', () => {
     expect(copyEmfCellDisplay({ v: 'Name' } as ICellData)).toEqual({ v: 'Name', a: 'l' })
+  })
+
+  it('extracts per-cell fill, font, typography flags, alignment, and borders', () => {
+    const style: IStyleData = {
+      bg: { rgb: '#1f4e79' },
+      cl: { rgb: 'rgb(255, 255, 255)' },
+      ff: 'Calibri',
+      fs: 12,
+      bl: 1,
+      it: 1,
+      ul: { s: 1 },
+      ht: 2,
+      bd: {
+        t: { s: BorderStyleTypes.MEDIUM, cl: { rgb: '#000' } },
+        r: { s: BorderStyleTypes.DASHED, cl: { rgb: '#336699' } },
+        b: { s: BorderStyleTypes.DOUBLE, cl: { rgb: '#1F4E79' } },
+        l: { s: BorderStyleTypes.NONE, cl: { rgb: '#FF0000' } },
+      },
+    }
+    const display = copyEmfCellDisplay({ v: 'Total' } as ICellData, style)
+    expect(display).toEqual({
+      v: 'Total',
+      a: 'c',
+      bg: '#1F4E79',
+      fg: '#FFFFFF',
+      font: 'Calibri',
+      size: 12,
+      bold: true,
+      italic: true,
+      underline: true,
+      bt: { s: 'medium', c: '#000000' },
+      br: { s: 'dashed', c: '#336699' },
+      bb: { s: 'double', c: '#1F4E79' },
+    })
+  })
+
+  it('normalizes hex and rgb color strings cleanly', () => {
+    expect(normalizeEmfHexColor('#abc')).toBe('#AABBCC')
+    expect(normalizeEmfHexColor('12ab34')).toBe('#12AB34')
+    expect(normalizeEmfHexColor('rgb(16, 124, 65)')).toBe('#107C41')
+    expect(normalizeEmfHexColor('invalid')).toBeUndefined()
+  })
+})
+
+describe('buildCopyEmfPayload', () => {
+  it('resolves composed worksheet styles into the styled EMF payload', () => {
+    const composed: IStyleData = {
+      bg: { rgb: '#D9E1F2' },
+      cl: { rgb: '#1F4E79' },
+      ff: 'Arial',
+      fs: 11,
+      bl: 1,
+      bd: { b: { s: BorderStyleTypes.THICK, cl: { rgb: '#000000' } } },
+    }
+    const worksheet = {
+      getCell: (r: number, c: number) =>
+        r === 0 && c === 0
+          ? ({ v: 'Q1', s: 'style-id-1' } as ICellData)
+          : ({ v: 100 } as ICellData),
+      getColumnWidth: () => 80,
+      getRowHeight: () => 24,
+      getRowVisible: () => true,
+      getColVisible: () => true,
+      getMergeData: () => [],
+      getSheet: () => ({
+        getComposedCellStyleByCellData: (r: number, c: number) =>
+          r === 0 && c === 0 ? composed : null,
+      }),
+    }
+    const runtime = {
+      univerAPI: {
+        getActiveWorkbook: () => ({
+          getActiveSheet: () => worksheet,
+          getActiveRange: () => ({
+            getRow: () => 0,
+            getColumn: () => 0,
+            getHeight: () => 1,
+            getWidth: () => 2,
+          }),
+        }),
+      },
+    } as unknown as UniverRuntime
+
+    const payload = buildCopyEmfPayload(runtime)
+    expect(payload).not.toBeNull()
+    expect(payload!.cells[0]![0]).toEqual({
+      v: 'Q1',
+      a: 'l',
+      bg: '#D9E1F2',
+      fg: '#1F4E79',
+      font: 'Arial',
+      size: 11,
+      bold: true,
+      bb: { s: 'thick', c: '#000000' },
+    })
+    expect(payload!.cells[0]![1]).toEqual({ v: '100', a: 'r' })
   })
 })
 

@@ -252,6 +252,10 @@ export interface SheetPrintDocument {
   /// Content scale actually applied (fit-to-page resolved).
   readonly scale: number
   readonly headerFooterScale: number
+  readonly centerHorizontally?: boolean
+  readonly centerVertically?: boolean
+  readonly blackAndWhite?: boolean
+  readonly draft?: boolean
   readonly pictures: HeaderFooterPictures
   readonly headerFooter: SheetHeaderFooter
   readonly css: string
@@ -277,7 +281,10 @@ export function layoutSheetPrint(
   const titleRows = setup.printTitles ? parseTitleRows(setup.printTitles) : null
   const titleColumns = setup.printTitleColumns ? parseTitleColumns(setup.printTitleColumns) : null
   const headings = setup.printHeadings
-  const gridlines = setup.printGridlines
+  const draft = setup.draft === true
+  const blackAndWhite = setup.blackAndWhite === true
+  // Excel draft quality prints without gridlines, fills, or graphics.
+  const gridlines = setup.printGridlines && !draft
 
   let totalCells = 0
   for (const area of areas) {
@@ -347,6 +354,7 @@ export function layoutSheetPrint(
     colBreaks: breaks?.colBreaks ?? [],
     pageWidthPt: printableWidthPt / scale,
     pageHeightPt: printableHeightPt / scale,
+    order: setup.pageOrder ?? 'downThenOver',
   }
   const pages = planPrintPages(plan)
 
@@ -464,7 +472,10 @@ export function layoutSheetPrint(
       ? `;width:${round(overflow.ownPt + overflow.leftPt + overflow.rightPt)}pt` +
         (overflow.leftPt > 0 ? `;margin-left:-${round(overflow.leftPt)}pt` : '')
       : ''
-    const css = cellCss(style, rawAt(data, values, row, column), gridlines, edges)
+    const css = cellCss(style, rawAt(data, values, row, column), gridlines, edges, {
+      blackAndWhite,
+      draft,
+    })
     return (
       `<td${span} style="${css}${overflow ? ';overflow:visible' : ''}">` +
       // data-rc names the cell for Page Layout's clicks; print and PDF ignore it
@@ -605,25 +616,27 @@ export function layoutSheetPrint(
     const bodyHeightPt = pageRows.reduce((sum, r) => sum + rowHeightPt(r), 0)
     const pageLeft = data.columnOffset.get(page.colStart) ?? 0
     const pageTop = data.rowOffset.get(page.rowStart) ?? 0
-    const overlays = visuals.visuals
-      .map((visual) => {
-        const left = data.columnOffset.get(visual.fromColumn)
-        const top = data.rowOffset.get(visual.fromRow)
-        if (left === undefined || top === undefined) return ''
-        const x = left - pageLeft + finitePt(visual.offsetXPx, 0) * 0.75
-        const y = top - pageTop + finitePt(visual.offsetYPx, 0) * 0.75
-        const widthPx = finitePt(visual.widthPx, 1)
-        const heightPx = finitePt(visual.heightPx, 1)
-        if (
-          x >= bodyWidthPt ||
-          y >= bodyHeightPt ||
-          x + widthPx * 0.75 <= 0 ||
-          y + heightPx * 0.75 <= 0
-        )
-          return ''
-        return visualOverlayHtml(visual, x, y, widthPx, heightPx)
-      })
-      .join('')
+    const overlays = draft
+      ? ''
+      : visuals.visuals
+          .map((visual) => {
+            const left = data.columnOffset.get(visual.fromColumn)
+            const top = data.rowOffset.get(visual.fromRow)
+            if (left === undefined || top === undefined) return ''
+            const x = left - pageLeft + finitePt(visual.offsetXPx, 0) * 0.75
+            const y = top - pageTop + finitePt(visual.offsetYPx, 0) * 0.75
+            const widthPx = finitePt(visual.widthPx, 1)
+            const heightPx = finitePt(visual.heightPx, 1)
+            if (
+              x >= bodyWidthPt ||
+              y >= bodyHeightPt ||
+              x + widthPx * 0.75 <= 0 ||
+              y + heightPx * 0.75 <= 0
+            )
+              return ''
+            return visualOverlayHtml(visual, x, y, widthPx, heightPx)
+          })
+          .join('')
     const overlayLayer = overlays
       ? `<div class="ov" style="left:${round(originLeft)}pt;top:${round(originTop)}pt;width:${round(bodyWidthPt)}pt;height:${round(bodyHeightPt)}pt">${overlays}</div>`
       : ''
@@ -654,6 +667,10 @@ export function layoutSheetPrint(
     margins,
     scale,
     headerFooterScale: setup.headerFooterScaleWithDoc ? scale : 1,
+    ...(setup.centerHorizontally ? { centerHorizontally: true } : {}),
+    ...(setup.centerVertically ? { centerVertically: true } : {}),
+    ...(blackAndWhite ? { blackAndWhite: true } : {}),
+    ...(draft ? { draft: true } : {}),
     pictures,
     headerFooter: {
       odd: { header: setup.header, footer: setup.footer },
@@ -740,6 +757,8 @@ th.hd-top.hd-left { box-shadow: inset -0.75pt 0 0 #b7b7b7, inset 0 -0.75pt 0 #b7
 .ov { position: absolute; overflow: hidden; }
 .pv { position: absolute; overflow: hidden; }
 .xlsx-print-visual { display: block; width: 100%; height: 100%; }
+.page.bw .pv, .page.bw .hf img { filter: grayscale(100%); }
+.page.bw th.hd { background: #fff; color: #000; }
 ${pageRules.join('\n')}
 </style>${css ? `<style>${css}</style>` : ''}</head><body>` +
     pages.join('') +
@@ -801,12 +820,23 @@ function pageHtml(
     : ''
   const contentWidthIn = Math.max(paper.widthIn - margins.left - margins.right, 0.01)
   const contentHeightIn = Math.max(paper.heightIn - margins.top - margins.bottom, 0.01)
+  const pageClasses = [
+    'page',
+    paperClass,
+    ...(document.blackAndWhite ? ['bw'] : []),
+    ...(document.draft ? ['draft'] : []),
+  ].join(' ')
+  const centered = document.centerHorizontally === true || document.centerVertically === true
+  const centerStyle = centered
+    ? `;display:flex;justify-content:${document.centerHorizontally ? 'center' : 'flex-start'};align-items:${document.centerVertically ? 'center' : 'flex-start'}`
+    : ''
+  const innerFlex = centered ? ';flex:none' : ''
   return (
-    `<div class="page ${paperClass}" style="width:${paper.widthIn}in;height:${paper.heightIn}in">` +
+    `<div class="${pageClasses}" style="width:${paper.widthIn}in;height:${paper.heightIn}in">` +
     header +
     `<div class="content" style="left:${round(margins.left)}in;top:${round(margins.top)}in;` +
-    `width:${round(contentWidthIn)}in;height:${round(contentHeightIn)}in">` +
-    `<div style="zoom:${round4(document.scale)};position:relative">${record.body}</div></div>` +
+    `width:${round(contentWidthIn)}in;height:${round(contentHeightIn)}in${centerStyle}">` +
+    `<div style="zoom:${round4(document.scale)};position:relative${innerFlex}">${record.body}</div></div>` +
     footer +
     `</div>`
   )
@@ -1122,7 +1152,12 @@ function cellCss(
   rawValue: unknown,
   gridlines: boolean,
   edges: { top: boolean; bottom: boolean; left: boolean; right: boolean },
+  renderOptions: { blackAndWhite: boolean; draft: boolean } = {
+    blackAndWhite: false,
+    draft: false,
+  },
 ): string {
+  const { blackAndWhite, draft } = renderOptions
   const rules: string[] = []
   if (style?.bl === 1) rules.push('font-weight:700')
   if (style?.it === 1) rules.push('font-style:italic')
@@ -1143,8 +1178,12 @@ function cellCss(
     rules.push(
       `font-family:'${family}',Calibri,'Helvetica Neue',Arial,${printCjkFonts(getLang())},sans-serif`,
     )
-  if (style?.cl?.rgb) rules.push(`color:${cssColor(style.cl.rgb)}`)
-  if (style?.bg?.rgb) rules.push(`background:${cssColor(style.bg.rgb)}`)
+  if (blackAndWhite) {
+    rules.push('color:#000')
+  } else {
+    if (style?.cl?.rgb) rules.push(`color:${cssColor(style.cl.rgb)}`)
+    if (!draft && style?.bg?.rgb) rules.push(`background:${cssColor(style.bg.rgb)}`)
+  }
   const align =
     style?.ht === 1
       ? 'left'
@@ -1167,11 +1206,10 @@ function cellCss(
   ): void => {
     const border = borderEdge(style, key)
     if (border && draw) {
-      shadows.push(
-        `inset ${offset(printBorderWidthPt(border.s))} 0 ${cssColor(border.cl?.rgb ?? '#000000')}`,
-      )
+      const borderColor = blackAndWhite ? '#000' : cssColor(border.cl?.rgb ?? '#000000')
+      shadows.push(`inset ${offset(printBorderWidthPt(border.s))} 0 ${borderColor}`)
     } else if (gridlines && draw) {
-      shadows.push(`inset ${offset(GRIDLINE_PT)} 0 #c0c0c0`)
+      shadows.push(`inset ${offset(GRIDLINE_PT)} 0 ${blackAndWhite ? '#000' : '#c0c0c0'}`)
     }
   }
   edge('t', edges.top, (width) => `0 ${width}pt`)

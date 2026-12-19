@@ -154,7 +154,17 @@ import {
 } from './table-design-actions'
 
 import { type WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
-import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import {
+  ScrollToCellOperation,
+  SelectionMoveType,
+  SetRangeValuesCommand,
+  SetSelectionsOperation,
+} from '@univerjs/sheets'
+import {
+  columnLabel,
+  parseAddress,
+  type RangeBounds,
+} from '@genoffice/xlsx-gateway/domain/cell-address'
 import { aggregateWorkbookRange } from './ai/aggregate-range'
 import { collectCellFormulaTexts, quadraticFormulaError } from './formula-cost'
 import {
@@ -178,6 +188,21 @@ import {
 } from './load-budget'
 import { installReplaceAutoSearch } from './replace-autosearch'
 import { FindReplacePanel } from './FindReplacePanel'
+import { buildFormatReplacePatch, type CellFormatFilter } from './find-replace-session'
+import {
+  applyCustomSort,
+  type CustomSortAxisOption,
+  type CustomSortSpec,
+  type SortableCell,
+} from './CustomSortDialog'
+import {
+  evaluateGoToSpecial,
+  type GoToSpecialCriteria,
+  type SpecialCellInfo,
+  type SpecialSheetSnapshot,
+} from './GoToDialog'
+import { installBorderDragOps } from './border-drag-ops'
+import { exportWorkbookPdf } from './pdf-export'
 import { SpellingDialog } from './SpellingDialog'
 import { spellcheckEnabled, storeSpellcheckEnabled } from './spellcheck-pref'
 import {
@@ -407,6 +432,7 @@ import { installFormatPainter } from './format-painter'
 import { installCopyMaterialize } from './copy-materialize'
 import {
   applyPasteSpecial,
+  installPastePopupShortcuts,
   readPasteSpecialSource,
   type PasteSpecialOptions,
   type PasteSpecialSource,
@@ -659,8 +685,13 @@ export function App({
     const loaded = loadedRedactionStatesRef.current
     return loaded !== null && hasPendingRedactionChange(redactionStatesRef.current, loaded)
   }
-  /// Univer undo/redo stack occupancy (subscribed at mount): drives the QAT button gray states
-  const [univerHist, setUniverHist] = useState({ canUndo: false, canRedo: false })
+  /// Univer undo/redo stack occupancy (subscribed at mount): drives the QAT buttons & history dropdown
+  const [univerHist, setUniverHist] = useState<{
+    canUndo: boolean
+    canRedo: boolean
+    undoStack: readonly string[]
+    redoStack: readonly string[]
+  }>({ canUndo: false, canRedo: false, undoStack: [], redoStack: [] })
   /// Set once Univer boots; mounts the app's Excel-style Find & Replace panel.
   const [findReplaceService, setFindReplaceService] = useState<IFindReplaceService | null>(null)
   const [threadHover, setThreadHover] = useState<ThreadHover | null>(null)
@@ -1145,6 +1176,7 @@ export function App({
   useEffect(() => {
     if (headlessExportStartedRef.current) return
     headlessExportStartedRef.current = true
+    const allSheets = new URLSearchParams(window.location.search).get('allSheets') === '1'
     void (async () => {
       const outPath = (await window.desktopApi?.consumeHeadlessExport?.()) ?? null
       if (!outPath) return
@@ -1172,7 +1204,12 @@ export function App({
             { timeoutMs: 540_000, pollMs: 500 },
           )
         },
-        (target) => handleExportPdfImpl(pageLayoutContext(), target),
+        (target) =>
+          allSheets
+            ? exportWorkbookPdf(pageLayoutContext(), { allSheets: true, outPath: target }).then(
+                (result) => !result.canceled,
+              )
+            : handleExportPdfImpl(pageLayoutContext(), target),
       )
       window.desktopApi?.headlessExportDone?.(report)
     })()
@@ -1571,11 +1608,39 @@ export function App({
     const offThemeChanged = window.desktopApi?.onThemeChanged?.(applyUniverDark)
     const offDocThemeChanged = window.desktopApi?.onDocumentThemeChanged?.(applyUniverDark)
     prefersDark.addEventListener('change', applyUniverDark)
-    // Undo/redo stack occupancy: the QAT buttons grey out when there is nothing to apply
+    // Undo/redo stack occupancy: the QAT buttons and multi-step dropdown reflect real history
     const undoRedoService = runtime.univer.__getInjector().get(IUndoRedoService)
+    const formatHistoryLabel = (rawId: string | undefined, fallbackIndex: number): string => {
+      if (!rawId) return `Action ${fallbackIndex}`
+      const leaf = rawId.split('.').pop() ?? rawId
+      return leaf.replace(/[-_]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())
+    }
+    const readStackLabels = (kind: 'undo' | 'redo', count: number): readonly string[] => {
+      const limit = Math.min(count, 20)
+      if (limit <= 0) return []
+      const internal = undoRedoService as unknown as {
+        _undoStacks?: Map<string, readonly { id?: string }[]>
+        _redoStacks?: Map<string, readonly { id?: string }[]>
+      }
+      const unitId = runtime.univerAPI.getActiveWorkbook()?.getId()
+      const map = kind === 'undo' ? internal._undoStacks : internal._redoStacks
+      const items = unitId ? map?.get(unitId) : undefined
+      if (items && items.length > 0) {
+        return items
+          .slice(-limit)
+          .reverse()
+          .map((item, idx) => formatHistoryLabel(item.id, idx + 1))
+      }
+      return Array.from({ length: limit }, (_, idx) => `Action ${idx + 1}`)
+    }
     const undoRedoSub = undoRedoService.undoRedoStatus$.subscribe(
       ({ undos, redos }: { undos: number; redos: number }) =>
-        setUniverHist({ canUndo: undos > 0, canRedo: redos > 0 }),
+        setUniverHist({
+          canUndo: undos > 0,
+          canRedo: redos > 0,
+          undoStack: readStackLabels('undo', undos),
+          redoStack: readStackLabels('redo', redos),
+        }),
     )
     // Programmatic installs (viewport streaming, file loads, merges, row
     // heights, notes, CF/filter rules) run through the same undoable commands
@@ -1781,6 +1846,8 @@ export function App({
     // width) runs the row's action instead of only committing the number.
     installMenuInputEnter(runtime)
     const cellContextMenuDisposable = installCellContextMenu(runtime)
+    const borderDragOpsDisposable = installBorderDragOps(runtime.univerAPI, runtime.univer)
+    const disposePastePopupShortcuts = installPastePopupShortcuts(runtime)
     const unregisterInsertClipboardOpener = registerInsertClipboardCellsOpener((kind) =>
       setCellsDialog(kind === 'cut' ? 'insert-cut' : 'insert-copied'),
     )
@@ -3342,6 +3409,8 @@ export function App({
       contextSubmenuSwitchDisposable.dispose()
       multiRowAutofitDisposable.dispose()
       cellContextMenuDisposable.dispose()
+      borderDragOpsDisposable.dispose()
+      disposePastePopupShortcuts()
       unregisterInsertClipboardOpener()
       formatPainterDisposable.dispose()
       cfFormulaFoldDisposable.dispose()
@@ -3532,10 +3601,16 @@ export function App({
     }
   }
 
-  /// QAT Redo: workbook history via Univer, same path as the app menu's ⇧⌘Z
+  /// QAT Redo: workbook history via Univer, supporting multi-step dropdown execution
   /// (the demo adapter has no redo, matching the menu's behavior).
-  function handleRedo(): void {
-    void univerRef.current?.univerAPI.redo()
+  function handleRedo(steps?: number): void {
+    const count =
+      typeof steps === 'number' && Number.isFinite(steps) ? Math.max(1, Math.floor(steps)) : 1
+    const api = univerRef.current?.univerAPI
+    if (!api) return
+    void (async () => {
+      for (let step = 0; step < count; step += 1) await api.redo()
+    })()
   }
 
   function disposePageBreakLayers(sheetId: string): void {
@@ -4760,15 +4835,396 @@ export function App({
       after === null || journalSize(after.editJournal) === 0,
     )
   }
-  function sortColumnOptions(): { label: string; colIndex: number }[] {
-    const range = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveRange()
-    if (!range) return []
-    const start = range.getColumn()
-    const width = Math.min(range.getWidth(), 26)
-    return Array.from({ length: width }, (_, offset) => ({
-      label: t('appColumnLabel', { col: columnLabel(start + offset) }),
-      colIndex: start + offset,
+  function customSortContext(): {
+    columns: CustomSortAxisOption[]
+    rows: CustomSortAxisOption[]
+  } {
+    const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const range = workbook?.getActiveRange()
+    if (!worksheet || !range) return { columns: [], rows: [] }
+    const rawSheet = worksheet.getSheet()
+    const startRow = range.getRow()
+    const startCol = range.getColumn()
+    const height = Math.min(range.getHeight(), 500)
+    const width = Math.min(range.getWidth(), 52)
+    const rowOptionCount = Math.min(range.getHeight(), 52)
+
+    const columns: CustomSortAxisOption[] = Array.from({ length: width }, (_, cOff) => {
+      const absCol = startCol + cOff
+      const cellColors = new Set<string>()
+      const fontColors = new Set<string>()
+      for (let rOff = 0; rOff < height; rOff += 1) {
+        const raw = rawSheet.getCellRaw(startRow + rOff, absCol)
+        const style = rawSheet.getComposedCellStyleByCellData(startRow + rOff, absCol, raw)
+        const bg = style?.bg?.rgb
+        if (bg) cellColors.add(bg)
+        const fg = style?.cl?.rgb
+        if (fg) fontColors.add(fg)
+      }
+      const headerCell = rawSheet.getCell(startRow, absCol)
+      const headerText =
+        headerCell?.v !== null && headerCell?.v !== undefined && String(headerCell.v).trim() !== ''
+          ? String(headerCell.v).trim()
+          : ''
+      const colName = t('appColumnLabel', { col: columnLabel(absCol) })
+      return {
+        index: cOff,
+        label: headerText ? `${colName} (${headerText})` : colName,
+        cellColors: [...cellColors],
+        fontColors: [...fontColors],
+      }
+    })
+
+    const rows: CustomSortAxisOption[] = Array.from({ length: rowOptionCount }, (_, rOff) => {
+      const absRow = startRow + rOff
+      const cellColors = new Set<string>()
+      const fontColors = new Set<string>()
+      for (let cOff = 0; cOff < width; cOff += 1) {
+        const raw = rawSheet.getCellRaw(absRow, startCol + cOff)
+        const style = rawSheet.getComposedCellStyleByCellData(absRow, startCol + cOff, raw)
+        const bg = style?.bg?.rgb
+        if (bg) cellColors.add(bg)
+        const fg = style?.cl?.rgb
+        if (fg) fontColors.add(fg)
+      }
+      return {
+        index: rOff,
+        label: `Row ${absRow + 1}`,
+        cellColors: [...cellColors],
+        fontColors: [...fontColors],
+      }
+    })
+
+    return { columns, rows }
+  }
+
+  function handleApplyCustomSort(spec: CustomSortSpec): void {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const range = workbook?.getActiveRange()
+    if (!runtime || !workbook || !worksheet || !range) return
+
+    const sheetId = worksheet.getSheetId()
+    const state = lazyWorkbookRef.current
+    if (state) {
+      const protection = effectiveSheetProtection(state, sheetId)
+      if (protection?.protected && !protection.allow.sort) {
+        setMessage(t('appProtectedSheetCommandBlocked'))
+        return
+      }
+    }
+
+    const startRow = range.getRow()
+    const startCol = range.getColumn()
+    const height = range.getHeight()
+    const width = range.getWidth()
+    const isLeftToRight = spec.options.orientation === 'leftToRight'
+    if ((!isLeftToRight && height < 2) || (isLeftToRight && width < 2)) {
+      setMessage(t('appSortSelectRows'))
+      return
+    }
+    if (height * width > 50_000) {
+      setMessage(t('appTooManyCellsForSetting'))
+      return
+    }
+
+    const rawSheet = worksheet.getSheet()
+    interface SortEntry extends SortableCell {
+      readonly raw: ICellData | null
+    }
+    const matrix: SortEntry[][] = []
+    for (let r = 0; r < height; r += 1) {
+      const rowEntries: SortEntry[] = []
+      for (let c = 0; c < width; c += 1) {
+        const absRow = startRow + r
+        const absCol = startCol + c
+        const raw = rawSheet.getCellRaw(absRow, absCol)
+        const shown = rawSheet.getCell(absRow, absCol)
+        const style = rawSheet.getComposedCellStyleByCellData(absRow, absCol, raw)
+        const displayVal = shown?.v ?? raw?.v ?? null
+        const normalizedValue: SortableCell['value'] =
+          shown?.t === CellValueType.BOOLEAN || raw?.t === CellValueType.BOOLEAN
+            ? Boolean(displayVal)
+            : typeof displayVal === 'number' ||
+                typeof displayVal === 'string' ||
+                typeof displayVal === 'boolean'
+              ? displayVal
+              : null
+        rowEntries.push({
+          value: normalizedValue,
+          fillColor: style?.bg?.rgb ?? null,
+          fontColor: style?.cl?.rgb ?? null,
+          raw: raw ? structuredClone(raw) : null,
+        })
+      }
+      matrix.push(rowEntries)
+    }
+
+    const sorted = applyCustomSort(matrix, spec)
+    const valueObj: Record<number, Record<number, ICellData | null>> = {}
+    for (let r = 0; r < height; r += 1) {
+      const rowObj: Record<number, ICellData | null> = {}
+      for (let c = 0; c < width; c += 1) {
+        rowObj[startCol + c] = sorted[r]![c]!.raw
+      }
+      valueObj[startRow + r] = rowObj
+    }
+
+    const commandService = runtime.univer.__getInjector().get(ICommandService)
+    void commandService.executeCommand(SetRangeValuesCommand.id, {
+      unitId: workbook.getId(),
+      subUnitId: sheetId,
+      range: {
+        startRow,
+        endRow: startRow + height - 1,
+        startColumn: startCol,
+        endColumn: startCol + width - 1,
+      },
+      value: valueObj,
+    })
+    setMessage(t('appSortedAsc'))
+  }
+
+  function selectMultipleRanges(sheetId: string, ranges: readonly RangeBounds[]): void {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    if (!runtime || !workbook || ranges.length === 0) return
+    const targetSheet = workbook.getSheetBySheetId(sheetId)
+    if (!targetSheet) return
+    if (workbook.getActiveSheet()?.getSheetId() !== sheetId) {
+      targetSheet.activate()
+    }
+    const commandService = runtime.univer.__getInjector().get(ICommandService)
+    const first = ranges[0]!
+    const selections = ranges.map((bounds, index) => ({
+      range: {
+        startRow: bounds.startRow,
+        endRow: bounds.endRow,
+        startColumn: bounds.startColumn,
+        endColumn: bounds.endColumn,
+        rangeType: RANGE_TYPE.NORMAL,
+      },
+      primary:
+        index === 0
+          ? {
+              startRow: bounds.startRow,
+              endRow: bounds.startRow,
+              startColumn: bounds.startColumn,
+              endColumn: bounds.startColumn,
+              actualRow: bounds.startRow,
+              actualColumn: bounds.startColumn,
+              isMerged: false,
+              isMergedMainCell: false,
+            }
+          : null,
+      style: null,
     }))
+    void commandService.executeCommand(SetSelectionsOperation.id, {
+      unitId: workbook.getId(),
+      subUnitId: sheetId,
+      type: SelectionMoveType.MOVE_END,
+      selections,
+    })
+    void commandService.executeCommand(ScrollToCellOperation.id, {
+      range: {
+        startRow: first.startRow,
+        endRow: first.endRow,
+        startColumn: first.startColumn,
+        endColumn: first.endColumn,
+        rangeType: RANGE_TYPE.NORMAL,
+      },
+    })
+  }
+
+  function handleGoToSpecial(criteria: GoToSpecialCriteria): string | null {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    if (!runtime || !workbook || !worksheet) return t('appActiveSheetUnavailable')
+
+    const sheetId = worksheet.getSheetId()
+    const rawSheet = worksheet.getSheet()
+    const activeRange = workbook.getActiveRange()
+    const selection: RangeBounds | null = activeRange
+      ? {
+          startRow: activeRange.getRow(),
+          endRow: activeRange.getRow() + activeRange.getHeight() - 1,
+          startColumn: activeRange.getColumn(),
+          endColumn: activeRange.getColumn() + activeRange.getWidth() - 1,
+        }
+      : null
+    const activeCell = {
+      row: selection?.startRow ?? 0,
+      col: selection?.startColumn ?? 0,
+    }
+
+    // Collect populated bounds from the cell matrix, active selection, and sheet metadata
+    // so evaluation stays bounded and fast even on 1M-row sheets.
+    let maxRow = selection ? selection.endRow : 0
+    let maxCol = selection ? selection.endColumn : 0
+    rawSheet.getCellMatrix().forValue((r, c, cell) => {
+      if (!cell) return
+      if ((cell.v !== null && cell.v !== undefined && cell.v !== '') || cell.f || cell.s) {
+        if (r > maxRow) maxRow = r
+        if (c > maxCol) maxCol = c
+      }
+    })
+
+    const noteCells = new Set<string>()
+    const fileSheet = lazyWorkbookRef.current?.file.sheets.find((s) => s.id === sheetId)
+    for (const comment of fileSheet?.comments ?? []) {
+      noteCells.add(`${comment.row}:${comment.column}`)
+      if (comment.row > maxRow) maxRow = comment.row
+      if (comment.column > maxCol) maxCol = comment.column
+    }
+    const cfRanges: RangeBounds[] = []
+    const cfRules =
+      (
+        worksheet as unknown as {
+          getConditionalFormattingRules?: () => readonly { ranges?: readonly IRange[] }[]
+        }
+      ).getConditionalFormattingRules?.() ?? []
+    for (const rule of cfRules) {
+      for (const r of rule.ranges ?? []) {
+        cfRanges.push(r)
+        if (r.endRow > maxRow) maxRow = r.endRow
+        if (r.endColumn > maxCol) maxCol = r.endColumn
+      }
+    }
+    const dvRanges: RangeBounds[] = []
+    const dvRules =
+      (
+        worksheet as unknown as {
+          getDataValidations?: () => readonly {
+            getRanges?: () => readonly { getRange?: () => IRange }[]
+          }[]
+        }
+      ).getDataValidations?.() ?? []
+    for (const dv of dvRules) {
+      for (const r of dv.getRanges?.() ?? []) {
+        const bounds = r.getRange?.()
+        if (bounds) {
+          dvRanges.push(bounds)
+          if (bounds.endRow > maxRow) maxRow = bounds.endRow
+          if (bounds.endColumn > maxCol) maxCol = bounds.endColumn
+        }
+      }
+    }
+
+    const rowCount = Math.min(rawSheet.getRowCount(), Math.max(maxRow + 1, 1), 10_000)
+    const colCount = Math.min(rawSheet.getColumnCount(), Math.max(maxCol + 1, 1), 500)
+
+    const hiddenRows = new Set<number>()
+    for (let r = 0; r < rowCount; r += 1) {
+      if (!rawSheet.getRowVisible(r)) hiddenRows.add(r)
+    }
+    const hiddenCols = new Set<number>()
+    for (let c = 0; c < colCount; c += 1) {
+      if (!rawSheet.getColVisible(c)) hiddenCols.add(c)
+    }
+
+    const resolveShared = sharedFormulaResolverFor(runtime, sheetId)
+    const inRanges = (rangesList: readonly RangeBounds[], r: number, c: number): boolean =>
+      rangesList.some(
+        (b) => r >= b.startRow && r <= b.endRow && c >= b.startColumn && c <= b.endColumn,
+      )
+
+    const snapshot: SpecialSheetSnapshot = {
+      rowCount,
+      colCount,
+      activeCell,
+      selection,
+      hiddenRows,
+      hiddenCols,
+      getCell: (r, c): SpecialCellInfo | null => {
+        const raw = rawSheet.getCellRaw(r, c)
+        const shown = rawSheet.getCell(r, c)
+        const formula = raw?.f ?? (raw?.si ? resolveShared(r, c, raw.si) : null) ?? null
+        const hasComment = noteCells.has(`${r}:${c}`)
+        const hasConditionalFormat = cfRanges.length > 0 && inRanges(cfRanges, r, c)
+        const hasDataValidation = dvRanges.length > 0 && inRanges(dvRanges, r, c)
+        const hasStyle = raw?.s !== null && raw?.s !== undefined
+        if (!raw && !shown && !hasComment && !hasConditionalFormat && !hasDataValidation) {
+          return null
+        }
+        const displayVal = shown?.v ?? raw?.v ?? null
+        const value: SpecialCellInfo['value'] =
+          shown?.t === CellValueType.BOOLEAN || raw?.t === CellValueType.BOOLEAN
+            ? Boolean(displayVal)
+            : typeof displayVal === 'number' ||
+                typeof displayVal === 'string' ||
+                typeof displayVal === 'boolean'
+              ? displayVal
+              : null
+        return {
+          value,
+          formula,
+          hasComment,
+          hasConditionalFormat,
+          hasDataValidation,
+          hasStyle,
+        }
+      },
+    }
+
+    const matchedRanges = evaluateGoToSpecial(snapshot, criteria)
+    if (matchedRanges.length === 0) return 'No cells were found.'
+    selectMultipleRanges(sheetId, matchedRanges)
+    return null
+  }
+
+  function handleApplyFormatReplace(
+    targets: readonly { sheetId: string; bounds: RangeBounds }[],
+    format: CellFormatFilter,
+  ): void {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    if (!runtime || !workbook || targets.length === 0) return
+    const patch = buildFormatReplacePatch(format)
+    if (Object.keys(patch).length === 0) return
+
+    const bySheet = new Map<string, { bounds: RangeBounds }[]>()
+    for (const target of targets) {
+      const list = bySheet.get(target.sheetId) ?? []
+      list.push({ bounds: target.bounds })
+      bySheet.set(target.sheetId, list)
+    }
+
+    const commandService = runtime.univer.__getInjector().get(ICommandService)
+    const unitId = workbook.getId()
+    for (const [sheetId, sheetTargets] of bySheet) {
+      const fSheet = workbook.getSheetBySheetId(sheetId)
+      const rawSheet = fSheet?.getSheet()
+      if (!rawSheet) continue
+      let minRow = Infinity
+      let maxRow = -1
+      let minCol = Infinity
+      let maxCol = -1
+      const valueObj: Record<number, Record<number, ICellData>> = {}
+      for (const { bounds } of sheetTargets) {
+        for (let r = bounds.startRow; r <= bounds.endRow; r += 1) {
+          for (let c = bounds.startColumn; c <= bounds.endColumn; c += 1) {
+            if (r < minRow) minRow = r
+            if (r > maxRow) maxRow = r
+            if (c < minCol) minCol = c
+            if (c > maxCol) maxCol = c
+            const raw = rawSheet.getCellRaw(r, c)
+            const existing = rawSheet.getComposedCellStyleByCellData(r, c, raw) ?? {}
+            ;(valueObj[r] ??= {})[c] = { s: { ...existing, ...patch } }
+          }
+        }
+      }
+      if (maxRow >= minRow && maxCol >= minCol) {
+        void commandService.executeCommand(SetRangeValuesCommand.id, {
+          unitId,
+          subUnitId: sheetId,
+          range: { startRow: minRow, endRow: maxRow, startColumn: minCol, endColumn: maxCol },
+          value: valueObj,
+        })
+      }
+    }
   }
 
   menuActionRef.current = (action) => {
@@ -5254,6 +5710,8 @@ export function App({
         onUndo={handleUndo}
         canUndo={univerHist.canUndo || (!lazyWorkbookRef.current && adapterRef.current.canUndo)}
         canRedo={univerHist.canRedo}
+        undoStack={univerHist.undoStack}
+        redoStack={univerHist.redoStack}
         onCommand={handleRibbonCommandFromRibbon}
         onIsCellEditing={isCellEditing}
         zoomPercent={zoomPercent}
@@ -5287,7 +5745,8 @@ export function App({
         )}
         tableCreatedSeq={tableCreatedSeq}
         onGetCreateTableRange={() => createTableDefaultRange(tableDesignContext())}
-        onGetSortColumns={sortColumnOptions}
+        onGetCustomSortContext={customSortContext}
+        onApplyCustomSort={handleApplyCustomSort}
         onGetSheetProtection={sheetProtectionEcho}
         onProtectSheet={protectActiveSheet}
         onUnprotectSheet={unprotectActiveSheet}
@@ -5322,6 +5781,7 @@ export function App({
         onGetAnchorValue={anchorCellValue}
         activeCellA1={activeCellA1}
         onGoToReference={(ref) => goToReferenceImpl(dataToolsContext(), ref)}
+        onGoToSpecial={handleGoToSpecial}
         onListDefinedNames={() => listDefinedNamesImpl(dataToolsContext())}
         onReadWorkbookQueries={() =>
           workbookFile
@@ -5398,6 +5858,8 @@ export function App({
           onJumpTo={(sheetId, bounds) =>
             void selectWorkbookRange(readContext(), sheetId, bounds, setMessage)
           }
+          onSelectAllMatches={(sheetId, ranges) => selectMultipleRanges(sheetId, ranges)}
+          onApplyFormatReplace={handleApplyFormatReplace}
           onClose={() =>
             univerRef.current?.univer.__getInjector().get(FindReplaceController).closePanel()
           }

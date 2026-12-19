@@ -1,0 +1,134 @@
+/* Component-local styles for CustomSortDialog.
+ * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+
+.custom-sort-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.cs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.cs-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cs-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.cs-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.cs-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cs-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.cs-options-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+
+.cs-orientation-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-levels-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.cs-levels-table th {
+  text-align: left;
+  padding: 6px 8px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.cs-levels-table td {
+  padding: 6px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.cs-level-row {
+  cursor: pointer;
+}
+
+.cs-level-row.selected {
+  background: var(--accent-soft);
+}
+
+.cs-level-row select,
+.cs-level-row input[type='text'] {
+  width: 100%;
+  padding: 4px 6px;
+  font-size: 12px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.cs-levels-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.cs-order-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cs-color-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-color-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}

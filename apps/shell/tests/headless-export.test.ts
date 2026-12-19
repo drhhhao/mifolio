@@ -1,9 +1,14 @@
+import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  HEADLESS_ALL_SHEETS_FLAG,
+  hasAllSheetsFlag,
   runHeadlessExport,
   validateHeadlessPaths,
+  withHeadlessExportFlags,
   type HeadlessExporters,
+  type HeadlessSheetsExportOptions,
 } from '../src/main/headless-export'
 import type { HeadlessExportRequest } from '@genoffice/electron-utils'
 
@@ -25,10 +30,13 @@ const request = (
 })
 
 /** Every path in `present` exists and is a file; everything else does not. */
-const fsWith = (present: readonly string[], isFile = true) => ({
-  exists: (path: string) => present.includes(path),
-  isFile: () => isFile,
-})
+const fsWith = (present: readonly string[], isFile = true) => {
+  const resolved = present.map((p) => resolve(p))
+  return {
+    exists: (path: string) => resolved.includes(resolve(path)),
+    isFile: () => isFile,
+  }
+}
 
 function stubExporters(): { exporters: HeadlessExporters; calls: string[] } {
   const calls: string[] = []
@@ -52,8 +60,8 @@ describe('validateHeadlessPaths', () => {
     const result = validateHeadlessPaths(request('/docs/a.docx'), fsWith(['/docs/a.docx', '/out']))
     expect(result).toEqual({
       ok: true,
-      input: '/docs/a.docx',
-      outPath: '/out/a.pdf',
+      input: resolve('/docs/a.docx'),
+      outPath: resolve('/out/a.pdf'),
       module: 'docs',
     })
   })
@@ -72,7 +80,7 @@ describe('validateHeadlessPaths', () => {
     expect(validateHeadlessPaths(request('/nope.docx'), fsWith([]))).toEqual({
       ok: false,
       code: 2,
-      message: expect.stringContaining('/nope.docx'),
+      message: expect.stringContaining(resolve('/nope.docx')),
     })
   })
 
@@ -90,9 +98,12 @@ describe('validateHeadlessPaths', () => {
   })
 
   it('rejects an output path that is the input file, also through a symlink', () => {
+    const linkDir = resolve('/link')
+    const docsDir = resolve('/docs')
     const fs = {
       ...fsWith(['/docs/a.docx', '/docs', '/link/a.docx', '/link']),
-      realpath: (path: string) => path.replace(/^\/link/, '/docs'),
+      realpath: (path: string) =>
+        path.startsWith(linkDir) ? docsDir + path.slice(linkDir.length) : path,
     }
     expect(
       validateHeadlessPaths(request('/docs/a.docx', '/docs/a.docx', 'html'), fs),
@@ -102,13 +113,14 @@ describe('validateHeadlessPaths', () => {
     ).toMatchObject({ ok: false, code: 1, message: expect.stringContaining('differ') })
     expect(
       validateHeadlessPaths(request('/docs/a.docx', '/link/b.docx', 'html'), fs),
-    ).toMatchObject({ ok: true, outPath: '/link/b.docx' })
+    ).toMatchObject({ ok: true, outPath: resolve('/link/b.docx') })
   })
 
   it('rejects an output path that is an existing directory (exit 1)', () => {
+    const present = ['/docs/a.docx', '/out', '/out/a.pdf'].map((p) => resolve(p))
     const fs = {
-      exists: (path: string) => ['/docs/a.docx', '/out', '/out/a.pdf'].includes(path),
-      isFile: (path: string) => path === '/docs/a.docx',
+      exists: (path: string) => present.includes(resolve(path)),
+      isFile: (path: string) => resolve(path) === resolve('/docs/a.docx'),
     }
     expect(validateHeadlessPaths(request('/docs/a.docx', '/out/a.pdf'), fs)).toMatchObject({
       ok: false,
@@ -122,7 +134,11 @@ describe('validateHeadlessPaths', () => {
       request('/docs/a.docx', '/gone/a.pdf'),
       fsWith(['/docs/a.docx']),
     )
-    expect(result).toMatchObject({ ok: false, code: 1, message: expect.stringContaining('/gone') })
+    expect(result).toMatchObject({
+      ok: false,
+      code: 1,
+      message: expect.stringContaining(resolve('/gone')),
+    })
   })
 })
 
@@ -134,8 +150,12 @@ describe('runHeadlessExport', () => {
       exporters,
       fsWith(['/decks/a.pptx', '/out', '/out/a.pdf']),
     )
-    expect(calls).toEqual(['slides:/decks/a.pptx->/out/a.pdf:pdf'])
-    expect(outcome).toEqual({ ok: true, input: '/decks/a.pptx', outPath: '/out/a.pdf' })
+    expect(calls).toEqual([`slides:${resolve('/decks/a.pptx')}->${resolve('/out/a.pdf')}:pdf`])
+    expect(outcome).toEqual({
+      ok: true,
+      input: resolve('/decks/a.pptx'),
+      outPath: resolve('/out/a.pdf'),
+    })
   })
 
   it.each([
@@ -171,19 +191,19 @@ describe('runHeadlessExport', () => {
     expect(outcome).toMatchObject({
       ok: false,
       code: 3,
-      message: expect.stringContaining('/out/a.pdf'),
+      message: expect.stringContaining(resolve('/out/a.pdf')),
     })
   })
 
   it('fails when the exporter resolves but left a directory at the output path', async () => {
     const { exporters } = stubExporters()
-    const present = ['/a.docx', '/out']
+    const present = ['/a.docx', '/out'].map((p) => resolve(p))
     exporters.docs = async () => {
-      present.push('/out/a.pdf')
+      present.push(resolve('/out/a.pdf'))
     }
     const outcome = await runHeadlessExport(request('/a.docx'), exporters, {
-      exists: (path) => present.includes(path),
-      isFile: (path) => path === '/a.docx',
+      exists: (path) => present.includes(resolve(path)),
+      isFile: (path) => resolve(path) === resolve('/a.docx'),
     })
     expect(outcome).toMatchObject({ ok: false, code: 3 })
   })
@@ -208,5 +228,62 @@ describe('runHeadlessExport', () => {
     const outcome = await runHeadlessExport(request('/gone.docx'), exporters, fsWith([]))
     expect(calls).toEqual([])
     expect(outcome).toMatchObject({ ok: false, code: 2 })
+  })
+
+  it('forwards { allSheets: true } to the sheets exporter when requested or passed via --all-sheets', async () => {
+    const { exporters } = stubExporters()
+    const seen: Array<HeadlessSheetsExportOptions | undefined> = []
+    exporters.sheets = async (_input, _outPath, _format, options) => {
+      seen.push(options)
+    }
+    const book = resolve('/book.xlsx')
+    const outDir = resolve('/out')
+    const outPdf = resolve('/out/a.pdf')
+    const fs = fsWith([book, outDir, outPdf])
+
+    await runHeadlessExport(request(book, outPdf), exporters, fs, ['electron'])
+    await runHeadlessExport({ ...request(book, outPdf), allSheets: true }, exporters, fs, [
+      'electron',
+    ])
+    await runHeadlessExport(request(book, outPdf), exporters, fs, [
+      'electron',
+      '--headless-export',
+      book,
+      HEADLESS_ALL_SHEETS_FLAG,
+    ])
+
+    expect(seen).toEqual([undefined, { allSheets: true }, { allSheets: true }])
+  })
+
+  it('rejects --all-sheets for non-spreadsheet inputs as bad args (exit 1)', async () => {
+    const { exporters, calls } = stubExporters()
+    const doc = resolve('/docs/a.docx')
+    const outDir = resolve('/out')
+    const outPdf = resolve('/out/a.pdf')
+    const outcome = await runHeadlessExport(
+      request(doc, outPdf),
+      exporters,
+      fsWith([doc, outDir]),
+      ['electron', HEADLESS_ALL_SHEETS_FLAG],
+    )
+    expect(calls).toEqual([])
+    expect(outcome).toMatchObject({
+      ok: false,
+      code: 1,
+      message: expect.stringContaining('--all-sheets'),
+    })
+  })
+})
+
+describe('headless --all-sheets flag helpers', () => {
+  it('detects --all-sheets and enriches parsed requests', () => {
+    const base = request('/book.xlsx')
+    expect(hasAllSheetsFlag(['electron', '--headless-export', '/book.xlsx'])).toBe(false)
+    expect(hasAllSheetsFlag(['electron', '--all-sheets'])).toBe(true)
+    expect(withHeadlessExportFlags(base, ['electron'])).toBe(base)
+    expect(withHeadlessExportFlags(base, ['electron', '--all-sheets'])).toEqual({
+      ...base,
+      allSheets: true,
+    })
   })
 })

@@ -45,6 +45,10 @@ export type ShowKeyAction =
   | { type: 'nextHidden' }
   | { type: 'eraseInk' }
   | { type: 'pointer'; mode: ShowPointer | 'toggle' }
+  /** G: toggle the "See All Slides" visual thumbnail overview grid */
+  | { type: 'toggleGrid' }
+  /** + / Cmd+=: toggle Zoom Into Slide magnifying mode */
+  | { type: 'toggleZoom' }
   /** Key consumed without navigating (digit buffered, buffer cleared, screen toggled or restored) */
   | { type: 'none' }
 
@@ -101,6 +105,7 @@ export function reduceShowKey(
       return key === 'h' ? { state, action: { type: 'pointer', mode: 'hidden' } } : null
     if (!isCommandKey(keys, mac)) return null
     if (key === '.') return { state, action: { type: 'exit' } }
+    if (key === '=' || key === '+') return { state, action: { type: 'toggleZoom' } }
     if (mac && key === 'h') return null
     const mode = POINTER_CHORDS[key]
     return mode ? { state, action: { type: 'pointer', mode } } : null
@@ -124,6 +129,8 @@ export function reduceShowKey(
   }
   if (key === 'h') return { state: { ...state, digits: '' }, action: { type: 'nextHidden' } }
   if (key === 'e') return { state: { ...state, digits: '' }, action: { type: 'eraseInk' } }
+  if (key === 'g') return { state: { ...state, digits: '' }, action: { type: 'toggleGrid' } }
+  if (key === '+') return { state: { ...state, digits: '' }, action: { type: 'toggleZoom' } }
   if (key === '=') {
     return { state: { ...state, digits: '' }, action: { type: 'pointer', mode: 'toggle' } }
   }
@@ -246,3 +253,71 @@ export const audienceSync = <S extends { deck?: number }>(
   loadedDeck: number | null,
   last: S | null,
 ): S | null => (sent && loadedDeck === (sent.deck ?? 0) ? sent : last)
+
+// ── Zoom Into Slide (P1-15) ────────────────────────────────────────────────
+
+export interface ShowZoomState {
+  /** Magnifying tool armed (click on slide zooms 2x into clicked point) or currently zoomed */
+  active: boolean
+  /** 1 = normal, 2 = zoomed 2x */
+  scale: number
+  /** Normalized focal point (0..1) on the slide */
+  originX: number
+  originY: number
+}
+
+export const INITIAL_SHOW_ZOOM: ShowZoomState = {
+  active: false,
+  scale: 1,
+  originX: 0.5,
+  originY: 0.5,
+}
+
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0.5))
+
+/** Toggle Zoom Into Slide mode: arms magnifying glass when idle, resets to 1x when already armed/zoomed. */
+export function toggleShowZoom(current: ShowZoomState): ShowZoomState {
+  if (current.active || current.scale > 1) return { ...INITIAL_SHOW_ZOOM }
+  return { active: true, scale: 1, originX: 0.5, originY: 0.5 }
+}
+
+/** Zoom smoothly 2x into normalized slide coordinates (x, y in 0..1). */
+export function zoomIntoPoint(x: number, y: number, scale = 2): ShowZoomState {
+  return {
+    active: true,
+    scale: Math.max(1, scale),
+    originX: clamp01(x),
+    originY: clamp01(y),
+  }
+}
+
+/** Pan while zoomed: drag delta in normalized slide units shifts the focal origin inversely. */
+export function panZoomState(
+  current: ShowZoomState,
+  dxNorm: number,
+  dyNorm: number,
+): ShowZoomState {
+  if (current.scale <= 1) return current
+  const factor = 1 / (current.scale - 1)
+  return {
+    ...current,
+    originX: clamp01(current.originX - dxNorm * factor),
+    originY: clamp01(current.originY - dyNorm * factor),
+  }
+}
+
+/** CSS transform string for a zoomed slide viewport container. */
+export function zoomCssTransform(zoom: ShowZoomState): {
+  transform: string
+  transformOrigin: string
+} {
+  if (zoom.scale <= 1) {
+    return { transform: 'scale(1)', transformOrigin: '50% 50%' }
+  }
+  const ox = Math.round(zoom.originX * 1000) / 10
+  const oy = Math.round(zoom.originY * 1000) / 10
+  return {
+    transform: `scale(${zoom.scale})`,
+    transformOrigin: `${ox}% ${oy}%`,
+  }
+}

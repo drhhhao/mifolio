@@ -1,0 +1,79 @@
+/* Contextual Audio / Video Playback ribbon band — tokens only from packages/ui/src/tokens.css */
+
+.rb-media-field-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: center;
+}
+
+.rb-media-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--toolbar-label);
+  white-space: nowrap;
+}
+
+.rb-media-input,
+.rb-media-select {
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid var(--toolbar-field-border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  box-sizing: border-box;
+}
+
+.rb-media-input {
+  width: 68px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-media-select {
+  min-width: 116px;
+}
+
+.rb-media-input:focus,
+.rb-media-select:focus {
+  outline: none;
+  border-color: var(--color-border-brand);
+}
+
+.rb-media-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+}
+
+.rb-media-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--toolbar-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.rb-media-check:hover {
+  background: var(--toolbar-hover);
+}
+
+.rb-media-check.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.rb-media-check input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--sidebar-accent);
+}

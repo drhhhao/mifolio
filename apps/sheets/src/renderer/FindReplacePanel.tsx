@@ -15,14 +15,23 @@ import type { RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
 import { useI18n } from './i18n/locale'
 import {
   buildFindAllRows,
+  buildFormatReplacePatch,
+  type CellFormatFilter,
+  describeFormatFilter,
+  EMPTY_FORMAT_FILTER,
+  type FindAllRow,
   FIND_HISTORY_KEY,
+  findCellsMatchingFormat,
   getSessionMatches,
+  groupFindRowsBySheet,
+  hasFormatFilter,
   hasUncommittedQuery,
   hideReplace,
   loadHistory,
   pushHistory,
   REPLACE_HISTORY_KEY,
 } from './find-replace-session'
+import './FindReplacePanel.css'
 
 /// Excel caps its own list around the tens of thousands; 500 keeps the DOM
 /// light while the footer still reports the real total.
@@ -62,23 +71,121 @@ function useFindReplaceState(service: IFindReplaceService): IFindReplaceState {
   return value
 }
 
+function FormatFilterEditor({
+  title,
+  value,
+  onChange,
+}: {
+  readonly title: string
+  readonly value: CellFormatFilter
+  readonly onChange: (next: CellFormatFilter) => void
+}): React.JSX.Element {
+  const triToStr = (flag: boolean | null | undefined): string =>
+    flag === true ? 'on' : flag === false ? 'off' : ''
+  const strToTri = (raw: string): boolean | null =>
+    raw === 'on' ? true : raw === 'off' ? false : null
+
+  return (
+    <div className="fr-format-editor" aria-label={title}>
+      <label>
+        Bold
+        <select
+          aria-label={`${title} Bold`}
+          value={triToStr(value.bold)}
+          onChange={(e) => onChange({ ...value, bold: strToTri(e.target.value) })}
+        >
+          <option value="">Any</option>
+          <option value="on">Bold</option>
+          <option value="off">Not Bold</option>
+        </select>
+      </label>
+      <label>
+        Italic
+        <select
+          aria-label={`${title} Italic`}
+          value={triToStr(value.italic)}
+          onChange={(e) => onChange({ ...value, italic: strToTri(e.target.value) })}
+        >
+          <option value="">Any</option>
+          <option value="on">Italic</option>
+          <option value="off">Not Italic</option>
+        </select>
+      </label>
+      <label>
+        Font Color
+        <div className="fr-format-color-field">
+          <input
+            type="color"
+            aria-label={`${title} Font Color`}
+            value={value.fontColor || '#000000'}
+            onChange={(e) => onChange({ ...value, fontColor: e.target.value })}
+          />
+          <button
+            type="button"
+            className="fr-format-btn"
+            onClick={() => onChange({ ...value, fontColor: null })}
+          >
+            Any
+          </button>
+        </div>
+      </label>
+      <label>
+        Fill Color
+        <div className="fr-format-color-field">
+          <input
+            type="color"
+            aria-label={`${title} Fill Color`}
+            value={value.fillColor || '#ffff00'}
+            onChange={(e) => onChange({ ...value, fillColor: e.target.value })}
+          />
+          <button
+            type="button"
+            className="fr-format-btn"
+            onClick={() => onChange({ ...value, fillColor: null })}
+          >
+            Any
+          </button>
+        </div>
+      </label>
+      <label className="fr-format-editor-full">
+        Number Format
+        <input
+          type="text"
+          aria-label={`${title} Number Format`}
+          placeholder="e.g. #,##0.00 or 0.0%"
+          value={value.numberFormat ?? ''}
+          onChange={(e) => onChange({ ...value, numberFormat: e.target.value || null })}
+        />
+      </label>
+    </div>
+  )
+}
+
 /**
  * Excel's Find and Replace dialog (Ctrl+F / Ctrl+H): a modeless, draggable
- * panel with Find/Replace tabs, the full option set Univer's service
- * supports, a Find All results table and input history. The stock Univer
- * dialog is suppressed; sessions and matching stay on IFindReplaceService,
- * so streamed-workbook coverage and replace semantics are unchanged.
+ * panel with Find/Replace tabs, format-based find & replace (including
+ * format-only search when Find text is empty), a Find All results table with
+ * Ctrl+A simultaneous multi-range selection, and input history.
  */
 export function FindReplacePanel({
   service,
   getWorkbook,
   onJumpTo,
+  onSelectAllMatches,
+  onApplyFormatReplace,
   onClose,
   registerContainer,
 }: {
   readonly service: IFindReplaceService
   readonly getWorkbook: () => Workbook | null
   readonly onJumpTo: (sheetId: string, bounds: RangeBounds) => void
+  /** Optional callback for Ctrl+A inside Find All results to select multiple ranges simultaneously. */
+  readonly onSelectAllMatches?: (sheetId: string, ranges: readonly RangeBounds[]) => void
+  /** Optional callback to apply a Replace-with-Format style patch onto target cells. */
+  readonly onApplyFormatReplace?: (
+    targets: readonly { sheetId: string; bounds: RangeBounds }[],
+    format: CellFormatFilter,
+  ) => void
   readonly onClose: () => void
   /**
    * Registers the panel root with Univer's layout service so focusing its
@@ -93,6 +200,7 @@ export function FindReplacePanel({
   const replaceables = useObservableValue(service.replaceables$, [])
 
   const [showResults, setShowResults] = useState(false)
+  const [allRowsSelected, setAllRowsSelected] = useState(false)
   const [replaceReport, setReplaceReport] = useState<IReplaceAllResult | null>(null)
   const [findHistory, setFindHistory] = useState<string[]>(() =>
     loadHistory(globalThis.localStorage, FIND_HISTORY_KEY),
@@ -107,6 +215,15 @@ export function FindReplacePanel({
   const [replaceString, setReplaceString] = useState('')
   const replaceStringRef = useRef('')
 
+  const [findFormat, setFindFormat] = useState<CellFormatFilter>(EMPTY_FORMAT_FILTER)
+  const [replaceFormat, setReplaceFormat] = useState<CellFormatFilter>(EMPTY_FORMAT_FILTER)
+  const [showFindFormatEditor, setShowFindFormatEditor] = useState(false)
+  const [showReplaceFormatEditor, setShowReplaceFormatEditor] = useState(false)
+  const [formatMatches, setFormatMatches] = useState<{ rows: FindAllRow[]; total: number } | null>(
+    null,
+  )
+  const [formatCursor, setFormatCursor] = useState<number>(-1)
+
   const findInputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const composingRef = useRef(false)
@@ -114,6 +231,8 @@ export function FindReplacePanel({
 
   const revealed = state.revealed
   const replaceTab = state.replaceRevealed
+  const hasFindFormat = hasFormatFilter(findFormat)
+  const hasReplaceFormat = hasFormatFilter(replaceFormat)
 
   useEffect(() => {
     if (!revealed) return
@@ -145,8 +264,11 @@ export function FindReplacePanel({
       if (liveSearchTimer.current !== null) window.clearTimeout(liveSearchTimer.current)
       liveSearchTimer.current = null
       setShowResults(false)
+      setAllRowsSelected(false)
       setReplaceReport(null)
       setPosition(null)
+      setFormatMatches(null)
+      setFormatCursor(-1)
     }
   }, [revealed])
 
@@ -159,12 +281,11 @@ export function FindReplacePanel({
 
   const onQueryChange = (value: string): void => {
     setReplaceReport(null)
+    setFormatMatches(null)
+    setFormatCursor(-1)
     service.changeInputtingFindString(value)
-    // Always drop the previous timer: a Find-tab search left pending across a
-    // tab switch would otherwise commit an older value on top of this one.
     cancelLiveSearch()
-    if (replaceTab) return // the replace-autosearch shim handles live search
-    // Find tab: live-search like the stock dialog, but not mid-IME-composition.
+    if (replaceTab || hasFindFormat) return
     liveSearchTimer.current = window.setTimeout(() => {
       liveSearchTimer.current = null
       if (!composingRef.current) service.changeFindString(value)
@@ -176,11 +297,6 @@ export function FindReplacePanel({
     hideReplace(service)
   }
 
-  /// Switching to Replace keeps the typed query: Univer's `revealReplace`
-  /// resets the box to the searched string, so text still waiting on the
-  /// live-search timer is typed back afterwards and the replace-autosearch
-  /// shim commits and searches it (past Univer's 200ms research throttle,
-  /// which a direct changeFindString + find here could trip over).
   const showReplaceTab = (): void => {
     cancelLiveSearch()
     const typed = state.inputtingFindString
@@ -189,19 +305,79 @@ export function FindReplacePanel({
   }
 
   const rememberQueries = (): void => {
-    setFindHistory(
-      pushHistory(globalThis.localStorage, FIND_HISTORY_KEY, state.inputtingFindString),
-    )
+    if (state.inputtingFindString.trim() !== '') {
+      setFindHistory(
+        pushHistory(globalThis.localStorage, FIND_HISTORY_KEY, state.inputtingFindString),
+      )
+    }
     if (replaceTab && replaceString !== '') {
       setReplaceHistory(pushHistory(globalThis.localStorage, REPLACE_HISTORY_KEY, replaceString))
     }
   }
 
-  /// Mirrors the stock dialog's Find button: commit a pending query first,
-  /// then step the session.
+  const runFormatSearch = (): { rows: FindAllRow[]; total: number } => {
+    const workbook = getWorkbook()
+    if (!workbook) return { rows: [], total: 0 }
+    const found = findCellsMatchingFormat(workbook, {
+      query: state.inputtingFindString,
+      format: findFormat,
+      scope: state.findScope,
+      direction: state.findDirection,
+      findBy: state.findBy,
+      caseSensitive: state.caseSensitive,
+      matchesTheWholeCell: state.matchesTheWholeCell,
+      limit: RESULTS_DISPLAY_LIMIT,
+    })
+    setFormatMatches(found)
+    return found
+  }
+
+  const applyFormatToTargets = (
+    targets: readonly { sheetId: string; bounds: RangeBounds }[],
+  ): void => {
+    if (!hasReplaceFormat || targets.length === 0) return
+    if (onApplyFormatReplace) {
+      onApplyFormatReplace(targets, replaceFormat)
+      return
+    }
+    // Direct workbook style fallback when caller does not supply a custom handler.
+    const workbook = getWorkbook()
+    if (!workbook) return
+    const patch = buildFormatReplacePatch(replaceFormat)
+    for (const target of targets) {
+      const sheet = workbook.getSheetBySheetId(target.sheetId)
+      const cell = sheet?.getCellRaw(target.bounds.startRow, target.bounds.startColumn)
+      if (!cell) continue
+      const existing =
+        typeof cell.s === 'string' ? (workbook.getStyles?.()?.get(cell.s) ?? {}) : (cell.s ?? {})
+      cell.s = { ...existing, ...patch }
+    }
+  }
+
   const findStep = (direction: 'next' | 'previous'): void => {
-    if (state.inputtingFindString.trim() === '') return
+    if (state.inputtingFindString.trim() === '' && !hasFindFormat) return
     rememberQueries()
+    setAllRowsSelected(false)
+
+    if (hasFindFormat) {
+      const found = formatMatches ?? runFormatSearch()
+      if (found.rows.length === 0) {
+        setFormatCursor(-1)
+        return
+      }
+      const delta = direction === 'next' ? 1 : -1
+      const nextIndex =
+        formatCursor < 0
+          ? direction === 'next'
+            ? 0
+            : found.rows.length - 1
+          : (formatCursor + delta + found.rows.length) % found.rows.length
+      setFormatCursor(nextIndex)
+      const hit = found.rows[nextIndex]!
+      onJumpTo(hit.sheetId, hit.bounds)
+      return
+    }
+
     if (state.findString === state.inputtingFindString) {
       if (direction === 'next') service.moveToNextMatch()
       else service.moveToPreviousMatch()
@@ -212,8 +388,15 @@ export function FindReplacePanel({
   }
 
   const onFindAll = (): void => {
-    if (state.inputtingFindString.trim() === '') return
+    if (state.inputtingFindString.trim() === '' && !hasFindFormat) return
     rememberQueries()
+    setAllRowsSelected(false)
+    if (hasFindFormat) {
+      const found = runFormatSearch()
+      setFormatCursor(found.rows.length > 0 ? 0 : -1)
+      setShowResults(true)
+      return
+    }
     if (state.findString !== state.inputtingFindString) {
       service.changeFindString(state.inputtingFindString)
       service.find()
@@ -221,20 +404,78 @@ export function FindReplacePanel({
     setShowResults(true)
   }
 
-  /// Only a searched query's matches get rewritten. The buttons are disabled
-  /// while the Find what box differs from the searched string (the
-  /// replace-autosearch shim searches it within 300ms); this guard covers
-  /// the moment between an edit and the re-render.
   const onReplace = (): void => {
-    if (hasUncommittedQuery(state)) return
     rememberQueries()
-    void service.replace()
+    if (hasFindFormat) {
+      const found = formatMatches ?? runFormatSearch()
+      const idx = formatCursor >= 0 ? formatCursor : 0
+      const target = found.rows[idx]
+      if (!target) return
+      if (hasReplaceFormat) {
+        applyFormatToTargets([{ sheetId: target.sheetId, bounds: target.bounds }])
+      }
+      if (replaceString !== '' || state.inputtingFindString !== '') {
+        const sheet = getWorkbook()?.getSheetBySheetId(target.sheetId)
+        const cell = sheet?.getCellRaw(target.bounds.startRow, target.bounds.startColumn)
+        if (cell) cell.v = replaceString
+      }
+      const nextIdx = (idx + 1) % found.rows.length
+      setFormatCursor(nextIdx)
+      onJumpTo(found.rows[nextIdx]!.sheetId, found.rows[nextIdx]!.bounds)
+      return
+    }
+    if (hasUncommittedQuery(state)) return
+    const activeRange = (
+      currentMatch as unknown as {
+        range?: {
+          subUnitId?: string
+          range?: { startRow: number; startColumn: number; endRow: number; endColumn: number }
+        }
+      } | null
+    )?.range
+    void service.replace().then(() => {
+      if (hasReplaceFormat && activeRange?.subUnitId && activeRange.range) {
+        applyFormatToTargets([
+          {
+            sheetId: activeRange.subUnitId,
+            bounds: activeRange.range,
+          },
+        ])
+      }
+    })
   }
 
   const onReplaceAll = (): void => {
-    if (hasUncommittedQuery(state)) return
     rememberQueries()
-    void service.replaceAll().then(setReplaceReport)
+    if (hasFindFormat) {
+      const found = runFormatSearch()
+      if (hasReplaceFormat) {
+        applyFormatToTargets(found.rows.map((r) => ({ sheetId: r.sheetId, bounds: r.bounds })))
+      }
+      if (replaceString !== '' || state.inputtingFindString !== '') {
+        const workbook = getWorkbook()
+        for (const row of found.rows) {
+          const cell = workbook
+            ?.getSheetBySheetId(row.sheetId)
+            ?.getCellRaw(row.bounds.startRow, row.bounds.startColumn)
+          if (cell) cell.v = replaceString
+        }
+      }
+      setReplaceReport({ success: found.rows.length, failure: 0 })
+      return
+    }
+    if (hasUncommittedQuery(state)) return
+    const workbook = getWorkbook()
+    const preRows =
+      hasReplaceFormat && workbook
+        ? buildFindAllRows(getSessionMatches(service), workbook, 10_000).rows
+        : []
+    void service.replaceAll().then((report) => {
+      if (hasReplaceFormat && preRows.length > 0) {
+        applyFormatToTargets(preRows.map((r) => ({ sheetId: r.sheetId, bounds: r.bounds })))
+      }
+      setReplaceReport(report)
+    })
   }
 
   const onHeaderPointerDown = (event: React.PointerEvent<HTMLElement>): void => {
@@ -260,6 +501,7 @@ export function FindReplacePanel({
 
   const results = useMemo(() => {
     if (!showResults || !revealed) return null
+    if (hasFindFormat) return formatMatches
     const workbook = getWorkbook()
     if (!workbook) return null
     return buildFindAllRows(getSessionMatches(service), workbook, RESULTS_DISPLAY_LIMIT)
@@ -269,6 +511,8 @@ export function FindReplacePanel({
   }, [
     showResults,
     revealed,
+    hasFindFormat,
+    formatMatches,
     getWorkbook,
     service,
     state.matchesCount,
@@ -276,15 +520,46 @@ export function FindReplacePanel({
     replaceables,
   ])
 
+  const handleResultsKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && results) {
+      event.preventDefault()
+      event.stopPropagation()
+      setAllRowsSelected(true)
+      const grouped = groupFindRowsBySheet(results.rows)
+      const activeSheetId =
+        getWorkbook()?.getActiveSheet?.()?.getSheetId() ?? results.rows[0]?.sheetId
+      if (!activeSheetId) return
+      const ranges = grouped.get(activeSheetId) ?? results.rows.map((row) => row.bounds)
+      if (ranges.length === 0) return
+      if (onSelectAllMatches) {
+        onSelectAllMatches(activeSheetId, ranges)
+      } else if (ranges[0]) {
+        onJumpTo(activeSheetId, ranges[0])
+      }
+    }
+  }
+
   if (!revealed) return null
 
-  const findDisabled = state.inputtingFindString.trim() === ''
-  const queryPending = hasUncommittedQuery(state)
-  const replaceDisabled =
-    queryPending || state.matchesCount === 0 || currentMatch?.replaceable !== true
-  const replaceAllDisabled = queryPending || replaceables.length === 0
-  const matchesLabel =
-    state.matchesCount > 0
+  const findDisabled = state.inputtingFindString.trim() === '' && !hasFindFormat
+  const queryPending = !hasFindFormat && hasUncommittedQuery(state)
+  const replaceDisabled = hasFindFormat
+    ? (formatMatches?.rows.length ?? 0) === 0
+    : queryPending || state.matchesCount === 0 || currentMatch?.replaceable !== true
+  const replaceAllDisabled = hasFindFormat
+    ? !hasReplaceFormat && replaceString === '' && state.inputtingFindString === ''
+    : queryPending || replaceables.length === 0
+
+  const matchesLabel = hasFindFormat
+    ? formatMatches
+      ? formatMatches.total > 0
+        ? t('dlgFrMatches', {
+            position: formatCursor >= 0 ? String(formatCursor + 1) : '–',
+            count: String(formatMatches.total),
+          })
+        : t('dlgFrNoMatch')
+      : ''
+    : state.matchesCount > 0
       ? t('dlgFrMatches', {
           position: state.matchesPosition > 0 ? String(state.matchesPosition) : '–',
           count: String(state.matchesCount),
@@ -358,6 +633,45 @@ export function FindReplacePanel({
             <option key={entry} value={entry} />
           ))}
         </datalist>
+
+        <div className="fr-format-row">
+          <span className={`fr-format-summary ${hasFindFormat ? 'active' : ''}`}>
+            Find Format: {describeFormatFilter(findFormat)}
+          </span>
+          <button
+            type="button"
+            className="fr-format-btn"
+            aria-expanded={showFindFormatEditor}
+            onClick={() => setShowFindFormatEditor((prev) => !prev)}
+          >
+            Format…
+          </button>
+          {hasFindFormat && (
+            <button
+              type="button"
+              className="fr-format-btn"
+              onClick={() => {
+                setFindFormat(EMPTY_FORMAT_FILTER)
+                setFormatMatches(null)
+                setFormatCursor(-1)
+              }}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        {showFindFormatEditor && (
+          <FormatFilterEditor
+            title="Find Format"
+            value={findFormat}
+            onChange={(next) => {
+              setFindFormat(next)
+              setFormatMatches(null)
+              setFormatCursor(-1)
+            }}
+          />
+        )}
+
         {replaceTab && (
           <>
             <label>
@@ -381,14 +695,48 @@ export function FindReplacePanel({
                 <option key={entry} value={entry} />
               ))}
             </datalist>
+
+            <div className="fr-format-row">
+              <span className={`fr-format-summary ${hasReplaceFormat ? 'active' : ''}`}>
+                Replace Format: {describeFormatFilter(replaceFormat)}
+              </span>
+              <button
+                type="button"
+                className="fr-format-btn"
+                aria-expanded={showReplaceFormatEditor}
+                onClick={() => setShowReplaceFormatEditor((prev) => !prev)}
+              >
+                Format…
+              </button>
+              {hasReplaceFormat && (
+                <button
+                  type="button"
+                  className="fr-format-btn"
+                  onClick={() => setReplaceFormat(EMPTY_FORMAT_FILTER)}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            {showReplaceFormatEditor && (
+              <FormatFilterEditor
+                title="Replace Format"
+                value={replaceFormat}
+                onChange={setReplaceFormat}
+              />
+            )}
           </>
         )}
+
         <div className="fr-options">
           <label>
             {t('dlgFrScope')}
             <select
               value={state.findScope}
-              onChange={(event) => service.changeFindScope(event.target.value as FindScope)}
+              onChange={(event) => {
+                setFormatMatches(null)
+                service.changeFindScope(event.target.value as FindScope)
+              }}
             >
               <option value={FindScope.SUBUNIT}>{t('dlgFrScopeSheet')}</option>
               <option value={FindScope.UNIT}>{t('dlgFrScopeWorkbook')}</option>
@@ -398,7 +746,10 @@ export function FindReplacePanel({
             {t('dlgFrOrder')}
             <select
               value={state.findDirection}
-              onChange={(event) => service.changeFindDirection(event.target.value as FindDirection)}
+              onChange={(event) => {
+                setFormatMatches(null)
+                service.changeFindDirection(event.target.value as FindDirection)
+              }}
             >
               <option value={FindDirection.ROW}>{t('dlgFrOrderRow')}</option>
               <option value={FindDirection.COLUMN}>{t('dlgFrOrderColumn')}</option>
@@ -408,7 +759,10 @@ export function FindReplacePanel({
             {t('dlgFrLookIn')}
             <select
               value={state.findBy}
-              onChange={(event) => service.changeFindBy(event.target.value as FindBy)}
+              onChange={(event) => {
+                setFormatMatches(null)
+                service.changeFindBy(event.target.value as FindBy)
+              }}
             >
               <option value={FindBy.VALUE}>{t('dlgFrLookInValue')}</option>
               <option value={FindBy.FORMULA}>{t('dlgFrLookInFormula')}</option>
@@ -420,7 +774,10 @@ export function FindReplacePanel({
             <input
               type="checkbox"
               checked={state.caseSensitive}
-              onChange={(event) => service.changeCaseSensitive(event.target.checked)}
+              onChange={(event) => {
+                setFormatMatches(null)
+                service.changeCaseSensitive(event.target.checked)
+              }}
             />
             {t('dlgFrMatchCase')}
           </label>
@@ -428,7 +785,10 @@ export function FindReplacePanel({
             <input
               type="checkbox"
               checked={state.matchesTheWholeCell}
-              onChange={(event) => service.changeMatchesTheWholeCell(event.target.checked)}
+              onChange={(event) => {
+                setFormatMatches(null)
+                service.changeMatchesTheWholeCell(event.target.checked)
+              }}
             />
             {t('dlgFrMatchCell')}
           </label>
@@ -469,7 +829,12 @@ export function FindReplacePanel({
         </button>
       </div>
       {showResults && results && (
-        <div className="fr-results">
+        <div
+          className="fr-results"
+          tabIndex={0}
+          aria-label="Find All results (press Ctrl+A to select all matching cells)"
+          onKeyDown={handleResultsKeyDown}
+        >
           <table>
             <thead>
               <tr>
@@ -482,7 +847,11 @@ export function FindReplacePanel({
               {results.rows.map((row) => (
                 <tr
                   key={`${row.sheetId}:${row.address}`}
-                  onClick={() => onJumpTo(row.sheetId, row.bounds)}
+                  className={allRowsSelected ? 'selected' : ''}
+                  onClick={() => {
+                    setAllRowsSelected(false)
+                    onJumpTo(row.sheetId, row.bounds)
+                  }}
                 >
                   <td>{row.sheetName}</td>
                   <td>{row.address}</td>

@@ -56,7 +56,7 @@ describe('Sheets modal dialogs', () => {
     await act(async () => void keydown(window, { key: 'Escape' }))
     expect(onClose).toHaveBeenCalledTimes(2)
 
-    const last = dialog.querySelector<HTMLButtonElement>('button.secondary')!
+    const last = [...dialog.querySelectorAll<HTMLButtonElement>('button.secondary')].at(-1)!
     last.focus()
     await act(async () => void keydown(last, { key: 'Tab' }))
     expect(document.activeElement).toBe(input)
@@ -109,7 +109,7 @@ describe('Sheets modal dialogs', () => {
     )
     const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!
     const input = dialog.querySelector('input')!
-    const cancel = dialog.querySelector<HTMLButtonElement>('button.secondary')!
+    const cancel = [...dialog.querySelectorAll<HTMLButtonElement>('button.secondary')].at(-1)!
     input.blur()
     expect(document.activeElement).toBe(document.body)
     await act(async () => void keydown(window, { key: 'Tab' }))

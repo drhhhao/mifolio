@@ -13,17 +13,22 @@ import { useEscOverlay } from '../esc-overlay'
 import { ColorPicker, type ThemeColorPick } from '@genoffice/ui'
 import { useI18n } from '../i18n/locale'
 import { armColorInput } from '../color-input'
+import { pickColorWithEyedropper } from '../eyedropper'
+import '../w2a-enhancements.css'
 
 export function ColorWell({
   value,
   label,
   onPick,
+  getStageCanvas,
 }: {
   /** current color (#rrggbb), painted on the trigger */
   readonly value: string
   readonly label: string
   /** `theme` is set when a cell of the document's theme grid was picked */
   readonly onPick: (hex: string, theme?: ThemeColorPick) => void
+  /** Optional stage canvas supplier for fallback pixel sampling when window.EyeDropper is unavailable */
+  readonly getStageCanvas?: () => HTMLCanvasElement | null
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -44,6 +49,13 @@ export function ColorWell({
       window.removeEventListener('keydown', onKey)
     }
   }, [open])
+
+  const handleEyedropper = async (): Promise<void> => {
+    setOpen(false)
+    const hex = await pickColorWithEyedropper(getStageCanvas ? { getStageCanvas } : undefined)
+    if (hex) onPick(hex)
+  }
+
   return (
     <span ref={wrapRef} className="fp-color-well-wrap">
       <button
@@ -69,26 +81,45 @@ export function ColorWell({
         </span>
       </button>
       {open && (
-        <ColorPicker
-          className="fp-color-pop"
-          value={value}
-          strings={{
-            themeColors: t('ribbonThemeColorsSection'),
-            standardColors: t('ribbonStandardColors'),
-            moreColors: t('ribbonMoreColors'),
-          }}
-          onPick={(hex, theme) => {
-            if (hex) onPick(hex, theme)
-            setOpen(false)
-          }}
-          moreInputProps={{
-            // re-fires change even when the confirmed color equals the shown one
-            onPointerDown: (e) => armColorInput(e.currentTarget),
-            // apply live without closing: unmounting the hidden input would
-            // tear down the still-open native color dialog
-            onChange: (e) => onPick(e.currentTarget.value),
-          }}
-        />
+        <div className="fp-color-pop fp-color-pop-shell">
+          <ColorPicker
+            className="fp-color-pop-inner"
+            value={value}
+            strings={{
+              themeColors: t('ribbonThemeColorsSection'),
+              standardColors: t('ribbonStandardColors'),
+              moreColors: t('ribbonMoreColors'),
+            }}
+            onPick={(hex, theme) => {
+              if (hex) onPick(hex, theme)
+              setOpen(false)
+            }}
+            moreInputProps={{
+              // re-fires change even when the confirmed color equals the shown one
+              onPointerDown: (e) => armColorInput(e.currentTarget),
+              // apply live without closing: unmounting the hidden input would
+              // tear down the still-open native color dialog
+              onChange: (e) => onPick(e.currentTarget.value),
+            }}
+          />
+          <button
+            type="button"
+            className="fp-eyedropper-btn"
+            aria-label="Eyedropper"
+            onClick={() => void handleEyedropper()}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="m19.5 4.5-3-3a2.12 2.12 0 0 0-3 0l-2.3 2.3-1.2-1.2-1.4 1.4 1.2 1.2-6.3 6.3a2 2 0 0 0-.5.9L2 18l5.6-1a2 2 0 0 0 .9-.5l6.3-6.3 1.2 1.2 1.4-1.4-1.2-1.2 2.3-2.3a2.12 2.12 0 0 0 0-3Z"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>Eyedropper</span>
+          </button>
+        </div>
       )}
     </span>
   )

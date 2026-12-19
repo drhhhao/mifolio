@@ -1,14 +1,23 @@
 /**
- * Paste options for foreign (non-ProseMirror) HTML payloads: web pages, Word,
- * mail clients. Plain Ctrl+V keeps the source formatting (Word's factory
- * default); this module adds the two other Word paste modes and the plumbing
- * the floating post-paste chip and the ribbon Paste button share:
+ * Paste options for rich HTML payloads (both foreign HTML from web pages, Word,
+ * mail clients, and same-app / internal rich pastes). Plain Ctrl+V keeps source
+ * formatting (Word's factory default); this module adds the two other Word paste
+ * modes, contextual table paste modes, and the plumbing shared by the floating
+ * post-paste chip, right-click menu, and ribbon Paste button:
  *
  *  - 'source'  keep source formatting (today's behavior, the default)
  *  - 'merge'   merge formatting: keep emphasis (bold/italic/underline/links)
  *              and block structure, but text formats like typing at the
  *              insertion point (caret docTextStyle + paragraph format)
  *  - 'text'    keep text only: route through the plain-text lane
+ *
+ * When pasting a table into an existing table cell, Word also offers contextual
+ * table paste modes:
+ *
+ *  - 'overwrite'   overwrite cells starting at the focused cell
+ *  - 'nest'        nest the pasted table inside the focused cell
+ *  - 'merge'       merge the pasted table's rows into the target table
+ *  - 'insertRows'  insert the pasted table's rows as new rows above the target row
  *
  * The mode of a paste is decided when the paste EVENT arrives — ProseMirror
  * parses the clipboard before handlePaste runs, so transformPasted cannot ask
@@ -21,14 +30,30 @@ import type {
   ResolvedPos,
   Schema,
 } from '@tiptap/pm/model'
-import { Fragment } from '@tiptap/pm/model'
-import type { EditorState, SelectionBookmark, Transaction } from '@tiptap/pm/state'
+import { DOMParser as PmDOMParser, Fragment } from '@tiptap/pm/model'
+import {
+  TextSelection,
+  type EditorState,
+  type SelectionBookmark,
+  type Transaction,
+} from '@tiptap/pm/state'
+import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables'
 import type { Step } from '@tiptap/pm/transform'
 import { PARA_FORMAT_ATTRS } from './caret-marks'
+import { pmTableToModel, type PmNode as JsonPmNode } from './convert'
 import { isForeignPasteHtml } from './paste-web-html'
 import { TRACK_IGNORE } from './revisions'
 
 export type PasteMode = 'source' | 'merge' | 'text'
+
+export type TablePasteMode = 'overwrite' | 'nest' | 'merge' | 'insertRows'
+
+export const TABLE_PASTE_MODES: readonly TablePasteMode[] = [
+  'overwrite',
+  'nest',
+  'merge',
+  'insertRows',
+]
 
 const MODE_KEY = 'aidocs.pasteFromOtherApps'
 
@@ -44,42 +69,60 @@ export function setDefaultPasteMode(mode: PasteMode): void {
 }
 
 // ── per-paste handshake ────────────────────────────────────────────────────
-// beginForeignPaste (DOM paste handler / ribbon button / chip re-apply) →
-// transformPasted consumes the mode → the handlePaste lanes read the consumed
+// beginForeignPaste (DOM paste handler / ribbon button / chip re-apply) ->
+// transformPasted consumes the mode -> the handlePaste lanes read the consumed
 // mode (they run after transformPasted and re-parse or re-route themselves).
 
 let pendingMode: PasteMode | null = null
+let pendingForeign = false
 let overrideMode: PasteMode | null = null
 let consumedMode: PasteMode | null = null
 let rerouteToText = false
 
-/** Chip re-applies force their mode for exactly the next foreign paste. */
+/** Chip re-applies force their mode for exactly the next paste. */
 export function forceNextPasteMode(mode: PasteMode): void {
   overrideMode = mode
 }
 
+/** True when the clipboard HTML represents a rich paste (foreign OR internal)
+ *  that should arm the post-paste options chip and mode handshake. */
+export function isRichPasteHtml(html: string): boolean {
+  return Boolean(html && html.trim())
+}
+
 /** Called with the clipboard HTML when a paste event arrives. Returns true
- *  (and arms the per-paste mode) only for foreign fragments — our own
- *  clipboard HTML keeps its exact semantics, drops never arm anything. */
+ *  (and arms the per-paste mode) for any non-empty HTML — both foreign
+ *  fragments and same-app / internal rich pastes so the Paste Options chip
+ *  appears on internal pastes too. Internal pastes default to 'source'
+ *  (preserving exact runs) unless an explicit override mode was forced. */
 export function beginForeignPaste(html: string): boolean {
   consumedMode = null
   rerouteToText = false
-  if (!html || !isForeignPasteHtml(html)) {
+  if (!isRichPasteHtml(html)) {
     pendingMode = null
+    pendingForeign = false
     overrideMode = null
     return false
   }
-  pendingMode = overrideMode ?? defaultPasteMode()
+  const foreign = isForeignPasteHtml(html)
+  pendingForeign = foreign
+  pendingMode = overrideMode ?? (foreign ? defaultPasteMode() : 'source')
   overrideMode = null
   return true
 }
 
-/** transformPasted: take the armed mode (once per paste). */
+/** transformPasted: take the armed mode (once per paste). For internal HTML
+ *  pasted in default 'source' mode, returns null so transformPasted leaves our
+ *  own ProseMirror runs untouched (without foreign font-slot filling), while
+ *  explicit 'merge' / 'text' modes still apply to internal pastes. */
 export function consumeForeignPaste(): PasteMode | null {
   const mode = pendingMode
+  const foreign = pendingForeign
   pendingMode = null
+  pendingForeign = false
   consumedMode = mode
   if (mode === 'text') rerouteToText = true
+  if (!foreign && mode === 'source') return null
   return mode
 }
 
@@ -200,9 +243,12 @@ export function stashPastePayload(payload: PastePayload | null): void {
   if (payload) {
     try {
       const body = new window.DOMParser().parseFromString(payload.html, 'text/html').body
-      if (!(body.textContent ?? '').trim()) payload = null
+      if (!(body.textContent ?? '').trim() && !body.querySelector('table')) payload = null
     } catch {
       payload = null
+    }
+    if (payload && pendingMode !== null && !pendingForeign) {
+      payload = { ...payload, mode: pendingMode }
     }
   }
   chipPayload = payload
@@ -212,6 +258,234 @@ export function takePastePayload(): PastePayload | null {
   const payload = chipPayload
   chipPayload = null
   return payload
+}
+
+// ── contextual table paste modes ───────────────────────────────────────────
+
+/** True when the HTML fragment contains a table with at least one row. */
+export function htmlContainsTable(html: string): boolean {
+  if (!html || !/<table\b/i.test(html)) return false
+  try {
+    const body = new window.DOMParser().parseFromString(html, 'text/html').body
+    return body.querySelector('table tr') !== null
+  } catch {
+    return false
+  }
+}
+
+/** True when the editor caret/selection is inside a table and the clipboard
+ *  HTML carries table markup, making Word's contextual table paste modes apply. */
+export function isTablePasteContext(state: EditorState, html: string): boolean {
+  return isInTable(state) && htmlContainsTable(html)
+}
+
+/** Parse the first table node out of a clipboard HTML fragment. */
+export function parseTableFromHtml(html: string, schema: Schema): PmNode | null {
+  if (!htmlContainsTable(html)) return null
+  try {
+    const doc = new window.DOMParser().parseFromString(html, 'text/html')
+    const tableEl = doc.body.querySelector('table')
+    if (!tableEl) return null
+    const wrapper = doc.createElement('div')
+    wrapper.appendChild(tableEl.cloneNode(true))
+    const parsed = PmDOMParser.fromSchema(schema).parse(wrapper)
+    let found: PmNode | null = null
+    parsed.descendants((node) => {
+      if (found) return false
+      if (node.type.spec.tableRole === 'table') {
+        found = node
+        return false
+      }
+      return true
+    })
+    return found
+  } catch {
+    return null
+  }
+}
+
+function makeBlankTableCell(schema: Schema, template?: PmNode): PmNode {
+  const cellType = schema.nodes.docTableCell
+  const paraType = schema.nodes.docParagraph
+  const attrs = template
+    ? {
+        ...template.attrs,
+        colspan: 1,
+        rowspan: 1,
+        colwidth: null,
+        gridGap: false,
+        cellRevision: null,
+      }
+    : {}
+  return cellType.create(attrs, paraType.create())
+}
+
+function rowGridWidth(row: PmNode): number {
+  let cols = 0
+  row.forEach((cell) => {
+    cols += Number(cell.attrs.colspan) || 1
+  })
+  return cols
+}
+
+function padTableRow(row: PmNode, targetCols: number, schema: Schema): PmNode {
+  const current = rowGridWidth(row)
+  if (current >= targetCols) return row
+  const cells: PmNode[] = []
+  row.forEach((cell) => cells.push(cell))
+  const template = cells[cells.length - 1]
+  for (let i = current; i < targetCols; i++) {
+    cells.push(makeBlankTableCell(schema, template))
+  }
+  return row.type.create(row.attrs, cells)
+}
+
+function cloneTableRows(table: PmNode): PmNode[] {
+  const rows: PmNode[] = []
+  table.forEach((row) => rows.push(row))
+  return rows
+}
+
+function normalizeColWidthsPct(
+  table: PmNode,
+  oldCols: number,
+  newCols: number,
+): Record<string, unknown> {
+  if (newCols === oldCols) return table.attrs
+  const existing = table.attrs.colWidthsPct as number[] | null
+  if (existing && existing.length === oldCols && newCols > oldCols) {
+    const avg = 100 / newCols
+    const expanded = [...existing, ...Array.from({ length: newCols - oldCols }, () => avg)]
+    const sum = expanded.reduce((acc, v) => acc + v, 0) || 1
+    return { ...table.attrs, colWidthsPct: expanded.map((v) => (v / sum) * 100) }
+  }
+  return {
+    ...table.attrs,
+    colWidthsPct: Array.from({ length: newCols }, () => 100 / newCols),
+  }
+}
+
+function blankRowLike(row: PmNode, cols: number, schema: Schema): PmNode {
+  const cells: PmNode[] = []
+  const template = row.firstChild ?? undefined
+  for (let c = 0; c < cols; c++) cells.push(makeBlankTableCell(schema, template))
+  return row.type.create(
+    { ...row.attrs, heightTwips: null, heightRule: null, rowRevision: null },
+    cells,
+  )
+}
+
+/**
+ * Apply one of Word's four contextual table paste modes when pasting a table
+ * into an existing table cell:
+ *
+ *  - 'overwrite'   writes pasted cell contents starting at (rect.top, rect.left),
+ *                  expanding the target table's rows/columns if needed.
+ *  - 'nest'        inserts the pasted table as a docNestedTable inside the
+ *                  focused cell.
+ *  - 'merge'       merges the pasted table's rows into the target table
+ *                  immediately after the selected row(s), normalizing column count.
+ *  - 'insertRows'  inserts the pasted table's rows as new rows above the
+ *                  selected row, normalizing column count.
+ *
+ * Returns a single undoable Transaction, or null when the state is not in a
+ * table or the pasted node is not a table.
+ */
+export function applyTablePasteMode(
+  state: EditorState,
+  pastedTable: PmNode,
+  mode: TablePasteMode,
+): Transaction | null {
+  if (!isInTable(state) || pastedTable.type.spec.tableRole !== 'table') return null
+  const schema = state.schema
+  const rect = selectedRect(state)
+  const targetTable = rect.table
+  const tablePos = rect.tableStart - 1
+  const targetMap = rect.map
+  const pastedMap = TableMap.get(pastedTable)
+  if (pastedMap.height === 0 || pastedMap.width === 0) return null
+
+  if (mode === 'nest') {
+    const nestedType = schema.nodes.docNestedTable
+    if (!nestedType) return null
+    const model = pmTableToModel(pastedTable.toJSON() as JsonPmNode)
+    const nestedNode = nestedType.create({ model })
+    const cellOffset = targetMap.map[rect.top * targetMap.width + rect.left]!
+    const cellPos = rect.tableStart + cellOffset
+    const cellNode = state.doc.nodeAt(cellPos)
+    if (!cellNode) return null
+    const insertPos = cellPos + cellNode.nodeSize - 1
+    const tr = state.tr.insert(insertPos, nestedNode)
+    return tr.scrollIntoView()
+  }
+
+  const targetRows = cloneTableRows(targetTable)
+  const pastedRows = cloneTableRows(pastedTable)
+
+  if (mode === 'merge' || mode === 'insertRows') {
+    const totalCols = Math.max(targetMap.width, pastedMap.width)
+    const normTarget = targetRows.map((row) => padTableRow(row, totalCols, schema))
+    const normPasted = pastedRows.map((row) => padTableRow(row, totalCols, schema))
+    const insertIndex = mode === 'insertRows' ? rect.top : rect.bottom
+    const mergedRows = [
+      ...normTarget.slice(0, insertIndex),
+      ...normPasted,
+      ...normTarget.slice(insertIndex),
+    ]
+    const attrs = normalizeColWidthsPct(targetTable, targetMap.width, totalCols)
+    const nextTable = targetTable.type.create(attrs, mergedRows)
+    const tr = state.tr.replaceWith(tablePos, tablePos + targetTable.nodeSize, nextTable)
+    const nextMap = TableMap.get(nextTable)
+    const focusCellPos =
+      tablePos + 1 + nextMap.map[Math.min(insertIndex, nextMap.height - 1) * nextMap.width]!
+    tr.setSelection(TextSelection.near(tr.doc.resolve(focusCellPos + 1)))
+    return tr.scrollIntoView()
+  }
+
+  // 'overwrite': write pasted cell contents starting at (rect.top, rect.left)
+  const neededRows = Math.max(targetRows.length, rect.top + pastedRows.length)
+  const neededCols = Math.max(targetMap.width, rect.left + pastedMap.width)
+  const expandedRows = targetRows.map((row) => padTableRow(row, neededCols, schema))
+  const templateRow = expandedRows[expandedRows.length - 1]!
+  while (expandedRows.length < neededRows) {
+    expandedRows.push(blankRowLike(templateRow, neededCols, schema))
+  }
+
+  const nextRows = expandedRows.map((row, rowIdx) => {
+    const pRowIdx = rowIdx - rect.top
+    if (pRowIdx < 0 || pRowIdx >= pastedRows.length) return row
+    const pastedRow = pastedRows[pRowIdx]!
+    const pastedCells: PmNode[] = []
+    pastedRow.forEach((cell) => pastedCells.push(cell))
+
+    const cells: PmNode[] = []
+    let colCursor = 0
+    row.forEach((cell) => {
+      const pColIdx = colCursor - rect.left
+      if (pColIdx >= 0 && pColIdx < pastedCells.length) {
+        const srcCell = pastedCells[pColIdx]!
+        cells.push(cell.type.create(cell.attrs, srcCell.content))
+      } else {
+        cells.push(cell)
+      }
+      colCursor += Number(cell.attrs.colspan) || 1
+    })
+    return row.type.create(row.attrs, cells)
+  })
+
+  const attrs = normalizeColWidthsPct(targetTable, targetMap.width, neededCols)
+  const nextTable = targetTable.type.create(attrs, nextRows)
+  const tr = state.tr.replaceWith(tablePos, tablePos + targetTable.nodeSize, nextTable)
+  const nextMap = TableMap.get(nextTable)
+  const focusCellPos =
+    tablePos +
+    1 +
+    nextMap.map[
+      Math.min(rect.top, nextMap.height - 1) * nextMap.width +
+        Math.min(rect.left, nextMap.width - 1)
+    ]!
+  tr.setSelection(TextSelection.near(tr.doc.resolve(focusCellPos + 1)))
+  return tr.scrollIntoView()
 }
 
 // ── chip re-apply ──────────────────────────────────────────────────────────

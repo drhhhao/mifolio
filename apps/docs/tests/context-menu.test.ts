@@ -275,9 +275,11 @@ const outline = (container: HTMLElement) =>
   [...container.querySelector('.ctx-menu')!.children].map((row) =>
     row.classList.contains('ctx-sep')
       ? '---'
-      : (row.matches('.ctx-item') ? row : row.querySelector(':scope > .ctx-item'))?.querySelector(
-          '.ctx-label',
-        )?.textContent,
+      : row.classList.contains('ctx-paste-row')
+        ? 'Paste Options'
+        : (row.matches('.ctx-item') ? row : row.querySelector(':scope > .ctx-item'))?.querySelector(
+            '.ctx-label',
+          )?.textContent,
   )
 
 describe('EditorContextMenu picture items', () => {
@@ -724,6 +726,7 @@ describe('EditorContextMenu — comment, note and tracked-change scenes', () => 
       'Cut',
       'Copy',
       'Paste',
+      'Paste Options',
       'Paste Special…',
       '---',
       'Reply To Comment',
@@ -903,10 +906,15 @@ describe('EditorContextMenu \u2014 table items run the shared table commands', (
       'Cut',
       'Copy',
       'Paste',
+      'Paste Options',
+      'Paste Special…',
       '---',
       'Reply To Comment',
       'Delete Comment',
       'Resolve Comment',
+      '---',
+      'Font…',
+      'Paragraph…',
       '---',
       'Insert',
       'Delete Cells…',
@@ -941,6 +949,11 @@ describe('EditorContextMenu \u2014 table items run the shared table commands', (
       'Cut',
       'Copy',
       'Paste',
+      'Paste Options',
+      'Paste Special…',
+      '---',
+      'Font…',
+      'Paragraph…',
       '---',
       'Insert',
       'Delete Rows',
@@ -1124,6 +1137,103 @@ describe('EditorContextMenu — submenu viewport fit', () => {
     } finally {
       HTMLElement.prototype.getBoundingClientRect = realRect
     }
+    editor.destroy()
+  })
+})
+
+describe('EditorContextMenu — Paste Options icon row & keyboard navigation', () => {
+  it('renders Word Paste Options icon buttons with tooltips and dispatches paste-as commands', () => {
+    const editor = createEditor()
+    const onCommand = vi.fn()
+    const onClose = vi.fn()
+    const { container, unmount } = render(
+      createElement(EditorContextMenu, menuProps(editor, { onCommand, onClose })),
+    )
+    const buttons = [...container.querySelectorAll<HTMLButtonElement>('.ctx-paste-btn')]
+    expect(buttons).toHaveLength(3)
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Keep Source Formatting',
+      'Merge Formatting',
+      'Keep Text Only',
+    ])
+    act(() => buttons[0]!.click())
+    expect(onCommand).toHaveBeenLastCalledWith('paste-as', 'source')
+    act(() => buttons[1]!.click())
+    expect(onCommand).toHaveBeenLastCalledWith('paste-as', 'merge')
+    act(() => buttons[2]!.click())
+    expect(onCommand).toHaveBeenLastCalledWith('paste-as', 'text')
+    expect(onClose).toHaveBeenCalledTimes(3)
+    unmount()
+    editor.destroy()
+  })
+
+  it('supports ArrowDown/ArrowUp skipping disabled items, ArrowRight/Left on paste row & submenus, Enter/Space, and Escape', () => {
+    const editor = createEditor()
+    insertTableAt(editor, 2, 2)
+    let firstCell = -1
+    editor.state.doc.descendants((node, pos) => {
+      if (firstCell < 0 && node.type.name === 'docTableCell') firstCell = pos
+    })
+    editor.commands.setTextSelection(firstCell + 2)
+    const onCommand = vi.fn()
+    const onClose = vi.fn()
+    const { container, unmount } = render(
+      createElement(EditorContextMenu, menuProps(editor, { onCommand, onClose })),
+    )
+
+    const sendKey = (key: string) =>
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      })
+    const active = () => container.querySelector<HTMLButtonElement>('[data-ctx-active="true"]')
+
+    // Cut and Copy are disabled (collapsed caret), so first ArrowDown lands on Paste
+    sendKey('ArrowDown')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Paste')
+
+    // Next ArrowDown lands on first Paste Options icon; ArrowRight moves across icons
+    sendKey('ArrowDown')
+    expect(active()?.getAttribute('aria-label')).toBe('Keep Source Formatting')
+    sendKey('ArrowRight')
+    expect(active()?.getAttribute('aria-label')).toBe('Merge Formatting')
+    sendKey('ArrowLeft')
+    expect(active()?.getAttribute('aria-label')).toBe('Keep Source Formatting')
+
+    // ArrowDown moves to Paste Special, then Font, Paragraph, Insert (submenu)
+    sendKey('ArrowDown')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Paste Special…')
+    sendKey('ArrowDown')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Font…')
+    sendKey('ArrowDown')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Paragraph…')
+    sendKey('ArrowDown')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Insert')
+
+    // ArrowRight opens the Insert submenu and focuses Insert Above
+    sendKey('ArrowRight')
+    expect(container.querySelector('.ctx-submenu')).not.toBeNull()
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Insert Above')
+
+    // ArrowDown inside submenu moves to Insert Below
+    sendKey('ArrowDown')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Insert Below')
+
+    // ArrowLeft closes the submenu and returns focus to Insert
+    sendKey('ArrowLeft')
+    expect(container.querySelector('.ctx-submenu')).toBeNull()
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Insert')
+
+    // ArrowUp moves back to Paragraph and Enter executes it
+    sendKey('ArrowUp')
+    expect(active()?.querySelector('.ctx-label')?.textContent).toBe('Paragraph…')
+    sendKey('Enter')
+    expect(onCommand).toHaveBeenLastCalledWith('paragraph-dialog')
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    // Escape closes the menu
+    sendKey('Escape')
+    expect(onClose).toHaveBeenCalledTimes(2)
+    unmount()
     editor.destroy()
   })
 })

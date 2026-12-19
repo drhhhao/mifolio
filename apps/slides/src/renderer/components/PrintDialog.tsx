@@ -14,9 +14,12 @@ import {
   defaultPrintOrientation,
   isHandoutLayout,
   printPageCount,
+  type PrintColorMode,
   type PrintLayout,
   type PrintOrientation,
+  type PrintSlidePage,
 } from '../../shared/print-html'
+import { renderSlidesToPdfPages } from '../export-pages'
 import { renderSlidesToPngBase64 } from '../export-render'
 import { outlineOf } from '../outline'
 import { notesMathOf } from '../notes-math'
@@ -29,6 +32,7 @@ import type {
   PrintDuplex,
   PrinterInfo,
   PrinterOption,
+  PrintSlidesOp,
 } from '../../shared/ipc'
 
 type RangeMode = 'all' | 'range' | 'selected' | 'show'
@@ -88,6 +92,7 @@ export function PrintDialog({
   const [pickedFrame, setFrame] = useState<boolean | null>(null)
   const [slideNumbers, setSlideNumbers] = useState(true)
   const [includeHidden, setIncludeHidden] = useState(false)
+  const [colorMode, setColorMode] = useState<PrintColorMode>('color')
   const [handoutLandscape, setHandoutLandscape] = useState(false)
   const [printing, setPrinting] = useState(false)
   // the printer section: '' = the OS default, a name = that queue, SYSTEM = the OS dialog
@@ -98,24 +103,17 @@ export function PrintDialog({
   const [printDuplex, setPrintDuplex] = useState<PrintDuplex>('simplex')
   const [driverOptions, setDriverOptions] = useState<PrinterOption[]>([])
   const [driverChoices, setDriverChoices] = useState<Record<string, string>>({})
-  // The slides as pictures, with the addresses the preview shows them by: made together, for
-  // one set of slides, and let go together when the next set replaces them or the dialog closes.
-  const [bitmaps, setBitmaps] = useState<{
+  // Vector SVG slide pages (with PNG fallback for unsupported effects) + embedded @font-face CSS.
+  const [renderedDeck, setRenderedDeck] = useState<{
     slides: RenderSlide[]
-    pngs: string[]
-    urls: string[]
+    pages: PrintSlidePage[]
+    fontCss: string
   } | null>(null)
-  const bitmapsRef = useRef(bitmaps)
-  bitmapsRef.current = bitmaps
-  useEffect(
-    () => () => {
-      for (const url of bitmapsRef.current?.urls ?? []) URL.revokeObjectURL(url)
-    },
-    [],
-  )
-  // pictures of other slides than the ones on hand are not shown or printed
-  const pngs = bitmaps?.slides === slides ? bitmaps.pngs : null
-  const urls = bitmaps?.slides === slides ? bitmaps.urls : null
+  const renderedDeckRef = useRef(renderedDeck)
+  renderedDeckRef.current = renderedDeck
+  // pages of other slides than the ones on hand are not shown or printed
+  const vectorPages = renderedDeck?.slides === slides ? renderedDeck.pages : null
+  const fontCss = renderedDeck?.slides === slides ? renderedDeck.fontCss : ''
   // Only the newest printer-options request may fill the dropdowns: a slow
   // answer for an earlier queue must not land after a later selection's.
   const driverOptionsRequest = useRef(0)
@@ -136,15 +134,13 @@ export function PrintDialog({
     }
   }, [])
 
-  // One offscreen render of the whole deck on open (print quality, 2x); the same
-  // bitmaps feed the preview (as blob URLs) and the print job (as base64).
+  // Render the deck as vector SVG pages (selectable text; PNG fallback only for unsupported effects)
   useEffect(() => {
     let alive = true
-    // the bitmaps stand while the slides are the ones they were made from; the texts are read again
-    const stale = bitmapsRef.current?.slides !== slides
+    const stale = renderedDeckRef.current?.slides !== slides
     void (async () => {
       try {
-        const rendered = stale ? await renderSlidesToPngBase64(slides, images) : null
+        const rendered = stale ? await renderSlidesToPdfPages(slides, images) : null
         const noteTexts = await Promise.all(slides.map((_s, i) => window.slidesApi.getNotes(i)))
         const noteEquations = await Promise.all(
           slides.map((_s, i) => window.slidesApi.getNotesEquations(i)),
@@ -167,15 +163,10 @@ export function PrintDialog({
         setNotes(noteTexts)
         setNotesMaths(noteEquations.map(notesMathOf))
         if (!rendered) return
-        for (const url of bitmapsRef.current?.urls ?? []) URL.revokeObjectURL(url)
-        setBitmaps({
+        setRenderedDeck({
           slides,
-          pngs: rendered,
-          urls: rendered.map((b64) =>
-            URL.createObjectURL(
-              new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }),
-            ),
-          ),
+          pages: rendered.pages,
+          fontCss: rendered.fontCss,
         })
       } catch (err) {
         if (alive) setStatus(t('appPrintFailed', { error: String(err) }))
@@ -271,10 +262,13 @@ export function PrintDialog({
   )
 
   const previewHtml = useMemo(() => {
-    if (!urls || selected.length === 0) return null
+    if (!vectorPages || selected.length === 0) return null
     const first = slides[selected[0]]
     return buildPrintDocumentHtml({
-      srcs: selected.map((i) => urls[i]!),
+      srcs: [],
+      pages: selected.map((i) => vectorPages[i]!),
+      fontCss,
+      colorMode,
       ratio: first.widthPx / first.heightPx,
       layout,
       notes: selected.map((i) => notes[i] ?? ''),
@@ -289,7 +283,9 @@ export function PrintDialog({
       preview: true,
     })
   }, [
-    urls,
+    vectorPages,
+    fontCss,
+    colorMode,
     selected,
     slides,
     layout,
@@ -324,10 +320,16 @@ export function PrintDialog({
   }, [applyZoom])
 
   const doPrint = async () => {
-    if (!pngs || selected.length === 0 || printing) return
+    if (!vectorPages || selected.length === 0 || printing) return
     setPrinting(true)
     try {
       const first = slides[selected[0]]
+      const selectedPages = selected.map((i) => vectorPages[i]!)
+      // Populate PNG fallback array for legacy main-process handlers while passing vector `pages` + `colorMode`
+      const fallbackPngs = await renderSlidesToPngBase64(
+        selected.map((i) => slides[i]!),
+        images,
+      )
       const job =
         printDevice === PRINT_SYSTEM_DIALOG
           ? undefined
@@ -343,8 +345,15 @@ export function PrintDialog({
                 )
                 .map((g) => ({ name: g.name, value: driverChoices[g.name]! })),
             }
-      const r = await window.slidesApi.printSlides({
-        pngsBase64: selected.map((i) => pngs[i]),
+      const printOp: PrintSlidesOp & {
+        pages?: PrintSlidePage[]
+        fontCss?: string
+        colorMode?: PrintColorMode
+      } = {
+        pngsBase64: fallbackPngs,
+        pages: selectedPages,
+        fontCss,
+        colorMode,
         widthPx: first.widthPx,
         heightPx: first.heightPx,
         layout,
@@ -362,7 +371,8 @@ export function PrintDialog({
         ...(numbered ? { numbers: selected.map((i) => i + 1) } : {}),
         ...(outline ? { outline } : {}),
         ...(job ? { job } : {}),
-      })
+      }
+      const r = await window.slidesApi.printSlides(printOp)
       if (r.ok) onClose()
       else if (r.error) setStatus(t('appPrintFailed', { error: r.error }))
       // ok=false without an error = canceled in the system dialog: keep the dialog open
@@ -525,6 +535,39 @@ export function PrintDialog({
               </label>
             </fieldset>
             <fieldset>
+              <legend>Color</legend>
+              <label className="print-radio">
+                <input
+                  type="radio"
+                  name="print-color-mode"
+                  value="color"
+                  checked={colorMode === 'color'}
+                  onChange={() => setColorMode('color')}
+                />
+                Color
+              </label>
+              <label className="print-radio">
+                <input
+                  type="radio"
+                  name="print-color-mode"
+                  value="grayscale"
+                  checked={colorMode === 'grayscale'}
+                  onChange={() => setColorMode('grayscale')}
+                />
+                Grayscale
+              </label>
+              <label className="print-radio">
+                <input
+                  type="radio"
+                  name="print-color-mode"
+                  value="pureBW"
+                  checked={colorMode === 'pureBW'}
+                  onChange={() => setColorMode('pureBW')}
+                />
+                Pure Black and White
+              </label>
+            </fieldset>
+            <fieldset>
               <label className="print-radio">
                 <input
                   type="checkbox"
@@ -677,7 +720,7 @@ export function PrintDialog({
               />
             ) : (
               <div className="print-preview-empty">
-                {pngs ? t('appPrintNoPages') : t('appPrintRendering')}
+                {vectorPages ? t('appPrintNoPages') : t('appPrintRendering')}
               </div>
             )}
           </div>
@@ -686,7 +729,7 @@ export function PrintDialog({
           <button onClick={onClose}>{t('appSettingsCancel')}</button>
           <button
             className="primary"
-            disabled={!pngs || selected.length === 0 || printing}
+            disabled={!vectorPages || selected.length === 0 || printing}
             onClick={() => void doPrint()}
           >
             {printing ? t('appPrintProgress') : t('appPrintTitle')}

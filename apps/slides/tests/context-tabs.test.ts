@@ -17,6 +17,7 @@ describe('slides contextual ribbon tabs', () => {
     expect(contextTabForElement('table')).toBe('tableDesign')
     expect(contextTabForElement('chart')).toBe('chartDesign')
     expect(contextTabForElement('model3d')).toBe('model3dFormat')
+    expect(contextTabForElement('media')).toBe('mediaPlayback')
   })
 
   it('keeps picture-format for mixed selections so outline stays available', () => {
@@ -84,6 +85,7 @@ describe('slides contextual ribbon tabs', () => {
     expect(autoContextTabForElement('table')).toBe('tableDesign')
     expect(autoContextTabForElement('chart')).toBe('chartDesign')
     expect(autoContextTabForElement('model3d')).toBe('model3dFormat')
+    expect(autoContextTabForElement('media')).toBe('mediaPlayback')
     expect(autoContextTabForElement('shape')).toBeNull()
     expect(autoContextTabForElement('textShape')).toBeNull()
     expect(autoContextTabForElement(null)).toBeNull()
@@ -96,7 +98,8 @@ describe('slides contextual ribbon tabs', () => {
   it('maps a node straight to the tab a double-click opens', () => {
     const node = (n: object) => n as unknown as RenderNode
     expect(contextualTabFor(node({ type: 'picture' }))).toBe('pictureFormat')
-    expect(contextualTabFor(node({ type: 'picture', media: 'video' }))).toBe('pictureFormat')
+    expect(contextualTabFor(node({ type: 'picture', media: 'video' }))).toBe('mediaPlayback')
+    expect(contextualTabFor(node({ type: 'picture', media: 'audio' }))).toBe('mediaPlayback')
     expect(contextualTabFor(node({ type: 'picture', model3d: { ax: 0, ay: 0, az: 0 } }))).toBe(
       'model3dFormat',
     )
@@ -107,8 +110,9 @@ describe('slides contextual ribbon tabs', () => {
     expect(contextualTabFor(node({ type: 'placeholder-chip' }))).toBeNull()
   })
 
-  it('offers Table Design and Table Layout for a table, one tab for anything else', () => {
+  it('offers Table Design and Table Layout for a table, Picture Format and Playback for media', () => {
     expect(contextTabsForElement('table')).toEqual(['tableDesign', 'tableLayout'])
+    expect(contextTabsForElement('media')).toEqual(['pictureFormat', 'mediaPlayback'])
     expect(contextTabsForElement('picture')).toEqual(['pictureFormat'])
     expect(contextTabsForElement('textShape')).toEqual(['shapeFormat'])
     expect(contextTabsForElement(null)).toEqual([])

@@ -3,11 +3,16 @@ import {
   audienceSync,
   gotoPosition,
   INITIAL_SHOW_KEYS,
+  INITIAL_SHOW_ZOOM,
   nextPointer,
+  panZoomState,
   pushVisited,
   reduceAudienceNav,
   reduceShowKey,
   toggleScreen,
+  toggleShowZoom,
+  zoomCssTransform,
+  zoomIntoPoint,
   type ShowKeyState,
 } from '../src/renderer/show-keys'
 
@@ -230,5 +235,61 @@ describe('what the audience window draws while the presenter changes decks', () 
     expect(audienceSync(linked, 3, own)).toBe(linked)
     expect(audienceSync(own, 3, linked)).toBe(linked)
     expect(audienceSync(own, 0, linked)).toBe(own)
+  })
+})
+
+describe('overview grid (G) and Zoom Into Slide (+ / Cmd+=)', () => {
+  it('maps G / g to toggleGrid and clears pending digits', () => {
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, 'g')?.action).toEqual({ type: 'toggleGrid' })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, 'G')?.action).toEqual({ type: 'toggleGrid' })
+    const afterDigits = reduceShowKey({ screen: 'none', digits: '12' }, 'g')
+    expect(afterDigits?.action).toEqual({ type: 'toggleGrid' })
+    expect(afterDigits?.state.digits).toBe('')
+  })
+
+  it('maps + and Cmd/Ctrl + =/+ to toggleZoom without breaking plain = pointer toggle', () => {
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, '+')?.action).toEqual({ type: 'toggleZoom' })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, '=', { metaKey: true }, true)?.action).toEqual({
+      type: 'toggleZoom',
+    })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, '+', { metaKey: true }, true)?.action).toEqual({
+      type: 'toggleZoom',
+    })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, '=', { ctrlKey: true }, false)?.action).toEqual({
+      type: 'toggleZoom',
+    })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, '=')?.action).toEqual({
+      type: 'pointer',
+      mode: 'toggle',
+    })
+  })
+
+  it('arms zoom, zooms 2x into clicked region, pans smoothly, and resets to 1x', () => {
+    const armed = toggleShowZoom(INITIAL_SHOW_ZOOM)
+    expect(armed).toEqual({ active: true, scale: 1, originX: 0.5, originY: 0.5 })
+
+    const zoomed = zoomIntoPoint(0.25, 0.75, 2)
+    expect(zoomed).toEqual({ active: true, scale: 2, originX: 0.25, originY: 0.75 })
+    expect(zoomCssTransform(zoomed)).toEqual({
+      transform: 'scale(2)',
+      transformOrigin: '25% 75%',
+    })
+
+    const panned = panZoomState(zoomed, 0.1, -0.2)
+    expect(panned.originX).toBeCloseTo(0.15, 5)
+    expect(panned.originY).toBeCloseTo(0.95, 5)
+
+    // Clamps pan within [0, 1]
+    const clamped = panZoomState(panned, 5, -5)
+    expect(clamped.originX).toBe(0)
+    expect(clamped.originY).toBe(1)
+
+    // Toggling while zoomed resets to 1x
+    const reset = toggleShowZoom(clamped)
+    expect(reset).toEqual(INITIAL_SHOW_ZOOM)
+    expect(zoomCssTransform(reset)).toEqual({
+      transform: 'scale(1)',
+      transformOrigin: '50% 50%',
+    })
   })
 })

@@ -17,6 +17,17 @@ export interface HeaderFooterParts {
   readonly right?: string | undefined
 }
 
+export type PageOrder = 'downThenOver' | 'overThenDown'
+
+export interface CustomPageMargins {
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly bottom: number
+  readonly header: number
+  readonly footer: number
+}
+
 export interface SheetPageSetupState {
   readonly sheetName: string
   readonly orientation?: 'portrait' | 'landscape' | undefined
@@ -25,9 +36,15 @@ export interface SheetPageSetupState {
   readonly fitToWidth?: number | undefined
   readonly fitToHeight?: number | undefined
   readonly fitToPage?: boolean | undefined
-  readonly margins?: 'normal' | 'wide' | 'narrow' | undefined
+  readonly pageOrder?: PageOrder | undefined
+  readonly margins?: 'normal' | 'wide' | 'narrow' | CustomPageMargins | undefined
+  readonly customMargins?: CustomPageMargins | undefined
   readonly printGridlines?: boolean | undefined
   readonly printHeadings?: boolean | undefined
+  readonly centerHorizontally?: boolean | undefined
+  readonly centerVertically?: boolean | undefined
+  readonly blackAndWhite?: boolean | undefined
+  readonly draft?: boolean | undefined
   readonly showGridlines?: boolean | undefined
   /// Normal-view zoom percent (10-400); 100 drops the attributes.
   readonly zoomScale?: number | undefined
@@ -37,6 +54,7 @@ export interface SheetPageSetupState {
   readonly rightToLeft?: boolean | undefined
   readonly printArea?: string | null | undefined
   readonly printTitles?: string | null | undefined
+  readonly printTitleColumns?: string | null | undefined
   readonly frozenRows?: number | undefined
   readonly frozenColumns?: number | undefined
   /// Printed header/footer; null clears that half, undefined keeps it.
@@ -46,6 +64,26 @@ export interface SheetPageSetupState {
   /// Presence replaces the sheet's break set; [] clears all manual breaks.
   readonly rowBreaks?: readonly number[] | undefined
   readonly colBreaks?: readonly number[] | undefined
+}
+
+export interface ParsedPageSetupState {
+  readonly orientation?: 'portrait' | 'landscape' | undefined
+  readonly paperSize?: number | undefined
+  readonly scale?: number | undefined
+  readonly fitToWidth?: number | undefined
+  readonly fitToHeight?: number | undefined
+  readonly fitToPage?: boolean | undefined
+  readonly pageOrder: PageOrder
+  readonly customMargins?: CustomPageMargins | undefined
+  readonly printGridlines: boolean
+  readonly printHeadings: boolean
+  readonly centerHorizontally: boolean
+  readonly centerVertically: boolean
+  readonly blackAndWhite: boolean
+  readonly draft: boolean
+  readonly printArea?: string | undefined
+  readonly printTitles?: string | undefined
+  readonly printTitleColumns?: string | undefined
 }
 
 /// Inches, using the standard margin presets.
@@ -386,6 +424,12 @@ export function applyPageSetupState(worksheetXml: string, state: SheetPageSetupS
   if (state.printHeadings !== undefined) {
     printOptions.headings = state.printHeadings ? '1' : null
   }
+  if (state.centerHorizontally !== undefined) {
+    printOptions.horizontalCentered = state.centerHorizontally ? '1' : null
+  }
+  if (state.centerVertically !== undefined) {
+    printOptions.verticalCentered = state.centerVertically ? '1' : null
+  }
   if (Object.keys(printOptions).length > 0) {
     xml = mergeElementAttrs(
       xml,
@@ -395,18 +439,27 @@ export function applyPageSetupState(worksheetXml: string, state: SheetPageSetupS
     )
   }
 
-  if (state.margins !== undefined) {
-    const preset = MARGIN_PRESETS[state.margins]
+  const resolvedMargins: CustomPageMargins | undefined =
+    state.customMargins !== undefined
+      ? state.customMargins
+      : state.margins === undefined
+        ? undefined
+        : typeof state.margins === 'string'
+          ? MARGIN_PRESETS[state.margins]
+          : state.margins
+
+  if (resolvedMargins !== undefined) {
+    const validated = validateMargins(resolvedMargins)
     xml = mergeElementAttrs(
       xml,
       'pageMargins',
       {
-        left: String(preset.left),
-        right: String(preset.right),
-        top: String(preset.top),
-        bottom: String(preset.bottom),
-        header: String(preset.header),
-        footer: String(preset.footer),
+        left: formatMarginNumber(validated.left),
+        right: formatMarginNumber(validated.right),
+        top: formatMarginNumber(validated.top),
+        bottom: formatMarginNumber(validated.bottom),
+        header: formatMarginNumber(validated.header),
+        footer: formatMarginNumber(validated.footer),
       },
       /<pageSetup\b|<headerFooter\b|<rowBreaks\b|<colBreaks\b|<drawing\b|<legacyDrawing\b|<picture\b|<oleObjects\b|<tableParts\b|<extLst\b/,
     )
@@ -423,6 +476,15 @@ export function applyPageSetupState(worksheetXml: string, state: SheetPageSetupS
   }
   if (state.fitToHeight !== undefined) {
     pageSetup.fitToHeight = state.fitToHeight === 1 ? null : String(state.fitToHeight)
+  }
+  if (state.pageOrder !== undefined) {
+    pageSetup.pageOrder = state.pageOrder === 'downThenOver' ? null : state.pageOrder
+  }
+  if (state.blackAndWhite !== undefined) {
+    pageSetup.blackAndWhite = state.blackAndWhite ? '1' : null
+  }
+  if (state.draft !== undefined) {
+    pageSetup.draft = state.draft ? '1' : null
   }
   if (Object.keys(pageSetup).length > 0) {
     xml = mergeElementAttrs(xml, 'pageSetup', pageSetup, AFTER_PAGE_SETUP)
@@ -451,13 +513,14 @@ export function applyPrintAreas(
     sheetName: string
     printArea?: string | null | undefined
     printTitles?: string | null | undefined
+    printTitleColumns?: string | null | undefined
   }[],
 ): string {
   let xml = workbookXml
   // Parse elements instead of pattern-matching serialized XML: attribute
   // order and entity encoding vary by producer.
   const sheetOrder = parseSheetElements(xml).map((element) => element.name)
-  for (const { sheetName, printArea, printTitles } of areas) {
+  for (const { sheetName, printArea, printTitles, printTitleColumns } of areas) {
     const sheetIndex = sheetOrder.indexOf(sheetName)
     if (sheetIndex === -1) {
       throw new PageSetupError(`Sheet "${sheetName}" was not found in the workbook.`)
@@ -471,17 +534,142 @@ export function applyPrintAreas(
         printArea === null ? null : `${quoted}!${toAbsoluteRange(printArea)}`,
       )
     }
-    if (printTitles !== undefined) {
+    if (printTitles !== undefined || printTitleColumns !== undefined) {
       xml = setSheetScopedName(
         xml,
         '_xlnm.Print_Titles',
         sheetIndex,
-        printTitles === null ? null : titleReference(xml, quoted, sheetIndex, printTitles),
+        mergeTitleReferences(xml, quoted, sheetIndex, printTitles, printTitleColumns),
       )
     }
   }
   // An emptied definedNames section is dropped entirely rather than written empty.
   return xml.replace(/<definedNames>\s*<\/definedNames>|<definedNames\s*\/>/, '')
+}
+
+function validateMargins(margins: CustomPageMargins): CustomPageMargins {
+  const keys = ['left', 'right', 'top', 'bottom', 'header', 'footer'] as const
+  for (const key of keys) {
+    const value = margins[key]
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 10) {
+      throw new PageSetupError(`Invalid page margin "${key}": ${String(value)}.`)
+    }
+  }
+  return margins
+}
+
+function formatMarginNumber(value: number): string {
+  return String(Math.round(value * 10_000) / 10_000)
+}
+
+function readXmlAttr(element: string, name: string): string | undefined {
+  const match = new RegExp(`\\b${name}="([^"]*)"`).exec(element)
+  return match?.[1]
+}
+
+function readXmlBool(element: string | undefined, name: string): boolean {
+  if (!element) return false
+  const value = readXmlAttr(element, name)
+  return value === '1' || value === 'true'
+}
+
+function readXmlNumber(element: string | undefined, name: string): number | undefined {
+  if (!element) return undefined
+  const raw = readXmlAttr(element, name)
+  if (raw === undefined) return undefined
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : undefined
+}
+
+/// Reads worksheet print setup (`<printOptions>`, `<pageMargins>`, `<pageSetup>`,
+/// `<pageSetUpPr>`) and optional workbook-level `_xlnm.Print_Area` / `_xlnm.Print_Titles`.
+export function readPageSetupState(
+  worksheetXml: string,
+  workbookXml?: string,
+  sheetName?: string,
+): ParsedPageSetupState {
+  const pageSetupEl = /<pageSetup\b[^>]*\/?>/.exec(worksheetXml)?.[0]
+  const pageSetUpPrEl = /<pageSetUpPr\b[^>]*\/?>/.exec(worksheetXml)?.[0]
+  const pageMarginsEl = /<pageMargins\b[^>]*\/?>/.exec(worksheetXml)?.[0]
+  const printOptionsEl = /<printOptions\b[^>]*\/?>/.exec(worksheetXml)?.[0]
+
+  const rawOrientation = pageSetupEl ? readXmlAttr(pageSetupEl, 'orientation') : undefined
+  const orientation =
+    rawOrientation === 'portrait' || rawOrientation === 'landscape' ? rawOrientation : undefined
+  const rawPageOrder = pageSetupEl ? readXmlAttr(pageSetupEl, 'pageOrder') : undefined
+  const pageOrder: PageOrder = rawPageOrder === 'overThenDown' ? 'overThenDown' : 'downThenOver'
+
+  let customMargins: CustomPageMargins | undefined
+  if (pageMarginsEl) {
+    const left = readXmlNumber(pageMarginsEl, 'left')
+    const right = readXmlNumber(pageMarginsEl, 'right')
+    const top = readXmlNumber(pageMarginsEl, 'top')
+    const bottom = readXmlNumber(pageMarginsEl, 'bottom')
+    const header = readXmlNumber(pageMarginsEl, 'header')
+    const footer = readXmlNumber(pageMarginsEl, 'footer')
+    if (left !== undefined && right !== undefined && top !== undefined && bottom !== undefined) {
+      customMargins = {
+        left,
+        right,
+        top,
+        bottom,
+        header: header ?? 0.3,
+        footer: footer ?? 0.3,
+      }
+    }
+  }
+
+  let printArea: string | undefined
+  let printTitles: string | undefined
+  let printTitleColumns: string | undefined
+  if (workbookXml !== undefined && sheetName !== undefined) {
+    const sheetOrder = parseSheetElements(workbookXml).map((element) => element.name)
+    const sheetIndex = sheetOrder.indexOf(sheetName)
+    if (sheetIndex !== -1) {
+      const areaPattern = new RegExp(
+        `<definedName[^>]*name="_xlnm\\.Print_Area"[^>]*localSheetId="${sheetIndex}"[^>]*>([\\s\\S]*?)</definedName>` +
+          `|<definedName[^>]*localSheetId="${sheetIndex}"[^>]*name="_xlnm\\.Print_Area"[^>]*>([\\s\\S]*?)</definedName>`,
+      )
+      const areaMatch = areaPattern.exec(workbookXml)
+      if (areaMatch) {
+        const rawArea = unescapeXml(areaMatch[1] ?? areaMatch[2] ?? '')
+        const ref = rawArea
+          .slice(rawArea.lastIndexOf('!') + 1)
+          .replace(/\$/g, '')
+          .trim()
+        if (ref !== '') printArea = ref
+      }
+      const existing = existingTitleSpans(workbookXml, sheetIndex)
+      if (existing.rows !== undefined) printTitles = existing.rows.replace(/\$/g, '')
+      if (existing.cols !== undefined) printTitleColumns = existing.cols.replace(/\$/g, '')
+    }
+  }
+
+  const paperSize = readXmlNumber(pageSetupEl, 'paperSize')
+  const scale = readXmlNumber(pageSetupEl, 'scale')
+  const fitToWidth = readXmlNumber(pageSetupEl, 'fitToWidth')
+  const fitToHeight = readXmlNumber(pageSetupEl, 'fitToHeight')
+  const fitToPage = pageSetUpPrEl ? readXmlBool(pageSetUpPrEl, 'fitToPage') : undefined
+
+  return {
+    ...(orientation !== undefined ? { orientation } : {}),
+    ...(paperSize !== undefined ? { paperSize } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(fitToWidth !== undefined ? { fitToWidth } : {}),
+    ...(fitToHeight !== undefined ? { fitToHeight } : {}),
+    ...(fitToPage !== undefined ? { fitToPage } : {}),
+    pageOrder,
+    ...(customMargins !== undefined ? { customMargins } : {}),
+    printGridlines: readXmlBool(printOptionsEl, 'gridLines'),
+    printHeadings: readXmlBool(printOptionsEl, 'headings'),
+    centerHorizontally: readXmlBool(printOptionsEl, 'horizontalCentered'),
+    centerVertically: readXmlBool(printOptionsEl, 'verticalCentered'),
+    blackAndWhite: readXmlBool(pageSetupEl, 'blackAndWhite'),
+    draft: readXmlBool(pageSetupEl, 'draft'),
+    ...(printArea !== undefined ? { printArea } : {}),
+    ...(printTitles !== undefined ? { printTitles } : {}),
+    ...(printTitleColumns !== undefined ? { printTitleColumns } : {}),
+  }
 }
 
 function setSheetScopedName(
@@ -526,23 +714,42 @@ function setSheetScopedName(
   return `${xml.slice(0, at)}<definedNames>${element}</definedNames>${xml.slice(at)}`
 }
 
-/// "1:3" → "$1:$3" (title rows), "A:B" → "$A:$B" (title columns), or both
-/// comma-separated. Setting one axis keeps the other axis already stored.
-function titleReference(
+/// Combines row and/or column print title updates with any existing spans on
+/// `_xlnm.Print_Titles`. Passing null clears that axis; omitting (undefined)
+/// keeps the existing span for that axis.
+function mergeTitleReferences(
   workbookXml: string,
   quoted: string,
   sheetIndex: number,
-  titles: string,
-): string {
-  const incoming = parseTitleSpans(titles)
+  printTitles: string | null | undefined,
+  printTitleColumns: string | null | undefined,
+): string | null {
   const kept = existingTitleSpans(workbookXml, sheetIndex)
-  const rows = incoming.rows ?? kept.rows
-  const cols = incoming.cols ?? kept.cols
+  let rows: string | undefined = kept.rows
+  let cols: string | undefined = kept.cols
+
+  if (printTitles === null) {
+    rows = undefined
+  } else if (printTitles !== undefined) {
+    const parsed = parseTitleSpans(printTitles)
+    if (parsed.rows !== undefined) rows = parsed.rows
+    if (parsed.cols !== undefined) cols = parsed.cols
+  }
+
+  if (printTitleColumns === null) {
+    cols = undefined
+  } else if (printTitleColumns !== undefined) {
+    const parsed = parseTitleSpans(printTitleColumns)
+    if (parsed.cols === undefined || parsed.rows !== undefined) {
+      throw new PageSetupError(`Invalid print title columns "${printTitleColumns}".`)
+    }
+    cols = parsed.cols
+  }
+
   const spans: string[] = []
   if (cols !== undefined) spans.push(`${quoted}!${cols}`)
   if (rows !== undefined) spans.push(`${quoted}!${rows}`)
-  if (spans.length === 0) throw new PageSetupError(`Invalid print titles "${titles}".`)
-  return spans.join(',')
+  return spans.length === 0 ? null : spans.join(',')
 }
 
 function parseTitleSpans(titles: string): { rows?: string; cols?: string } {

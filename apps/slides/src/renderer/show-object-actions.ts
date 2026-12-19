@@ -40,7 +40,7 @@ export function useSlideActions(slideCount: number): MutableRefObject<SlideActio
       if (cancelled) return
       ref.current = lists.map((list) => {
         const map: SlideActionMap = new Map()
-        for (const { sourceId, click, hover } of list) {
+        for (const { sourceId, click, hover } of list ?? []) {
           const kept = { ...(runs(click) ? { click } : {}), ...(runs(hover) ? { hover } : {}) }
           if (kept.click || kept.hover) map.set(sourceId, kept)
         }

@@ -1,10 +1,20 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Editor } from '@tiptap/core'
+import { TableMap } from '@tiptap/pm/tables'
 import type { SectionSettings, TabStop } from '@genoffice/docx-engine'
 import { t, type StringKey } from '../i18n/locale'
 import { useMeasurement } from '../use-measurement'
 import type { MeasurementUnit } from '../units'
+import {
+  computeDraggedColumnWidths,
+  paintPreview,
+  restorePreview,
+  startPreview,
+  subscribeColumnDragMeasurement,
+  type ColumnDragMode,
+} from '../editor/table-column-drag'
+import { setTableGridAtCell, tableGridAtCell } from '../editor/table-sizing'
 
 const twipsToPx = (twips: number) => (twips / 1440) * 96
 
@@ -18,6 +28,116 @@ export const RULER_SNAP_TWIPS = 60
 export const INDENT_SNAP_TWIPS = 90
 /** Word refuses a margin drag that leaves less than half an inch of body. */
 export const MIN_BODY_TWIPS = 720
+/** Vertical pixels below the ruler strip at which dragging a tab stop deletes it. */
+export const TAB_DRAG_DELETE_OFFSET_PX = 12
+
+/** True when a tab stop drop position deletes the stop (either dragged vertically
+ *  downward off the ruler strip or horizontally into the margin zones). */
+export function isTabDropDelete(
+  clientX: number,
+  clientY: number,
+  rect: Pick<DOMRect, 'left' | 'bottom' | 'width'>,
+  dims: Pick<RulerDims, 'pageWidth' | 'marginLeft' | 'marginRight'>,
+): boolean {
+  if (clientY > rect.bottom + TAB_DRAG_DELETE_OFFSET_PX) return true
+  if (!(rect.width > 0) || !(dims.pageWidth > 0)) return false
+  const posTwips = ((clientX - rect.left) / rect.width) * dims.pageWidth
+  return posTwips < dims.marginLeft || posTwips > dims.pageWidth - dims.marginRight
+}
+
+/** One numeric measurement segment rendered on the ruler while Alt is held. */
+export interface RulerAltSegment {
+  leftTwips: number
+  widthTwips: number
+  label: string
+}
+
+/** Build ordered non-empty distance segments between sorted ruler breakpoints. */
+export function buildRulerAltSegments(
+  boundariesTwips: readonly number[],
+  format: (twips: number) => string,
+): RulerAltSegment[] {
+  const sorted = [...boundariesTwips].filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
+  const segments: RulerAltSegment[] = []
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const start = sorted[i]!
+    const end = sorted[i + 1]!
+    const width = end - start
+    if (width <= 1) continue
+    segments.push({ leftTwips: start, widthTwips: width, label: format(Math.round(width)) })
+  }
+  return segments
+}
+
+/** Compute page-relative twips positions of every column's right boundary. */
+export function tableColumnBoundariesTwips(
+  tableLeftTwips: number,
+  widthsPx: readonly number[],
+): number[] {
+  const boundaries: number[] = []
+  let cursor = tableLeftTwips
+  for (const w of widthsPx) {
+    cursor += w * 15
+    boundaries.push(Math.round(cursor))
+  }
+  return boundaries
+}
+
+export interface TableRulerInfo {
+  tablePos: number
+  cellPos: number
+  tableLeftTwips: number
+  widthsPx: number[]
+  maxWidthPx: number
+  boundariesTwips: number[]
+}
+
+function tableRulerInfo(editor: Editor | null, dims: RulerDims): TableRulerInfo | null {
+  const $from = editor?.state?.selection?.$from
+  if (!editor || !$from || !editor.view) return null
+  let tableDepth = -1
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.name === 'docTable') {
+      tableDepth = d
+      break
+    }
+  }
+  if (tableDepth < 0) return null
+  const tablePos = $from.before(tableDepth)
+  const tableNode = $from.node(tableDepth)
+  if (!tableNode || typeof tableNode.childCount !== 'number' || tableNode.childCount === 0) {
+    return null
+  }
+  const tableStart = tablePos + 1
+  const map = TableMap.get(tableNode)
+  if (map.width <= 0) return null
+  const cellPos = tableStart + map.map[0]!
+  const bodyPx = Math.max(40, (dims.pageWidth - dims.marginLeft - dims.marginRight) / 15)
+  const grid = tableGridAtCell(editor.state, cellPos, bodyPx)
+  if (!grid || grid.widths.length === 0) return null
+  let tableLeftTwips = dims.marginLeft
+  const dom = editor.view.nodeDOM(tablePos)
+  if (dom instanceof HTMLElement) {
+    const page = dom.closest('.doc-page')
+    if (page instanceof HTMLElement) {
+      const pageRect = page.getBoundingClientRect()
+      const tableRect = dom.getBoundingClientRect()
+      if (pageRect.width > 0) {
+        tableLeftTwips = Math.round(
+          ((tableRect.left - pageRect.left) / pageRect.width) * dims.pageWidth,
+        )
+      }
+    }
+  }
+  return {
+    tablePos,
+    cellPos,
+    tableLeftTwips,
+    widthsPx: grid.widths,
+    maxWidthPx: bodyPx,
+    boundariesTwips: tableColumnBoundariesTwips(tableLeftTwips, grid.widths),
+  }
+}
 
 export interface RulerDims {
   /** finite page width in twips actually laid out */
@@ -403,25 +523,47 @@ const INDENT_MARKER_KEYS: Record<IndentMarker, StringKey> = {
 }
 
 /** Horizontal ruler above the page: unit graduation from the text origin,
- *  gray margin zones, tab stops, indent and margin markers. */
+ *  gray margin zones, tab stops, indent, margin, and table column markers. */
 export function Ruler({
   section,
   editor,
   onTabStopsChange,
   onIndentsChange,
   onMarginsChange,
+  onEditTabs,
+  onOpenPageSetup,
 }: {
   section: SectionSettings
   editor: Editor | null
   onTabStopsChange: (stops: TabStop[] | null) => void
   onIndentsChange?: (attrs: IndentAttrs) => void
   onMarginsChange?: (margins: { left: number; right: number }) => void
+  /** Called when the user double-clicks a custom tab stop on the ruler. */
+  onEditTabs?: () => void
+  /** Called when the user double-clicks the gray margin area of the ruler. */
+  onOpenPageSetup?: () => void
 }) {
   const dims = rulerDims(section)
   const measure = useMeasurement()
   const width = twipsToPx(dims.pageWidth)
   const marginLeft = twipsToPx(dims.marginLeft)
   const marginRight = twipsToPx(dims.marginRight)
+  const [altSegments, setAltSegments] = useState<RulerAltSegment[] | null>(null)
+  const measureFormatRef = useRef(measure.format)
+  measureFormatRef.current = measure.format
+
+  // Mirror editor-canvas Alt+drag column border measurements onto the ruler
+  useEffect(() => {
+    return subscribeColumnDragMeasurement((m) => {
+      if (!m || !m.active) {
+        setAltSegments(null)
+        return
+      }
+      const leftTwips = dims.marginLeft
+      const boundaries = [leftTwips, ...tableColumnBoundariesTwips(leftTwips, m.widthsPx)]
+      setAltSegments(buildRulerAltSegments(boundaries, measureFormatRef.current))
+    })
+  }, [dims.marginLeft])
 
   // Default Word tab interval: 0.5in = 720 twips
   const DEFAULT_TAB_TWIPS = 720
@@ -476,16 +618,22 @@ export function Ruler({
   const body = editor
     ? bodyBounds(editor, dims)
     : { left: dims.marginLeft, right: dims.pageWidth - dims.marginRight, inCell: false }
+  const tableInfo = body.inCell ? tableRulerInfo(editor, dims) : null
   const markerPos = indentMarkerPositions(indents, body)
   const ticks = rulerTicks(dims.pageWidth, body.left, measure.unit)
 
   // Drag state
-  const dragRef = useRef<{ stopIndex: number; startX: number; origPos: number } | null>(null)
+  const dragRef = useRef<{
+    stopIndex: number
+    startX: number
+    startY: number
+    origPos: number
+  } | null>(null)
 
   // Click on ruler: add tab stop at position, skip margin zones.
   // The ruler is zoomed with the page, so pointer coordinates map through rect.width.
   const handleRulerClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    if (!(dims.pageWidth > 0)) return
+    if (e.detail >= 2 || !(dims.pageWidth > 0)) return
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const posTwips = rulerClientXToTwips(e.clientX, rect, dims.pageWidth)
     if (posTwips === null) return
@@ -498,7 +646,7 @@ export function Ruler({
     onTabStopsChange(withRel(newStops))
   }
 
-  // Drag tab stop to new position or drop outside to delete
+  // Drag tab stop to new position, or drop into margins / vertically off the ruler to delete
   const handleTabMouseDown = (e: ReactMouseEvent<HTMLSpanElement>, stopIndex: number) => {
     e.stopPropagation()
     e.preventDefault()
@@ -507,33 +655,66 @@ export function Ruler({
     if (!rect || !(rect.width > 0) || !(dims.pageWidth > 0)) return
     const twipsPerPx = dims.pageWidth / rect.width
     const origPos = stops[stopIndex].pos
-    dragRef.current = { stopIndex, startX: e.clientX, origPos }
+    dragRef.current = { stopIndex, startX: e.clientX, startY: e.clientY, origPos }
     const guide = dragGuide(rect)
     guide.moveTo(rect.left + origPos / twipsPerPx)
+    let lastClientX = e.clientX
+    let lastClientY = e.clientY
+
+    const updateTabAlt = (posTwips: number, showAlt: boolean) => {
+      if (!showAlt) {
+        setAltSegments(null)
+        return
+      }
+      const clamped = Math.min(Math.max(posTwips, body.left), body.right)
+      setAltSegments(buildRulerAltSegments([body.left, clamped, body.right], measure.format))
+    }
+
+    if (e.altKey) updateTabAlt(origPos, true)
 
     const onMouseMove = (ev: MouseEvent) => {
       if (!dragRef.current) return
+      lastClientX = ev.clientX
+      lastClientY = ev.clientY
       const posTwips = (ev.clientX - rect.left) * twipsPerPx
       const snapped = snapTabTwips(posTwips, !ev.altKey)
+      const deleting = isTabDropDelete(ev.clientX, ev.clientY, rect, dims)
       guide.moveTo(rect.left + snapped / twipsPerPx)
       const marker = ruler?.querySelector(`[data-ruler-stop="${stopIndex}"]`) as HTMLElement | null
-      if (marker) marker.style.left = `${twipsToPx(snapped)}px`
+      if (marker) {
+        marker.style.left = `${twipsToPx(snapped)}px`
+        marker.style.opacity = deleting ? '0.25' : ''
+      }
+      updateTabAlt(snapped, ev.altKey && !deleting)
+    }
+
+    const onKeyToggle = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Alt' || !dragRef.current) return
+      const posTwips = (lastClientX - rect.left) * twipsPerPx
+      const snapped = snapTabTwips(posTwips, !ev.altKey)
+      const deleting = isTabDropDelete(lastClientX, lastClientY, rect, dims)
+      updateTabAlt(snapped, ev.altKey && !deleting)
     }
 
     const onMouseUp = (ev: MouseEvent) => {
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('keydown', onKeyToggle)
+      window.removeEventListener('keyup', onKeyToggle)
       guide.remove()
+      setAltSegments(null)
+      const marker = ruler?.querySelector(`[data-ruler-stop="${stopIndex}"]`) as HTMLElement | null
+      if (marker) marker.style.opacity = ''
       if (!dragRef.current) return
-      const { stopIndex: idx, startX } = dragRef.current
+      const { stopIndex: idx, startX, startY } = dragRef.current
       dragRef.current = null
-      if (ev.clientX === startX) return
-      const posTwips = (ev.clientX - rect.left) * twipsPerPx
-      // drop outside the content area: delete the stop
-      if (posTwips < dims.marginLeft || posTwips > dims.pageWidth - dims.marginRight) {
+      if (ev.clientX === startX && ev.clientY === startY) return
+      // drop outside the content area or vertically below the ruler strip: delete the stop
+      if (isTabDropDelete(ev.clientX, ev.clientY, rect, dims)) {
         const newStops = stops.filter((_, i) => i !== idx)
         onTabStopsChange(withRel(newStops))
       } else {
+        const posTwips = (ev.clientX - rect.left) * twipsPerPx
         const snapped = snapTabTwips(posTwips, !ev.altKey)
         const newStops = stops
           .map((s, i) => (i === idx ? { ...s, pos: snapped } : s))
@@ -544,16 +725,20 @@ export function Ruler({
 
     document.addEventListener('mousemove', onMouseMove)
     document.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('keydown', onKeyToggle)
+    window.addEventListener('keyup', onKeyToggle)
   }
 
   // Indent and margin markers: the ruler is zoomed with the page, so pointer
   // deltas map through its on-screen width. Live feedback is a guide line plus
-  // the marker itself; the document changes once, on release.
+  // the marker itself (and numeric segment readouts while Alt is held); the
+  // document changes once, on release.
   const startMarkerDrag = (
     e: ReactMouseEvent<HTMLElement>,
     origAbs: number,
     onMove: (abs: number) => void,
     onDrop: (abs: number) => void,
+    altBoundaries?: (abs: number) => number[],
   ) => {
     e.stopPropagation()
     e.preventDefault()
@@ -562,28 +747,51 @@ export function Ruler({
     if (!(rect.width > 0)) return
     const twipsPerPx = dims.pageWidth / rect.width
     const startX = e.clientX
+    let lastClientX = startX
     const guide = dragGuide(rect)
     // a plain click leaves an off-grid marker alone: only a moved pointer snaps
-    const absAt = (ev: MouseEvent) =>
-      ev.clientX === startX
+    const absAt = (clientX: number, altKey: boolean) =>
+      clientX === startX
         ? origAbs
-        : snapIndentTwips(origAbs + (ev.clientX - startX) * twipsPerPx, !ev.altKey)
+        : snapIndentTwips(origAbs + (clientX - startX) * twipsPerPx, !altKey)
+    const updateAlt = (abs: number, showAlt: boolean) => {
+      if (!showAlt || !altBoundaries) {
+        setAltSegments(null)
+        return
+      }
+      setAltSegments(buildRulerAltSegments(altBoundaries(abs), measure.format))
+    }
     const onMouseMove = (ev: MouseEvent) => {
-      const abs = absAt(ev)
+      lastClientX = ev.clientX
+      const abs = absAt(ev.clientX, ev.altKey)
       onMove(abs)
       guide.moveTo(rect.left + abs / twipsPerPx)
+      updateAlt(abs, ev.altKey)
+    }
+    const onKeyToggle = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Alt') return
+      const abs = absAt(lastClientX, ev.altKey)
+      onMove(abs)
+      guide.moveTo(rect.left + abs / twipsPerPx)
+      updateAlt(abs, ev.altKey)
     }
     const onMouseUp = (ev: MouseEvent) => {
       document.removeEventListener('mousemove', onMouseMove)
       document.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('keydown', onKeyToggle)
+      window.removeEventListener('keyup', onKeyToggle)
       guide.remove()
-      const abs = absAt(ev)
+      setAltSegments(null)
+      const abs = absAt(ev.clientX, ev.altKey)
       if (abs !== origAbs) onDrop(abs)
       else onMove(origAbs)
     }
     guide.moveTo(rect.left + origAbs / twipsPerPx)
+    if (e.altKey) updateAlt(origAbs, true)
     document.addEventListener('mousemove', onMouseMove)
     document.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('keydown', onKeyToggle)
+    window.addEventListener('keyup', onKeyToggle)
   }
 
   const markerRefs = useRef<Partial<Record<IndentMarker, HTMLElement | null>>>({})
@@ -603,6 +811,10 @@ export function Ruler({
       markerPos[marker],
       (abs) => placeMarkers(indentMarkerPositions(preview(abs), body)),
       (abs) => onIndentsChange(applyIndentDrag(marker, indents, abs, body, dims.pageWidth).attrs),
+      (abs) => {
+        const nextPos = indentMarkerPositions(preview(abs), body)
+        return [0, body.left, nextPos[marker], body.right, dims.pageWidth]
+      },
     )
   }
 
@@ -645,6 +857,12 @@ export function Ruler({
           right: side === 'right' ? m : dims.marginRight,
         })
       },
+      (abs) => {
+        const m = marginAt(abs)
+        const leftM = side === 'left' ? m : dims.marginLeft
+        const rightM = side === 'right' ? m : dims.marginRight
+        return [0, leftM, dims.pageWidth - rightM, dims.pageWidth]
+      },
     )
   }
 
@@ -659,6 +877,125 @@ export function Ruler({
       left: side === 'left' ? m : dims.marginLeft,
       right: side === 'right' ? m : dims.marginRight,
     })
+  }
+
+  // Draggable Move Table Column markers on the horizontal ruler
+  const tableColRefs = useRef<Array<HTMLElement | null>>([])
+  const handleTableColMouseDown = (e: ReactMouseEvent<HTMLElement>, col: number) => {
+    if (!editor || !tableInfo) return
+    e.stopPropagation()
+    e.preventDefault()
+    const ruler = e.currentTarget.closest('.ruler') as HTMLElement | null
+    const rect = ruler?.getBoundingClientRect()
+    if (!rect || !(rect.width > 0) || !(dims.pageWidth > 0)) return
+    const twipsPerPx = dims.pageWidth / rect.width
+    const startX = e.clientX
+    const startWidths = tableInfo.widthsPx
+    const startTotal = startWidths.reduce((sum, w) => sum + w, 0)
+    const maxTotal = Math.max(tableInfo.maxWidthPx, startTotal)
+    const tableDom = editor.view.nodeDOM(tableInfo.tablePos)
+    const preview =
+      tableDom instanceof HTMLTableElement ? startPreview(tableDom, startWidths.length) : null
+    const cssPerModel =
+      tableDom instanceof HTMLTableElement && tableDom.offsetWidth > 0
+        ? tableDom.offsetWidth / startTotal
+        : 1
+    const guide = dragGuide(rect)
+    const origBoundary = tableInfo.boundariesTwips[col]!
+    guide.moveTo(rect.left + origBoundary / twipsPerPx)
+    let lastClientX = startX
+
+    const modeOf = (ev: {
+      shiftKey: boolean
+      ctrlKey: boolean
+      metaKey: boolean
+    }): ColumnDragMode => (ev.shiftKey ? 'shift' : ev.ctrlKey || ev.metaKey ? 'ctrl' : 'normal')
+
+    const widthsAt = (
+      clientX: number,
+      ev: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean },
+    ): number[] => {
+      const deltaTwips = (clientX - startX) * twipsPerPx
+      const deltaPx = deltaTwips / 15
+      return computeDraggedColumnWidths(startWidths, col, deltaPx, maxTotal, modeOf(ev))
+    }
+
+    const paint = (widths: number[], showAlt: boolean) => {
+      const boundaries = tableColumnBoundariesTwips(tableInfo.tableLeftTwips, widths)
+      boundaries.forEach((b, i) => {
+        const el = tableColRefs.current[i]
+        if (el) el.style.left = `${clampPx(b)}px`
+      })
+      guide.moveTo(rect.left + (boundaries[col] ?? origBoundary) / twipsPerPx)
+      if (preview) {
+        const total = widths.reduce((sum, w) => sum + w, 0)
+        paintPreview(preview, widths, total * cssPerModel)
+      }
+      if (showAlt) {
+        setAltSegments(
+          buildRulerAltSegments([tableInfo.tableLeftTwips, ...boundaries], measure.format),
+        )
+      } else {
+        setAltSegments(null)
+      }
+    }
+
+    if (e.altKey) paint(startWidths, true)
+
+    const onMouseMove = (ev: MouseEvent) => {
+      lastClientX = ev.clientX
+      paint(widthsAt(ev.clientX, ev), ev.altKey)
+    }
+    const onKeyToggle = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        cleanup()
+        if (preview) restorePreview(preview)
+        paint(startWidths, false)
+        return
+      }
+      if (ev.key === 'Alt' || ev.key === 'Shift' || ev.key === 'Control') {
+        paint(widthsAt(lastClientX, ev), ev.altKey)
+      }
+    }
+    const cleanup = () => {
+      document.removeEventListener('mousemove', onMouseMove)
+      document.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('keydown', onKeyToggle)
+      window.removeEventListener('keyup', onKeyToggle)
+      guide.remove()
+      setAltSegments(null)
+    }
+    const onMouseUp = (ev: MouseEvent) => {
+      cleanup()
+      const next = widthsAt(ev.clientX, ev)
+      const changed = next.some((w, i) => Math.abs(w - startWidths[i]!) > 0.01)
+      if (
+        !changed ||
+        !setTableGridAtCell(tableInfo.cellPos, next)(editor.state, editor.view.dispatch)
+      ) {
+        if (preview) restorePreview(preview)
+      }
+    }
+    document.addEventListener('mousemove', onMouseMove)
+    document.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('keydown', onKeyToggle)
+    window.addEventListener('keyup', onKeyToggle)
+  }
+
+  const handleTableColKeyDown = (e: ReactKeyboardEvent<HTMLElement>, col: number) => {
+    if (!editor || !tableInfo || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+    e.preventDefault()
+    const stepPx = (e.shiftKey ? 720 : INDENT_SNAP_TWIPS) / 15
+    const deltaPx = (e.key === 'ArrowRight' ? 1 : -1) * stepPx
+    const startTotal = tableInfo.widthsPx.reduce((sum, w) => sum + w, 0)
+    const next = computeDraggedColumnWidths(
+      tableInfo.widthsPx,
+      col,
+      deltaPx,
+      Math.max(tableInfo.maxWidthPx, startTotal),
+      e.ctrlKey || e.metaKey ? 'ctrl' : 'normal',
+    )
+    setTableGridAtCell(tableInfo.cellPos, next)(editor.state, editor.view.dispatch)
   }
 
   // Default tab stop markers (light gray) when no custom stops mark a position
@@ -764,6 +1101,10 @@ export function Ruler({
           zoneRefs.current.left = el
         }}
         style={{ left: 0, width: marginLeft }}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          onOpenPageSetup?.()
+        }}
       />
       <div
         className="ruler-zone"
@@ -771,6 +1112,10 @@ export function Ruler({
           zoneRefs.current.right = el
         }}
         style={{ left: width - marginRight, width: marginRight }}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          onOpenPageSetup?.()
+        }}
       />
 
       {ticks.map((tk) =>
@@ -785,6 +1130,24 @@ export function Ruler({
             style={{ left: twipsToPx(tk.pos) }}
           />
         ),
+      )}
+
+      {/* Live Alt-drag numeric segment distance readouts */}
+      {altSegments && altSegments.length > 0 && (
+        <div className="ruler-alt-readout" data-testid="ruler-alt-readout" aria-live="polite">
+          {altSegments.map((seg, i) => (
+            <span
+              key={i}
+              className="ruler-alt-seg"
+              style={{
+                left: Math.max(0, twipsToPx(seg.leftTwips)),
+                width: Math.max(0, twipsToPx(seg.widthTwips)),
+              }}
+            >
+              {seg.label}
+            </span>
+          ))}
+        </div>
       )}
 
       {/* Default tab stop guides (light, no interaction) */}
@@ -817,11 +1180,43 @@ export function Ruler({
             onMouseDown={(e) => handleTabMouseDown(e, i)}
             onKeyDown={(e) => handleStopKeyDown(e, stopIds[i]!)}
             onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => {
+              e.stopPropagation()
+              onEditTabs?.()
+            }}
           >
             {TAB_TYPE_LABELS[stop.val]}
           </span>
         ),
       )}
+
+      {/* Word Move Table Column markers when caret is inside a table */}
+      {tableInfo &&
+        tableInfo.boundariesTwips.map((boundaryTwips, col) => (
+          <span
+            key={`tbl-col-${col}`}
+            ref={(el) => {
+              tableColRefs.current[col] = el
+            }}
+            className="ruler-table-col-marker"
+            data-table-col={col}
+            data-testid={`ruler-table-col-${col}`}
+            style={{ left: clampPx(boundaryTwips) }}
+            title="Move Table Column"
+            data-tip="Move Table Column"
+            role="slider"
+            tabIndex={0}
+            aria-label={`Move Table Column ${col + 1}`}
+            aria-valuemin={0}
+            aria-valuemax={dims.pageWidth}
+            aria-valuenow={boundaryTwips}
+            onMouseDown={(e) => handleTableColMouseDown(e, col)}
+            onKeyDown={(e) => handleTableColKeyDown(e, col)}
+            onClick={(e) => e.stopPropagation()}
+          >
+            ⊞
+          </span>
+        ))}
 
       {/* Word: the margin boundary drags only when the pointer is exactly on
           it and the caret is in the body (a table cell shows column markers

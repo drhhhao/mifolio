@@ -24,6 +24,7 @@ import type {
   LinkTargetOp,
   MasterPartItem,
   MasterViewKind,
+  MediaPlaybackSettings,
   NotesPageFrames,
   NotesPageText,
   PasteSlideMode,
@@ -58,7 +59,6 @@ import { paragraphsBlank } from './textbox-insert'
 import { SlideThumb } from './SlideThumb'
 import { GUIDE_STEP_EMU, NO_INHERITED_GUIDES, gridDrawStep, useGridGuides } from './use-grid-guides'
 import { GuideLines } from './components/GuideLines'
-import { outlineOf } from './outline'
 import { effectiveAlignTarget, type AlignTarget, type ArrangeState } from './commands/arrange-menu'
 import { GridOptionsDialog } from './components/GridOptionsDialog'
 import {
@@ -78,7 +78,6 @@ import {
   setAutocorrectPrefs,
   setReplaceEntries,
 } from './autocorrect'
-import { useFieldAutocorrect } from './autocorrect-field'
 import { matchCase } from './thesaurus'
 import { ThesaurusPane } from './components/ThesaurusPane'
 import { ReorderObjectsView } from './components/ReorderObjectsView'
@@ -129,11 +128,28 @@ import {
 import { MorphStage, morphOption } from './components/MorphStage'
 import { SlideShowView } from './components/SlideShowView'
 import type { NarrationTake } from './narration/use-recording'
-import { IconNotes, IconPlayBoxed } from './components/icons'
+import {
+  IconAlignCenter,
+  IconAlignLeft,
+  IconAlignRight,
+  IconBullets,
+  IconFillColor,
+  IconFormatPainter,
+  IconGrowFont,
+  IconNotes,
+  IconPageBorders,
+  IconPlayBoxed,
+  IconShrinkFont,
+} from './components/icons'
 import { PresenterView } from './components/PresenterView'
 import { CustomShowDialog } from './components/CustomShowDialog'
 import { PrintDialog } from './components/PrintDialog'
+import { ExportPdfDialog } from './components/ExportPdfDialog'
 import { ExportVideoDialog } from './components/ExportVideoDialog'
+import {
+  DEFAULT_MEDIA_PLAYBACK_CONFIG,
+  type MediaPlaybackConfig,
+} from './components/RibbonMediaTab'
 import { FindReplaceDialog } from './components/FindReplaceDialog'
 import { formatClock, fromStoredShows, type CustomShow, type ShowSeqState } from './slideshow-utils'
 import { ContextMenu } from './components/ContextMenu'
@@ -215,9 +231,14 @@ import { defaultNewGrid } from './use-grid-guides'
 import { CutoutDialog } from './components/CutoutDialog'
 import {
   ExternalReloadToast,
+  MiniToolbar,
   createWheelPager,
   createZoomWheelClassifier,
   useAutoSavePref,
+  usePaneCycle,
+  type MiniToolbarAction,
+  type MiniToolbarAnchorRect,
+  type PaneCycleZone,
   type WordArtPreset,
   ImageViewer,
   ColorPickerThemeContext,
@@ -290,6 +311,7 @@ import {
   findMember,
   findOnSlide,
   leafMembers,
+  mediaOnSlide,
   memberOnSlide,
   memberSlideBox,
 } from './group-members'
@@ -453,6 +475,442 @@ function collectRtls(node: RenderNode, out: Set<boolean>) {
 /** Same box a SlideThumb Stage would occupy, so an unmounted thumbnail keeps the list's scroll geometry */
 function thumbBox(slide: RenderSlide, width: number) {
   return { width, height: (slide.heightPx * width) / slide.widthPx }
+}
+
+/** Compact deterministic digest of a slide's content for cross-slide undo/redo diffing. */
+function slideContentDigest(slide: RenderSlide): string {
+  return JSON.stringify(
+    { hidden: !!slide.hidden, background: slide.background ?? null, nodes: slide.nodes },
+    (key, value: unknown) => {
+      if (key === 'dataUrl' && typeof value === 'string' && value.length > 160) {
+        return `${value.length}:${value.slice(0, 64)}:${value.slice(-32)}`
+      }
+      return value
+    },
+  )
+}
+
+/** Collect every element sourceId on a slide, recursing into group children. */
+function collectSlideSourceIds(nodes: readonly RenderNode[], out: Set<string>): void {
+  for (const n of nodes) {
+    out.add(n.sourceId)
+    if (n.type === 'group' && Array.isArray(n.children)) {
+      collectSlideSourceIds(n.children, out)
+    }
+  }
+}
+
+/**
+ * Resolve target slide index and surviving selection after Undo/Redo:
+ * - If another slide was altered while `current` did not change, jump to that modified slide.
+ * - If a slide was added/deleted, jump to the first index where slide order diverged.
+ * - Preserve previously selected element IDs that still exist on the target slide.
+ */
+export function resolveHistoryNavigation(
+  prevSlides: readonly RenderSlide[],
+  nextSlides: readonly RenderSlide[],
+  current: number,
+  prevPartPath: string | undefined,
+  prevSelectedIds: readonly string[],
+): { nextIndex: number; nextSelectedIds: string[] } {
+  if (nextSlides.length === 0) return { nextIndex: 0, nextSelectedIds: [] }
+
+  let nextIndex: number
+  if (prevSlides.length !== nextSlides.length) {
+    const minLen = Math.min(prevSlides.length, nextSlides.length)
+    let diffIdx = -1
+    for (let i = 0; i < minLen; i++) {
+      if (prevSlides[i]!.partPath !== nextSlides[i]!.partPath) {
+        diffIdx = i
+        break
+      }
+    }
+    if (diffIdx >= 0) {
+      nextIndex = Math.min(diffIdx, nextSlides.length - 1)
+    } else {
+      nextIndex = Math.min(minLen, nextSlides.length - 1)
+    }
+  } else {
+    const reordered = prevSlides.some((s, i) => s.partPath !== nextSlides[i]!.partPath)
+    if (reordered) {
+      const followed = prevPartPath ? nextSlides.findIndex((s) => s.partPath === prevPartPath) : -1
+      if (followed >= 0) {
+        nextIndex = followed
+      } else {
+        const firstMoved = prevSlides.findIndex((s, i) => s.partPath !== nextSlides[i]!.partPath)
+        nextIndex =
+          firstMoved >= 0 ? firstMoved : currentAfterHistory(nextSlides, current, prevPartPath)
+      }
+    } else {
+      const changed: number[] = []
+      for (let i = 0; i < nextSlides.length; i++) {
+        if (slideContentDigest(prevSlides[i]!) !== slideContentDigest(nextSlides[i]!)) {
+          changed.push(i)
+        }
+      }
+      if (changed.length > 0) {
+        nextIndex = changed.includes(current) ? current : changed[0]!
+      } else {
+        nextIndex = currentAfterHistory(nextSlides, current, prevPartPath)
+      }
+    }
+  }
+
+  const targetSlide = nextSlides[nextIndex]
+  const validIds = new Set<string>()
+  if (targetSlide) collectSlideSourceIds(targetSlide.nodes, validIds)
+  const nextSelectedIds = prevSelectedIds.filter((id) => validIds.has(id))
+  return { nextIndex, nextSelectedIds }
+}
+
+/** Group playback settings by slide index for SlideShowView / PresenterView consumption. */
+function playbackMapBySlide(
+  playbackByKey: Readonly<Record<string, MediaPlaybackSettings>>,
+): Record<number, Record<string, MediaPlaybackSettings>> {
+  const bySlide: Record<number, Record<string, MediaPlaybackSettings>> = {}
+  for (const [key, pb] of Object.entries(playbackByKey)) {
+    const sep = key.indexOf(':')
+    if (sep <= 0) continue
+    const si = Number(key.slice(0, sep))
+    const sourceId = key.slice(sep + 1)
+    if (!Number.isInteger(si) || !sourceId) continue
+    ;(bySlide[si] ??= {})[sourceId] = pb
+  }
+  return bySlide
+}
+
+export interface OutlineParaItem {
+  text: string
+  level: number
+  srcPara: number
+  align?: 'left' | 'center' | 'right' | 'justify'
+}
+
+export interface OutlineTextBlock {
+  sourceId: string
+  groupId?: string
+  y: number
+  fontSize: number
+  paragraphs: OutlineParaItem[]
+}
+
+/** Extract editable title + body text blocks from a RenderSlide for Outline View. */
+export function extractOutlineBlocks(slide: RenderSlide): {
+  title: OutlineTextBlock | null
+  bodies: OutlineTextBlock[]
+} {
+  const blocks: OutlineTextBlock[] = []
+  const walk = (nodes: readonly RenderNode[], topGroupId?: string) => {
+    for (const n of nodes) {
+      if ((n.type === 'shape' || n.type === 'text') && n.text) {
+        const lines = n.text.lines ?? []
+        const paragraphs: OutlineParaItem[] = []
+        let paraIdx = -1
+        for (const line of lines) {
+          const lineText = line.runs.map((r) => r.text).join('')
+          const trail = line.trailingSpace ? (line.trailingText ?? ' ') : ''
+          if (line.paraStart || paragraphs.length === 0) {
+            paraIdx++
+            paragraphs.push({
+              text: `${lineText}${trail}`,
+              level: line.level ?? 0,
+              srcPara: paraIdx,
+              ...(line.align ? { align: line.align } : {}),
+            })
+          } else {
+            paragraphs[paragraphs.length - 1]!.text += `${lineText}${trail}`
+          }
+        }
+        if (paragraphs.length === 0) {
+          paragraphs.push({ text: '', level: 0, srcPara: 0 })
+        }
+        blocks.push({
+          sourceId: n.sourceId,
+          ...(topGroupId ? { groupId: topGroupId } : {}),
+          y: n.box?.y ?? 0,
+          fontSize: lines[0]?.runs[0]?.fontSizePx ?? 0,
+          paragraphs,
+        })
+      }
+      if (n.type === 'group' && Array.isArray(n.children)) {
+        walk(n.children, topGroupId ?? n.sourceId)
+      }
+    }
+  }
+  walk(slide.nodes)
+  if (blocks.length === 0) return { title: null, bodies: [] }
+  const nonEmpty = blocks.filter((b) => b.paragraphs.some((p) => p.text.trim().length > 0))
+  const pool = nonEmpty.length > 0 ? nonEmpty : blocks
+  const title = [...pool].sort((a, b) => b.fontSize - a.fontSize || a.y - b.y)[0]!
+  const bodies = blocks.filter((b) => b !== title).sort((a, b) => a.y - b.y)
+  return { title, bodies }
+}
+
+function buildEditParagraphs(paras: readonly OutlineParaItem[]): EditParagraph[] {
+  return paras.map((p) => ({
+    runs: [{ text: p.text }],
+    level: p.level,
+    srcPara: p.srcPara,
+    ...(p.align ? { align: p.align } : {}),
+  }))
+}
+
+export interface EditableOutlineViewProps {
+  slides: readonly RenderSlide[]
+  current: number
+  readOnly?: boolean
+  noTextLabel: string
+  onSelectSlide: (slideIndex: number) => void
+  onCommitText: (
+    slideIndex: number,
+    sourceId: string,
+    paragraphs: EditParagraph[],
+    groupId?: string,
+  ) => Promise<void> | void
+  onAddSlideAfter: (slideIndex: number) => Promise<void> | void
+  onMoveSlide: (fromIndex: number, toIndex: number) => Promise<void> | void
+}
+
+/**
+ * Interactive Editable Outline View: inline slide title and paragraph editing via editText,
+ * Enter to insert a paragraph, Ctrl/Cmd+Enter to insert a new slide, Tab/Shift+Tab to indent
+ * or outdent outline level, and drag-and-drop slide reordering.
+ */
+export function EditableOutlineView({
+  slides,
+  current,
+  readOnly = false,
+  noTextLabel,
+  onSelectSlide,
+  onCommitText,
+  onAddSlideAfter,
+  onMoveSlide,
+}: EditableOutlineViewProps) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [dragIdx, setDragIdx] = useState<number | null>(null)
+  const [dropIdx, setDropIdx] = useState<number | null>(null)
+  const inputRefs = useRef<Record<string, HTMLInputElement | null>>({})
+  const pendingFocusRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const key = pendingFocusRef.current
+    if (!key) return
+    const el = inputRefs.current[key]
+    if (el) {
+      pendingFocusRef.current = null
+      el.focus()
+    }
+  })
+
+  const fieldKey = (si: number, sourceId: string, paraIdx: number) => `${si}:${sourceId}:${paraIdx}`
+
+  const commitBlock = (si: number, block: OutlineTextBlock, nextParas: OutlineParaItem[]) => {
+    if (readOnly) return
+    void onCommitText(si, block.sourceId, buildEditParagraphs(nextParas), block.groupId)
+  }
+
+  const handleFieldBlur = (si: number, block: OutlineTextBlock, paraIdx: number) => {
+    const key = fieldKey(si, block.sourceId, paraIdx)
+    const draft = drafts[key]
+    if (draft === undefined) return
+    setDrafts((prev) => {
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+    const original = block.paragraphs[paraIdx]?.text ?? ''
+    if (draft === original) return
+    const nextParas = block.paragraphs.map((p, idx) =>
+      idx === paraIdx ? { ...p, text: draft } : p,
+    )
+    commitBlock(si, block, nextParas)
+  }
+
+  const handleFieldKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    si: number,
+    block: OutlineTextBlock,
+    paraIdx: number,
+    isTitle: boolean,
+  ) => {
+    if (readOnly) return
+    const key = fieldKey(si, block.sourceId, paraIdx)
+    const curText = drafts[key] ?? block.paragraphs[paraIdx]?.text ?? ''
+
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault()
+      handleFieldBlur(si, block, paraIdx)
+      void onAddSlideAfter(si)
+      return
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      const currentParas = block.paragraphs.map((p, idx) =>
+        idx === paraIdx ? { ...p, text: curText } : p,
+      )
+      const inserted: OutlineParaItem = {
+        text: '',
+        level: currentParas[paraIdx]?.level ?? 0,
+        srcPara: currentParas[paraIdx]?.srcPara ?? paraIdx,
+        ...(currentParas[paraIdx]?.align ? { align: currentParas[paraIdx]!.align } : {}),
+      }
+      const nextParas = [
+        ...currentParas.slice(0, paraIdx + 1),
+        inserted,
+        ...currentParas.slice(paraIdx + 1),
+      ]
+      setDrafts((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+      pendingFocusRef.current = fieldKey(si, block.sourceId, paraIdx + 1)
+      commitBlock(si, block, nextParas)
+      return
+    }
+
+    if (e.key === 'Tab') {
+      e.preventDefault()
+      const curLevel = block.paragraphs[paraIdx]?.level ?? 0
+      const nextLevel = e.shiftKey ? Math.max(0, curLevel - 1) : Math.min(8, curLevel + 1)
+      if (nextLevel === curLevel && curText === (block.paragraphs[paraIdx]?.text ?? '')) return
+      const nextParas = block.paragraphs.map((p, idx) =>
+        idx === paraIdx ? { ...p, text: curText, level: nextLevel } : p,
+      )
+      setDrafts((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+      commitBlock(si, block, nextParas)
+      return
+    }
+
+    if (e.key === 'Backspace' && !isTitle && curText === '' && block.paragraphs.length > 1) {
+      e.preventDefault()
+      const nextParas = block.paragraphs.filter((_, idx) => idx !== paraIdx)
+      setDrafts((prev) => {
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+      pendingFocusRef.current = fieldKey(si, block.sourceId, Math.max(0, paraIdx - 1))
+      commitBlock(si, block, nextParas)
+    }
+  }
+
+  return (
+    <div className="outline-pane" role="listbox" aria-label="Outline View" tabIndex={0}>
+      {slides.map((s, si) => {
+        const { title, bodies } = extractOutlineBlocks(s)
+        const isDragging = dragIdx === si
+        const isDropTarget = dropIdx === si && dragIdx !== null && dragIdx !== si
+        return (
+          <div
+            key={s.partPath || si}
+            role="option"
+            aria-selected={si === current}
+            data-outline-slide={si}
+            draggable={!readOnly}
+            onDragStart={(e) => {
+              if (readOnly) return
+              setDragIdx(si)
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', String(si))
+            }}
+            onDragOver={(e) => {
+              if (readOnly || dragIdx === null) return
+              e.preventDefault()
+              setDropIdx(si)
+            }}
+            onDragLeave={() => {
+              if (dropIdx === si) setDropIdx(null)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              const from = dragIdx
+              setDragIdx(null)
+              setDropIdx(null)
+              if (from !== null && from !== si && !readOnly) {
+                void onMoveSlide(from, si)
+              }
+            }}
+            onDragEnd={() => {
+              setDragIdx(null)
+              setDropIdx(null)
+            }}
+            className={`outline-item${si === current ? ' active' : ''}${isDragging ? ' is-dragging' : ''}${isDropTarget ? ' is-drop-target' : ''}`}
+            onClick={() => onSelectSlide(si)}
+          >
+            <span className="outline-num">{si + 1}</span>
+            <div className="outline-body">
+              {title ? (
+                <>
+                  {title.paragraphs.map((p, pi) => {
+                    const key = fieldKey(si, title.sourceId, pi)
+                    const val = drafts[key] ?? p.text
+                    const isFirst = pi === 0
+                    return (
+                      <input
+                        key={key}
+                        ref={(el) => {
+                          inputRefs.current[key] = el
+                        }}
+                        type="text"
+                        className={isFirst ? 'outline-title-input' : 'outline-line-input'}
+                        data-outline-role={isFirst ? 'title' : 'line'}
+                        data-outline-level={p.level}
+                        style={
+                          !isFirst && p.level > 0 ? { paddingLeft: `${p.level * 14}px` } : undefined
+                        }
+                        readOnly={readOnly}
+                        placeholder={isFirst ? noTextLabel : undefined}
+                        value={val}
+                        onFocus={() => onSelectSlide(si)}
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+                        onBlur={() => handleFieldBlur(si, title, pi)}
+                        onKeyDown={(e) => handleFieldKeyDown(e, si, title, pi, isFirst)}
+                      />
+                    )
+                  })}
+                </>
+              ) : (
+                <div className="outline-title">{noTextLabel}</div>
+              )}
+              {bodies.map((block) =>
+                block.paragraphs.map((p, pi) => {
+                  const key = fieldKey(si, block.sourceId, pi)
+                  const val = drafts[key] ?? p.text
+                  return (
+                    <input
+                      key={key}
+                      ref={(el) => {
+                        inputRefs.current[key] = el
+                      }}
+                      type="text"
+                      className="outline-line-input"
+                      data-outline-role="line"
+                      data-outline-level={p.level}
+                      style={p.level > 0 ? { paddingLeft: `${p.level * 14}px` } : undefined}
+                      readOnly={readOnly}
+                      value={val}
+                      onFocus={() => onSelectSlide(si)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => setDrafts((prev) => ({ ...prev, [key]: e.target.value }))}
+                      onBlur={() => handleFieldBlur(si, block, pi)}
+                      onKeyDown={(e) => handleFieldKeyDown(e, si, block, pi, false)}
+                    />
+                  )
+                }),
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 export function App() {
@@ -1365,7 +1823,8 @@ export function App() {
     (format: 'png' | 'jpg' = 'png') => fileActions.exportImages(ctxRef.current, format),
     [],
   )
-  const exportPdf = useCallback(() => void fileActions.exportPdf(ctxRef.current), [])
+  const [pdfDlgOpen, setPdfDlgOpen] = useState(false)
+  const exportPdf = useCallback(() => setPdfDlgOpen(true), [])
   const [videoDlgOpen, setVideoDlgOpen] = useState(false)
 
   // Headless export mode (--headless-export): this renderer lives in a hidden
@@ -1412,14 +1871,56 @@ export function App() {
     return !!sel && !sel.isCollapsed
   }
 
-  /** Apply the full slides set after undo/redo, keeping the current slide when it still exists. */
+  // Lightweight undo/redo history label stacks for QatBar's 20-step history dropdown
+  const [undoHistoryLabels, setUndoHistoryLabels] = useState<string[]>([])
+  const [redoHistoryLabels, setRedoHistoryLabels] = useState<string[]>([])
+  const historyStepInFlightRef = useRef(false)
+  const prevSlidesForHistoryRef = useRef<RenderSlide[]>([])
+
+  useEffect(() => {
+    if (!histState.canUndo) {
+      setUndoHistoryLabels([])
+    } else if (!historyStepInFlightRef.current && slides !== prevSlidesForHistoryRef.current) {
+      const prev = prevSlidesForHistoryRef.current
+      if (prev.length > 0) {
+        const label =
+          slides.length > prev.length
+            ? 'Insert Slide'
+            : slides.length < prev.length
+              ? 'Delete Slide'
+              : `Edit Slide ${current + 1}`
+        setUndoHistoryLabels((stack) => [label, ...stack].slice(0, 20))
+        setRedoHistoryLabels([])
+      }
+    }
+    prevSlidesForHistoryRef.current = slides
+  }, [slides, histState.canUndo, current])
+
+  useEffect(() => {
+    if (!histState.canRedo) setRedoHistoryLabels([])
+  }, [histState.canRedo])
+
+  /** Apply the full slides set after undo/redo, jumping to any off-screen modified slide and preserving surviving selection. */
   const applyHistoryResult = useCallback(
-    (r: RenderSlide[] | null, current: number, partPath?: string) => {
+    (
+      r: RenderSlide[] | null,
+      prevCurrent: number,
+      partPath: string | undefined,
+      prevSlides: readonly RenderSlide[],
+      prevSelectedIds: readonly string[],
+    ) => {
       if (!r) return
+      const { nextIndex, nextSelectedIds } = resolveHistoryNavigation(
+        prevSlides,
+        r,
+        prevCurrent,
+        partPath,
+        prevSelectedIds,
+      )
       setSlides(r)
-      setCurrent(currentAfterHistory(r, current, partPath))
-      setSelectedSlides([])
-      setSelectedIds([])
+      setCurrent(nextIndex)
+      setSelectedSlides([nextIndex])
+      setSelectedIds(nextSelectedIds)
       setEditing(null)
       setPasteFloater(null) // The paste the floater refers to may have just been undone
       notesDraftRef.current = null // Undo overrides the unsaved draft, avoiding writing an old draft back
@@ -1429,38 +1930,99 @@ export function App() {
     [],
   )
 
-  const undo = useCallback(async () => {
-    // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
-    const target = document.activeElement as HTMLElement | null
-    const editor = target?.closest<HTMLElement>('.slide-text-editor') ?? null
-    if (editor) {
-      undoEditor(editor)
-      return
-    }
-    if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
-      document.execCommand('undo')
-      return
-    }
-    clipboardActions.resetStepRepeat()
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.undo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+  const undoSteps = useCallback(
+    async (steps = 1) => {
+      // Preserve native undo while typing. The cleared AI composer explicitly yields to deck undo.
+      const target = document.activeElement as HTMLElement | null
+      const editor = target?.closest<HTMLElement>('.slide-text-editor') ?? null
+      if (editor) {
+        undoEditor(editor)
+        return
+      }
+      if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
+        document.execCommand('undo')
+        return
+      }
+      clipboardActions.resetStepRepeat()
+      const count = Math.max(1, Math.floor(steps))
+      const {
+        current: prevCurrent,
+        slide: prevSlide,
+        slides: prevSlides,
+        selectedIds: prevSel,
+      } = ctxRef.current
+      historyStepInFlightRef.current = true
+      let latest: RenderSlide[] | null = null
+      let appliedCount = 0
+      try {
+        for (let i = 0; i < count; i++) {
+          const r = await window.slidesApi.undo()
+          if (!r) break
+          latest = r
+          appliedCount++
+        }
+        if (latest) {
+          applyHistoryResult(latest, prevCurrent, prevSlide?.partPath, prevSlides, prevSel)
+          setUndoHistoryLabels((prev) => {
+            const moved = prev.slice(0, appliedCount)
+            setRedoHistoryLabels((redoPrev) => [...moved.reverse(), ...redoPrev].slice(0, 20))
+            return prev.slice(appliedCount)
+          })
+        }
+      } finally {
+        historyStepInFlightRef.current = false
+      }
+    },
+    [editing, applyHistoryResult],
+  )
 
-  const redo = useCallback(async () => {
-    const target = document.activeElement as HTMLElement | null
-    const editor = target?.closest<HTMLElement>('.slide-text-editor') ?? null
-    if (editor) {
-      redoEditor(editor)
-      return
-    }
-    if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
-      document.execCommand('redo')
-      return
-    }
-    clipboardActions.resetStepRepeat()
-    const { current, slide } = ctxRef.current
-    applyHistoryResult(await window.slidesApi.redo(), current, slide?.partPath)
-  }, [editing, applyHistoryResult])
+  const redoSteps = useCallback(
+    async (steps = 1) => {
+      const target = document.activeElement as HTMLElement | null
+      const editor = target?.closest<HTMLElement>('.slide-text-editor') ?? null
+      if (editor) {
+        redoEditor(editor)
+        return
+      }
+      if (editing || (isTextUndoTarget(target) && !shouldRouteHistoryToDeck(target))) {
+        document.execCommand('redo')
+        return
+      }
+      clipboardActions.resetStepRepeat()
+      const count = Math.max(1, Math.floor(steps))
+      const {
+        current: prevCurrent,
+        slide: prevSlide,
+        slides: prevSlides,
+        selectedIds: prevSel,
+      } = ctxRef.current
+      historyStepInFlightRef.current = true
+      let latest: RenderSlide[] | null = null
+      let appliedCount = 0
+      try {
+        for (let i = 0; i < count; i++) {
+          const r = await window.slidesApi.redo()
+          if (!r) break
+          latest = r
+          appliedCount++
+        }
+        if (latest) {
+          applyHistoryResult(latest, prevCurrent, prevSlide?.partPath, prevSlides, prevSel)
+          setRedoHistoryLabels((prev) => {
+            const moved = prev.slice(0, appliedCount)
+            setUndoHistoryLabels((undoPrev) => [...moved.reverse(), ...undoPrev].slice(0, 20))
+            return prev.slice(appliedCount)
+          })
+        }
+      } finally {
+        historyStepInFlightRef.current = false
+      }
+    },
+    [editing, applyHistoryResult],
+  )
+
+  const undo = useCallback(() => undoSteps(1), [undoSteps])
+  const redo = useCallback(() => redoSteps(1), [redoSteps])
 
   useEffect(() => {
     clipboardActions.notifySelectionChanged(selectedIds)
@@ -2859,16 +3421,6 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [viewMode, slides.length])
 
-  // Reading view follows window size
-  const [winSize, setWinSize] = useState({ w: window.innerWidth, h: window.innerHeight })
-  useEffect(() => {
-    if (viewMode !== 'reading') return
-    const onResize = () => setWinSize({ w: window.innerWidth, h: window.innerHeight })
-    onResize()
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [viewMode])
-
   // ── Section management ─────────────────────────────────────────────────
   // Section data follows document refreshes: open/edit/undo/save all swap the slides array reference; re-fetch here in one place
   useEffect(() => {
@@ -3159,7 +3711,6 @@ export function App() {
     return () => window.removeEventListener('mousedown', onDown, true)
   }, [])
   const overlayOpen = useEscOverlayOpen()
-  const notesAutocorrectRef = useFieldAutocorrect()
   const thesaurusPane = thesaurus && (
     <ThesaurusPane
       key={thesaurus.seq}
@@ -3365,7 +3916,7 @@ export function App() {
   // the release commit is never dropped (edit-transform gesture undo semantics)
   const adjustLastSent = useRef(0)
   const onAdjust = useCallback(
-    (sourceId: string, adjust: Record<string, number>, preview: boolean) => {
+    (sourceId: string, adjust: Record<string, number>, preview: boolean, groupId?: string) => {
       const now = performance.now()
       if (preview && now - adjustLastSent.current < 80) return
       adjustLastSent.current = now
@@ -3374,6 +3925,7 @@ export function App() {
           slideIndex: current,
           sourceId,
           adjust,
+          ...(groupId ? { groupId } : {}),
           ...(preview ? { preview: true } : {}),
         })
         .then((r) => {
@@ -4522,6 +5074,356 @@ export function App() {
   )
   const shownSlide = shownSlides[current]
 
+  // Media playback settings cache across all slides (used by RibbonMediaTab, SlideShowView, and PresenterView)
+  const [playbackByKey, setPlaybackByKey] = useState<Record<string, MediaPlaybackSettings>>({})
+  useEffect(() => {
+    let cancelled = false
+    const jobs: Array<Promise<[string, MediaPlaybackSettings | null]>> = []
+    for (let si = 0; si < slides.length; si++) {
+      const mediaNodes = mediaOnSlide(slides[si]!.nodes)
+      for (const n of mediaNodes) {
+        const key = `${si}:${n.sourceId}`
+        jobs.push(
+          window.slidesApi
+            .getMediaPlayback(si, n.sourceId)
+            .then((pb): [string, MediaPlaybackSettings | null] => [key, pb])
+            .catch((): [string, MediaPlaybackSettings | null] => [key, null]),
+        )
+      }
+    }
+    if (jobs.length === 0) {
+      setPlaybackByKey({})
+      return
+    }
+    void Promise.all(jobs).then((entries) => {
+      if (cancelled) return
+      const map: Record<string, MediaPlaybackSettings> = {}
+      for (const [k, pb] of entries) {
+        if (pb) map[k] = pb
+      }
+      setPlaybackByKey(map)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [slides])
+
+  const playbackBySlide = useMemo(() => playbackMapBySlide(playbackByKey), [playbackByKey])
+
+  const selectedMediaNode =
+    selectedNode?.type === 'picture' && (selectedNode as PictureRenderNode).media
+      ? (selectedNode as PictureRenderNode)
+      : null
+  const selectedMediaKind = selectedMediaNode?.media ?? null
+  const selectedMediaPlayback: MediaPlaybackConfig | null = selectedMediaNode
+    ? (playbackByKey[`${current}:${selectedMediaNode.sourceId}`] ?? DEFAULT_MEDIA_PLAYBACK_CONFIG)
+    : null
+
+  const onMediaPlaybackChange = useCallback(
+    (patch: Partial<MediaPlaybackConfig>) => {
+      if (!selectedMediaNode || readOnly) return
+      const targetId = selectedMediaNode.sourceId
+      void window.slidesApi
+        .setMediaPlayback({ slideIndex: current, sourceId: targetId, patch })
+        .then((res) => {
+          if (!res) return
+          applySlide(current, res.slide)
+          setPlaybackByKey((prev) => ({ ...prev, [`${current}:${targetId}`]: res.playback }))
+        })
+    },
+    [selectedMediaNode, readOnly, current, applySlide],
+  )
+
+  const onToggleMediaPreview = useCallback(() => {
+    if (!selectedMediaNode) return
+    if (mediaPlay?.sourceId === selectedMediaNode.sourceId) {
+      setMediaPlay(null)
+    } else {
+      void startMediaPlayback(selectedMediaNode.sourceId)
+    }
+  }, [selectedMediaNode, mediaPlay, startMediaPlayback])
+
+  // Office-style floating formatting MiniToolbar (shown above text selection or right-click on text/shape)
+  const [miniToolbarAnchor, setMiniToolbarAnchor] = useState<MiniToolbarAnchorRect | null>(null)
+  const [miniColorMenu, setMiniColorMenu] = useState<'text' | 'fill' | 'outline' | null>(null)
+  const dismissMiniToolbar = useCallback(() => {
+    setMiniToolbarAnchor(null)
+    setMiniColorMenu(null)
+  }, [])
+
+  useEffect(() => {
+    dismissMiniToolbar()
+  }, [current, dismissMiniToolbar])
+
+  // Show MiniToolbar above right-click on text or shape
+  useEffect(() => {
+    if (ctxMenu && (ctxMenu.kind === 'text' || ctxMenu.kind === 'element')) {
+      setMiniColorMenu(null)
+      setMiniToolbarAnchor({
+        left: ctxMenu.x - 20,
+        top: ctxMenu.y - 6,
+        right: ctxMenu.x + 20,
+        bottom: ctxMenu.y + 6,
+        width: 40,
+        height: 12,
+      })
+    } else if (!editing) {
+      setMiniToolbarAnchor(null)
+      setMiniColorMenu(null)
+    }
+  }, [ctxMenu, editing])
+
+  // Show MiniToolbar above non-collapsed text selections inside the inline text editor
+  useEffect(() => {
+    if (!editing || readOnly) return
+    const updateSelectionAnchor = () => {
+      const sel = window.getSelection()
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        if (!ctxMenu) dismissMiniToolbar()
+        return
+      }
+      const range = sel.getRangeAt(0)
+      const ancestor =
+        range.commonAncestorContainer instanceof HTMLElement
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer.parentElement
+      if (!ancestor?.closest('.slide-text-editor')) return
+      const rect = range.getBoundingClientRect()
+      if (rect.width <= 0 && rect.height <= 0) return
+      setMiniColorMenu(null)
+      setMiniToolbarAnchor({
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+      })
+    }
+    document.addEventListener('mouseup', updateSelectionAnchor)
+    document.addEventListener('keyup', updateSelectionAnchor)
+    return () => {
+      document.removeEventListener('mouseup', updateSelectionAnchor)
+      document.removeEventListener('keyup', updateSelectionAnchor)
+    }
+  }, [editing, readOnly, ctxMenu, dismissMiniToolbar])
+
+  const MINI_SWATCHES = [
+    '#000000',
+    '#595959',
+    '#FFFFFF',
+    '#C43E1C',
+    '#E97132',
+    '#FFC000',
+    '#4EA72E',
+    '#0F9ED5',
+    '#0A50A1',
+    '#7030A0',
+  ]
+
+  const miniToolbarRows: ReadonlyArray<readonly MiniToolbarAction[]> = (() => {
+    const canText = (!!editing || selectedIds.length > 0) && !readOnly
+    const canShape = selectedIds.length > 0 && !readOnly
+    const firstShapeId = selectedIds[0]
+    const renderColorPopover = (
+      kind: 'text' | 'fill' | 'outline',
+      onPick: (hex: string | null) => void,
+    ) => (
+      <div
+        className="mini-color-pop"
+        onMouseDown={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+        }}
+      >
+        {kind !== 'text' && (
+          <button
+            type="button"
+            className="mini-color-none"
+            onClick={() => {
+              onPick(null)
+              setMiniColorMenu(null)
+            }}
+          >
+            {kind === 'fill' ? t('paneFormatNoFill') : t('ribbonNone')}
+          </button>
+        )}
+        <div className="mini-color-grid">
+          {MINI_SWATCHES.map((hex) => (
+            <button
+              key={hex}
+              type="button"
+              className="mini-color-swatch"
+              style={{ background: hex }}
+              aria-label={hex}
+              onClick={() => {
+                onPick(hex)
+                setMiniColorMenu(null)
+              }}
+            />
+          ))}
+        </div>
+      </div>
+    )
+    const row1: MiniToolbarAction[] = [
+      {
+        id: 'mini-grow',
+        label: t('ribbonGrowFont'),
+        icon: <IconGrowFont size={14} />,
+        disabled: !canText,
+        onClick: () => onFormat('fontSizeUp'),
+      },
+      {
+        id: 'mini-shrink',
+        label: t('ribbonShrinkFont'),
+        icon: <IconShrinkFont size={14} />,
+        disabled: !canText,
+        onClick: () => onFormat('fontSizeDown'),
+      },
+      { kind: 'separator', id: 'mini-sep-1' },
+      {
+        id: 'mini-bold',
+        label: 'Bold',
+        text: 'B',
+        disabled: !canText,
+        onClick: () => (editing ? onFormat('bold') : onTextToggle('bold')),
+      },
+      {
+        id: 'mini-italic',
+        label: 'Italic',
+        text: 'I',
+        disabled: !canText,
+        onClick: () => (editing ? onFormat('italic') : onTextToggle('italic')),
+      },
+      {
+        id: 'mini-underline',
+        label: 'Underline',
+        text: 'U',
+        disabled: !canText,
+        onClick: () => (editing ? onFormat('underline') : onTextToggle('underline')),
+      },
+      {
+        kind: 'color',
+        id: 'mini-font-color',
+        label: t('ribbonFontColor'),
+        text: 'A',
+        swatchColor: '#C43E1C',
+        disabled: !canText,
+        expanded: miniColorMenu === 'text',
+        onClick: () => setMiniColorMenu((m) => (m === 'text' ? null : 'text')),
+        renderPopover: () =>
+          renderColorPopover('text', (hex) => {
+            if (!hex) return
+            if (editing) onTextColor(hex)
+            else onElementTextColor(hex)
+          }),
+      },
+      { kind: 'separator', id: 'mini-sep-2' },
+      {
+        id: 'mini-bullets',
+        label: t('ribbonBullets'),
+        icon: <IconBullets size={14} />,
+        active: !!curBulletChar,
+        disabled: !canText,
+        onClick: () => onParagraphFormat({ bullet: curBulletChar ? 'none' : 'char' }),
+      },
+      {
+        id: 'mini-align-left',
+        label: t('ribbonAlignLeft'),
+        icon: <IconAlignLeft size={14} />,
+        active: curAlign === 'left',
+        disabled: !canText,
+        onClick: () => onAlign('left'),
+      },
+      {
+        id: 'mini-align-center',
+        label: t('ribbonAlignCenter'),
+        icon: <IconAlignCenter size={14} />,
+        active: curAlign === 'center',
+        disabled: !canText,
+        onClick: () => onAlign('center'),
+      },
+      {
+        id: 'mini-align-right',
+        label: t('ribbonAlignRight'),
+        icon: <IconAlignRight size={14} />,
+        active: curAlign === 'right',
+        disabled: !canText,
+        onClick: () => onAlign('right'),
+      },
+    ]
+    const row2: MiniToolbarAction[] = [
+      {
+        kind: 'color',
+        id: 'mini-shape-fill',
+        label: t('ribbonShapeFill'),
+        icon: <IconFillColor size={14} />,
+        swatchColor: '#4472C4',
+        disabled: !canShape || !firstShapeId,
+        expanded: miniColorMenu === 'fill',
+        onClick: () => setMiniColorMenu((m) => (m === 'fill' ? null : 'fill')),
+        renderPopover: () =>
+          renderColorPopover('fill', (hex) => {
+            if (!firstShapeId) return
+            void onFill(firstShapeId, hex ?? 'none')
+          }),
+      },
+      {
+        kind: 'color',
+        id: 'mini-shape-outline',
+        label: t('ribbonShapeOutline'),
+        icon: <IconPageBorders size={14} />,
+        swatchColor: '#0A50A1',
+        disabled: !canShape || !firstShapeId,
+        expanded: miniColorMenu === 'outline',
+        onClick: () => setMiniColorMenu((m) => (m === 'outline' ? null : 'outline')),
+        renderPopover: () =>
+          renderColorPopover('outline', (hex) => {
+            if (!firstShapeId) return
+            void onStroke(firstShapeId, hex ? { color: hex, widthPt: 1.5 } : null)
+          }),
+      },
+      { kind: 'separator', id: 'mini-sep-3' },
+      {
+        id: 'mini-format-painter',
+        label: t('ribbonBrushTipDefault'),
+        icon: <IconFormatPainter size={14} />,
+        active: brushMode !== null,
+        disabled: !canShape && brushMode === null,
+        onClick: onFormatBrushClick,
+      },
+    ]
+    return [row1, row2]
+  })()
+
+  // Office-style F6 / Shift+F6 landmark pane cycling across Ribbon, Filmstrip, Canvas, Notes, Right Dock, Status Bar
+  const paneZones = useMemo<PaneCycleZone[]>(
+    () => [
+      { id: 'ribbon', selector: '.ribbon' },
+      { id: 'thumbs', selector: '.slide-list, .outline-pane, .sorter-view' },
+      {
+        id: 'canvas',
+        ref: stageWrapRef,
+        focus: (el) => {
+          if (el.tabIndex < 0) el.tabIndex = -1
+          el.focus()
+        },
+      },
+      { id: 'notes', selector: '.notes-pane' },
+      {
+        id: 'right-dock',
+        selector:
+          '.format-pane, .anim-pane, .comments-pane, .selection-pane, .ai-panel, .reuse-pane',
+      },
+      { id: 'statusbar', selector: '.status-bar' },
+    ],
+    [],
+  )
+  usePaneCycle({
+    zones: paneZones,
+    enabled: !slideShow && !presenter && !masterItems && !overlayOpen,
+  })
+
   const _fileName = slide ? path?.split('/').pop() || t('appUntitledPresentation') : undefined
 
   // genoffice CLI (`open --slide/--el`, `selection`): the shell evaluates this hook
@@ -4564,6 +5466,17 @@ export function App() {
         deckEmpty={deckEmpty}
         canUndo={histState.canUndo}
         canRedo={histState.canRedo}
+        undoStack={undoHistoryLabels}
+        redoStack={redoHistoryLabels}
+        onUndoSteps={(steps) => void undoSteps(steps)}
+        onRedoSteps={(steps) => void redoSteps(steps)}
+        mediaKind={selectedMediaKind}
+        mediaPlayback={selectedMediaPlayback}
+        mediaPreviewPlaying={
+          !!selectedMediaNode && mediaPlay?.sourceId === selectedMediaNode.sourceId
+        }
+        onToggleMediaPreview={onToggleMediaPreview}
+        onMediaPlaybackChange={onMediaPlaybackChange}
         dirty={dirty}
         editing={!!editing || !!editingCell}
         autoSave={autoSave}
@@ -4573,7 +5486,7 @@ export function App() {
         onUndo={() => void undo()}
         onRedo={() => void redo()}
         onSaveAs={() => void saveAs()}
-        onExportPdf={() => void exportPdf()}
+        onExportPdf={exportPdf}
         onPrint={() => setPrintDlgOpen(true)}
         onExportImages={() => void exportImages('png')}
         onExportImagesJpg={() => void exportImages('jpg')}
@@ -5065,45 +5978,31 @@ export function App() {
             {!slide ? (
               <div className="start-screen start-booting">{t('appStartOpening')}</div>
             ) : viewMode === 'reading' ? (
-              (() => {
-                // Reading view: page fills the available area, click/arrow keys to turn pages, Esc to exit
-                const availH = Math.max(240, winSize.h - 40 - 112 - 24 - 76)
-                const availW = Math.max(320, winSize.w - 120)
-                const readW = Math.round(
-                  Math.min(availW, availH * (slide.widthPx / slide.heightPx)),
-                )
-                return (
-                  <div className="reading-view">
-                    <div
-                      className="reading-slide"
-                      data-tip={t('appReadingSlideTitle')}
-                      onClick={() => setCurrent((c) => Math.min(c + 1, slides.length - 1))}
-                    >
-                      <SlideThumb slide={shownSlide ?? slide} images={images} width={readW} />
-                    </div>
-                    <div className="reading-bar">
-                      <button
-                        disabled={current === 0}
-                        onClick={() => setCurrent((c) => Math.max(c - 1, 0))}
-                      >
-                        {t('appReadingPrev')}
-                      </button>
-                      <span className="reading-page">
-                        {current + 1} / {slides.length}
-                      </span>
-                      <button
-                        disabled={current === slides.length - 1}
-                        onClick={() => setCurrent((c) => Math.min(c + 1, slides.length - 1))}
-                      >
-                        {t('appReadingNext')}
-                      </button>
-                      <button className="reading-exit" onClick={() => onViewMode('normal')}>
-                        {t('appReadingExit')}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })()
+              <div className="reading-view reading-view-live">
+                <SlideShowView
+                  slides={shownSlides}
+                  images={images}
+                  startAt={current}
+                  customShows={customShows}
+                  playbackBySlide={playbackBySlide}
+                  setup={{
+                    loop: showSetup?.loop ?? false,
+                    showNarration: showSetup?.showNarration ?? true,
+                    showAnimation: showSetup?.showAnimation ?? true,
+                    useTimings: showSetup?.useTimings ?? false,
+                    range: null,
+                    customShow: null,
+                    type: 'window',
+                  }}
+                  onExit={(lastIndex) => {
+                    setCurrent(Math.max(0, Math.min(lastIndex, slides.length - 1)))
+                    onViewMode('normal')
+                  }}
+                />
+                <button type="button" className="reading-exit" onClick={() => onViewMode('normal')}>
+                  {t('appReadingExit')}
+                </button>
+              </div>
             ) : viewMode === 'notes' ? (
               <NotesPageView
                 slide={slide}
@@ -5162,33 +6061,44 @@ export function App() {
             ) : (
               <>
                 {viewMode === 'outline' ? (
-                  <div className="outline-pane" role="listbox" tabIndex={0}>
-                    {slides.map((s, i) => {
-                      const o = outlineOf(s)
-                      return (
-                        <div
-                          key={i}
-                          role="option"
-                          aria-selected={i === current}
-                          className={`outline-item ${i === current ? 'active' : ''}`}
-                          onClick={() => selectThumb(i)}
-                        >
-                          <span className="outline-num">{i + 1}</span>
-                          <div className="outline-body">
-                            <div className="outline-title">{o.title || t('appOutlineNoText')}</div>
-                            {o.lines.slice(0, 5).map((t, j) => (
-                              <div key={j} className="outline-line">
-                                {t}
-                              </div>
-                            ))}
-                            {o.lines.length > 5 && (
-                              <div className="outline-line outline-more">…</div>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                  <EditableOutlineView
+                    slides={slides}
+                    current={current}
+                    readOnly={readOnly}
+                    noTextLabel={t('appOutlineNoText')}
+                    onSelectSlide={(si) => selectThumb(si)}
+                    onCommitText={async (slideIndex, sourceId, paragraphs, groupId) => {
+                      const updated = await window.slidesApi.editText({
+                        slideIndex,
+                        sourceId,
+                        paragraphs,
+                        ...(groupId ? { groupId } : {}),
+                      })
+                      if (updated) applySlide(slideIndex, updated)
+                    }}
+                    onAddSlideAfter={async (slideIndex) => {
+                      const res = await window.slidesApi.addBlankSlide({
+                        sourceIndex: slideIndex,
+                        fitWidthPx: FIT_WIDTH,
+                      })
+                      if (res) {
+                        setSlides((cur) => mergeSlideUpdate(cur, res))
+                        setCurrent(res.index)
+                        setSelectedSlides([res.index])
+                        setDirty(true)
+                      }
+                    }}
+                    onMoveSlide={async (fromIndex, toIndex) => {
+                      const res = await window.slidesApi.moveSlide({ fromIndex, toIndex })
+                      if (res) {
+                        setSlides((cur) => mergeSlideUpdate(cur, res))
+                        setSections(res.sections)
+                        setCurrent(toIndex)
+                        setSelectedSlides([toIndex])
+                        setDirty(true)
+                      }
+                    }}
+                  />
                 ) : (
                   showThumbs && (
                     <>
@@ -5835,25 +6745,17 @@ export function App() {
                         className="notes-resize-handle"
                         onMouseDown={(e) => startNotesDrag(e, notesHeight)}
                       />
-                      {notesMaths.length > 0 ? (
-                        <NotesText
-                          text={notesText}
-                          maths={notesMaths}
-                          label={t('appNotesLabel')}
-                          onChange={onNotesChange}
-                          onBlur={() => void flushNotes()}
-                        />
-                      ) : (
-                        <textarea
-                          ref={notesAutocorrectRef}
-                          value={notesText}
-                          placeholder={
-                            notesHeight < 60 ? t('appNotesClickToAdd') : t('appNotesPlaceholder')
-                          }
-                          onChange={(e) => onNotesChange(e.target.value)}
-                          onBlur={() => void flushNotes()}
-                        />
-                      )}
+                      <NotesText
+                        text={notesText}
+                        maths={notesMaths}
+                        placeholder={
+                          notesHeight < 60 ? t('appNotesClickToAdd') : t('appNotesPlaceholder')
+                        }
+                        label={t('appNotesLabel')}
+                        readOnly={readOnly}
+                        onChange={onNotesChange}
+                        onBlur={() => void flushNotes()}
+                      />
                     </div>
                   )}
                 </div>
@@ -5901,6 +6803,17 @@ export function App() {
                         }),
                       ),
                     )}
+                    onTextFillOutline={(id, patch) => {
+                      const groupId = groupIdOf(id)
+                      void window.slidesApi
+                        .setElementFont({
+                          slideIndex: current,
+                          sourceIds: groupId ? [] : [id],
+                          ...(groupId ? { members: [{ sourceId: id, groupId }] } : {}),
+                          ...patch,
+                        })
+                        .then((r) => r && applySlide(current, r))
+                    }}
                     onFill={(id, fill) => void onFill(id, fill)}
                     onImageFill={(id) =>
                       void window.slidesApi
@@ -6098,6 +7011,7 @@ export function App() {
           onRecordDone={onRecordDone}
           setup={slideShow.setup}
           resumeSequence={slideShow.sequence}
+          playbackBySlide={playbackBySlide}
           onExit={exitSlideShow}
           onUsePresenterView={switchShowToPresenter}
         />
@@ -6113,6 +7027,7 @@ export function App() {
           setup={presenter.setup}
           resumeLinked={presenter.linked}
           resumeSequence={presenter.sequence}
+          playbackBySlide={playbackBySlide}
           onExit={exitPresenterView}
           onUseSlideShow={switchPresenterToShow}
         />
@@ -6654,6 +7569,17 @@ export function App() {
         />
       )}
 
+      {pdfDlgOpen && (
+        <ExportPdfDialog
+          slides={slides}
+          images={images}
+          current={current}
+          defaultName={fileActions.exportBaseName(ctxRef.current)}
+          onClose={() => setPdfDlgOpen(false)}
+          setStatus={setStatus}
+        />
+      )}
+
       {videoDlgOpen && (
         <ExportVideoDialog
           slideCount={slides.length}
@@ -6699,6 +7625,13 @@ export function App() {
           </div>
         </div>
       )}
+
+      <MiniToolbar
+        open={miniToolbarAnchor !== null && !readOnly && !slideShow && !presenter}
+        anchorRect={miniToolbarAnchor}
+        rows={miniToolbarRows}
+        onDismiss={dismissMiniToolbar}
+      />
 
       {ctxMenu && (
         <ContextMenu

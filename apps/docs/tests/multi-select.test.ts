@@ -8,6 +8,8 @@ import {
   isMultiSelectModifier,
   multiSelectRanges,
   selectRanges,
+  sentenceRangeAt,
+  sentenceSegmentAt,
 } from '../src/renderer/editor/multi-select'
 
 /**
@@ -112,54 +114,62 @@ describe('isMultiSelectModifier', () => {
   })
 })
 
+/** Fire a Ctrl+Drag selecting `{from, to}` as the dragged range. */
+function ctrlDrag(editor: Editor, from: number, to: number): void {
+  dispatchMouse(editor, 'mousedown', { ctrlKey: true, clientX: 0, clientY: 0 })
+  editor.commands.setTextSelection({ from, to })
+  dispatchMouse(editor, 'mouseup', { ctrlKey: true, clientX: 24, clientY: 0 })
+}
+
+describe('sentenceSegmentAt (Word Ctrl+Click sentence selection)', () => {
+  it('selects the sentence containing the clicked offset with Intl.Segmenter and punctuation fallback', () => {
+    const text = 'First sentence. Second sentence! Third?'
+    const seg1 = sentenceSegmentAt(text, 3)
+    expect(text.slice(seg1!.start, seg1!.end)).toBe('First sentence. ')
+    const seg2 = sentenceSegmentAt(text, 20)
+    expect(text.slice(seg2!.start, seg2!.end)).toBe('Second sentence! ')
+    const seg3 = sentenceSegmentAt(text, 35)
+    expect(text.slice(seg3!.start, seg3!.end)).toBe('Third?')
+
+    // Punctuation fallback matches the same sentence boundaries
+    const fb1 = sentenceSegmentAt(text, 3, true)
+    expect(text.slice(fb1!.start, fb1!.end)).toBe('First sentence. ')
+    const fb2 = sentenceSegmentAt(text, 20, true)
+    expect(text.slice(fb2!.start, fb2!.end)).toBe('Second sentence! ')
+    const fb3 = sentenceSegmentAt(text, 35, true)
+    expect(text.slice(fb3!.start, fb3!.end)).toBe('Third?')
+  })
+
+  it('handles CJK sentence punctuation cleanly in both Intl.Segmenter and fallback', () => {
+    const text = '第一句。第二句！第三句？'
+    const s1 = sentenceSegmentAt(text, 1)
+    expect(text.slice(s1!.start, s1!.end)).toBe('第一句。')
+    const s2 = sentenceSegmentAt(text, 5, true)
+    expect(text.slice(s2!.start, s2!.end)).toBe('第二句！')
+  })
+
+  it('returns null for blank text', () => {
+    expect(sentenceSegmentAt('   ', 1)).toBeNull()
+    expect(sentenceSegmentAt('', 0)).toBeNull()
+  })
+})
+
 describe('MultiSelect', () => {
   it('starts with no added ranges', () => {
     expect(multiSelectRanges(makeEditor().view)).toEqual([])
   })
 
-  it('a ctrl+click adds the pre-click range and the word under the cursor', () => {
-    const editor = makeEditor()
-    editor.commands.setTextSelection({ from: 1, to: 6 }) // "alpha"
-    ctrlClick(editor, 9) // inside "bravo" (7..12)
-    expect(multiSelectRanges(editor.view)).toEqual([
-      { from: 1, to: 6 },
-      { from: 7, to: 12 },
-    ])
-  })
-
-  it('a ctrl+click with nothing selected adds just the word', () => {
-    const editor = makeEditor()
-    ctrlClick(editor, 9)
-    expect(multiSelectRanges(editor.view)).toEqual([{ from: 7, to: 12 }])
-  })
-
-  it('makes the clicked word the live selection, never a node selection', () => {
-    const editor = makeEditor()
-    ctrlClick(editor, 9)
+  it('a ctrl+click (without drag) selects the sentence under the cursor, never a NodeSelection', () => {
+    const editor = makeEditor('First sentence. Second sentence!')
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    ctrlClick(editor, 20) // inside "Second sentence!"
     const sel = editor.state.selection
-    // PM's own selectNodeModifier would otherwise turn the paragraph into a
-    // NodeSelection, which the next click would store as a "range"
+    // PM's own selectNodeModifier would otherwise turn the paragraph into a NodeSelection
     expect(sel instanceof TextSelection).toBe(true)
-    expect([sel.from, sel.to]).toEqual([7, 12])
-  })
-
-  it('a second ctrl+click adds a second, disjoint range', () => {
-    const editor = makeEditor()
-    ctrlClick(editor, 9) // bravo
-    ctrlClick(editor, 16) // charlie
-    expect(multiSelectRanges(editor.view)).toEqual([
-      { from: 7, to: 12 },
-      { from: 13, to: 20 },
-    ])
-    expect(editor.state.selection.empty).toBe(false)
-    expect(editor.state.selection.to - editor.state.selection.from).toBe(7)
-  })
-
-  it('re-clicking the same word does not stack a duplicate', () => {
-    const editor = makeEditor()
-    ctrlClick(editor, 9)
-    ctrlClick(editor, 10)
-    expect(multiSelectRanges(editor.view)).toEqual([{ from: 7, to: 12 }])
+    expect(editor.state.doc.textBetween(sel.from, sel.to)).toBe('Second sentence!')
+    // Ctrl+Click clears non-contiguous ranges like Word
+    expect(multiSelectRanges(editor.view)).toEqual([])
+    expect(sentenceRangeAt(editor.state.doc, 3)).toEqual({ from: 1, to: 17 })
   })
 
   it('a ctrl+click on a link leaves the gesture to the link, adding nothing', () => {
@@ -181,8 +191,8 @@ describe('MultiSelect', () => {
 
   it('a plain click clears every added range', () => {
     const editor = makeEditor()
-    ctrlClick(editor, 9)
-    ctrlClick(editor, 16)
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    ctrlDrag(editor, 13, 20)
     expect(multiSelectRanges(editor.view)).toHaveLength(2)
     editor.view.posAtCoords = () => ({ pos: 3, inside: -1 })
     dispatchMouse(editor, 'mousedown', { clientX: 0, clientY: 0 })
@@ -190,21 +200,10 @@ describe('MultiSelect', () => {
     expect(multiSelectRanges(editor.view)).toEqual([])
   })
 
-  it('a ctrl+click on no word keeps the pre-click range and adds nothing else', () => {
-    const editor = makeEditor('alpha  bravo charlie') // two spaces
-    editor.commands.setTextSelection({ from: 1, to: 6 })
-    ctrlClick(editor, 7) // the second space, between no two word characters
-    expect(multiSelectRanges(editor.view)).toEqual([{ from: 1, to: 6 }])
-  })
-
-  it('a ctrl+drag adds the pre-drag range and the dragged one', () => {
+  it('a ctrl+drag adds the pre-drag range and the dragged one, and deduplicates repeats', () => {
     const editor = makeEditor()
     editor.commands.setTextSelection({ from: 1, to: 6 }) // pre-drag: "alpha"
-    editor.view.posAtCoords = () => ({ pos: 9, inside: -1 })
-    dispatchMouse(editor, 'mousedown', { ctrlKey: true, clientX: 0, clientY: 0 })
-    // what the browser's drag selects while the button is down
-    editor.commands.setTextSelection({ from: 7, to: 12 })
-    dispatchMouse(editor, 'mouseup', { ctrlKey: true, clientX: 20, clientY: 0 })
+    ctrlDrag(editor, 7, 12) // "bravo"
     expect(multiSelectRanges(editor.view)).toEqual([
       { from: 1, to: 6 },
       { from: 7, to: 12 },
@@ -212,6 +211,12 @@ describe('MultiSelect', () => {
     expect(
       editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to),
     ).toBe('bravo')
+    // Dragging the same range again does not duplicate
+    ctrlDrag(editor, 7, 12)
+    expect(multiSelectRanges(editor.view)).toEqual([
+      { from: 1, to: 6 },
+      { from: 7, to: 12 },
+    ])
   })
 
   it('a ctrl+drag released outside the editor still adds both ranges', () => {
@@ -228,26 +233,22 @@ describe('MultiSelect', () => {
     ])
   })
 
-  it('a ctrl+click that jittered past the drag threshold still selects the word', () => {
-    const editor = makeEditor()
+  it('a ctrl+click that jittered past the drag threshold without dragging text selects the sentence', () => {
+    const editor = makeEditor('First sentence. Second sentence!')
     editor.commands.setTextSelection({ from: 1, to: 6 })
-    editor.view.posAtCoords = () => ({ pos: 9, inside: -1 })
+    editor.view.posAtCoords = () => ({ pos: 20, inside: -1 })
     dispatchMouse(editor, 'mousedown', { ctrlKey: true, clientX: 0, clientY: 0 })
     // the wobble dragged no text: the browser left the selection collapsed
-    editor.commands.setTextSelection({ from: 9, to: 9 })
+    editor.commands.setTextSelection({ from: 20, to: 20 })
     dispatchMouse(editor, 'mouseup', { ctrlKey: true, clientX: 6, clientY: 0 })
-    expect(multiSelectRanges(editor.view)).toEqual([
-      { from: 1, to: 6 },
-      { from: 7, to: 12 },
-    ])
     expect(
       editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to),
-    ).toBe('bravo')
+    ).toBe('Second sentence!')
   })
 
   it('an edit before a range moves it along with the text', () => {
     const editor = makeEditor()
-    ctrlClick(editor, 9)
+    ctrlDrag(editor, 7, 12)
     // type "X" at the very start: the range shifts right by one
     editor.commands.insertContentAt(1, 'X')
     expect(multiSelectRanges(editor.view)).toEqual([{ from: 8, to: 13 }])
@@ -255,7 +256,7 @@ describe('MultiSelect', () => {
 
   it('a range the edit swallowed is dropped, not left as a zero-width sliver', () => {
     const editor = makeEditor()
-    ctrlClick(editor, 9)
+    ctrlDrag(editor, 7, 12)
     // delete exactly the range
     editor.commands.deleteRange({ from: 7, to: 12 })
     expect(multiSelectRanges(editor.view)).toEqual([])
@@ -293,8 +294,8 @@ describe('MultiSelect', () => {
 
   it('clearMultiSelect drops every added range', () => {
     const editor = makeEditor()
-    ctrlClick(editor, 9)
-    ctrlClick(editor, 16)
+    editor.commands.setTextSelection({ from: 1, to: 6 })
+    ctrlDrag(editor, 13, 20)
     expect(multiSelectRanges(editor.view)).toHaveLength(2)
     clearMultiSelect(editor.view)
     expect(multiSelectRanges(editor.view)).toEqual([])
@@ -309,17 +310,17 @@ describe('MultiSelect', () => {
 
   it('paints a decoration over each added range', () => {
     const editor = makeEditor()
-    ctrlClick(editor, 9)
-    ctrlClick(editor, 16)
+    editor.commands.setTextSelection({ from: 7, to: 12 })
+    ctrlDrag(editor, 13, 20)
     // the plugin's decorations prop paints this class; assert through the DOM
-    // that each range carries it and covers exactly the clicked text
+    // that each range carries it and covers exactly the dragged text
     const els = Array.from(editor.view.dom.querySelectorAll('.doc-multi-range'))
     expect(els.map((el) => el.textContent)).toEqual(['bravo', 'charlie'])
   })
 
   it('leaves the document content itself untouched', () => {
     const editor = makeEditor()
-    ctrlClick(editor, 9)
+    ctrlDrag(editor, 7, 12)
     expect(editor.state.doc.textContent).toBe('alpha bravo charlie')
   })
 
@@ -329,7 +330,7 @@ describe('MultiSelect', () => {
 
     function selectAlphaAndCharlie(editor: Editor): void {
       editor.commands.setTextSelection({ from: 1, to: 6 }) // alpha
-      ctrlClick(editor, 16) // charlie becomes the live selection, both are added
+      ctrlDrag(editor, 13, 20) // charlie becomes the live selection, both are added
       expect(multiSelectRanges(editor.view)).toEqual([
         { from: 1, to: 6 },
         { from: 13, to: 20 },
@@ -406,7 +407,7 @@ describe('MultiSelect', () => {
 
     it('a collapsed caret with added ranges leaves stored marks alone', () => {
       const editor = makeEditor()
-      ctrlClick(editor, 9)
+      ctrlDrag(editor, 7, 12)
       editor.commands.setTextSelection(3)
       editor.commands.toggleMark('bold')
       expect(editor.state.storedMarks?.map((m) => m.type.name)).toContain('bold')
@@ -512,7 +513,7 @@ describe('MultiSelect', () => {
 
     it('Delete with a collapsed caret still removes the added ranges', () => {
       const editor = makeEditor()
-      ctrlClick(editor, 9) // bravo
+      ctrlDrag(editor, 7, 12) // bravo
       editor.commands.setTextSelection(1)
       editor.view.dom.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }),

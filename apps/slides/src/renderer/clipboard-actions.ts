@@ -21,6 +21,7 @@ import {
 import { t } from './i18n/locale'
 import { SLIDE_PASTE_MODE, type PasteFormat } from './paste-special'
 import { restoreEditSelection } from './TextEditOverlay'
+import { parseClipboardTable, type ParsedTableGrid } from './table-paste-parse'
 
 /**
  * Step-and-repeat state for Ctrl/Cmd+D: remembers the last duplicated node IDs,
@@ -327,12 +328,135 @@ function applyPasted(ctx: ActionCtx, r: PastedElements): void {
 const pasteSlideHere = (ctx: ActionCtx, mode?: PasteSlideMode): Promise<void> =>
   pasteSlideAfter(ctx, Math.max(...ctx.selectedSlides, ctx.current), mode)
 
+async function readClipboardHtmlSafe(): Promise<string | null> {
+  try {
+    const clip = navigator?.clipboard
+    if (!clip || typeof clip.read !== 'function') return null
+    const items = await clip.read()
+    for (const item of items) {
+      if (item.types.includes('text/html')) {
+        const blob = await item.getType('text/html')
+        const html = await blob.text()
+        if (html) return html
+      }
+    }
+  } catch {
+    // Clipboard HTML permission or unavailable API falls back to plain-text TSV detection
+  }
+  return null
+}
+
+/** Insert a parsed HTML/TSV table grid as a real native PPTX table inside one undo batch. */
+export async function pasteNativeTable(ctx: ActionCtx, grid: ParsedTableGrid): Promise<boolean> {
+  if (typeof window.slidesApi.addTable !== 'function') return false
+  const slideW = ctx.slide?.widthPx ?? FIT_WIDTH
+  const slideH = ctx.slide?.heightPx ?? FIT_WIDTH * 0.5625
+  const wPx = Math.round(Math.min(slideW * 0.85, Math.max(240, grid.colCount * 120)))
+  const hPx = Math.round(Math.min(slideH * 0.8, Math.max(72, grid.rowCount * 36)))
+  const xPx = Math.round((slideW - wPx) / 2)
+  const yPx = Math.round((slideH - hPx) / 2)
+
+  let latestSlide: RenderSlide | null = null
+  let tableId: string | null = null
+
+  await withHistoryBatch(async () => {
+    const added = await window.slidesApi.addTable({
+      slideIndex: ctx.current,
+      rows: grid.rowCount,
+      cols: grid.colCount,
+      xPx,
+      yPx,
+      wPx,
+      hPx,
+      fitWidthPx: FIT_WIDTH,
+    })
+    if (!added) return
+    latestSlide = added.slide
+    tableId = added.sourceId
+
+    // Populate cell text & basic bold styling
+    if (typeof window.slidesApi.editTableCell === 'function') {
+      for (let r = 0; r < grid.rowCount; r++) {
+        for (let c = 0; c < grid.colCount; c++) {
+          const cell = grid.rows[r]?.[c]
+          if (!cell || (!cell.text && !cell.bold)) continue
+          const lines = cell.text.split(/\r?\n/)
+          const paragraphs = lines.map((line) => ({
+            runs: [
+              {
+                text: line,
+                ...(cell.bold ? { bold: true } : {}),
+              },
+            ],
+          }))
+          const updated = await window.slidesApi.editTableCell({
+            slideIndex: ctx.current,
+            sourceId: tableId,
+            row: r,
+            col: c,
+            paragraphs,
+          })
+          if (updated) latestSlide = updated
+        }
+      }
+    }
+
+    // Apply header row emphasis and cell shading fills when present
+    if (typeof window.slidesApi.editTableStyle === 'function') {
+      if (grid.hasHeaderRow) {
+        const styled = await window.slidesApi.editTableStyle({
+          slideIndex: ctx.current,
+          sourceId: tableId,
+          firstRow: true,
+        })
+        if (styled) {
+          latestSlide = styled.slide
+          if (styled.sourceId) tableId = styled.sourceId
+        }
+      }
+
+      const fillsByColor = new Map<string, Array<{ row: number; col: number }>>()
+      for (let r = 0; r < grid.rowCount; r++) {
+        for (let c = 0; c < grid.colCount; c++) {
+          const fill = grid.rows[r]?.[c]?.fillColor
+          if (!fill) continue
+          const list = fillsByColor.get(fill) ?? []
+          list.push({ row: r, col: c })
+          fillsByColor.set(fill, list)
+        }
+      }
+      for (const [shadingColor, cells] of fillsByColor.entries()) {
+        const styled = await window.slidesApi.editTableStyle({
+          slideIndex: ctx.current,
+          sourceId: tableId,
+          shadingColor,
+          cells,
+        })
+        if (styled) {
+          latestSlide = styled.slide
+          if (styled.sourceId) tableId = styled.sourceId
+        }
+      }
+    }
+  })
+
+  if (!latestSlide || !tableId) return false
+  ctx.applySlide(ctx.current, latestSlide)
+  ctx.setSelectedIds([tableId])
+  return true
+}
+
 export async function pasteClipboard(ctx: ActionCtx): Promise<void> {
   resetStepRepeat()
   const external = await window.slidesApi.clipboardExternal()
   if (external.kind === 'slide') return pasteSlideHere(ctx)
   if (external.kind === 'image') return insertExternalImage(ctx, external.base64, external.ext)
-  if (external.kind === 'text') return pasteTextBox(ctx, external.text)
+  if (external.kind === 'text') {
+    const extHtml = (external as { html?: string }).html ?? (await readClipboardHtmlSafe())
+    const grid = parseClipboardTable({ html: extHtml, text: external.text })
+    if (grid && (await pasteNativeTable(ctx, grid))) return
+    return pasteTextBox(ctx, external.text)
+  }
   await pasteCopiedElements(ctx)
 }
 

@@ -160,6 +160,12 @@
   --sync-toast-bg: #ffffff;
   --sync-toast-border: #c2e5cf;
   --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 10%);
+
+  /* Windows Alt KeyTip badges */
+  --keytip-bg: #242424;
+  --keytip-text: #ffffff;
+  --keytip-border: #3a3a3a;
+  --keytip-shadow: 0 2px 6px rgb(0 0 0 / 28%);
 }
 
 [data-theme='dark'] {
@@ -268,6 +274,12 @@
   --sync-toast-bg: #262928;
   --sync-toast-border: #2f543e;
   --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+
+  /* Windows Alt KeyTip badges */
+  --keytip-bg: #f0f0f0;
+  --keytip-text: #1a1a1a;
+  --keytip-border: #d0d0d0;
+  --keytip-shadow: 0 2px 6px rgb(0 0 0 / 50%);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -377,5 +389,11 @@
     --sync-toast-bg: #262928;
     --sync-toast-border: #2f543e;
     --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+
+    /* Windows Alt KeyTip badges */
+    --keytip-bg: #f0f0f0;
+    --keytip-text: #1a1a1a;
+    --keytip-border: #d0d0d0;
+    --keytip-shadow: 0 2px 6px rgb(0 0 0 / 50%);
   }
 }

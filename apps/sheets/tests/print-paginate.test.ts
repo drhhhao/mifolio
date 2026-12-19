@@ -58,7 +58,37 @@ describe('planPrintPages', () => {
 
   it('pages over then down when asked', () => {
     const pages = planPrintPages(input({ order: 'overThenDown' }))
-    expect(pages[1]).toEqual({ area: 0, rowStart: 0, rowEnd: 2, colStart: 2, colEnd: 3 })
+    expect(pages).toHaveLength(8)
+    expect(pages.map((p) => [p.rowStart, p.rowEnd, p.colStart, p.colEnd])).toEqual([
+      [0, 2, 0, 1],
+      [0, 2, 2, 3],
+      [3, 5, 0, 1],
+      [3, 5, 2, 3],
+      [6, 8, 0, 1],
+      [6, 8, 2, 3],
+      [9, 9, 0, 1],
+      [9, 9, 2, 3],
+    ])
+  })
+
+  it('accepts pageOrder alias for overThenDown ordering with manual breaks', () => {
+    const pages = planPrintPages(
+      input({
+        pageOrder: 'overThenDown',
+        pageHeightPt: 1000,
+        pageWidthPt: 1000,
+        rowBreaks: [4],
+        colBreaks: [1, 3],
+      }),
+    )
+    expect(pages.map((page) => [page.rowStart, page.rowEnd, page.colStart, page.colEnd])).toEqual([
+      [0, 3, 0, 0],
+      [0, 3, 1, 2],
+      [0, 3, 3, 3],
+      [4, 9, 0, 0],
+      [4, 9, 1, 2],
+      [4, 9, 3, 3],
+    ])
   })
 
   it('reserves the heading strip and the repeated titles on every page', () => {

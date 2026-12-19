@@ -4064,24 +4064,101 @@ export function setSlideLayout(
   return materializeSlide(opened, slideIndex)
 }
 
+const SPPR_LN_RE = /<a:ln\b(?:[^/>]|\/(?!>))*>[\s\S]*?<\/a:ln>|<a:ln\b[^>]*\/>/g
+const SPPR_XFRM_FILL_RE =
+  /<a:(xfrm|solidFill|gradFill|blipFill|pattFill)\b(?:[^/>]|\/(?!>))*>[\s\S]*?<\/a:\1>|<a:(?:xfrm|noFill|grpFill|solidFill|gradFill|blipFill|pattFill)\b[^>]*\/>/g
+
+const RPR_KEEP_ATTRS = new Set(['lang', 'altLang', 'dirty', 'smtClean', 'err', 'noProof'])
+
+const RPR_STRIP_NESTED_RE =
+  /<a:(ln|uLn|uFill|effectLst|effectDag|highlight)\b(?:[^/>]|\/(?!>))*>[\s\S]*?<\/a:\1>/g
+const RPR_STRIP_LEAF_RE =
+  /<a:(solidFill|gradFill|blipFill|pattFill|latin|ea|cs|sym)\b(?:[^/>]|\/(?!>))*>[\s\S]*?<\/a:\1>|<a:(?:ln|noFill|grpFill|solidFill|gradFill|blipFill|pattFill|effectLst|effectDag|highlight|uLnTx|uLn|uFillTx|uFill|latin|ea|cs|sym)\b[^>]*\/>/g
+
+function filterXmlAttrs(attrStr: string, keep: ReadonlySet<string>): string {
+  const kept: string[] = []
+  const re = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(attrStr)) !== null) {
+    const name = m[1]!
+    if (keep.has(name)) {
+      const val = m[2] ?? m[3] ?? ''
+      kept.push(`${name}="${val}"`)
+    }
+  }
+  return kept.length ? ` ${kept.join(' ')}` : ''
+}
+
+function resetRunPropsTag(tag: 'a:rPr' | 'a:endParaRPr', attrStr: string, inner?: string): string {
+  const keptAttrs = filterXmlAttrs(attrStr, RPR_KEEP_ATTRS)
+  const keptInner = inner
+    ? inner.replace(RPR_STRIP_NESTED_RE, '').replace(RPR_STRIP_LEAF_RE, '').trim()
+    : ''
+  if (keptInner) return `<${tag}${keptAttrs}>${keptInner}</${tag}>`
+  return keptAttrs ? `<${tag}${keptAttrs}/>` : `<${tag}/>`
+}
+
+function resetPlaceholderXml(xml: string): string {
+  // 1) Strip explicit xfrm, fill, and line overrides inside <p:spPr> (strip <a:ln> before fills since <a:ln> nests <a:solidFill>)
+  let out = xml.replace(
+    /<p:spPr\b((?:[^/>]|\/(?!>))*)>([\s\S]*?)<\/p:spPr>/,
+    (_m, attrs: string, inner: string) => {
+      const cleaned = inner.replace(SPPR_LN_RE, '').replace(SPPR_XFRM_FILL_RE, '')
+      return cleaned.trim() ? `<p:spPr${attrs}>${cleaned}</p:spPr>` : `<p:spPr${attrs}/>`
+    },
+  )
+  // 2) Reset explicit text formatting overrides inside <p:txBody> while preserving text,
+  //    paragraph outline level (`lvl`), language attributes, and hyperlinks.
+  out = out.replace(
+    /<p:txBody\b((?:[^/>]|\/(?!>))*)>([\s\S]*?)<\/p:txBody>/,
+    (_m, attrs: string, body: string) => {
+      const cleaned = body
+        .replace(/<a:lstStyle\b(?:[^/>]|\/(?!>))*>[\s\S]*?<\/a:lstStyle>/g, '<a:lstStyle/>')
+        .replace(
+          /<a:pPr\b((?:[^/>]|\/(?!>))*)(?:\/>|>([\s\S]*?)<\/a:pPr>)/g,
+          (_pm, pAttrs: string) => {
+            const kept = filterXmlAttrs(pAttrs, new Set(['lvl']))
+            return kept ? `<a:pPr${kept}/>` : ''
+          },
+        )
+        .replace(
+          /<(a:rPr|a:endParaRPr)\b((?:[^/>]|\/(?!>))*)(?:\/>|>([\s\S]*?)<\/\1>)/g,
+          (_rm, tag: 'a:rPr' | 'a:endParaRPr', rAttrs: string, rInner?: string) =>
+            resetRunPropsTag(tag, rAttrs, rInner),
+        )
+      return `<p:txBody${attrs}>${cleaned}</p:txBody>`
+    },
+  )
+  return out
+}
+
 /**
- * Reset layout: placeholder elements drop their explicit <a:xfrm>, geometry falls
- * back to layout/master inheritance (restoring the inherited
- * position/size).
+ * Reset layout (PowerPoint's Reset Slide):
+ * - placeholder elements drop explicit `<a:xfrm>`, shape fill/stroke (`<p:spPr>`
+ *   fill/ln), and explicit text formatting overrides (`<a:lstStyle>`, `<a:pPr>`,
+ *   `<a:rPr>`, `<a:endParaRPr>`) so position, size, and styling fall back to
+ *   layout/master inheritance;
+ * - slide background override (`<p:bg>`) is removed so background falls back to
+ *   the layout/master.
  */
 export function resetSlideLayout(opened: OpenedPptx, slideIndex: number): Slide | null {
   const slide = opened.deck.slides[slideIndex]
   if (!slide) return null
   let changed = false
+
+  if (slide.bgOwn || /<p:bg\b/.test(slide.bodyPrefix)) {
+    resetSlideBackground(opened, slide)
+    changed = true
+  }
+
   for (const el of slide.elements) {
     if (!el.placeholder || (el.type !== 'text' && el.type !== 'shape')) continue
     const xml = patchedElementXml(el)
-    // spPr's xfrm is the first <a:xfrm> in the <p:sp> (txBody has no xfrm)
-    const stripped = xml.replace(/<a:xfrm\b[^>]*>[\s\S]*?<\/a:xfrm>/, '')
-    if (stripped === xml) continue
+    const reset = resetPlaceholderXml(xml)
+    if (reset === xml) continue
     el.dirty = el.dirtyTransform = el.dirtyFill = el.dirtyStroke = false
     el.dirtyPPr = undefined
-    el.anchor.originalXml = stripped
+    el.anchor.originalXml = reset
     changed = true
   }
   if (!changed) return slide
@@ -7940,4 +8017,231 @@ export interface MergedPieceEdit {
   transform: SlideElement['transform']
   geom: CustGeomPath
   srcRect?: PictureSrcRect | null
+}
+
+// ── Media Playback Settings (P1-14b) ───────────────────────────────────────
+
+export type MediaStartMode = 'onClick' | 'auto' | 'acrossSlides'
+export type MediaVolumeLevel = 'mute' | 'low' | 'medium' | 'high'
+
+export interface MediaPlaybackSettings {
+  start: MediaStartMode
+  loop: boolean
+  hideDuringShow: boolean
+  fullScreen: boolean
+  rewindAfterPlaying: boolean
+  volume: MediaVolumeLevel
+  trimStartMs: number
+  trimEndMs: number | null
+  fadeInMs: number
+  fadeOutMs: number
+}
+
+export const DEFAULT_MEDIA_PLAYBACK: MediaPlaybackSettings = {
+  start: 'onClick',
+  loop: false,
+  hideDuringShow: false,
+  fullScreen: false,
+  rewindAfterPlaying: false,
+  volume: 'high',
+  trimStartMs: 0,
+  trimEndMs: null,
+  fadeInMs: 0,
+  fadeOutMs: 0,
+}
+
+const GENOFFICE_PLAYBACK_EXT_URI = '{8B3E95F0-4C47-4B8F-9C2E-6E3A9F4D1A14}'
+const GENOFFICE_PLAYBACK_NS = 'http://schemas.genoffice.ai/slides/2026/playback'
+const P14_MEDIA_NS = 'http://schemas.microsoft.com/office/powerpoint/2010/main'
+const P14_MEDIA_EXT_URI = '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}'
+
+function parseOptionalIntAttr(xml: string, attr: string): number | null {
+  const m = new RegExp(`\\b${attr}="(\\d+)"`).exec(xml)
+  if (!m) return null
+  const v = Number.parseInt(m[1]!, 10)
+  return Number.isFinite(v) ? v : null
+}
+
+function volumeFromOoxml(volAttr: number | null, mute: boolean): MediaVolumeLevel {
+  if (mute || volAttr === 0) return 'mute'
+  if (volAttr == null) return 'high'
+  if (volAttr <= 30000) return 'low'
+  if (volAttr <= 65000) return 'medium'
+  return 'high'
+}
+
+/** Read media playback settings (trim, fade, start, loop, volume, hide, full screen, rewind) for a media `<p:pic>`. */
+export function getMediaPlayback(
+  opened: OpenedPptx,
+  slideIndex: number,
+  elementId: string,
+): MediaPlaybackSettings | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide) return null
+  const el = slide.elements.find((e) => e.id === elementId)
+  if (!el || el.type !== 'picture' || !el.media) return null
+  const xml = el.anchor.originalXml
+  const out: MediaPlaybackSettings = { ...DEFAULT_MEDIA_PLAYBACK }
+
+  // 1) Read standard OOXML <p14:trim> and <p14:fade> inside <p14:media>
+  const trimTag = /<p14:trim\b[^>]*\/?>/.exec(xml)?.[0]
+  if (trimTag) {
+    const st = parseOptionalIntAttr(trimTag, 'st')
+    const end = parseOptionalIntAttr(trimTag, 'end')
+    if (st != null) out.trimStartMs = Math.max(0, st)
+    if (end != null) out.trimEndMs = Math.max(0, end)
+  }
+  const fadeTag = /<p14:fade\b[^>]*\/?>/.exec(xml)?.[0]
+  if (fadeTag) {
+    const fadeIn = parseOptionalIntAttr(fadeTag, 'in')
+    const fadeOut = parseOptionalIntAttr(fadeTag, 'out')
+    if (fadeIn != null) out.fadeInMs = Math.max(0, fadeIn)
+    if (fadeOut != null) out.fadeOutMs = Math.max(0, fadeOut)
+  }
+
+  // 2) Read native PowerPoint <p:timing> attributes targeting this media shape's spid
+  const spid = elementSpid(el)
+  if (spid != null && slide.bodySuffix) {
+    const mediaBlockRe = new RegExp(
+      `<(p:audio|p:video)\\b([^>]*)>[\\s\\S]*?<p:spTgt\\b[^>]*spid="${spid}"[^>]*\\/>[\\s\\S]*?<\\/\\1>`,
+    )
+    const block = mediaBlockRe.exec(slide.bodySuffix)
+    if (block) {
+      const fullBlock = block[0]!
+      const tagAttrs = block[2] ?? ''
+      if (/\bfullScrn="(?:1|true)"/.test(tagAttrs)) out.fullScreen = true
+      const cMedia = /<p:cMediaNode\b([^>]*)>/.exec(fullBlock)?.[1] ?? ''
+      const mute = /\bmute="(?:1|true)"/.test(cMedia)
+      const vol = parseOptionalIntAttr(cMedia, 'vol')
+      if (mute || vol != null) out.volume = volumeFromOoxml(vol, mute)
+      if (/\bshowWhenStopped="(?:0|false)"/.test(cMedia)) out.hideDuringShow = true
+      const numSld = parseOptionalIntAttr(cMedia, 'numSld')
+      if (numSld != null && numSld > 1) out.start = 'acrossSlides'
+      if (/\brepeatCount="indefinite"/.test(fullBlock)) out.loop = true
+      if (/\bfill="remove"/.test(fullBlock)) out.rewindAfterPlaying = true
+    }
+  }
+
+  // 3) Read persisted GenOffice playback extension attributes (authoritative round-trip)
+  const extTag = /<go:mediaPlayback\b[^>]*\/?>/.exec(xml)?.[0]
+  if (extTag) {
+    const startM = /\bstart="(onClick|auto|acrossSlides)"/.exec(extTag)
+    if (startM) out.start = startM[1] as MediaStartMode
+    const volM = /\bvolume="(mute|low|medium|high)"/.exec(extTag)
+    if (volM) out.volume = volM[1] as MediaVolumeLevel
+    const boolAttr = (name: string): boolean | undefined => {
+      const m = new RegExp(`\\b${name}="(0|1|true|false)"`).exec(extTag)
+      return m ? m[1] === '1' || m[1] === 'true' : undefined
+    }
+    const loop = boolAttr('loop')
+    if (loop !== undefined) out.loop = loop
+    const hide = boolAttr('hideDuringShow')
+    if (hide !== undefined) out.hideDuringShow = hide
+    const fs = boolAttr('fullScreen')
+    if (fs !== undefined) out.fullScreen = fs
+    const rw = boolAttr('rewindAfterPlaying')
+    if (rw !== undefined) out.rewindAfterPlaying = rw
+  }
+
+  return out
+}
+
+function patchP14MediaTrimFade(xml: string, settings: MediaPlaybackSettings): string {
+  const trimParts: string[] = []
+  if (settings.trimStartMs > 0) trimParts.push(`st="${Math.round(settings.trimStartMs)}"`)
+  if (settings.trimEndMs != null) trimParts.push(`end="${Math.round(settings.trimEndMs)}"`)
+  const trimXml = trimParts.length ? `<p14:trim ${trimParts.join(' ')}/>` : ''
+
+  const fadeParts: string[] = []
+  if (settings.fadeInMs > 0) fadeParts.push(`in="${Math.round(settings.fadeInMs)}"`)
+  if (settings.fadeOutMs > 0) fadeParts.push(`out="${Math.round(settings.fadeOutMs)}"`)
+  const fadeXml = fadeParts.length ? `<p14:fade ${fadeParts.join(' ')}/>` : ''
+
+  const childXml = `${trimXml}${fadeXml}`
+  if (/<p14:media\b/.test(xml)) {
+    return xml.replace(
+      /<p14:media\b([^>]*?)(?:\/>|>([\s\S]*?)<\/p14:media>)/,
+      (_m, attrs: string, inner?: string) => {
+        const preserved = (inner ?? '')
+          .replace(/<p14:trim\b[^>]*\/?>(?:<\/p14:trim>)?/g, '')
+          .replace(/<p14:fade\b[^>]*\/?>(?:<\/p14:fade>)?/g, '')
+        const combined = `${preserved}${childXml}`
+        return combined ? `<p14:media${attrs}>${combined}</p14:media>` : `<p14:media${attrs}/>`
+      },
+    )
+  }
+  if (!childXml) return xml
+  // No existing p14:media block: inject one inside <p:nvPicPr><p:nvPr><p:extLst>
+  const extBlock =
+    `<p:ext uri="${P14_MEDIA_EXT_URI}">` +
+    `<p14:media xmlns:p14="${P14_MEDIA_NS}">${childXml}</p14:media></p:ext>`
+  if (/<p:nvPicPr>[\s\S]*?<p:extLst>/.test(xml)) {
+    return xml.replace(/(<p:nvPicPr>[\s\S]*?<p:extLst>)/, `$1${extBlock}`)
+  }
+  return xml.replace(/<\/p:nvPr>/, `<p:extLst>${extBlock}</p:extLst></p:nvPr>`)
+}
+
+function patchPlaybackExt(xml: string, settings: MediaPlaybackSettings): string {
+  const attrs = [
+    `xmlns:go="${GENOFFICE_PLAYBACK_NS}"`,
+    `start="${settings.start}"`,
+    `volume="${settings.volume}"`,
+    `loop="${settings.loop ? '1' : '0'}"`,
+    `hideDuringShow="${settings.hideDuringShow ? '1' : '0'}"`,
+    `fullScreen="${settings.fullScreen ? '1' : '0'}"`,
+    `rewindAfterPlaying="${settings.rewindAfterPlaying ? '1' : '0'}"`,
+  ].join(' ')
+  const extBlock = `<p:ext uri="${GENOFFICE_PLAYBACK_EXT_URI}"><go:mediaPlayback ${attrs}/></p:ext>`
+  const existingExtRe = new RegExp(
+    `<p:ext\\b[^>]*uri="${GENOFFICE_PLAYBACK_EXT_URI.replace(/[{}]/g, '\\$&')}"[^>]*>[\\s\\S]*?<\\/p:ext>`,
+  )
+  if (existingExtRe.test(xml)) {
+    return xml.replace(existingExtRe, extBlock)
+  }
+  if (/<p:nvPicPr>[\s\S]*?<p:extLst>/.test(xml)) {
+    return xml.replace(/(<p:nvPicPr>[\s\S]*?<p:extLst>[\s\S]*?)(<\/p:extLst>)/, `$1${extBlock}$2`)
+  }
+  return xml.replace(/<\/p:nvPr>/, `<p:extLst>${extBlock}</p:extLst></p:nvPr>`)
+}
+
+/**
+ * Update media playback properties (start mode, loop, hide during show, play full screen,
+ * rewind after playing, volume, trim start/end ms, fade in/out ms) on an audio/video `<p:pic>`.
+ */
+export function setMediaPlayback(
+  opened: OpenedPptx,
+  slideIndex: number,
+  elementId: string,
+  patch: Partial<MediaPlaybackSettings>,
+): Slide | null {
+  const slide = opened.deck.slides[slideIndex]
+  if (!slide) return null
+  const el = slide.elements.find((e) => e.id === elementId)
+  if (!el || el.type !== 'picture' || !el.media) return null
+
+  const current = getMediaPlayback(opened, slideIndex, elementId) ?? { ...DEFAULT_MEDIA_PLAYBACK }
+  const next: MediaPlaybackSettings = {
+    ...current,
+    ...patch,
+    trimStartMs: Math.max(0, Math.round(patch.trimStartMs ?? current.trimStartMs)),
+    trimEndMs:
+      patch.trimEndMs === undefined
+        ? current.trimEndMs
+        : patch.trimEndMs == null
+          ? null
+          : Math.max(0, Math.round(patch.trimEndMs)),
+    fadeInMs: Math.max(0, Math.round(patch.fadeInMs ?? current.fadeInMs)),
+    fadeOutMs: Math.max(0, Math.round(patch.fadeOutMs ?? current.fadeOutMs)),
+  }
+  if (next.trimEndMs != null && next.trimEndMs < next.trimStartMs) {
+    next.trimEndMs = next.trimStartMs
+  }
+
+  let xml = patchedElementXml(el)
+  xml = patchP14MediaTrimFade(xml, next)
+  xml = patchPlaybackExt(xml, next)
+
+  el.anchor.originalXml = xml
+  slide.structureDirty = true
+  return materializeSlide(opened, slideIndex)
 }

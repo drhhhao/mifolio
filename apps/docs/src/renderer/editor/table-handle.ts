@@ -1,18 +1,28 @@
 import { Extension } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { TableMap } from '@tiptap/pm/tables'
+import { CellSelection, TableMap } from '@tiptap/pm/tables'
 import { t } from '../i18n/locale'
+import {
+  columnWidthsPx,
+  copyCellFormatting,
+  insertColumnAt,
+  insertRowAt,
+  pctOf,
+  reflowColumns,
+} from '../ai/table-ops'
 import { paintPreview, restorePreview, scaleTableGrid, startPreview } from './table-column-drag'
 import { setTableGridAtCell, tableGridAtCell } from './table-sizing'
 import { ownRowHeight, previewRowHeights, rowChromePx } from './table-row-drag'
 
 /**
- * Word-style table move handle: a small ⣿-cross button floating at the top-left
- * corner of the hovered table. Clicking it selects the whole table (NodeSelection);
- * dragging it hands the table to ProseMirror's native drag machinery, so dropping
- * repositions the table in the document. A second handle at the bottom-right
- * corner scales the column grid and the row heights, like Word's table resize handle.
+ * Word-style table manipulation handles:
+ *  - Top-left ⣿ move handle (click selects table, drag moves it)
+ *  - Bottom-right resize handle (scales column grid and row heights)
+ *  - Left-edge circular `+` insert-row button on hover between rows (1 undo step)
+ *  - Top-edge circular `+` insert-column button on hover between columns (1 undo step)
+ *  - Column-top `↓` black down-arrow hover hit zone (click/drag selects full columns)
+ *  - Cell bottom-left `↗` hover hit zone (click selects that cell as CellSelection)
  */
 export const TableHandle = Extension.create({
   name: 'tableHandle',
@@ -21,6 +31,134 @@ export const TableHandle = Extension.create({
     return [tableHandlePlugin()]
   },
 })
+
+/** Insert a single row at exact 0-based `rowIndex` (0..rowCount) in 1 undo step. */
+export function insertTableRowAtIndex(
+  view: EditorView,
+  tablePos: number,
+  rowIndex: number,
+): boolean {
+  if (!view.editable || tablePos < 0 || tablePos >= view.state.doc.content.size) return false
+  const table = view.state.doc.nodeAt(tablePos)
+  if (!table || table.type.name !== 'docTable') return false
+  const rowCount = table.childCount
+  if (rowIndex < 0 || rowIndex > rowCount) return false
+  const refIndex = Math.min(rowCount - 1, Math.max(0, rowIndex > 0 ? rowIndex - 1 : 0))
+  const ref = table.child(refIndex)
+  const tr = view.state.tr
+  try {
+    insertRowAt(tr, tablePos, rowIndex)
+  } catch {
+    return false
+  }
+  const sourceRow = rowIndex > 0 ? rowIndex - 1 : rowIndex + 1
+  copyCellFormatting(
+    tr,
+    tablePos,
+    (r) => r.top === rowIndex && r.bottom === rowIndex + 1,
+    (r) => [sourceRow, r.left],
+  )
+  const updated = tr.doc.nodeAt(tablePos)
+  if (updated) {
+    updated.forEach((row, offset, idx) => {
+      if (idx !== rowIndex) return
+      tr.setNodeMarkup(tablePos + 1 + offset, undefined, {
+        ...row.attrs,
+        heightTwips: ref.attrs.heightTwips,
+        heightRule: ref.attrs.heightRule,
+        cantSplit: ref.attrs.cantSplit,
+        cantSplitEdited: !!ref.attrs.cantSplit,
+      })
+    })
+  }
+  view.dispatch(tr.scrollIntoView())
+  view.focus()
+  return true
+}
+
+/** Insert a single column at exact 0-based `colIndex` (0..colCount) in 1 undo step. */
+export function insertTableColumnAtIndex(
+  view: EditorView,
+  tablePos: number,
+  colIndex: number,
+  maxWidthPx?: number,
+): boolean {
+  if (!view.editable || tablePos < 0 || tablePos >= view.state.doc.content.size) return false
+  const table = view.state.doc.nodeAt(tablePos)
+  if (!table || table.type.name !== 'docTable') return false
+  const map = TableMap.get(table)
+  if (colIndex < 0 || colIndex > map.width) return false
+  const refCol = colIndex > 0 ? colIndex - 1 : 0
+  const widths = columnWidthsPx(table, map)
+  const pct = pctOf(table, map, widths)
+  const newWidths = widths ? [...widths] : null
+  const newPct = [...pct]
+  const tr = view.state.tr
+  try {
+    insertColumnAt(tr, tablePos, colIndex)
+  } catch {
+    return false
+  }
+  newWidths?.splice(colIndex, 0, widths![refCol]!)
+  newPct.splice(colIndex, 0, pct[refCol]!)
+  const sourceCol = colIndex > 0 ? colIndex - 1 : colIndex + 1
+  copyCellFormatting(
+    tr,
+    tablePos,
+    (r) => r.left === colIndex && r.right === colIndex + 1,
+    (r) => [r.top, sourceCol],
+  )
+  const limit = maxWidthPx ?? sectionContentWidth(view, 624)
+  const total = newWidths?.reduce((sum, w) => sum + w, 0) ?? 0
+  const fitted =
+    newWidths && limit > 0 && total > limit ? newWidths.map((w) => (w * limit) / total) : newWidths
+  reflowColumns(tr, tablePos, fitted, newPct)
+  view.dispatch(tr.scrollIntoView())
+  view.focus()
+  return true
+}
+
+/** Select full table columns [fromCol..toCol] as a ProseMirror CellSelection. */
+export function selectTableColumns(
+  view: EditorView,
+  tablePos: number,
+  fromCol: number,
+  toCol: number,
+): boolean {
+  if (tablePos < 0 || tablePos >= view.state.doc.content.size) return false
+  const table = view.state.doc.nodeAt(tablePos)
+  if (!table || table.type.name !== 'docTable') return false
+  const map = TableMap.get(table)
+  if (map.width <= 0 || map.height <= 0) return false
+  const c1 = Math.max(0, Math.min(map.width - 1, Math.min(fromCol, toCol)))
+  const c2 = Math.max(0, Math.min(map.width - 1, Math.max(fromCol, toCol)))
+  const tableStart = tablePos + 1
+  const anchor = tableStart + map.map[c1]!
+  const head = tableStart + map.map[(map.height - 1) * map.width + c2]!
+  try {
+    const sel = CellSelection.create(view.state.doc, anchor, head)
+    view.dispatch(view.state.tr.setSelection(sel))
+    view.focus()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Select a single table cell as a ProseMirror CellSelection. */
+export function selectTableCellAt(view: EditorView, cellPos: number): boolean {
+  if (cellPos < 0 || cellPos >= view.state.doc.content.size) return false
+  const node = view.state.doc.nodeAt(cellPos)
+  if (!node || !node.type.spec.tableRole?.endsWith('cell')) return false
+  try {
+    const sel = CellSelection.create(view.state.doc, cellPos, cellPos)
+    view.dispatch(view.state.tr.setSelection(sel))
+    view.focus()
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** absolute pos of the docTable ancestor under the given viewport coords (null = not in a table) */
 function tablePosAt(view: EditorView, coords: { left: number; top: number }): number | null {
@@ -53,6 +191,30 @@ function tablePosFromTarget(view: EditorView, target: EventTarget | null): numbe
   return found
 }
 
+/** Find a table whose outer hover halo (left edge for +row, top edge for +col / ↓) contains the pointer. */
+function tablePosNearPointer(view: EditorView, clientX: number, clientY: number): number | null {
+  const HALO = 18
+  let found: number | null = null
+  view.state.doc.descendants((node, pos) => {
+    if (found !== null) return false
+    if (node.type.name !== 'docTable') return true
+    const dom = view.nodeDOM(pos)
+    if (!(dom instanceof HTMLElement)) return false
+    const rect = dom.getBoundingClientRect()
+    if (
+      clientX >= rect.left - HALO &&
+      clientX <= rect.right + HALO &&
+      clientY >= rect.top - HALO &&
+      clientY <= rect.bottom + HALO
+    ) {
+      found = pos
+      return false
+    }
+    return false
+  })
+  return found
+}
+
 const MOVE_SVG =
   '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
   'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -63,6 +225,19 @@ const RESIZE_SVG =
   '<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
   'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
   '<path d="M2 14 14 2M14 7v7H7"/></svg>'
+
+const PLUS_SVG =
+  '<svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.8" stroke-linecap="round" aria-hidden="true">' +
+  '<path d="M6 2v8M2 6h8"/></svg>'
+
+const DOWN_ARROW_SVG =
+  '<svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">' +
+  '<path d="M5 1h2v6h2.5L6 11 2.5 7H5V1z"/></svg>'
+
+const CELL_ARROW_SVG =
+  '<svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">' +
+  '<path d="M2 10l5.5-5.5L10 7V2H5l2.5 2.5L2 10z"/></svg>'
 
 function sectionContentWidth(view: EditorView, fallback: number): number {
   const width = Number.parseFloat(
@@ -92,6 +267,86 @@ function rowStarts(view: EditorView, tablePos: number): RowStart[] {
     if (cssHeight > 0) rows.push({ pos, cssHeight })
   })
   return rows
+}
+
+/** Viewport Y coordinates for each row boundary [0..rowCount] of the table. */
+function rowBoundaryYs(view: EditorView, tablePos: number, tableRect: DOMRect): number[] {
+  const table = view.state.doc.nodeAt(tablePos)
+  if (!table) return []
+  const ys: number[] = []
+  table.forEach((row, offset) => {
+    if (row.type.name !== 'docTableRow') return
+    const tr = view.nodeDOM(tablePos + 1 + offset)
+    if (tr instanceof HTMLElement) {
+      const r = tr.getBoundingClientRect()
+      if (ys.length === 0) ys.push(r.top)
+      ys.push(r.bottom)
+    }
+  })
+  if (ys.length === 0) return [tableRect.top, tableRect.bottom]
+  return ys
+}
+
+/** Viewport X coordinates for each column boundary [0..colCount] of the table. */
+function colBoundaryXs(view: EditorView, tablePos: number, tableRect: DOMRect): number[] {
+  const table = view.state.doc.nodeAt(tablePos)
+  if (!table) return []
+  const map = TableMap.get(table)
+  const tableStart = tablePos + 1
+  const xs: number[] = new Array(map.width + 1).fill(Number.NaN)
+  xs[0] = tableRect.left
+  xs[map.width] = tableRect.right
+  for (let col = 0; col < map.width; col++) {
+    for (let row = 0; row < map.height; row++) {
+      const cellOffset = map.map[row * map.width + col]!
+      const rect = map.findCell(cellOffset)
+      if (rect.right - rect.left !== 1) continue
+      const dom = view.nodeDOM(tableStart + cellOffset)
+      if (dom instanceof HTMLElement) {
+        const cr = dom.getBoundingClientRect()
+        xs[col] = cr.left
+        xs[col + 1] = cr.right
+        break
+      }
+    }
+  }
+  // fill any span-only boundaries linearly between neighbours
+  for (let i = 1; i < xs.length; i++) {
+    if (Number.isNaN(xs[i])) {
+      let next = i + 1
+      while (next < xs.length && Number.isNaN(xs[next])) next++
+      const prevVal = xs[i - 1]!
+      const nextVal = xs[next] ?? tableRect.right
+      const span = next - (i - 1)
+      xs[i] = prevVal + (nextVal - prevVal) / span
+    }
+  }
+  return xs
+}
+
+/** Resolve the cell node pos whose DOM box contains the pointer. */
+function cellAtPoint(
+  view: EditorView,
+  tablePos: number,
+  clientX: number,
+  clientY: number,
+): { pos: number; rect: DOMRect } | null {
+  const table = view.state.doc.nodeAt(tablePos)
+  if (!table) return null
+  const map = TableMap.get(table)
+  const tableStart = tablePos + 1
+  const seen = new Set<number>()
+  for (const offset of map.map) {
+    if (seen.has(offset)) continue
+    seen.add(offset)
+    const dom = view.nodeDOM(tableStart + offset)
+    if (!(dom instanceof HTMLElement)) continue
+    const r = dom.getBoundingClientRect()
+    if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+      return { pos: tableStart + offset, rect: r }
+    }
+  }
+  return null
 }
 
 /** every row keeps its share of the table height; the shortest row stops at the minimum */
@@ -126,6 +381,56 @@ function tableHandlePlugin(): Plugin {
       resizer.setAttribute('aria-label', t('ribbonTableResizeTip'))
       resizer.setAttribute('contenteditable', 'false')
 
+      const rowInsertBtn = document.createElement('button')
+      rowInsertBtn.type = 'button'
+      rowInsertBtn.className = 'doc-table-insert-btn doc-table-insert-row'
+      rowInsertBtn.style.display = 'none'
+      rowInsertBtn.innerHTML = PLUS_SVG
+      rowInsertBtn.title = t('ribbonInsertBelow')
+      rowInsertBtn.setAttribute('aria-label', t('ribbonInsertBelow'))
+      rowInsertBtn.setAttribute('data-testid', 'table-insert-row-btn')
+      rowInsertBtn.setAttribute('contenteditable', 'false')
+
+      const rowInsertLine = document.createElement('div')
+      rowInsertLine.className = 'doc-table-insert-line doc-table-insert-line-h'
+      rowInsertLine.style.display = 'none'
+      rowInsertLine.setAttribute('contenteditable', 'false')
+
+      const colInsertBtn = document.createElement('button')
+      colInsertBtn.type = 'button'
+      colInsertBtn.className = 'doc-table-insert-btn doc-table-insert-col'
+      colInsertBtn.style.display = 'none'
+      colInsertBtn.innerHTML = PLUS_SVG
+      colInsertBtn.title = t('ribbonInsertRight')
+      colInsertBtn.setAttribute('aria-label', t('ribbonInsertRight'))
+      colInsertBtn.setAttribute('data-testid', 'table-insert-col-btn')
+      colInsertBtn.setAttribute('contenteditable', 'false')
+
+      const colInsertLine = document.createElement('div')
+      colInsertLine.className = 'doc-table-insert-line doc-table-insert-line-v'
+      colInsertLine.style.display = 'none'
+      colInsertLine.setAttribute('contenteditable', 'false')
+
+      const colSelectBtn = document.createElement('button')
+      colSelectBtn.type = 'button'
+      colSelectBtn.className = 'doc-table-col-select'
+      colSelectBtn.style.display = 'none'
+      colSelectBtn.innerHTML = DOWN_ARROW_SVG
+      colSelectBtn.title = t('ribbonSelectColumn')
+      colSelectBtn.setAttribute('aria-label', t('ribbonSelectColumn'))
+      colSelectBtn.setAttribute('data-testid', 'table-col-select-btn')
+      colSelectBtn.setAttribute('contenteditable', 'false')
+
+      const cellSelectBtn = document.createElement('button')
+      cellSelectBtn.type = 'button'
+      cellSelectBtn.className = 'doc-table-cell-select'
+      cellSelectBtn.style.display = 'none'
+      cellSelectBtn.innerHTML = CELL_ARROW_SVG
+      cellSelectBtn.title = t('ribbonSelectTable')
+      cellSelectBtn.setAttribute('aria-label', 'Select Cell')
+      cellSelectBtn.setAttribute('data-testid', 'table-cell-select-btn')
+      cellSelectBtn.setAttribute('contenteditable', 'false')
+
       // tiptap mounts the view into a temporary element and React later moves its
       // children (these buttons included) under the real one, so the host is
       // re-resolved on every placement instead of captured once
@@ -133,18 +438,47 @@ function tableHandlePlugin(): Plugin {
         const parent = view.dom.parentElement
         if (!parent) return null
         parent.style.position ||= 'relative'
-        if (handle.parentElement !== parent) parent.append(handle, resizer)
+        if (handle.parentElement !== parent) {
+          parent.append(
+            handle,
+            resizer,
+            rowInsertLine,
+            colInsertLine,
+            rowInsertBtn,
+            colInsertBtn,
+            colSelectBtn,
+            cellSelectBtn,
+          )
+        }
         return parent
       }
       host()
 
       let tablePos: number | null = null
+      let hoverRowIndex: number | null = null
+      let hoverColIndex: number | null = null
+      let hoverSelectCol: number | null = null
+      let hoverSelectCellPos: number | null = null
       let suppressClick = false
       let stopFloatDrag: (() => void) | null = null
+
+      const hideAuxControls = () => {
+        rowInsertBtn.style.display = 'none'
+        rowInsertLine.style.display = 'none'
+        colInsertBtn.style.display = 'none'
+        colInsertLine.style.display = 'none'
+        colSelectBtn.style.display = 'none'
+        cellSelectBtn.style.display = 'none'
+        hoverRowIndex = null
+        hoverColIndex = null
+        hoverSelectCol = null
+        hoverSelectCellPos = null
+      }
 
       const hideHandle = () => {
         handle.style.display = 'none'
         resizer.style.display = 'none'
+        hideAuxControls()
         tablePos = null
       }
 
@@ -177,11 +511,123 @@ function tableHandlePlugin(): Plugin {
         resizer.style.left = `${(tableRect.right - containerRect.left) / scale + 2}px`
       }
 
+      const updateHoverZones = (pos: number, clientX: number, clientY: number) => {
+        const container = host()
+        const dom = view.nodeDOM(pos)
+        if (!container || !(dom instanceof HTMLElement)) {
+          hideAuxControls()
+          return
+        }
+        const tableRect = dom.getBoundingClientRect()
+        const containerRect = container.getBoundingClientRect()
+        const scale = container.offsetWidth ? containerRect.width / container.offsetWidth : 1
+        const toLeft = (vx: number) => (vx - containerRect.left) / scale
+        const toTop = (vy: number) => (vy - containerRect.top) / scale + container.scrollTop
+
+        // 1. Left-edge `+` insert row button (between rows)
+        const ys = rowBoundaryYs(view, pos, tableRect)
+        let bestRow: number | null = null
+        let bestRowDist = 11
+        if (Math.abs(clientX - tableRect.left) <= 16) {
+          for (let i = 0; i < ys.length; i++) {
+            const dist = Math.abs(clientY - ys[i]!)
+            if (dist < bestRowDist) {
+              bestRowDist = dist
+              bestRow = i
+            }
+          }
+        }
+        if (bestRow !== null && ys[bestRow] !== undefined) {
+          hoverRowIndex = bestRow
+          rowInsertBtn.style.display = 'flex'
+          rowInsertBtn.style.left = `${toLeft(tableRect.left) - 18}px`
+          rowInsertBtn.style.top = `${toTop(ys[bestRow]!) - 8}px`
+          rowInsertLine.style.display = 'block'
+          rowInsertLine.style.left = `${toLeft(tableRect.left)}px`
+          rowInsertLine.style.top = `${toTop(ys[bestRow]!) - 1}px`
+          rowInsertLine.style.width = `${tableRect.width / scale}px`
+        } else {
+          hoverRowIndex = null
+          rowInsertBtn.style.display = 'none'
+          rowInsertLine.style.display = 'none'
+        }
+
+        // 2. Top-edge `+` insert column button & column-top `↓` selector
+        const xs = colBoundaryXs(view, pos, tableRect)
+        let bestCol: number | null = null
+        let bestColDist = 11
+        if (Math.abs(clientY - tableRect.top) <= 16) {
+          for (let i = 0; i < xs.length; i++) {
+            const dist = Math.abs(clientX - xs[i]!)
+            if (dist < bestColDist) {
+              bestColDist = dist
+              bestCol = i
+            }
+          }
+        }
+        if (bestCol !== null && xs[bestCol] !== undefined) {
+          hoverColIndex = bestCol
+          colInsertBtn.style.display = 'flex'
+          colInsertBtn.style.left = `${toLeft(xs[bestCol]!) - 8}px`
+          colInsertBtn.style.top = `${toTop(tableRect.top) - 18}px`
+          colInsertLine.style.display = 'block'
+          colInsertLine.style.left = `${toLeft(xs[bestCol]!) - 1}px`
+          colInsertLine.style.top = `${toTop(tableRect.top)}px`
+          colInsertLine.style.height = `${tableRect.height / scale}px`
+          hoverSelectCol = null
+          colSelectBtn.style.display = 'none'
+        } else {
+          hoverColIndex = null
+          colInsertBtn.style.display = 'none'
+          colInsertLine.style.display = 'none'
+          // Column-top ↓ black down-arrow hit zone when hovering near the top edge of a column
+          if (clientY >= tableRect.top - 16 && clientY <= tableRect.top + 8) {
+            let colHit: number | null = null
+            for (let c = 0; c < xs.length - 1; c++) {
+              if (clientX > xs[c]! + 6 && clientX < xs[c + 1]! - 6) {
+                colHit = c
+                break
+              }
+            }
+            if (colHit !== null) {
+              hoverSelectCol = colHit
+              const midX = (xs[colHit]! + xs[colHit + 1]!) / 2
+              colSelectBtn.style.display = 'flex'
+              colSelectBtn.style.left = `${toLeft(midX) - 8}px`
+              colSelectBtn.style.top = `${toTop(tableRect.top) - 15}px`
+            } else {
+              hoverSelectCol = null
+              colSelectBtn.style.display = 'none'
+            }
+          } else {
+            hoverSelectCol = null
+            colSelectBtn.style.display = 'none'
+          }
+        }
+
+        // 3. Cell bottom-left `↗` hover hit zone
+        const cellHit = cellAtPoint(view, pos, clientX, clientY)
+        if (
+          cellHit &&
+          clientX - cellHit.rect.left <= 14 &&
+          cellHit.rect.bottom - clientY <= Math.max(14, cellHit.rect.height * 0.5)
+        ) {
+          hoverSelectCellPos = cellHit.pos
+          cellSelectBtn.style.display = 'flex'
+          cellSelectBtn.style.left = `${toLeft(cellHit.rect.left) + 1}px`
+          cellSelectBtn.style.top = `${toTop(cellHit.rect.bottom) - 13}px`
+        } else {
+          hoverSelectCellPos = null
+          cellSelectBtn.style.display = 'none'
+        }
+      }
+
       const onMouseMove = (event: MouseEvent) => {
         if (!view.editable) return
         const pos =
           tablePosFromTarget(view, event.target) ??
-          tablePosAt(view, { left: event.clientX, top: event.clientY })
+          tablePosAt(view, { left: event.clientX, top: event.clientY }) ??
+          tablePosNearPointer(view, event.clientX, event.clientY)
         if (pos === null) {
           // moving toward the handle itself must not hide it (it sits outside the table box)
           if (tablePos !== null) scheduleHide()
@@ -189,6 +635,7 @@ function tableHandlePlugin(): Plugin {
         }
         cancelHide()
         if (pos !== tablePos) placeHandle(pos)
+        updateHoverZones(pos, event.clientX, event.clientY)
       }
 
       /** tablePos was captured on a past mousemove — validate against the current doc */
@@ -211,6 +658,59 @@ function tableHandlePlugin(): Plugin {
         if (!selection) return
         view.dispatch(view.state.tr.setSelection(selection))
         view.focus()
+      }
+
+      const onRowInsertClick = (event: MouseEvent) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (tablePos === null || hoverRowIndex === null) return
+        insertTableRowAtIndex(view, tablePos, hoverRowIndex)
+        hideAuxControls()
+      }
+
+      const onColInsertClick = (event: MouseEvent) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (tablePos === null || hoverColIndex === null) return
+        const dom = view.nodeDOM(tablePos)
+        const fallback = dom instanceof HTMLElement ? dom.parentElement?.clientWidth || 624 : 624
+        insertTableColumnAtIndex(view, tablePos, hoverColIndex, sectionContentWidth(view, fallback))
+        hideAuxControls()
+      }
+
+      const onColSelectMouseDown = (event: MouseEvent) => {
+        if (event.button !== 0 || tablePos === null || hoverSelectCol === null) return
+        event.preventDefault()
+        event.stopPropagation()
+        const pos = tablePos
+        const startCol = hoverSelectCol
+        selectTableColumns(view, pos, startCol, startCol)
+        const dom = view.nodeDOM(pos)
+        if (!(dom instanceof HTMLElement)) return
+        const xs = colBoundaryXs(view, pos, dom.getBoundingClientRect())
+        const colAtX = (clientX: number): number => {
+          for (let c = 0; c < xs.length - 1; c++) {
+            if (clientX < xs[c + 1]!) return c
+          }
+          return Math.max(0, xs.length - 2)
+        }
+        const onMove = (ev: MouseEvent) => {
+          if (ev.buttons === 0) return onUp()
+          selectTableColumns(view, pos, startCol, colAtX(ev.clientX))
+        }
+        const onUp = () => {
+          window.removeEventListener('mousemove', onMove)
+          window.removeEventListener('mouseup', onUp)
+        }
+        window.addEventListener('mousemove', onMove)
+        window.addEventListener('mouseup', onUp)
+      }
+
+      const onCellSelectClick = (event: MouseEvent) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (hoverSelectCellPos === null) return
+        selectTableCellAt(view, hoverSelectCellPos)
       }
 
       const onDragStart = (event: DragEvent) => {
@@ -437,18 +937,23 @@ function tableHandlePlugin(): Plugin {
         hideHandle()
       }
 
+      const stopProp = (e: MouseEvent) => e.stopPropagation()
+
       view.dom.addEventListener('mousemove', onMouseMove)
       view.dom.addEventListener('mouseleave', scheduleHide)
-      handle.addEventListener('mousemove', (e) => e.stopPropagation())
-      handle.addEventListener('mouseenter', cancelHide)
-      handle.addEventListener('mouseleave', scheduleHide)
+      for (const el of [handle, resizer, rowInsertBtn, colInsertBtn, colSelectBtn, cellSelectBtn]) {
+        el.addEventListener('mousemove', stopProp)
+        el.addEventListener('mouseenter', cancelHide)
+        el.addEventListener('mouseleave', scheduleHide)
+      }
       handle.addEventListener('mousedown', onMouseDown)
       handle.addEventListener('click', onClick)
       handle.addEventListener('dragstart', onDragStart)
-      resizer.addEventListener('mousemove', (e) => e.stopPropagation())
-      resizer.addEventListener('mouseenter', cancelHide)
-      resizer.addEventListener('mouseleave', scheduleHide)
       resizer.addEventListener('mousedown', onResizeDown)
+      rowInsertBtn.addEventListener('click', onRowInsertClick)
+      colInsertBtn.addEventListener('click', onColInsertClick)
+      colSelectBtn.addEventListener('mousedown', onColSelectMouseDown)
+      cellSelectBtn.addEventListener('click', onCellSelectClick)
       document.addEventListener('scroll', onScroll, true)
 
       return {
@@ -464,6 +969,12 @@ function tableHandlePlugin(): Plugin {
           document.removeEventListener('scroll', onScroll, true)
           handle.remove()
           resizer.remove()
+          rowInsertBtn.remove()
+          rowInsertLine.remove()
+          colInsertBtn.remove()
+          colInsertLine.remove()
+          colSelectBtn.remove()
+          cellSelectBtn.remove()
         },
       }
     },

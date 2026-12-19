@@ -1,6 +1,7 @@
 /**
- * MP4 writer on WebCodecs: H.264 (platform encoder) + AAC, muxed by mp4-muxer and streamed to
- * the file the main process holds open. Nothing of the finished file is kept in memory.
+ * MP4 writer on WebCodecs: H.264 (platform encoder, up to 4K 2160p) + stereo 48 kHz AAC
+ * (with mono fallback), muxed by mp4-muxer with fastStart enabled and streamed to the
+ * file the main process holds open.
  */
 import { Muxer, StreamTarget } from 'mp4-muxer'
 
@@ -8,27 +9,43 @@ export const AUDIO_SAMPLE_RATE = 48000
 const KEYFRAME_EVERY = 60
 const MAX_QUEUE = 8
 
+export interface StereoPcm {
+  left: Float32Array<ArrayBuffer>
+  right: Float32Array<ArrayBuffer>
+}
+
 export interface Mp4WriterOptions {
   path: string
   width: number
   height: number
   fps: number
-  /** Add a mono AAC track */
+  /** Add a stereo 48 kHz AAC track (falls back to mono if stereo encoding is unsupported) */
   audio: boolean
+  /** Preferred number of audio channels (default 2 = stereo) */
+  audioChannels?: 1 | 2
 }
 
 export class EncoderUnsupportedError extends Error {}
 
-/** Candidates from most to least capable; the first the platform accepts wins. */
-const H264_CODECS = ['avc1.64002A', 'avc1.4D402A', 'avc1.42E02A']
+/** Candidates from most to least capable; Level 5.1/5.2 first for 4K (2160p). */
+const H264_CODECS_HD = ['avc1.64002A', 'avc1.4D402A', 'avc1.42E02A']
+const H264_CODECS_4K = ['avc1.640034', 'avc1.640033', 'avc1.4D4033', ...H264_CODECS_HD]
+
+/** Target H.264 bitrate by output height (720p / 1080p / 4K 2160p). */
+export function videoBitrateForHeight(height: number): number {
+  if (height >= 2160) return 24_000_000
+  if (height >= 1080) return 8_000_000
+  return 5_000_000
+}
 
 async function pickVideoConfig(
   width: number,
   height: number,
   fps: number,
 ): Promise<VideoEncoderConfig> {
-  const bitrate = height >= 1080 ? 8_000_000 : 5_000_000
-  for (const codec of H264_CODECS) {
+  const bitrate = videoBitrateForHeight(height)
+  const codecs = width > 1920 || height > 1080 ? H264_CODECS_4K : H264_CODECS_HD
+  for (const codec of codecs) {
     const config: VideoEncoderConfig = {
       codec,
       width,
@@ -44,10 +61,68 @@ async function pickVideoConfig(
   throw new EncoderUnsupportedError('no H.264 encoder')
 }
 
+async function pickAudioConfig(preferredChannels: 1 | 2): Promise<AudioEncoderConfig | null> {
+  const candidates: AudioEncoderConfig[] =
+    preferredChannels === 2
+      ? [
+          {
+            codec: 'mp4a.40.2',
+            sampleRate: AUDIO_SAMPLE_RATE,
+            numberOfChannels: 2,
+            bitrate: 192_000,
+          },
+          {
+            codec: 'mp4a.40.2',
+            sampleRate: AUDIO_SAMPLE_RATE,
+            numberOfChannels: 1,
+            bitrate: 96_000,
+          },
+        ]
+      : [
+          {
+            codec: 'mp4a.40.2',
+            sampleRate: AUDIO_SAMPLE_RATE,
+            numberOfChannels: 1,
+            bitrate: 96_000,
+          },
+        ]
+  for (const config of candidates) {
+    const r = await AudioEncoder.isConfigSupported(config).catch(() => null)
+    if (r?.supported) return config
+  }
+  return null
+}
+
+/** Pack stereo or mono PCM into a contiguous f32-planar buffer for `channels` output channels. */
+export function packPlanarAudio(
+  pcm: StereoPcm | Float32Array<ArrayBuffer>,
+  channels: 1 | 2,
+): { data: Float32Array<ArrayBuffer>; numberOfFrames: number } {
+  if (pcm instanceof Float32Array) {
+    const frames = pcm.length
+    if (channels === 1) return { data: pcm, numberOfFrames: frames }
+    const out = new Float32Array(frames * 2)
+    out.set(pcm, 0)
+    out.set(pcm, frames)
+    return { data: out, numberOfFrames: frames }
+  }
+  const frames = Math.min(pcm.left.length, pcm.right.length)
+  if (channels === 2) {
+    const out = new Float32Array(frames * 2)
+    out.set(pcm.left.subarray(0, frames), 0)
+    out.set(pcm.right.subarray(0, frames), frames)
+    return { data: out, numberOfFrames: frames }
+  }
+  const mono = new Float32Array(frames)
+  for (let i = 0; i < frames; i++) mono[i] = (pcm.left[i]! + pcm.right[i]!) * 0.5
+  return { data: mono, numberOfFrames: frames }
+}
+
 export class Mp4Writer {
   private muxer!: Muxer<StreamTarget>
   private video!: VideoEncoder
   private audio: AudioEncoder | null = null
+  private audioChannels: 1 | 2 = 2
   private fileId = 0
   private writes: Promise<void> = Promise.resolve()
   private failure: unknown = null
@@ -62,16 +137,9 @@ export class Mp4Writer {
   static async create(opts: Mp4WriterOptions): Promise<Mp4Writer> {
     const w = new Mp4Writer(opts)
     const videoConfig = await pickVideoConfig(opts.width, opts.height, opts.fps)
-    let audioConfig: AudioEncoderConfig | null = null
-    if (opts.audio) {
-      audioConfig = {
-        codec: 'mp4a.40.2',
-        sampleRate: AUDIO_SAMPLE_RATE,
-        numberOfChannels: 1,
-        bitrate: 96_000,
-      }
-      const r = await AudioEncoder.isConfigSupported(audioConfig).catch(() => null)
-      if (!r?.supported) audioConfig = null
+    const audioConfig = opts.audio ? await pickAudioConfig(opts.audioChannels ?? 2) : null
+    if (audioConfig) {
+      w.audioChannels = audioConfig.numberOfChannels === 2 ? 2 : 1
     }
     w.fileId = await window.slidesApi.videoFileOpen(opts.path)
     try {
@@ -97,9 +165,13 @@ export class Mp4Writer {
         frameRate: this.opts.fps,
       },
       audio: audioConfig
-        ? { codec: 'aac', sampleRate: AUDIO_SAMPLE_RATE, numberOfChannels: 1 }
+        ? {
+            codec: 'aac',
+            sampleRate: AUDIO_SAMPLE_RATE,
+            numberOfChannels: this.audioChannels,
+          }
         : undefined,
-      fastStart: false,
+      fastStart: 'in-memory',
     })
     this.video = new VideoEncoder({
       output: (chunk, meta) => this.muxer.addVideoChunk(chunk, meta),
@@ -117,6 +189,10 @@ export class Mp4Writer {
 
   get hasAudio(): boolean {
     return this.audio != null
+  }
+
+  get audioChannelCount(): 1 | 2 {
+    return this.audioChannels
   }
 
   private enqueueWrite(data: Uint8Array, position: number) {
@@ -154,9 +230,11 @@ export class Mp4Writer {
     this.frames++
   }
 
-  /** Append mono PCM at AUDIO_SAMPLE_RATE; consecutive calls are laid end to end. */
-  async addAudio(samples: Float32Array<ArrayBuffer>): Promise<void> {
-    if (!this.audio || samples.length === 0) return
+  /** Append stereo (or mono) PCM at AUDIO_SAMPLE_RATE; consecutive calls are laid end to end. */
+  async addAudio(pcm: StereoPcm | Float32Array<ArrayBuffer>): Promise<void> {
+    if (!this.audio) return
+    const { data: packed, numberOfFrames } = packPlanarAudio(pcm, this.audioChannels)
+    if (numberOfFrames === 0) return
     this.throwIfFailed()
     if (this.audio.encodeQueueSize > MAX_QUEUE) {
       await new Promise<void>((r) =>
@@ -166,17 +244,17 @@ export class Mp4Writer {
     const data = new AudioData({
       format: 'f32-planar',
       sampleRate: AUDIO_SAMPLE_RATE,
-      numberOfFrames: samples.length,
-      numberOfChannels: 1,
+      numberOfFrames,
+      numberOfChannels: this.audioChannels,
       timestamp: Math.round((this.audioSamples * 1_000_000) / AUDIO_SAMPLE_RATE),
-      data: samples,
+      data: packed,
     })
     try {
       this.audio.encode(data)
     } finally {
       data.close()
     }
-    this.audioSamples += samples.length
+    this.audioSamples += numberOfFrames
   }
 
   /** Seconds of audio appended so far. */

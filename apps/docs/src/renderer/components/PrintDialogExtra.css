@@ -1,0 +1,25 @@
+/* Additional layout & N-up preview styles for PrintDialog (design tokens only) */
+
+.print-nup-sheet {
+  display: grid;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-btn-hover);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.print-nup-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.print-summary-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}

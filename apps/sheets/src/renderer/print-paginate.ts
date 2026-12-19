@@ -18,6 +18,8 @@ export interface IndexSpan {
   readonly end: number
 }
 
+export type PageOrder = 'downThenOver' | 'overThenDown'
+
 export interface PaginationInput {
   readonly areas: readonly PrintArea[]
   /// Print-space size (pt) of one row / column; 0 for hidden ones.
@@ -34,7 +36,9 @@ export interface PaginationInput {
   /// Row-number strip width / column-letter strip height (0 when headings are off).
   readonly headingWidthPt: number
   readonly headingHeightPt: number
-  readonly order?: 'downThenOver' | 'overThenDown'
+  readonly order?: PageOrder
+  /// Alias for `order` matching OOXML `pageSetup/@pageOrder`.
+  readonly pageOrder?: PageOrder
 }
 
 /// One printed page: the body rows/columns it carries (title rows/columns
@@ -133,7 +137,8 @@ export function planPrintPages(input: PaginationInput): PrintPage[] {
       colStart: columnBand.start,
       colEnd: columnBand.end,
     })
-    if (input.order === 'overThenDown') {
+    const order = input.order ?? input.pageOrder ?? 'downThenOver'
+    if (order === 'overThenDown') {
       for (const rowBand of rowBands) {
         for (const columnBand of columnBands) pages.push(page(rowBand, columnBand))
       }

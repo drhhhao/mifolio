@@ -5,6 +5,7 @@ import {
   applyPrintAreas,
   buildHeaderFooterXml,
   PageSetupError,
+  readPageSetupState,
 } from '@genoffice/xlsx-gateway/gateway/xlsx-page-setup'
 
 const BARE = '<worksheet><sheetData/></worksheet>'
@@ -468,5 +469,120 @@ describe('applyPageSetupState rightToLeft', () => {
       '<worksheet><sheetViews><sheetView workbookViewId="0" rightToLeft="1"/></sheetViews>' +
         '<sheetData/></worksheet>',
     )
+  })
+})
+
+describe('applyPageSetupState & readPageSetupState extended print options round-trip', () => {
+  it('round-trips pageOrder, customMargins, centering, blackAndWhite, draft, and printTitleColumns', () => {
+    const margins = { left: 0.5, right: 0.6, top: 0.8, bottom: 0.9, header: 0.25, footer: 0.35 }
+    const sheetXml = applyPageSetupState(BARE, {
+      sheetName: 'Sheet1',
+      orientation: 'landscape',
+      paperSize: 1,
+      pageOrder: 'overThenDown',
+      customMargins: margins,
+      printGridlines: true,
+      printHeadings: true,
+      centerHorizontally: true,
+      centerVertically: true,
+      blackAndWhite: true,
+      draft: true,
+    })
+    const workbookXml = applyPrintAreas(WORKBOOK, [
+      {
+        sheetName: 'Sheet1',
+        printArea: 'A1:G40',
+        printTitles: '1:2',
+        printTitleColumns: 'A:B',
+      },
+    ])
+
+    expect(sheetXml).toContain('pageOrder="overThenDown"')
+    expect(sheetXml).toContain('horizontalCentered="1"')
+    expect(sheetXml).toContain('verticalCentered="1"')
+    expect(sheetXml).toContain('blackAndWhite="1"')
+    expect(sheetXml).toContain('draft="1"')
+    expect(sheetXml).toContain(
+      '<pageMargins left="0.5" right="0.6" top="0.8" bottom="0.9" header="0.25" footer="0.35"/>',
+    )
+    expect(workbookXml).toContain("'Sheet1'!$A:$B,'Sheet1'!$1:$2")
+
+    const parsed = readPageSetupState(sheetXml, workbookXml, 'Sheet1')
+    expect(parsed).toEqual({
+      orientation: 'landscape',
+      paperSize: 1,
+      pageOrder: 'overThenDown',
+      customMargins: margins,
+      printGridlines: true,
+      printHeadings: true,
+      centerHorizontally: true,
+      centerVertically: true,
+      blackAndWhite: true,
+      draft: true,
+      printArea: 'A1:G40',
+      printTitles: '1:2',
+      printTitleColumns: 'A:B',
+    })
+
+    // Resetting back to defaults drops optional attributes cleanly.
+    const resetSheetXml = applyPageSetupState(sheetXml, {
+      sheetName: 'Sheet1',
+      pageOrder: 'downThenOver',
+      centerHorizontally: false,
+      centerVertically: false,
+      blackAndWhite: false,
+      draft: false,
+    })
+    expect(resetSheetXml).not.toContain('pageOrder=')
+    expect(resetSheetXml).not.toContain('horizontalCentered=')
+    expect(resetSheetXml).not.toContain('verticalCentered=')
+    expect(resetSheetXml).not.toContain('blackAndWhite=')
+    expect(resetSheetXml).not.toContain('draft=')
+
+    const parsedReset = readPageSetupState(resetSheetXml)
+    expect(parsedReset.pageOrder).toBe('downThenOver')
+    expect(parsedReset.centerHorizontally).toBe(false)
+    expect(parsedReset.centerVertically).toBe(false)
+    expect(parsedReset.blackAndWhite).toBe(false)
+    expect(parsedReset.draft).toBe(false)
+  })
+
+  it('clears printTitleColumns independently while preserving printTitles rows', () => {
+    const both = applyPrintAreas(WORKBOOK, [
+      { sheetName: 'Sheet1', printTitles: '1:2', printTitleColumns: 'A:C' },
+    ])
+    const rowsOnly = applyPrintAreas(both, [{ sheetName: 'Sheet1', printTitleColumns: null }])
+    const parsed = readPageSetupState(BARE, rowsOnly, 'Sheet1')
+    expect(parsed.printTitles).toBe('1:2')
+    expect(parsed.printTitleColumns).toBeUndefined()
+
+    const colsOnly = applyPrintAreas(both, [{ sheetName: 'Sheet1', printTitles: null }])
+    const parsedCols = readPageSetupState(BARE, colsOnly, 'Sheet1')
+    expect(parsedCols.printTitles).toBeUndefined()
+    expect(parsedCols.printTitleColumns).toBe('A:C')
+
+    const cleared = applyPrintAreas(both, [
+      { sheetName: 'Sheet1', printTitles: null, printTitleColumns: null },
+    ])
+    expect(cleared).toBe(WORKBOOK)
+  })
+
+  it('rejects negative or out-of-range custom margins and invalid printTitleColumns', () => {
+    expect(() =>
+      applyPageSetupState(BARE, {
+        sheetName: 'S',
+        customMargins: {
+          left: -0.1,
+          right: 0.7,
+          top: 0.75,
+          bottom: 0.75,
+          header: 0.3,
+          footer: 0.3,
+        },
+      }),
+    ).toThrow(PageSetupError)
+    expect(() =>
+      applyPrintAreas(WORKBOOK, [{ sheetName: 'Sheet1', printTitleColumns: '1:2' }]),
+    ).toThrow(PageSetupError)
   })
 })

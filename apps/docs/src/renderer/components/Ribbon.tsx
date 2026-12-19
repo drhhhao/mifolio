@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { wrapBigCaptions } from './ribbon-caption-wrap'
 import { fitRibbon, styleCardRoom } from './ribbon-fit'
 import { fitTabRow } from './ribbon-tab-fit'
@@ -44,13 +45,18 @@ import {
   type PainterState,
 } from './ribbon-painter'
 import {
+  CommandSearchBox,
   Dropdown,
   isSymbolFontFamily,
+  KeyTipBadge,
   RibbonEdgeScroll,
   useDismissablePopover,
+  useKeyTips,
   useRibbonCollapse,
   useScrollWindow,
   withRibbonMotion,
+  type CommandSearchItem,
+  type KeyTipItem,
   type RibbonMotionSpec,
 } from '@genoffice/ui'
 import { HIGHLIGHT_CSS } from '../editor/extensions'
@@ -109,10 +115,11 @@ import {
 } from '../editor/table-borders'
 import { repeatHeaderState } from '../editor/table-properties'
 import { useI18n, type StringKey, type TFunc } from '../i18n/locale'
-import type { ActionCommandId } from '../../shared/commands'
+import { COMMANDS, isPlanned, type ActionCommandId, type CommandDef } from '../../shared/commands'
 import type { EditTarget } from '../commands/edit-target'
 import { NONE, type ListPresetPayload } from '../commands/menu-commands'
-import { clipboardOff } from '../commands/menu-state'
+import { clipboardOff, offByDocument } from '../commands/menu-state'
+import { stepLabel, undoNameKey } from '../commands/undo-names'
 import type { MergeDataSource } from '../../shared/ipc'
 import type { MergeRange } from '../mail-merge/range'
 import { pxToTwips, twipsToPx } from '../units'
@@ -245,6 +252,8 @@ interface RibbonProps {
     stepFontSize?: (dir: 1 | -1) => void
     nudgeFontSize?: (dir: 1 | -1) => void
     toggleRibbon?: () => void
+    toggleFormatPainter?: () => void
+    isFormatPainterActive?: () => boolean
   }>
   /** told whenever the command band collapses or comes back, for View > Ribbon's check mark */
   onRibbonCollapsed?: (collapsed: boolean) => void
@@ -256,6 +265,8 @@ interface RibbonProps {
   windowsDetached?: boolean
   /** Quick-access area on the tab row's left (save/undo-redo/autosave), matching the WPS/Office QAT */
   quickActions?: React.ReactNode
+  /** Optional render prop for QAT that receives active Alt KeyTips state for level-0 badges */
+  renderQuickActions?: (keyTips: { show: boolean; prefix: string }) => React.ReactNode
   /** Right side of the tab row (file name, etc.) */
   trailingActions?: React.ReactNode
   editor: Editor
@@ -604,10 +615,287 @@ function keepDocumentFocus(e: ReactMouseEvent<HTMLDivElement>) {
   if (target.closest('button')) e.preventDefault()
 }
 
+const TAB_KEYTIPS: Readonly<Record<string, string>> = {
+  file: 'F',
+  home: 'H',
+  insert: 'N',
+  draw: 'JI',
+  design: 'G',
+  layout: 'P',
+  references: 'S',
+  mailings: 'M',
+  review: 'R',
+  view: 'W',
+}
+
+/** Command IDs omitted from the global command search (low-level key/payload-only entries). */
+const COMMAND_SEARCH_SKIP = new Set<string>([
+  'open-path',
+  'zoom-set',
+  'header-footer',
+  'edit-header-footer',
+  'remove-header-footer',
+  'page-number',
+  'page-number-format',
+  'page-number-remove',
+  'ink-tool',
+  'view-mode',
+  'insert-icon',
+  'insert-table-grid',
+  'insert-shape',
+  'insert-field',
+  'insert-date-field',
+  'insert-symbol',
+  'insert-font-symbol',
+  'toggle-spellcheck',
+  'delete-comment',
+  'comment-resolve',
+  'comment-reply',
+  'comment-edit',
+  'comment-reopen',
+  'revision-display',
+  'markup-filter',
+  'balloon-mode',
+  'font-family',
+  'font-size',
+  'font-color',
+  'highlight',
+  'line-spacing',
+  'space-before',
+  'space-after',
+  'paragraph-shading',
+  'paragraph-borders',
+  'list-level',
+  'list-preset',
+  'list-style',
+  'apply-style',
+  'ai-preset',
+  'synonym-replace',
+  'grammar-replace',
+  'grammar-ignore',
+  'spell-replace',
+  'spell-ignore-once',
+  'spell-ignore-all',
+  'spell-add-word',
+  'spell-autocorrect',
+  'note-goto',
+  'note-convert',
+  'paste-as',
+  'text-effects-preset',
+  'shape-text-direction',
+  'picture-graphics-fill',
+  'picture-wrap',
+  'picture-rotate',
+  'picture-flip',
+  'picture-replace',
+  'picture-replace-icon',
+  'picture-replace-clipboard',
+  'picture-edit',
+  'picture-position',
+  'picture-alt-text',
+  'picture-auto-crop',
+  'picture-size-position',
+  'arrange-order',
+  'caret-move',
+  'delete-word',
+  'edit-text',
+  'extend-selection',
+  'field-lock',
+  'field-unlink',
+  'field-go',
+  'outline-level',
+  'outline-fold',
+  'heading-collapse',
+  'table-cell-go',
+  'spike',
+  'go-back',
+  'browse',
+  'section-go',
+  'window-go',
+  'close-pane',
+  'outline-show',
+  'field-insert-chars',
+  'hf-link-previous',
+  'insert-merge-field',
+  'mark-toc-entry',
+  'spell-next',
+  'copy-text',
+  'table-cell-align',
+  'table-style',
+  'table-look',
+  'table-pen',
+  'repeat',
+])
+
+const COMMAND_SEARCH_LABELS: Partial<Record<ActionCommandId, StringKey>> = {
+  new: 'appNew',
+  open: 'ribbonOpen',
+  save: 'ribbonSave',
+  'save-as': 'ribbonSaveAs',
+  undo: 'appUndo',
+  redo: 'appRedo',
+  print: 'appPrintTitle',
+  'export-pdf': 'ribbonConvertPdf',
+  'export-html': 'ribbonConvertHtml',
+  'export-markdown': 'ribbonConvertMarkdown',
+  'export-images': 'ribbonConvertImages',
+  find: 'ribbonFind',
+  replace: 'ribbonReplace',
+  goto: 'appGoToTitle',
+  'styles-pane': 'ribbonStylesPane',
+  'format-tabs': 'ribbonSortTabs',
+  'format-document': 'ribbonGroupPageSetup',
+  'insert-footnote-dialog': 'ribbonGroupFootnotes',
+  'tools-spelling': 'appSpellingTitle',
+  'tools-language': 'ribbonProofingLanguage',
+  'tools-thesaurus': 'ribbonThesaurus',
+  'word-count': 'ribbonWordCount',
+  'track-changes': 'ribbonTrackChanges',
+  'toggle-ruler': 'ribbonRuler',
+  'toggle-grid': 'ribbonGridlines',
+  'toggle-navigation': 'appNavTitle',
+  'view-print-layout': 'ribbonPrintLayout',
+  'view-web-layout': 'ribbonWebLayout',
+  'view-outline': 'ribbonOutlineView',
+  'view-draft': 'ribbonDraft',
+  'zoom-dialog': 'ribbonZoomDialog',
+}
+
+function formatAccelerator(acc: CommandDef['accelerator']): string | undefined {
+  if (!acc) return undefined
+  const raw = typeof acc === 'string' ? acc : IS_MAC ? acc.mac : acc.other
+  if (!raw) return undefined
+  return IS_MAC
+    ? raw
+        .replace(/CmdOrCtrl\+/g, '⌘')
+        .replace(/Cmd\+/g, '⌘')
+        .replace(/Ctrl\+/g, '⌃')
+        .replace(/Alt\+/g, '⌥')
+        .replace(/Shift\+/g, '⇧')
+    : raw.replace(/CmdOrCtrl/g, 'Ctrl')
+}
+
+function humanizeCommandId(id: string): string {
+  return id
+    .split('-')
+    .map((part) => (part ? `${part[0]!.toUpperCase()}${part.slice(1)}` : ''))
+    .join(' ')
+}
+
+function categoryForCommand(id: string): string {
+  if (
+    id.startsWith('file-') ||
+    id === 'new' ||
+    id === 'open' ||
+    id === 'save' ||
+    id === 'save-as' ||
+    id === 'print' ||
+    id.startsWith('export-')
+  )
+    return 'File'
+  if (id.startsWith('insert-') || id === 'drop-cap') return 'Insert'
+  if (
+    id.startsWith('page-') ||
+    id.startsWith('layout-') ||
+    id === 'format-document' ||
+    id === 'format-columns'
+  )
+    return 'Layout'
+  if (id.startsWith('table-') || id === 'convert-text-to-table') return 'Table'
+  if (
+    id.startsWith('view-') ||
+    id.startsWith('zoom-') ||
+    id.startsWith('toggle-') ||
+    id === 'split-view' ||
+    id === 'read-mode'
+  )
+    return 'View'
+  if (
+    id.startsWith('tools-') ||
+    id.startsWith('track-') ||
+    id.includes('comment') ||
+    id.includes('revision') ||
+    id === 'compare-documents' ||
+    id === 'protect-document' ||
+    id === 'review-pane'
+  )
+    return 'Review'
+  if (id.startsWith('mailings-')) return 'Mailings'
+  if (
+    id.startsWith('design-') ||
+    id.startsWith('theme-') ||
+    id === 'document-theme' ||
+    id === 'watermark'
+  )
+    return 'Design'
+  if (
+    id.includes('footnote') ||
+    id.includes('endnote') ||
+    id.includes('toc') ||
+    id.includes('citation') ||
+    id.includes('bibliography') ||
+    id.includes('index') ||
+    id.startsWith('toa-')
+  )
+    return 'References'
+  return 'Home'
+}
+
+/** Word-style bottom-right group dialog launcher button (diagonal arrow icon). */
+function DialogLauncher({
+  cmd,
+  launcherId,
+  label,
+  disabled,
+  keyTip,
+  showKeyTip,
+  keyTipPrefix,
+}: {
+  cmd: ActionCommandId
+  launcherId: string
+  label: string
+  disabled?: boolean
+  keyTip?: string
+  showKeyTip?: boolean
+  keyTipPrefix?: string
+}) {
+  const runCommand = useRunCommand()
+  return (
+    <button
+      type="button"
+      className="ribbon-dialog-launcher"
+      data-dialog-launcher={launcherId}
+      disabled={disabled}
+      aria-label={label}
+      data-tip={label}
+      onClick={() => runCommand(cmd)}
+    >
+      <svg width="9" height="9" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+        <path
+          d="M1.5 1.5h7v7M2.5 2.5l5 5M7.5 4.5v3h-3"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {keyTip ? (
+        <KeyTipBadge
+          tip={keyTip}
+          visible={Boolean(showKeyTip)}
+          prefix={keyTipPrefix}
+          position="bottom-right"
+        />
+      ) : null}
+    </button>
+  )
+}
+
 function RibbonInner({
   actionsRef,
   onRibbonCollapsed,
   quickActions,
+  renderQuickActions,
   trailingActions,
   editor,
   formatState: fs,
@@ -1574,6 +1862,8 @@ function RibbonInner({
     actionsRef.current.stepFontSize = stepFontSize
     actionsRef.current.nudgeFontSize = nudgeFontSize
     actionsRef.current.toggleRibbon = collapse.toggle
+    actionsRef.current.toggleFormatPainter = onPainterClick
+    actionsRef.current.isFormatPainterActive = () => Boolean(painter)
   })
   useEffect(() => onRibbonCollapsed?.(collapse.collapsed), [onRibbonCollapsed, collapse.collapsed])
 
@@ -1821,16 +2111,447 @@ function RibbonInner({
   }, [tabsOut])
   /** a tab picked from the more menu: the same as pressing it on the row */
   const pickMenuTab = (name: string) => {
-    collapse.onTabPress(false)
+    collapse.onTabClick(name as RibbonTab, tab, setTab)
     if (name === ZOTERO_TAB || (TABS as readonly string[]).includes(name))
       lastRegularTab.current = name as (typeof TABS)[number]
-    setTab(name as RibbonTab)
     setDropdown(null)
   }
 
+  // Alt KeyTips (Windows/Linux Office-style root tabs + QAT + level-1 controls)
+  const openTabFromKeyTip = useCallback(
+    (nextTab: RibbonTab) => {
+      if (nextTab === ZOTERO_TAB || (TABS as readonly string[]).includes(nextTab))
+        lastRegularTab.current = nextTab as (typeof TABS)[number]
+      setTab(nextTab)
+      setDropdown(null)
+      if (collapse.collapsed) collapse.openPeek(nextTab)
+    },
+    [collapse],
+  )
+
+  const keyTipItems = useMemo<KeyTipItem[]>(() => {
+    const items: KeyTipItem[] = [
+      // Level 0: QAT quick commands
+      {
+        id: 'qat-save',
+        tip: '1',
+        scope: 'root',
+        disabled: !hasDoc,
+        onSelect: () => onSave(),
+      },
+      {
+        id: 'qat-undo',
+        tip: '2',
+        scope: 'root',
+        disabled: !canEdit,
+        onSelect: () => runCommand('undo'),
+      },
+      {
+        id: 'qat-redo',
+        tip: '3',
+        scope: 'root',
+        disabled: !canEdit,
+        onSelect: () => runCommand('redo'),
+      },
+      {
+        id: 'qat-print',
+        tip: '4',
+        scope: 'root',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('print'),
+      },
+      {
+        id: 'qat-export-pdf',
+        tip: '5',
+        scope: 'root',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('export-pdf'),
+      },
+      // Level 0: File + main ribbon tabs
+      {
+        id: 'tab-file',
+        tip: TAB_KEYTIPS.file,
+        scope: 'root',
+        onSelect: () => {
+          if (!IS_MAC) setDropdown('file')
+          else onOpen()
+        },
+      },
+      ...(
+        [
+          'home',
+          'insert',
+          'draw',
+          'design',
+          'layout',
+          'references',
+          'mailings',
+          'review',
+          'view',
+        ] as const
+      ).map((tabId) => ({
+        id: `tab-${tabId}`,
+        tip: TAB_KEYTIPS[tabId],
+        scope: 'root',
+        targetScope: tabId,
+        onSelect: () => openTabFromKeyTip(tabId),
+      })),
+      // Level 1: Home controls
+      {
+        id: 'home-bold',
+        tip: '1',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('bold'),
+      },
+      {
+        id: 'home-italic',
+        tip: '2',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('italic'),
+      },
+      {
+        id: 'home-underline',
+        tip: '3',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('underline'),
+      },
+      {
+        id: 'home-strike',
+        tip: '4',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('strikethrough'),
+      },
+      {
+        id: 'home-grow',
+        tip: 'FG',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('font-grow'),
+      },
+      {
+        id: 'home-shrink',
+        tip: 'FK',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('font-shrink'),
+      },
+      {
+        id: 'home-font-dlg',
+        tip: 'FN',
+        scope: 'home',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('font-dialog'),
+      },
+      {
+        id: 'home-para-dlg',
+        tip: 'PG',
+        scope: 'home',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('paragraph-dialog'),
+      },
+      {
+        id: 'home-styles-pane',
+        tip: 'FY',
+        scope: 'home',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('styles-pane'),
+      },
+      {
+        id: 'home-bullets',
+        tip: 'U',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('bullets'),
+      },
+      {
+        id: 'home-numbering',
+        tip: 'N',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('numbering'),
+      },
+      {
+        id: 'home-align-left',
+        tip: 'AL',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('align-left'),
+      },
+      {
+        id: 'home-align-center',
+        tip: 'AC',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('align-center'),
+      },
+      {
+        id: 'home-align-right',
+        tip: 'AR',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('align-right'),
+      },
+      {
+        id: 'home-align-justify',
+        tip: 'AJ',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('align-justify'),
+      },
+      {
+        id: 'home-find',
+        tip: 'FD',
+        scope: 'home',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('find'),
+      },
+      {
+        id: 'home-replace',
+        tip: 'RP',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => runCommand('replace'),
+      },
+      // Level 1: Insert controls
+      {
+        id: 'insert-table',
+        tip: 'T',
+        scope: 'insert',
+        disabled: !canEdit,
+        onSelect: () => runCommand('insert-table'),
+      },
+      {
+        id: 'insert-picture',
+        tip: 'P',
+        scope: 'insert',
+        disabled: !canEdit,
+        onSelect: () => runCommand('insert-image'),
+      },
+      {
+        id: 'insert-break',
+        tip: 'B',
+        scope: 'insert',
+        disabled: !canEdit,
+        onSelect: () => runCommand('insert-page-break'),
+      },
+      {
+        id: 'insert-link',
+        tip: 'I',
+        scope: 'insert',
+        disabled: !canEdit,
+        onSelect: () => runCommand('insert-link'),
+      },
+      {
+        id: 'insert-comment',
+        tip: 'L',
+        scope: 'insert',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('insert-comment'),
+      },
+      // Level 1: Layout controls
+      {
+        id: 'layout-page-setup',
+        tip: 'SP',
+        scope: 'layout',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('format-document'),
+      },
+      {
+        id: 'layout-columns',
+        tip: 'C',
+        scope: 'layout',
+        disabled: !canEdit,
+        onSelect: () => runCommand('format-columns'),
+      },
+      // Level 1: References controls
+      {
+        id: 'ref-footnote',
+        tip: 'AB',
+        scope: 'references',
+        disabled: !canEdit,
+        onSelect: () => runCommand('insert-footnote'),
+      },
+      {
+        id: 'ref-endnote',
+        tip: 'AE',
+        scope: 'references',
+        disabled: !canEdit,
+        onSelect: () => runCommand('insert-endnote'),
+      },
+      {
+        id: 'ref-footnote-dlg',
+        tip: 'Q',
+        scope: 'references',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('insert-footnote-dialog'),
+      },
+      // Level 1: Review controls
+      {
+        id: 'review-spelling',
+        tip: 'S',
+        scope: 'review',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('tools-spelling'),
+      },
+      {
+        id: 'review-track',
+        tip: 'G',
+        scope: 'review',
+        disabled: !hasDoc || isProtected || trackChangesForced,
+        onSelect: () => runCommand('track-changes'),
+      },
+      {
+        id: 'review-comment',
+        tip: 'C',
+        scope: 'review',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('insert-comment'),
+      },
+      // Level 1: View controls
+      {
+        id: 'view-print',
+        tip: 'P',
+        scope: 'view',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('view-print-layout'),
+      },
+      {
+        id: 'view-ruler',
+        tip: 'R',
+        scope: 'view',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('toggle-ruler'),
+      },
+      {
+        id: 'view-nav',
+        tip: 'K',
+        scope: 'view',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('toggle-navigation'),
+      },
+      {
+        id: 'view-zoom',
+        tip: 'Q',
+        scope: 'view',
+        disabled: !hasDoc,
+        onSelect: () => runCommand('zoom-dialog'),
+      },
+    ]
+    return items
+  }, [
+    hasDoc,
+    canEdit,
+    isProtected,
+    trackChangesForced,
+    onSave,
+    onOpen,
+    runCommand,
+    openTabFromKeyTip,
+  ])
+
+  const keyTips = useKeyTips({
+    items: keyTipItems,
+    activeScope: tab,
+  })
+
+  // Global command search (Alt+Q): builds searchable entries from COMMANDS registry
+  const [recentCommandIds, setRecentCommandIds] = useState<string[]>([])
+  const searchCommandsList = useMemo<CommandSearchItem[]>(() => {
+    const docStateInput = {
+      hasDoc,
+      editable: fs.editable,
+      inTable: fs.inTable,
+      inTextBox: !!fs.sub,
+      cellsSelected: fs.canMergeCells,
+      labelSheet: fs.labelSheet,
+      hasSelection: fs.hasSelection,
+      pictureSelected: fs.imageSelected,
+      hasNotes: fs.hasNotes,
+      hasChart: fs.hasChart,
+      canSplitTable: fs.canSplitTable,
+      canComment: fs.canComment,
+      inEmptyParagraph: fs.inEmptyParagraph,
+      hasComments: commentCount > 0,
+      hasTableOfFigures: fs.hasTableOfFigures,
+      hasIndex: fs.hasIndex,
+      hasTableOfAuthorities: fs.hasTableOfAuthorities,
+      hasLinks: fs.hasLinks,
+      hasMergeSource: Boolean(mergeSource),
+      windowsDetached: false,
+    }
+    const items: CommandSearchItem[] = []
+    for (const [rawId, rawDef] of Object.entries(COMMANDS)) {
+      const def = rawDef as CommandDef
+      if (def.role || isPlanned(rawId) || COMMAND_SEARCH_SKIP.has(rawId)) continue
+      const id = rawId as ActionCommandId
+      const explicitKey = COMMAND_SEARCH_LABELS[id] ?? undoNameKey(id)
+      const label = explicitKey ? stepLabel(t(explicitKey)) : humanizeCommandId(id)
+      const shortcut = formatAccelerator(def.accelerator)
+      const category = categoryForCommand(id)
+      const disabled = offByDocument(id, docStateInput)
+      items.push({
+        id,
+        label,
+        category,
+        shortcut,
+        keywords: [id, id.replace(/-/g, ' ')],
+        disabled,
+        run: () => runCommand(id),
+      })
+    }
+    return items
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasDoc, fs, commentCount, mergeSource, lang, runCommand])
+
+  // Portal targets for Group Dialog Launchers inside LayoutTab (Page Setup) and ReferencesTab (Footnotes)
+  const [pageSetupHost, setPageSetupHost] = useState<HTMLElement | null>(null)
+  const [footnotesHost, setFootnotesHost] = useState<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!body) {
+      setPageSetupHost(null)
+      setFootnotesHost(null)
+      return
+    }
+    if (tab === 'layout') {
+      const groups = Array.from(body.querySelectorAll<HTMLElement>('.ribbon-group'))
+      const target =
+        groups.find(
+          (g) => g.querySelector('.ribbon-group-label')?.textContent === t('ribbonGroupPageSetup'),
+        ) ??
+        groups[0] ??
+        null
+      setPageSetupHost(target)
+      setFootnotesHost(null)
+    } else if (tab === 'references') {
+      const groups = Array.from(body.querySelectorAll<HTMLElement>('.ribbon-group'))
+      const target =
+        groups.find(
+          (g) => g.querySelector('.ribbon-group-label')?.textContent === t('ribbonGroupFootnotes'),
+        ) ??
+        groups[1] ??
+        null
+      setFootnotesHost(target)
+      setPageSetupHost(null)
+    } else {
+      setPageSetupHost(null)
+      setFootnotesHost(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, lang, collapse.collapsed, collapse.peeking])
+
+  const renderedQuickActions = renderQuickActions
+    ? renderQuickActions({ show: keyTips.isTipVisible('root'), prefix: keyTips.prefix })
+    : quickActions
+
   return (
     <div
-      className={`ribbon ${collapse.rootClass}`}
+      className={`ribbon ${collapse.rootClass}${collapse.peeking && !collapse.rootClass.includes('ribbon-peeking') ? ' ribbon-peeking' : ''}`}
+      data-ribbon-root=""
       ref={collapse.rootRef}
       onMouseDown={keepDocumentFocus}
     >
@@ -1846,6 +2567,11 @@ function RibbonInner({
               onClick={() => setDropdown((v) => (v === 'file' ? null : 'file'))}
             >
               {t('ribbonTabFile')}
+              <KeyTipBadge
+                tip={TAB_KEYTIPS.file}
+                visible={keyTips.isTipVisible('root', TAB_KEYTIPS.file)}
+                prefix={keyTips.prefix}
+              />
             </button>
             {dropdown === 'file' && (
               <div data-rb-panel="" className="file-menu">
@@ -1884,25 +2610,35 @@ function RibbonInner({
             )}
           </div>
         )}
-        {quickActions}
+        {renderedQuickActions}
         {[...TABS, ...(showZotero ? [ZOTERO_TAB] : [])]
           .filter((tabName) => tabName !== 'file')
-          .map((tabName) => (
-            <button
-              key={tabName}
-              data-tab={tabName}
-              className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
-              data-tip={collapse.tabTip(tab === tabName)}
-              onClick={() => {
-                collapse.onTabPress(tab === tabName)
-                lastRegularTab.current = tabName
-                setTab(tabName)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[tabName])}
-            </button>
-          ))}
+          .map((tabName) => {
+            const tabTip = TAB_KEYTIPS[tabName]
+            return (
+              <button
+                key={tabName}
+                data-tab={tabName}
+                className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
+                data-tip={collapse.tabTip(tab === tabName)}
+                // command-exempt: switches ribbon tab or opens peek overlay (UI state)
+                onClick={() => {
+                  collapse.onTabClick(tabName, tab, setTab)
+                  lastRegularTab.current = tabName
+                  setDropdown(null)
+                }}
+              >
+                {t(TAB_LABEL_KEYS[tabName])}
+                {tabTip ? (
+                  <KeyTipBadge
+                    tip={tabTip}
+                    visible={keyTips.isTipVisible('root', tabTip)}
+                    prefix={keyTips.prefix}
+                  />
+                ) : null}
+              </button>
+            )
+          })}
         {/* contextual tabs render as plain tabs appended to the row, like current Word */}
         {inTable &&
           TABLE_TABS.map((tableTab) => (
@@ -1911,9 +2647,9 @@ function RibbonInner({
               data-tab={tableTab}
               className={`ribbon-tab ${collapse.tabClass(tab === tableTab)}`}
               data-tip={collapse.tabTip(tab === tableTab)}
+              // command-exempt: switches contextual table tab or opens peek overlay (UI state)
               onClick={() => {
-                collapse.onTabPress(tab === tableTab)
-                setTab(tableTab)
+                collapse.onTabClick(tableTab, tab, setTab)
                 setDropdown(null)
               }}
             >
@@ -1927,9 +2663,9 @@ function RibbonInner({
               data-tab={imageTab}
               className={`ribbon-tab ${collapse.tabClass(tab === imageTab)}`}
               data-tip={collapse.tabTip(tab === imageTab)}
+              // command-exempt: switches contextual picture tab or opens peek overlay (UI state)
               onClick={() => {
-                collapse.onTabPress(tab === imageTab)
-                setTab(imageTab)
+                collapse.onTabClick(imageTab, tab, setTab)
                 setDropdown(null)
               }}
             >
@@ -1943,9 +2679,9 @@ function RibbonInner({
               data-tab={shapeTab}
               className={`ribbon-tab ${collapse.tabClass(tab === shapeTab)}`}
               data-tip={collapse.tabTip(tab === shapeTab)}
+              // command-exempt: switches contextual shape tab or opens peek overlay (UI state)
               onClick={() => {
-                collapse.onTabPress(tab === shapeTab)
-                setTab(shapeTab)
+                collapse.onTabClick(shapeTab, tab, setTab)
                 setDropdown(null)
               }}
             >
@@ -1957,10 +2693,10 @@ function RibbonInner({
             <button
               key={hfTab}
               data-tab={hfTab}
-              className={`ribbon-tab ${tab === hfTab ? 'active' : ''}`}
+              className={`ribbon-tab ${collapse.tabClass(tab === hfTab)}`}
+              // command-exempt: switches contextual header/footer tab or opens peek overlay (UI state)
               onClick={() => {
-                collapse.onTabPress(tab === hfTab)
-                setTab(hfTab)
+                collapse.onTabClick(hfTab, tab, setTab)
                 setDropdown(null)
               }}
             >
@@ -2009,6 +2745,16 @@ function RibbonInner({
           )}
         </div>
         <span className="ribbon-tabs-spacer" />
+        <CommandSearchBox
+          className="ribbon-cmd-search"
+          commands={searchCommandsList}
+          recentIds={recentCommandIds}
+          onExecute={(item) =>
+            setRecentCommandIds((prev) =>
+              [item.id, ...prev.filter((x) => x !== item.id)].slice(0, 8),
+            )
+          }
+        />
         <div className="ribbon-mode-cluster">
           <div className="ribbon-mode-split">
             <button
@@ -3533,6 +4279,15 @@ function RibbonInner({
                   </RbCommand>
                 </div>
               </div>
+              <DialogLauncher
+                cmd="font-dialog"
+                launcherId="format-font"
+                label={t('appFontDialogTitle')}
+                disabled={!hasDoc}
+                keyTip="FN"
+                showKeyTip={keyTips.isTipVisible('home', 'FN')}
+                keyTipPrefix={keyTips.prefix}
+              />
             </div>
 
             <div className="ribbon-sep" />
@@ -3863,6 +4618,15 @@ function RibbonInner({
                 </div>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupParagraph')}</div>
+              <DialogLauncher
+                cmd="paragraph-dialog"
+                launcherId="format-paragraph"
+                label={t('appParagraph')}
+                disabled={!hasDoc}
+                keyTip="PG"
+                showKeyTip={keyTips.isTipVisible('home', 'PG')}
+                keyTipPrefix={keyTips.prefix}
+              />
             </div>
 
             <div className="ribbon-sep" />
@@ -3922,6 +4686,15 @@ function RibbonInner({
                 </button>
               </div>
               <div className="ribbon-group-label">{t('ribbonGroupStyles')}</div>
+              <DialogLauncher
+                cmd="styles-pane"
+                launcherId="view-styles-pane"
+                label={t('ribbonStylesPane')}
+                disabled={!hasDoc}
+                keyTip="FY"
+                showKeyTip={keyTips.isTipVisible('home', 'FY')}
+                keyTipPrefix={keyTips.prefix}
+              />
             </div>
 
             {/* Editing group is Word for Windows only; Word for Mac keeps Find in the search field */}
@@ -4073,6 +4846,32 @@ function RibbonInner({
         )}
       </div>
       <RibbonEdgeScroll />
+      {pageSetupHost &&
+        createPortal(
+          <DialogLauncher
+            cmd="format-document"
+            launcherId="page-setup"
+            label={t('ribbonGroupPageSetup')}
+            disabled={!hasDoc}
+            keyTip="SP"
+            showKeyTip={keyTips.isTipVisible('layout', 'SP')}
+            keyTipPrefix={keyTips.prefix}
+          />,
+          pageSetupHost,
+        )}
+      {footnotesHost &&
+        createPortal(
+          <DialogLauncher
+            cmd="insert-footnote-dialog"
+            launcherId="footnote-options"
+            label={t('ribbonGroupFootnotes')}
+            disabled={!hasDoc}
+            keyTip="Q"
+            showKeyTip={keyTips.isTipVisible('references', 'Q')}
+            keyTipPrefix={keyTips.prefix}
+          />,
+          footnotesHost,
+        )}
     </div>
   )
 }
