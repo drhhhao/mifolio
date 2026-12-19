@@ -128,7 +128,13 @@ function recordById(id: string): DetachedRecord | undefined {
   return rec && !rec.window.isDestroyed() ? rec : undefined
 }
 
+/** True when E2E runs request invisible, non-focus-stealing windows. */
+function isSilentE2e(): boolean {
+  return process.env.GENOFFICE_E2E === '1' && process.env.GENOFFICE_E2E_SILENT === '1'
+}
+
 function bringToFront(win: BrowserWindow): void {
+  if (isSilentE2e()) return
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
@@ -584,6 +590,7 @@ export function createDetachedEditorWindow(options: {
   tearOffAt?: { x: number; y: number }
 }): BrowserWindow {
   const { view, kind, title, filePath, applyMenuFor, tearOffAt } = options
+  const silent = isSilentE2e()
   const size = DEFAULT_SIZE[kind] ?? { width: 1360, height: 900 }
   const origin = tearOffAt ? tearOffOrigin(tearOffAt, size) : {}
   const win = new BrowserWindow({
@@ -592,7 +599,17 @@ export function createDetachedEditorWindow(options: {
     minWidth: 720,
     minHeight: 550,
     title,
-    show: !tearOffAt,
+    show: silent ? false : !tearOffAt,
+    ...(silent
+      ? {
+          skipTaskbar: true,
+          focusable: false,
+          paintWhenInitiallyHidden: true,
+          webPreferences: {
+            backgroundThrottling: false,
+          },
+        }
+      : {}),
     // native frame: the editor view fills the window, so the OS title bar is
     // the only drag surface / window-controls host. Keep the top menu bar
     // visible on Windows so detached windows retain full File/Edit/View menu
@@ -668,8 +685,8 @@ export function createDetachedEditorWindow(options: {
   if (tearOffAt) {
     const pos = win.getPosition()
     torn = { rec, grabDx: tearOffAt.x - pos[0], grabDy: tearOffAt.y - pos[1] }
-    win.showInactive()
-  } else {
+    if (!silent) win.showInactive()
+  } else if (!silent) {
     view.webContents.focus()
   }
 
@@ -767,7 +784,7 @@ export function dragTornWindow(x: number, y: number): void {
 export function endTornDrag(): void {
   const rec = torn?.rec
   torn = null
-  if (!rec || rec.window.isDestroyed()) return
+  if (!rec || rec.window.isDestroyed() || isSilentE2e()) return
   rec.window.focus()
   rec.view.webContents.focus()
 }

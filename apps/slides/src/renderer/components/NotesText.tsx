@@ -9,6 +9,7 @@ import { notesSegments, type NotesMath } from '../../shared/notes-math'
 import '../w2a-enhancements.css'
 
 const BULLET_PREFIX_RE = /^[\u2022•]\s+/
+const EMPTY_MATHS: readonly NotesMath[] = []
 
 /** Convert serialized rich notes text into plain text without inline formatting markers. */
 export function stripRichNotesFormatting(text: string): string {
@@ -225,31 +226,129 @@ function toggleInlineFormat(box: HTMLElement, cmd: 'bold' | 'italic' | 'underlin
   return true
 }
 
-/** Ensure direct text nodes are wrapped into .notes-line blocks so bullet toggling operates per line. */
+/** Ensure direct text/inline nodes are wrapped into .notes-line blocks while preserving selection. */
 function ensureLineBlocks(box: HTMLElement): HTMLElement[] {
-  const existing = Array.from(box.children).filter(
-    (el): el is HTMLElement =>
-      el instanceof HTMLElement && (el.tagName === 'DIV' || el.tagName === 'P'),
-  )
+  const isBlockTag = (node: Node): node is HTMLElement =>
+    node instanceof HTMLElement && (node.tagName === 'DIV' || node.tagName === 'P')
+
+  const existing = Array.from(box.children).filter(isBlockTag)
   if (existing.length > 0 && existing.length === box.childNodes.length) return existing
 
-  const div = document.createElement('div')
-  div.className = 'notes-line'
-  while (box.firstChild) div.appendChild(box.firstChild)
-  if (!div.childNodes.length) div.appendChild(document.createElement('br'))
-  box.appendChild(div)
-  return [div]
+  const sel = window.getSelection()
+  const rawRange =
+    sel?.rangeCount && box.contains(sel.getRangeAt(0).commonAncestorContainer)
+      ? sel.getRangeAt(0)
+      : null
+  const saved = rawRange
+    ? {
+        startContainer: rawRange.startContainer,
+        startOffset: rawRange.startOffset,
+        endContainer: rawRange.endContainer,
+        endOffset: rawRange.endOffset,
+      }
+    : null
+
+  const lines: HTMLElement[] = []
+  let activeLine: HTMLElement | null = null
+
+  const flushInlineLine = () => {
+    if (!activeLine) return
+    if (!activeLine.childNodes.length) activeLine.appendChild(document.createElement('br'))
+    lines.push(activeLine)
+    activeLine = null
+  }
+
+  for (const child of Array.from(box.childNodes)) {
+    if (isBlockTag(child)) {
+      flushInlineLine()
+      child.classList.add('notes-line')
+      lines.push(child)
+      continue
+    }
+    if (child instanceof HTMLElement && child.tagName === 'BR') {
+      if (!activeLine) {
+        activeLine = document.createElement('div')
+        activeLine.className = 'notes-line'
+        box.insertBefore(activeLine, child)
+      }
+      child.remove()
+      flushInlineLine()
+      continue
+    }
+    if (!activeLine) {
+      activeLine = document.createElement('div')
+      activeLine.className = 'notes-line'
+      box.insertBefore(activeLine, child)
+    }
+    activeLine.appendChild(child)
+  }
+  flushInlineLine()
+
+  if (!lines.length) {
+    const div = document.createElement('div')
+    div.className = 'notes-line'
+    div.appendChild(document.createElement('br'))
+    box.appendChild(div)
+    lines.push(div)
+  }
+
+  if (sel && saved) {
+    try {
+      const next = document.createRange()
+      if (saved.startContainer === box) {
+        if (saved.endContainer === box && saved.endOffset > saved.startOffset) {
+          const first = lines[Math.min(saved.startOffset, lines.length - 1)]!
+          const last = lines[Math.min(saved.endOffset - 1, lines.length - 1)]!
+          next.setStart(first, 0)
+          next.setEnd(last, last.childNodes.length)
+        } else {
+          const atEnd = saved.startOffset >= lines.length
+          const line = lines[Math.max(0, Math.min(saved.startOffset, lines.length - 1))]!
+          next.setStart(line, atEnd ? line.childNodes.length : 0)
+          next.collapse(true)
+        }
+      } else if (box.contains(saved.startContainer) && box.contains(saved.endContainer)) {
+        next.setStart(saved.startContainer, saved.startOffset)
+        next.setEnd(saved.endContainer, saved.endOffset)
+      } else {
+        const line = lines[0]!
+        next.setStart(line, line.childNodes.length)
+        next.collapse(true)
+      }
+      sel.removeAllRanges()
+      sel.addRange(next)
+    } catch {
+      // Ignore selection restoration errors in detached or synthetic ranges
+    }
+  }
+
+  return lines
 }
 
 /** Toggle bullet marker on all line blocks covered by the current selection (or active line). */
 export function toggleNotesBullets(box: HTMLElement): boolean {
   const lines = ensureLineBlocks(box)
+  if (!lines.length) return false
   const sel = window.getSelection()
   const range = sel?.rangeCount ? sel.getRangeAt(0) : null
-  const targets =
-    range && box.contains(range.commonAncestorContainer)
-      ? lines.filter((line) => range.intersectsNode(line))
-      : lines.slice(0, 1)
+  let targets: HTMLElement[]
+  if (range && box.contains(range.commonAncestorContainer)) {
+    targets = lines.filter(
+      (line) =>
+        line.contains(range.startContainer) ||
+        line.contains(range.endContainer) ||
+        range.intersectsNode(line),
+    )
+    if (!targets.length) {
+      const fallbackIdx =
+        range.startContainer === box
+          ? Math.max(0, Math.min(range.startOffset, lines.length - 1))
+          : 0
+      targets = [lines[fallbackIdx]!]
+    }
+  } else {
+    targets = lines.slice(0, 1)
+  }
   if (!targets.length) return false
   const allBulleted = targets.every((line) => line.dataset.bullet === '1')
   for (const line of targets) {
@@ -298,7 +397,7 @@ function readActiveFormats(box: HTMLElement): ActiveFormats {
 
 export function NotesText({
   text,
-  maths = [],
+  maths = EMPTY_MATHS,
   className,
   style,
   placeholder,

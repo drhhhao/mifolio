@@ -3,8 +3,8 @@
  * the show; then the encoding progress with a cancel button, in the same sheet.
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { useEscOverlay } from '../esc-overlay'
 import { useI18n } from '../i18n/locale'
+import { useModalDialog } from './modal-dialog'
 import type {
   VideoExportHeight,
   VideoExportOptions,
@@ -27,7 +27,6 @@ export function ExportVideoDialog({
   ) => Promise<VideoExportResult>
   onClose: () => void
 }) {
-  useEscOverlay(true)
   const { t } = useI18n()
   const [height, setHeight] = useState<VideoExportHeight>(1080)
   const [seconds, setSeconds] = useState(String(DEFAULT_SECONDS))
@@ -71,10 +70,18 @@ export function ExportVideoDialog({
     else abortRef.current?.abort()
   }
 
+  const { titleId, dialogProps } = useModalDialog(() => {
+    if (progress == null) onClose()
+  })
+
   return (
     <div className="modal-backdrop" onClick={cancel}>
-      <div className="modal export-video-dialog" onClick={(e) => e.stopPropagation()}>
-        <h2>{t('appExportVideoTitle')}</h2>
+      <div
+        className="modal export-video-dialog"
+        {...dialogProps}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id={titleId}>{t('appExportVideoTitle')}</h2>
         {progress == null ? (
           <>
             <label>

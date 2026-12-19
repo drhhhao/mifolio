@@ -370,7 +370,7 @@ export const tr = {
   appEncConfirmLabel: 'Parolayı onayla',
   appEncMismatch: 'Parolalar eşleşmiyor',
   appRecentDocs: 'Son Belgeler',
-  appSplitPaneLabel: 'Bölünmüş bölme (salt okunur önizleme, bağımsız kaydırılır)',
+  appSplitPaneLabel: 'Bölünmüş bölme (canlı düzenlenebilir, bağımsız kaydırılır)',
   appRemoveSplit: 'Bölmeyi Kaldır',
   appExitReadMode: 'Okuma Modundan Çık (Esc)',
   appExpandAiPanel: 'AI düzenleme bölmesini genişlet',

@@ -377,7 +377,7 @@ export const hu = {
   appEncConfirmLabel: 'Jelszó megerősítése',
   appEncMismatch: 'A jelszavak nem egyeznek',
   appRecentDocs: 'Legutóbbi dokumentumok',
-  appSplitPaneLabel: 'Ablaktábla felosztása (csak olvasható előnézet, önállóan görgethető)',
+  appSplitPaneLabel: 'Ablaktábla felosztása (élőben szerkeszthető, önállóan görgethető)',
   appRemoveSplit: 'Felosztás megszüntetése',
   appExitReadMode: 'Kilépés az olvasómódból (Esc)',
   appExpandAiPanel: 'Az AI-szerkesztőpanel kibontása',

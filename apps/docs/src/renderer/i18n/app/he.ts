@@ -359,7 +359,7 @@ export const he = {
   appEncConfirmLabel: 'אימות סיסמה',
   appEncMismatch: 'הסיסמאות אינן תואמות',
   appRecentDocs: 'מסמכים אחרונים',
-  appSplitPaneLabel: 'חלונית מפוצלת (תצוגה מקדימה לקריאה בלבד, גלילה עצמאית)',
+  appSplitPaneLabel: 'חלונית מפוצלת (ניתנת לעריכה בזמן אמת, גלילה עצמאית)',
   appRemoveSplit: 'הסרת פיצול',
   appExitReadMode: 'יציאה ממצב קריאה (Esc)',
   appExpandAiPanel: 'הרחבת חלונית עריכת ה-AI',

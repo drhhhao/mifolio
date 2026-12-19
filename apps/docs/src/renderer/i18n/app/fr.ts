@@ -382,7 +382,7 @@ export const fr = {
   appEncConfirmLabel: 'Confirmer le mot de passe',
   appEncMismatch: 'Les mots de passe ne correspondent pas',
   appRecentDocs: 'Documents récents',
-  appSplitPaneLabel: 'Volet fractionné (aperçu en lecture seule, défilement indépendant)',
+  appSplitPaneLabel: 'Volet fractionné (modifiable en direct, défilement indépendant)',
   appRemoveSplit: 'Annuler le fractionnement',
   appExitReadMode: 'Quitter le mode Lecture (Échap)',
   appExpandAiPanel: "Développer le volet d'édition IA",

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { flushSync } from 'react-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mixStereoTracks, outputSize, toStereoPcm } from '../src/renderer/video-export/export-video'
 import { packPlanarAudio, videoBitrateForHeight } from '../src/renderer/video-export/encoder'
 import {
@@ -6,6 +9,7 @@ import {
   isPlayAcrossSlides,
   volumeGainOf,
 } from '../src/renderer/components/ShowMediaLayer'
+import { ExportVideoDialog } from '../src/renderer/components/ExportVideoDialog'
 
 describe('video export 4K sizing and stereo audio mixing', () => {
   it('computes even output dimensions for 4K (2160p), 1080p, and 720p', () => {
@@ -114,5 +118,77 @@ describe('ShowMediaLayer playback controls (volume, trim, fade, acrossSlides)', 
     expect(isPlayAcrossSlides({ playAcrossSlides: true })).toBe(true)
     expect(isPlayAcrossSlides({ start: 'auto' })).toBe(false)
     expect(isPlayAcrossSlides(undefined)).toBe(false)
+  })
+})
+
+describe('ExportVideoDialog Escape dismissal', () => {
+  let mounted: { root: Root; container: HTMLElement } | null = null
+
+  afterEach(() => {
+    if (mounted) {
+      flushSync(() => mounted!.root.unmount())
+      mounted.container.remove()
+      mounted = null
+    }
+    vi.restoreAllMocks()
+  })
+
+  it('closes on Escape when idle and ignores Escape while actively encoding', async () => {
+    Object.defineProperty(window, 'slidesApi', {
+      configurable: true,
+      writable: true,
+      value: {
+        getShowTiming: vi.fn(async () => ({ advanceMs: null, narrationIds: [] })),
+      },
+    })
+
+    const onCloseIdle = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    mounted = { root, container }
+
+    let resolveExport!: () => void
+    const run = vi.fn(
+      () =>
+        new Promise<{ ok: true; path: string }>((res) => {
+          resolveExport = () => res({ ok: true, path: 'deck.mp4' })
+        }),
+    )
+
+    flushSync(() =>
+      root.render(
+        createElement(ExportVideoDialog, {
+          slideCount: 1,
+          run,
+          onClose: onCloseIdle,
+        }),
+      ),
+    )
+
+    expect(container.querySelector('[role="dialog"]')).toBeTruthy()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(onCloseIdle).toHaveBeenCalledTimes(1)
+
+    // Start encoding, then press Escape: dialog should stay open until export resolves or Cancel is clicked
+    const onCloseBusy = vi.fn()
+    flushSync(() =>
+      root.render(
+        createElement(ExportVideoDialog, {
+          slideCount: 1,
+          run,
+          onClose: onCloseBusy,
+        }),
+      ),
+    )
+    flushSync(() => {
+      container.querySelector<HTMLButtonElement>('button.primary')!.click()
+    })
+    expect(container.querySelector('[role="progressbar"]')).toBeTruthy()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(onCloseBusy).not.toHaveBeenCalled()
+
+    resolveExport()
+    await vi.waitFor(() => expect(onCloseBusy).toHaveBeenCalledTimes(1))
   })
 })

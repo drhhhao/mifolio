@@ -30,8 +30,17 @@ function presenterHostWindow(wc: WebContents): BrowserWindow | null {
   return BrowserWindow.fromWebContents(wc) ?? windowRefs.shellWindow
 }
 
+/** True when E2E runs request invisible, non-focus-stealing windows. */
+function isSilentE2e(): boolean {
+  return process.env.GENOFFICE_E2E === '1' && process.env.GENOFFICE_E2E_SILENT === '1'
+}
+
 /** Fullscreen a window on a given display. macOS uses simpleFullScreen to avoid Spaces animations and cross-screen move restrictions */
 function fullScreenOnDisplay(win: BrowserWindow, bounds: Electron.Rectangle): void {
+  if (isSilentE2e()) {
+    win.setBounds(bounds)
+    return
+  }
   if (process.platform === 'darwin') {
     if (win.isSimpleFullScreen()) win.setSimpleFullScreen(false)
     win.setBounds(bounds)
@@ -75,16 +84,25 @@ export function registerPresenterIpc(): void {
       (process.env.GENOFFICE_E2E_AUDIENCE === '1' ? hostDisplay : undefined)
     if (!external || !session) return { audience: false }
 
+    const silent = isSilentE2e()
     const win = new BrowserWindow({
       ...external.bounds,
       frame: false,
       show: false,
+      ...(silent
+        ? {
+            skipTaskbar: true,
+            focusable: false,
+            paintWhenInitiallyHidden: true,
+          }
+        : {}),
       backgroundColor: '#000000',
       webPreferences: {
         preload: runtime.preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        ...(silent ? { backgroundThrottling: false } : {}),
       },
     })
     show.audienceWin = win
@@ -93,6 +111,7 @@ export function registerPresenterIpc(): void {
     const audienceWcId = win.webContents.id
     viewerWcIds.add(audienceWcId)
     win.once('ready-to-show', () => {
+      if (silent) return
       win.show()
       fullScreenOnDisplay(win, external.bounds)
     })
@@ -129,6 +148,10 @@ export function registerPresenterIpc(): void {
     const hDisplay = screen.getDisplayMatching(host.getBounds())
     if (aDisplay.id === hDisplay.id) return false
     fullScreenOnDisplay(aWin, hDisplay.bounds)
+    if (isSilentE2e()) {
+      host.setBounds(aDisplay.workArea)
+      return true
+    }
     // Move the presenter window to the audience's former screen, keeping its fullscreen form (HTML fullscreen uses native fullscreen)
     if (host.isFullScreen()) {
       host.once('leave-full-screen', () => {

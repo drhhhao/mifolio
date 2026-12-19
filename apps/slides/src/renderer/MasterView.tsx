@@ -139,6 +139,8 @@ const hasText = (node: RenderNode): boolean =>
 
 export interface MasterUndoEntry {
   partPath: string
+  /** Structural entries manage part list, selection, and masterOpen sync directly. */
+  structural?: boolean
   undo: () => Promise<RenderSlide | null>
   redo: () => Promise<RenderSlide | null>
 }
@@ -376,6 +378,55 @@ export function MasterView({
     }
   }, [])
 
+  const applyStructuralItems = useCallback(
+    async (nextItems: MasterPartItem[], preferPartPath?: string, fallbackIdx?: number) => {
+      if (!nextItems.length) return
+      const matchedIdx = preferPartPath
+        ? nextItems.findIndex((it) => it.partPath === preferPartPath)
+        : -1
+      const targetIdx =
+        matchedIdx >= 0
+          ? matchedIdx
+          : Math.max(0, Math.min(fallbackIdx ?? selRef.current, nextItems.length - 1))
+      const target = nextItems[targetIdx]
+      setItems(nextItems)
+      setSel(targetIdx)
+      setSelectedIds([])
+      setEditing(null)
+      if (target && window.slidesApi?.masterOpen) {
+        const rs = await window.slidesApi.masterOpen(target.partPath)
+        if (rs) {
+          setItems((prev) =>
+            prev.map((it) => (it.partPath === target.partPath ? { ...it, slide: rs } : it)),
+          )
+        }
+      }
+    },
+    [],
+  )
+
+  // Replay main-process deck snapshot history for structural ops without a direct inverse IPC
+  const replayMainHistory = useCallback(
+    async (
+      dir: 'undo' | 'redo',
+      preferPartPath?: string,
+      fallbackIdx?: number,
+    ): Promise<boolean> => {
+      const api = window.slidesApi
+      if (!api?.masterClose || !api?.masterEnter) return false
+      const step = dir === 'undo' ? api.undo : api.redo
+      if (!step) return false
+      await api.masterClose()
+      const stepped = await step()
+      const reentered = await api.masterEnter(fitWidthPx, view)
+      if (reentered?.items.length) {
+        await applyStructuralItems(reentered.items, preferPartPath, fallbackIdx)
+      }
+      return stepped !== null
+    },
+    [applyStructuralItems, fitWidthPx, view],
+  )
+
   const undoMaster = useCallback(async () => {
     if (historyBusyRef.current) return
     const popped = popMasterUndo(historyRef.current)
@@ -385,7 +436,7 @@ export function MasterView({
     setEditing(null)
     setSelectedIds([])
     try {
-      await ensurePartOpen(popped.entry.partPath)
+      if (!popped.entry.structural) await ensurePartOpen(popped.entry.partPath)
       const updated = await popped.entry.undo()
       applyForPart(popped.entry.partPath, updated)
     } finally {
@@ -402,7 +453,7 @@ export function MasterView({
     setEditing(null)
     setSelectedIds([])
     try {
-      await ensurePartOpen(popped.entry.partPath)
+      if (!popped.entry.structural) await ensurePartOpen(popped.entry.partPath)
       const updated = await popped.entry.redo()
       applyForPart(popped.entry.partPath, updated)
     } finally {
@@ -989,24 +1040,98 @@ export function MasterView({
 
   const handleInsertLayout = async () => {
     if (!onInsertLayout || !currentMasterPath) return
-    const updated = await onInsertLayout(currentMasterPath)
-    if (updated?.length) {
-      setItems(updated)
-      setSel(updated.length - 1)
-      setSelectedIds([])
-      setEditing(null)
-    }
+    const prevItems = itemsRef.current
+    const prevIdx = selRef.current
+    const prevPartPath = prevItems[prevIdx]?.partPath ?? currentMasterPath
+    const masterPath = currentMasterPath
+    const updated = await onInsertLayout(masterPath)
+    if (!updated?.length) return
+    const prevPaths = new Set(prevItems.map((it) => it.partPath))
+    const created =
+      updated.find((it) => !prevPaths.has(it.partPath)) ?? updated[updated.length - 1]!
+    const createdIdx = updated.findIndex((it) => it.partPath === created.partPath)
+    setItems(updated)
+    setSel(createdIdx >= 0 ? createdIdx : updated.length - 1)
+    setSelectedIds([])
+    setEditing(null)
+    const createdRef = { partPath: created.partPath, name: created.name }
+    recordUndo({
+      partPath: createdRef.partPath,
+      structural: true,
+      undo: async () => {
+        if (onDeleteLayout) {
+          const reverted = await onDeleteLayout(createdRef.partPath)
+          if (reverted?.length) {
+            await applyStructuralItems(reverted, prevPartPath, prevIdx)
+            return null
+          }
+        }
+        await replayMainHistory('undo', prevPartPath, prevIdx)
+        return null
+      },
+      redo: async () => {
+        const beforePaths = new Set(itemsRef.current.map((it) => it.partPath))
+        const recreated = await onInsertLayout(masterPath, createdRef.name)
+        if (recreated?.length) {
+          const nextCreated =
+            recreated.find((it) => !beforePaths.has(it.partPath)) ??
+            recreated[recreated.length - 1]!
+          createdRef.partPath = nextCreated.partPath
+          createdRef.name = nextCreated.name
+          await applyStructuralItems(recreated, nextCreated.partPath, recreated.length - 1)
+        } else {
+          await replayMainHistory('redo', createdRef.partPath)
+        }
+        return null
+      },
+    })
   }
 
   const handleDuplicateLayout = async () => {
     if (!onDuplicateLayout || !currentItem || currentItem.kind !== 'layout') return
-    const updated = await onDuplicateLayout(currentItem.partPath)
-    if (updated?.length) {
-      setItems(updated)
-      setSel(updated.length - 1)
-      setSelectedIds([])
-      setEditing(null)
-    }
+    const prevItems = itemsRef.current
+    const prevIdx = selRef.current
+    const sourcePath = currentItem.partPath
+    const updated = await onDuplicateLayout(sourcePath)
+    if (!updated?.length) return
+    const prevPaths = new Set(prevItems.map((it) => it.partPath))
+    const created =
+      updated.find((it) => !prevPaths.has(it.partPath)) ?? updated[updated.length - 1]!
+    const createdIdx = updated.findIndex((it) => it.partPath === created.partPath)
+    setItems(updated)
+    setSel(createdIdx >= 0 ? createdIdx : updated.length - 1)
+    setSelectedIds([])
+    setEditing(null)
+    const createdRef = { partPath: created.partPath }
+    recordUndo({
+      partPath: createdRef.partPath,
+      structural: true,
+      undo: async () => {
+        if (onDeleteLayout) {
+          const reverted = await onDeleteLayout(createdRef.partPath)
+          if (reverted?.length) {
+            await applyStructuralItems(reverted, sourcePath, prevIdx)
+            return null
+          }
+        }
+        await replayMainHistory('undo', sourcePath, prevIdx)
+        return null
+      },
+      redo: async () => {
+        const beforePaths = new Set(itemsRef.current.map((it) => it.partPath))
+        const recreated = await onDuplicateLayout(sourcePath)
+        if (recreated?.length) {
+          const nextCreated =
+            recreated.find((it) => !beforePaths.has(it.partPath)) ??
+            recreated[recreated.length - 1]!
+          createdRef.partPath = nextCreated.partPath
+          await applyStructuralItems(recreated, nextCreated.partPath, recreated.length - 1)
+        } else {
+          await replayMainHistory('redo', createdRef.partPath)
+        }
+        return null
+      },
+    })
   }
 
   const handleOpenRename = () => {
@@ -1021,40 +1146,143 @@ export function MasterView({
     if (!onRenameLayout || !currentItem || currentItem.kind !== 'layout') return
     const nextName = renameDraft.trim()
     if (!nextName) return
+    const prevName = currentItem.name
+    const layoutPath = currentItem.partPath
     setRenameOpen(false)
-    const updated = await onRenameLayout(currentItem.partPath, nextName)
-    if (updated?.length) setItems(updated)
+    if (nextName === prevName) return
+    const updated = await onRenameLayout(layoutPath, nextName)
+    if (!updated?.length) return
+    setItems(updated)
+    recordUndo({
+      partPath: layoutPath,
+      structural: true,
+      undo: async () => {
+        const reverted = await onRenameLayout(layoutPath, prevName)
+        if (reverted?.length) {
+          await applyStructuralItems(reverted, layoutPath)
+        } else {
+          await replayMainHistory('undo', layoutPath)
+        }
+        return null
+      },
+      redo: async () => {
+        const redone = await onRenameLayout(layoutPath, nextName)
+        if (redone?.length) {
+          await applyStructuralItems(redone, layoutPath)
+        } else {
+          await replayMainHistory('redo', layoutPath)
+        }
+        return null
+      },
+    })
   }
 
   const handleDeleteLayout = async () => {
     if (!onDeleteLayout || !currentItem || currentItem.kind !== 'layout') return
-    const updated = await onDeleteLayout(currentItem.partPath)
-    if (updated?.length) {
-      setItems(updated)
-      setSel((cur) => Math.min(cur, updated.length - 1))
-      setSelectedIds([])
-      setEditing(null)
-    }
+    const deletedPath = currentItem.partPath
+    const prevIdx = selRef.current
+    const updated = await onDeleteLayout(deletedPath)
+    if (!updated?.length) return
+    const nextSel = Math.min(prevIdx, updated.length - 1)
+    const nextPath = updated[nextSel]?.partPath
+    setItems(updated)
+    setSel(nextSel)
+    setSelectedIds([])
+    setEditing(null)
+    recordUndo({
+      partPath: deletedPath,
+      structural: true,
+      undo: async () => {
+        await replayMainHistory('undo', deletedPath, prevIdx)
+        return null
+      },
+      redo: async () => {
+        const deleted = await onDeleteLayout(deletedPath)
+        if (deleted?.length) {
+          await applyStructuralItems(deleted, nextPath, nextSel)
+        } else {
+          await replayMainHistory('redo', nextPath, nextSel)
+        }
+        return null
+      },
+    })
   }
 
   const handleInsertPlaceholder = async (kind: LayoutPlaceholderKind) => {
     setPhMenuOpen(false)
     if (!onInsertPlaceholder || !currentItem || currentItem.kind !== 'layout') return
-    const updatedSlide = await onInsertPlaceholder(currentItem.partPath, kind)
-    if (updatedSlide) applyCurrent(updatedSlide)
+    const layoutPath = currentItem.partPath
+    const prevIds = new Set(currentItem.slide.nodes.map((n) => n.sourceId))
+    const updatedSlide = await onInsertPlaceholder(layoutPath, kind)
+    if (!updatedSlide) return
+    applyCurrent(updatedSlide)
+    const addedRef = {
+      ids: updatedSlide.nodes.filter((n) => !prevIds.has(n.sourceId)).map((n) => n.sourceId),
+    }
+    recordUndo({
+      partPath: layoutPath,
+      undo: async () => {
+        if (addedRef.ids.length > 0 && window.slidesApi?.masterDeleteElement) {
+          let latest: RenderSlide | null = null
+          for (const id of addedRef.ids) {
+            const rs = await window.slidesApi.masterDeleteElement({ sourceId: id })
+            if (rs) latest = rs
+          }
+          if (latest) return latest
+        }
+        await replayMainHistory('undo', layoutPath)
+        return null
+      },
+      redo: async () => {
+        const beforeSlide = itemsRef.current.find((it) => it.partPath === layoutPath)?.slide
+        const beforeIds = new Set(beforeSlide?.nodes.map((n) => n.sourceId) ?? [])
+        const redone = await onInsertPlaceholder(layoutPath, kind)
+        if (redone) {
+          addedRef.ids = redone.nodes
+            .filter((n) => !beforeIds.has(n.sourceId))
+            .map((n) => n.sourceId)
+          return redone
+        }
+        await replayMainHistory('redo', layoutPath)
+        return null
+      },
+    })
   }
 
   const handleApplyTextStyle = async () => {
     setTextStyleOpen(false)
     if (!onEditMasterTextStyle || !currentMasterPath) return
-    const updated = await onEditMasterTextStyle(currentMasterPath, styleRole, styleLevel, {
+    const masterPath = currentMasterPath
+    const curPartPath = itemsRef.current[selRef.current]?.partPath ?? masterPath
+    const role = styleRole
+    const level = styleLevel
+    const patch: MasterTextStylePatch = {
       fontFamily: styleFont.trim() || undefined,
       fontSizePt: styleSizePt > 0 ? styleSizePt : undefined,
       bold: styleBold,
       italic: styleItalic,
       color: styleColor,
+    }
+    const updated = await onEditMasterTextStyle(masterPath, role, level, patch)
+    if (!updated?.length) return
+    setItems(updated)
+    recordUndo({
+      partPath: masterPath,
+      structural: true,
+      undo: async () => {
+        await replayMainHistory('undo', curPartPath)
+        return null
+      },
+      redo: async () => {
+        const redone = await onEditMasterTextStyle(masterPath, role, level, patch)
+        if (redone?.length) {
+          await applyStructuralItems(redone, curPartPath)
+        } else {
+          await replayMainHistory('redo', curPartPath)
+        }
+        return null
+      },
     })
-    if (updated?.length) setItems(updated)
   }
 
   return (

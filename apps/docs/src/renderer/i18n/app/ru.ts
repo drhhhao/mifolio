@@ -373,7 +373,7 @@ export const ru = {
   appEncConfirmLabel: 'Подтверждение пароля',
   appEncMismatch: 'Пароли не совпадают',
   appRecentDocs: 'Последние документы',
-  appSplitPaneLabel: 'Разделенная область (просмотр только для чтения, независимая прокрутка)',
+  appSplitPaneLabel: 'Разделенная область (интерактивное редактирование, независимая прокрутка)',
   appRemoveSplit: 'Снять разделение',
   appExitReadMode: 'Выйти из режима чтения (Esc)',
   appExpandAiPanel: 'Развернуть панель редактирования ИИ',

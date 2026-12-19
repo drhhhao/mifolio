@@ -389,7 +389,7 @@ export const ja = {
   appEncMismatch: 'パスワードが一致しません',
   appRecentDocs: '最近使った文書',
   // View
-  appSplitPaneLabel: '分割ウィンドウ(読み取り専用プレビュー、独立してスクロール可能)',
+  appSplitPaneLabel: '分割ウィンドウ(リアルタイム編集可能、独立してスクロール可能)',
   appRemoveSplit: '分割の解除',
   appExitReadMode: '閲覧モードを終了 (Esc)',
   appExpandAiPanel: 'AI 編集パネルを展開',

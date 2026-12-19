@@ -71,6 +71,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
   if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu')
   args.push(SHELL_DIR)
   if (options.openFile) args.push(options.openFile)
+  const silentE2e = (options.env?.GENOFFICE_E2E_SILENT ?? hostEnv.GENOFFICE_E2E_SILENT) === '1'
   const app = await electron.launch({
     executablePath,
     args,
@@ -81,16 +82,18 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
       // e2e drives open-path channels with fixture paths that were never
       // picked or listed: production read/open checks key off this flag
       GENOFFICE_E2E: '1',
+      ...(silentE2e ? { GENOFFICE_E2E_SILENT: '1' } : {}),
       GENOFFICE_LANG: options.lang ?? 'en',
       ...(options.env ?? {}),
       ...(process.platform === 'linux' ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
     },
     // Playwright's Electron screencast wedges the page CDP session on Linux,
     // and since Playwright 1.62 on macOS too (page.url() stays empty, no
-    // lifecycle events, evaluate hangs, so every spec times out at launch) —
-    // record only where it works
+    // lifecycle events, evaluate hangs, so every spec times out at launch).
+    // Silent E2E windows stay hidden (no desktop popup / focus steal), so skip
+    // screencast recording there as well.
     recordVideo:
-      process.platform === 'linux' || process.platform === 'darwin'
+      process.platform === 'linux' || process.platform === 'darwin' || silentE2e
         ? undefined
         : {
             dir: join(ARTIFACTS_DIR, options.videoDir),

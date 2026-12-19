@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { Editor, Node } from '@tiptap/core'
 import { EditableSplitPane, clampSplitHeight } from '../src/renderer/components/EditableSplitPane'
+import { strings } from '../src/renderer/i18n/strings'
 
 const mounted: Array<{ root: Root; host: HTMLElement }> = []
 const editors: Editor[] = []
@@ -167,5 +170,20 @@ describe('EditableSplitPane', () => {
       host.querySelector<HTMLButtonElement>('.editable-split-close')!.click()
     })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps split-doc interactive in CSS and describes live editing in i18n labels', () => {
+    const stylesCss = readFileSync(join(__dirname, '../src/renderer/styles.css'), 'utf8')
+    const splitCss = readFileSync(
+      join(__dirname, '../src/renderer/components/EditableSplitPane.css'),
+      'utf8',
+    )
+    expect(stylesCss).not.toMatch(/\.split-doc\s*\{[^}]*pointer-events\s*:\s*none/)
+    expect(splitCss).toMatch(/\.editable-split-host\s+\.ProseMirror\.split-doc/)
+    expect(splitCss).toContain('pointer-events: auto;')
+    expect(splitCss).toContain('user-select: text;')
+    expect(splitCss).toContain('cursor: text;')
+    expect(strings.en.appSplitPaneLabel.toLowerCase()).not.toContain('read-only')
+    expect(strings.zh.appSplitPaneLabel).not.toContain('只读')
   })
 })

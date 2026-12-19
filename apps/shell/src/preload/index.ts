@@ -43,6 +43,8 @@ import { SIDEBAR_CHANNELS, sanitizeSidebarState } from '../shared/sidebar-api'
 import type { SidebarApi, SidebarMenuAction, SidebarShortcutCommand } from '../shared/sidebar-api'
 import { EXTERNAL_SYNC_CHANNELS } from '../shared/external-sync-api'
 import type { ExternalSyncApi, ExternalSyncSnapshot } from '../shared/external-sync-api'
+import type { RecoveryManifestEntry } from '@genoffice/electron-utils'
+import type { CRASH_RECOVERY_CHANNELS as MainCrashRecoveryChannels } from '../main/crash-recovery-registry'
 
 const UI_LANGUAGES: readonly UiLanguage[] = [
   'zh',
@@ -1046,6 +1048,46 @@ const externalSyncApi: ExternalSyncApi = {
 }
 
 contextBridge.exposeInMainWorld('aiOfficeExternalSync', externalSyncApi)
+
+// Keep channel literals inline so the sandboxed preload stays a single-file
+// bundle without pulling main-process Node modules from crash-recovery-registry.
+const CRASH_RECOVERY_CHANNELS: typeof MainCrashRecoveryChannels = {
+  list: 'shell:crash-recovery-list',
+  restore: 'shell:crash-recovery-restore',
+  discard: 'shell:crash-recovery-discard',
+  discardAll: 'shell:crash-recovery-discard-all',
+  changed: 'shell:crash-recovery-changed',
+}
+
+function asCrashRecoveryEntries(result: unknown): RecoveryManifestEntry[] {
+  return Array.isArray(result) ? (result as RecoveryManifestEntry[]) : []
+}
+
+const crashRecoveryApi = {
+  async list(): Promise<RecoveryManifestEntry[]> {
+    return asCrashRecoveryEntries(await ipcRenderer.invoke(CRASH_RECOVERY_CHANNELS.list))
+  },
+  async restore(id: string): Promise<boolean> {
+    if (typeof id !== 'string' || !id) return false
+    return (await ipcRenderer.invoke(CRASH_RECOVERY_CHANNELS.restore, id)) === true
+  },
+  async discard(id: string): Promise<boolean> {
+    if (typeof id !== 'string' || !id) return false
+    return (await ipcRenderer.invoke(CRASH_RECOVERY_CHANNELS.discard, id)) === true
+  },
+  async discardAll(): Promise<number> {
+    const result: unknown = await ipcRenderer.invoke(CRASH_RECOVERY_CHANNELS.discardAll)
+    return typeof result === 'number' && Number.isFinite(result) ? result : 0
+  },
+  onChanged(handler: (entries: RecoveryManifestEntry[]) => void): () => void {
+    const listener = (_event: IpcRendererEvent, entries: unknown) =>
+      handler(asCrashRecoveryEntries(entries))
+    ipcRenderer.on(CRASH_RECOVERY_CHANNELS.changed, listener)
+    return () => ipcRenderer.removeListener(CRASH_RECOVERY_CHANNELS.changed, listener)
+  },
+}
+
+contextBridge.exposeInMainWorld('aiOfficeCrashRecovery', crashRecoveryApi)
 
 // open documents dragged from the OS anywhere over Home or the tab strip
 installDropOpenBridge((target) => {

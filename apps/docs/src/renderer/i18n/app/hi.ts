@@ -370,7 +370,7 @@ export const hi = {
   appEncConfirmLabel: 'पासवर्ड की पुष्टि करें',
   appEncMismatch: 'पासवर्ड मेल नहीं खाते',
   appRecentDocs: 'हाल के दस्तावेज़',
-  appSplitPaneLabel: 'विभाजित फलक (केवल-पठन पूर्वावलोकन, स्वतंत्र स्क्रॉल)',
+  appSplitPaneLabel: 'विभाजित फलक (लाइव संपादन योग्य, स्वतंत्र स्क्रॉल)',
   appRemoveSplit: 'विभाजन हटाएँ',
   appExitReadMode: 'पठन मोड से बाहर निकलें (Esc)',
   appExpandAiPanel: 'AI संपादन पैनल विस्तृत करें',

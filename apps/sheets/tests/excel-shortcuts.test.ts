@@ -11,9 +11,11 @@ import {
   IEditorBridgeService,
   IMarkSelectionService,
   ISheetClipboardService,
+  MoveSelectionCommand,
   MoveSelectionEnterAndTabCommand,
   SetCellEditVisibleOperation,
 } from '@univerjs/sheets-ui'
+import { IRenderManagerService } from '@univerjs/engine-render'
 import {
   SHIFT_ENTER_KEYCODE,
   SHIFT_TAB_KEYCODE,
@@ -304,11 +306,13 @@ describe('Enter single-paste with marching ants & reverse edit commit (P0-11)', 
       params: { direction: Direction.DOWN, keycode: KeyCode.ENTER },
     })
 
-    // Enter with marching ants -> PasteCommand + clear marching ants
+    // Enter with marching ants -> PasteCommand with {} (required by Univer's
+    // permission interceptor) + clear marching ants
     clipboard._copyMarkId = 'copy-42'
     shapes.set('copy-42', {})
     await enterHandler(injector)
-    expect(executed.at(-1)).toEqual({ id: PasteCommand.id, params: undefined })
+    expect(commandService.executeCommand).toHaveBeenLastCalledWith(PasteCommand.id, {})
+    expect(executed.at(-1)).toEqual({ id: PasteCommand.id, params: {} })
     expect(hasActiveClipboardMarchingAnts(injector)).toBe(false)
 
     // Shift+Enter while editing -> disables forceKeepVisible & emits SetCellEditVisibleOperation
@@ -321,13 +325,13 @@ describe('Enter single-paste with marching ants & reverse edit commit (P0-11)', 
     // Patched _moveSelection handles SHIFT_ENTER_KEYCODE and SHIFT_TAB_KEYCODE
     editingController._moveSelection(SHIFT_ENTER_KEYCODE, 'u1', 's1')
     expect(executed.at(-1)).toEqual({
-      id: MoveSelectionEnterAndTabCommand.id,
-      params: { keycode: KeyCode.ENTER, direction: Direction.UP },
+      id: MoveSelectionCommand.id,
+      params: { direction: Direction.UP },
     })
     editingController._moveSelection(SHIFT_TAB_KEYCODE, 'u1', 's1')
     expect(executed.at(-1)).toEqual({
-      id: MoveSelectionEnterAndTabCommand.id,
-      params: { keycode: KeyCode.TAB, direction: Direction.LEFT },
+      id: MoveSelectionCommand.id,
+      params: { direction: Direction.LEFT },
     })
     editingController._moveSelection(KeyCode.ENTER, 'u1', 's1')
     expect(origMoveSelection).toHaveBeenCalledWith(KeyCode.ENTER, 'u1', 's1')
@@ -336,5 +340,125 @@ describe('Enter single-paste with marching ants & reverse edit commit (P0-11)', 
     const autoSumBinding = shortcuts.find((s) => s.id === _shortcutInternals.AUTOSUM_SHORTCUT_ID)
     expect(autoSumBinding?.binding).toBe(KeyCode.EQUAL | MetaKeys.ALT)
     expect(autoSumBinding?.priority).toBe(100)
+  })
+
+  it('lazily patches EditingRenderController._moveSelection when unavailable at install time', () => {
+    const commands = new Map<string, (accessor: IAccessor, params?: unknown) => unknown>()
+    const executed: Array<{ id: string; params: unknown }> = []
+    let editingControllerReady = false
+    const origMoveSelection = vi.fn()
+    const editingController = {
+      _moveSelection: origMoveSelection,
+      _univerInstanceService: { getCurrentUnitOfType: () => ({ getUnitId: () => 'u1' }) },
+      _commandService: {
+        executeCommand: vi.fn((id: string, params?: unknown) => {
+          executed.push({ id, params })
+          return true
+        }),
+      },
+    }
+    const bridge = {
+      isVisible: () => ({ visible: true }),
+      isForceKeepVisible: () => false,
+      disableForceKeepVisible: vi.fn(),
+      getEditLocation: () => ({ unitId: 'u1' }),
+    }
+    const commandService = {
+      registerCommand: (cmd: { id: string; handler: (a: IAccessor, p?: unknown) => unknown }) => {
+        commands.set(cmd.id, cmd.handler)
+      },
+      executeCommand: vi.fn(async (id: string, params?: unknown) => {
+        executed.push({ id, params })
+        return true
+      }),
+      syncExecuteCommand: vi.fn((id: string, params?: unknown) => {
+        executed.push({ id, params })
+        // Simulate Univer's EditingRenderController._handleEditorInvisible calling
+        // _moveSelection on the live controller when SetCellEditVisibleOperation runs.
+        if (id === SetCellEditVisibleOperation.id && editingControllerReady) {
+          editingController._moveSelection((params as { keycode?: number })?.keycode, 'u1', 's1')
+        }
+        return true
+      }),
+    }
+    const renderManagerService = {
+      getRenderById: (id: string) =>
+        editingControllerReady && id === 'u1'
+          ? {
+              with: (token: unknown) =>
+                token === EditingRenderController ? editingController : undefined,
+            }
+          : null,
+    }
+    const shortcutService = { registerShortcut: vi.fn() }
+    const injector = {
+      get: (token: unknown) => {
+        if (token === ICommandService) return commandService
+        if (token === IShortcutService) return shortcutService
+        if (token === IEditorBridgeService) return bridge
+        if (token === IRenderManagerService) return renderManagerService
+        if (token === EditingRenderController) {
+          throw new Error('EditingRenderController lives on the render unit, not root injector')
+        }
+        return undefined
+      },
+      has: () => true,
+    } as unknown as IAccessor
+
+    const runtime = {
+      univer: { __getInjector: () => injector },
+    } as unknown as Parameters<typeof registerExcelShortcuts>[0]
+
+    // Install while EditingRenderController is still unavailable (LifecycleStages.Ready)
+    expect(() => registerExcelShortcuts(runtime)).not.toThrow()
+    expect(editingController._moveSelection).toBe(origMoveSelection)
+
+    // After LifecycleStages.Rendered, EditingRenderController becomes available on the render unit
+    editingControllerReady = true
+    const reverseHandler = commands.get(_shortcutInternals.COMMIT_EDIT_REVERSE_ID)!
+
+    // First Shift+Enter lazily patches _moveSelection before SetCellEditVisibleOperation runs
+    // and moves UP via MoveSelectionCommand on a single cell (avoiding Univer's selections[-1] bug)
+    reverseHandler(injector, { keycode: SHIFT_ENTER_KEYCODE })
+    expect(editingController._moveSelection).not.toBe(origMoveSelection)
+    expect(executed.at(-1)).toEqual({
+      id: MoveSelectionCommand.id,
+      params: { direction: Direction.UP },
+    })
+
+    // Second call (Shift+Tab) reuses the same single wrapper idempotently
+    const patchedFn = editingController._moveSelection
+    reverseHandler(injector, { keycode: SHIFT_TAB_KEYCODE })
+    expect(editingController._moveSelection).toBe(patchedFn)
+    expect(executed.at(-1)).toEqual({
+      id: MoveSelectionCommand.id,
+      params: { direction: Direction.LEFT },
+    })
+
+    // Inside a multi-cell range (not top-left), delegates to MoveSelectionEnterAndTabCommand
+    ;(
+      editingController as unknown as {
+        _workbookSelections?: {
+          getCurrentSelections: () => Array<{ range: unknown; primary: unknown }>
+        }
+      }
+    )._workbookSelections = {
+      getCurrentSelections: () => [
+        {
+          range: { startRow: 0, endRow: 2, startColumn: 0, endColumn: 2 },
+          primary: { startRow: 1, endRow: 1, startColumn: 1, endColumn: 1 },
+        },
+      ],
+    }
+    reverseHandler(injector, { keycode: SHIFT_ENTER_KEYCODE })
+    expect(executed.at(-1)).toEqual({
+      id: MoveSelectionEnterAndTabCommand.id,
+      params: { keycode: KeyCode.ENTER, direction: Direction.UP },
+    })
+
+    // Regular Enter still delegates once to the original _moveSelection
+    editingController._moveSelection(KeyCode.ENTER, 'u1', 's1')
+    expect(origMoveSelection).toHaveBeenCalledTimes(1)
+    expect(origMoveSelection).toHaveBeenCalledWith(KeyCode.ENTER, 'u1', 's1')
   })
 })

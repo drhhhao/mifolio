@@ -376,7 +376,7 @@ export const ms = {
   appEncConfirmLabel: 'Sahkan kata laluan',
   appEncMismatch: 'Kata laluan tidak sepadan',
   appRecentDocs: 'Dokumen Terkini',
-  appSplitPaneLabel: 'Anak tetingkap terpisah (pratonton baca sahaja, tatal berasingan)',
+  appSplitPaneLabel: 'Anak tetingkap terpisah (boleh diedit secara langsung, tatal berasingan)',
   appRemoveSplit: 'Buang Pemisahan',
   appExitReadMode: 'Keluar Mod Baca (Esc)',
   appExpandAiPanel: 'Kembangkan panel penyuntingan AI',

@@ -4,8 +4,8 @@
  *   - REQ-006: Pre-warmed spare view open speed (markdown & docs)
  *   - REQ-007A: Office 365 raised-card Ribbon proportions (Docs white File text,
  *               Markdown 82px compact single-row toolbar, light + dark)
- *   - REQ-007B: Office progressive zoom (+10% discrete wheel/buttons, 1% slider,
- *               single-click 100% reset) across Markdown, Docs, and PDF.
+ *   - REQ-007B / REQ-008 P0-16: Office progressive zoom (+10% discrete wheel/buttons,
+ *               1% slider, single-click 100% reset in Markdown/PDF, ZoomDialog on click in Docs).
  */
 import { test, expect, type ElectronApplication } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
@@ -166,16 +166,23 @@ test('Office Ribbon proportions, progressive zoom, workspace management & fast p
       .evaluate((el) => getComputedStyle(el).color)
     expect(fileBtnColor).toBe('rgb(255, 255, 255)')
 
-    // Verify Docs 1% slider + single-click reset to 100% + +10% step
+    // Verify Docs 1% slider + REQ-008 P0-16 ZoomDialog on .zoom-value click + +10% step
     const docsSlider = docsView.locator('.status-bar input[type="range"]')
     await expect(docsSlider).toHaveAttribute('step', '1')
     const docsZoomVal = docsView.locator('.status-bar .zoom-value').first()
-    await docsZoomVal.click()
-    await expect(docsZoomVal).toContainText('100%', { timeout: 3_000 })
+    const resetDocsZoomViaDialog = async () => {
+      await docsZoomVal.click()
+      const dialog = docsView.locator('.zoom-dialog')
+      await expect(dialog).toBeVisible({ timeout: 3_000 })
+      await dialog.locator('.zoom-dialog-radio', { hasText: '100%' }).click()
+      await dialog.locator('button[type="submit"]').click()
+      await expect(dialog).toHaveCount(0, { timeout: 3_000 })
+      await expect(docsZoomVal).toContainText('100%', { timeout: 3_000 })
+    }
+    await resetDocsZoomViaDialog()
     await docsView.locator('.status-bar .zoom-btn').last().click()
     await expect(docsZoomVal).toContainText('110%', { timeout: 3_000 })
-    await docsZoomVal.click()
-    await expect(docsZoomVal).toContainText('100%', { timeout: 3_000 })
+    await resetDocsZoomViaDialog()
 
     await docsView.waitForTimeout(250)
     await captureCompositeWindow(app, 'polish-1-docs-office-ribbon-light.png')

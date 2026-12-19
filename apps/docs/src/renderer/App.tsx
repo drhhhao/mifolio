@@ -860,6 +860,7 @@ import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
 import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
 import { focusedEditor } from './editor/caret-keys'
+import { extendModeOn } from './editor/extend-selection'
 import { PasswordDialog } from './components/PasswordDialog'
 import { ProtectDialog, type ProtectDialogResult } from './components/ProtectDialog'
 import { t, useI18n, type StringKey } from './i18n/locale'
@@ -8786,20 +8787,57 @@ export function App() {
     return () => window.removeEventListener('ai-docs-run-done', handler)
   }, [editor, save])
 
-  // Save runs ahead of the editor keymaps (capture phase): with a non-Latin
-  // layout active the keystroke otherwise reaches the editor's own bindings and
-  // the report sees Ctrl+S undo the last edit instead of saving the document.
+  // Capture-phase shortcuts that must run ahead of Tiptap/ProseMirror and Chromium:
+  // - Save (Ctrl+S): avoids non-Latin layouts hitting editor keymaps
+  // - Bold/Italic/Underline (Ctrl+B/I/U): routes through runCommand so Repeat (F4)
+  //   records keyboard formatting instead of Tiptap's direct keymap bypassing repeat.ts
+  // - Windows/Linux Ctrl+Home / Ctrl+End: collapses any selection and jumps to the
+  //   ProseMirror document boundaries cleanly, matching Microsoft Word
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 's')) {
         e.preventDefault()
         e.stopPropagation()
         void save(e.shiftKey)
+        return
+      }
+      if (e.defaultPrevented || e.isComposing || !doc) return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('.modal-backdrop, input, textarea, select, td[contenteditable]')) return
+      const active = focusedEditor()
+      if (!active || document.activeElement?.closest('td[contenteditable]')) return
+      if (isCommandKey(e) && !e.shiftKey && !e.altKey && editor?.isEditable) {
+        const markCmd = isCommandLetter(e, 'b')
+          ? 'bold'
+          : isCommandLetter(e, 'i')
+            ? 'italic'
+            : isCommandLetter(e, 'u')
+              ? 'underline'
+              : null
+        if (markCmd && !menuDisabledRef.current.includes(markCmd)) {
+          e.preventDefault()
+          e.stopPropagation()
+          runCommand(markCmd)
+          return
+        }
+      }
+      if (
+        !IS_MAC &&
+        e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        (e.key === 'Home' || e.key === 'End')
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+        const base = e.key === 'Home' ? 'doc-start' : 'doc-end'
+        runCommand('caret-move', extendModeOn(active) ? `${base}-extend` : base)
       }
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [save])
+  }, [save, doc, editor, runCommand])
 
   useEffect(() => {
     // editing shortcuts only fire when focus is in an editor surface (main
@@ -8822,11 +8860,11 @@ export function App() {
         // the looser tests below would also take these chords (Find answers any ⌘F)
         return
       }
-      if (isCommandKey(e) && isCommandLetter(e, 'o')) {
+      if (isCommandKey(e) && !e.altKey && !e.shiftKey && isCommandLetter(e, 'o')) {
         e.preventDefault()
         void openFile()
       }
-      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 'f')) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && isCommandLetter(e, 'f')) {
         e.preventDefault()
         if (doc) {
           // bump even when the panel is already open: focus returns to the find box
@@ -9087,7 +9125,7 @@ export function App() {
       }
       // Footnote ⌥⌘F, endnote ⌥⌘E on the Mac / Ctrl+Alt+D on Windows. The
       // endnote key is platform-exclusive: ⌥⌘D belongs to the macOS Dock.
-      if (isCommandKey(e) && e.altKey && doc && canEdit) {
+      if (isCommandKey(e) && e.altKey && !e.shiftKey && doc && canEdit) {
         const endnoteCode = IS_MAC ? 'KeyE' : 'KeyD'
         const note = e.code === 'KeyF' ? 'footnote' : e.code === endnoteCode ? 'endnote' : null
         if (note) {

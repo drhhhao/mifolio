@@ -14797,11 +14797,6 @@ body.docs-crop-active
   padding: 18px 24px 60px;
 }
 
-/* preview copy: not interactive (clicks/links disabled) */
-.split-doc {
-  pointer-events: none;
-}
-
 /* ---- Design → Watermark: diagonal ghost text across the page ---- */
 
 .page-watermark {

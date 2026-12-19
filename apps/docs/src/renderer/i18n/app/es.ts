@@ -377,7 +377,7 @@ export const es = {
   appEncConfirmLabel: 'Confirmar contraseña',
   appEncMismatch: 'Las contraseñas no coinciden',
   appRecentDocs: 'Documentos recientes',
-  appSplitPaneLabel: 'Panel dividido (vista previa de solo lectura, desplazamiento independiente)',
+  appSplitPaneLabel: 'Panel dividido (editable en vivo, desplazamiento independiente)',
   appRemoveSplit: 'Quitar división',
   appExitReadMode: 'Salir del modo de lectura (Esc)',
   appExpandAiPanel: 'Expandir el panel de edición de IA',

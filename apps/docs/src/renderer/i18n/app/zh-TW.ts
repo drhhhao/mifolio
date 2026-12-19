@@ -355,7 +355,7 @@ export const zhTW = {
   appEncConfirmLabel: '確認密碼',
   appEncMismatch: '兩次輸入的密碼不一致',
   appRecentDocs: '最近使用的文件',
-  appSplitPaneLabel: '分割窗格(唯讀預覽,可獨立捲動)',
+  appSplitPaneLabel: '分割窗格(可即時編輯,可獨立捲動)',
   appRemoveSplit: '取消分割',
   appExitReadMode: '結束閱讀檢視 (Esc)',
   appExpandAiPanel: '展開 AI 編輯面板',

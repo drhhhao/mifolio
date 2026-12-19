@@ -39,7 +39,12 @@ import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { acquireOfficeLock, readOfficeLock, releaseOfficeLock } from '@genoffice/electron-utils'
-import { FreeformDrawOverlay } from '../src/renderer/App'
+import {
+  captureSelectionSnapshot,
+  FreeformDrawOverlay,
+  isSameSelectionSnapshot,
+  shouldIgnoreMiniToolbarKeyup,
+} from '../src/renderer/App'
 import { InsertShapeGallery, RibbonInsertTab } from '../src/renderer/components/RibbonInsertTab'
 import { FREEFORM_SCRIBBLE_KIND, FREEFORM_SHAPE_KIND } from '../src/renderer/draw-shape'
 import type { RibbonTabCtx } from '../src/renderer/components/ribbon-shared'
@@ -317,5 +322,45 @@ describe('P2-02 & P2-08: IconsDialog, Built-in Templates, ~$ Lockfile, and Ink P
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('ignores Escape/modifier keyups and tracks dismissed selection so MiniToolbar does not reopen on Escape', () => {
+    expect(shouldIgnoreMiniToolbarKeyup('Escape')).toBe(true)
+    expect(shouldIgnoreMiniToolbarKeyup('Shift')).toBe(true)
+    expect(shouldIgnoreMiniToolbarKeyup('Control')).toBe(true)
+    expect(shouldIgnoreMiniToolbarKeyup('Alt')).toBe(true)
+    expect(shouldIgnoreMiniToolbarKeyup('Meta')).toBe(true)
+    expect(shouldIgnoreMiniToolbarKeyup('ArrowRight')).toBe(false)
+
+    const host = document.createElement('div')
+    host.textContent = 'Selected heading'
+    document.body.appendChild(host)
+    const textNode = host.firstChild!
+    const sel = window.getSelection()!
+
+    const r1 = document.createRange()
+    r1.setStart(textNode, 0)
+    r1.setEnd(textNode, 8)
+    sel.removeAllRanges()
+    sel.addRange(r1)
+    const snap1 = captureSelectionSnapshot(sel)
+    expect(snap1?.text).toBe('Selected')
+    expect(isSameSelectionSnapshot(snap1, captureSelectionSnapshot(sel))).toBe(true)
+
+    const r2 = document.createRange()
+    r2.setStart(textNode, 9)
+    r2.setEnd(textNode, 16)
+    sel.removeAllRanges()
+    sel.addRange(r2)
+    const snap2 = captureSelectionSnapshot(sel)
+    expect(snap2?.text).toBe('heading')
+    expect(isSameSelectionSnapshot(snap1, snap2)).toBe(false)
+
+    sel.removeAllRanges()
+    expect(captureSelectionSnapshot(sel)).toBeNull()
+    host.remove()
+
+    expect(appSrc).toContain('shouldIgnoreMiniToolbarKeyup')
+    expect(appSrc).toContain('onDismiss={handleMiniToolbarDismiss}')
   })
 })

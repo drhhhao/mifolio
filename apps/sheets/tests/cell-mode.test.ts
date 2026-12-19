@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Direction } from '@univerjs/core'
-import { DeviceInputEventType } from '@univerjs/engine-render'
+import { Direction, ICommandService } from '@univerjs/core'
+import { DeviceInputEventType, IRenderManagerService } from '@univerjs/engine-render'
+import { EditingRenderController, IEditorBridgeService } from '@univerjs/sheets-ui'
+import { IShortcutService } from '@univerjs/ui'
 import { BehaviorSubject } from 'rxjs'
 import {
   FORMULA_EDIT_ARROW_ID,
@@ -172,6 +174,74 @@ describe('status-bar cell mode (Excel Ready / Enter / Edit / Point)', () => {
     // Closing editor returns to Ready
     visible$.next({ visible: false })
     expect(modes.at(-1)).toBe('ready')
+
+    dispose()
+  })
+
+  it('lazily resolves EditingRenderController for mid-edit F2 when unavailable at install time', () => {
+    const visible$ = new BehaviorSubject<{
+      visible: boolean
+      eventType?: DeviceInputEventType
+      keycode?: number
+    }>({ visible: false })
+    const forceKeepVisible$ = new BehaviorSubject<boolean>(false)
+    let editingControllerReady = false
+    const editingController = { _cursorChange: 0 }
+    const registeredCommands = new Map<string, (accessor: unknown, params?: unknown) => unknown>()
+
+    const bridge = {
+      visible$,
+      forceKeepVisible$,
+      isForceKeepVisible: () => forceKeepVisible$.getValue(),
+    }
+    const commandService = {
+      registerCommand: (cmd: { id: string; handler: (a: unknown, p?: unknown) => unknown }) => {
+        registeredCommands.set(cmd.id, cmd.handler)
+        return { dispose: vi.fn() }
+      },
+      executeCommand: vi.fn(() => true),
+    }
+    const shortcutService = {
+      registerShortcut: vi.fn(() => ({ dispose: vi.fn() })),
+    }
+    const renderManagerService = { getRenderById: () => null }
+    const injector = {
+      get: (token: unknown) => {
+        if (token === IEditorBridgeService) return bridge
+        if (token === ICommandService) return commandService
+        if (token === IShortcutService) return shortcutService
+        if (token === IRenderManagerService) return renderManagerService
+        if (token === EditingRenderController) {
+          if (!editingControllerReady) {
+            throw new Error('EditingRenderController is not ready before Rendered')
+          }
+          return editingController
+        }
+        return undefined
+      },
+    }
+
+    const runtime = {
+      univer: { __getInjector: () => injector },
+    } as unknown as Parameters<typeof installCellModeWatch>[0]
+
+    const modes: CellMode[] = []
+    // Install while EditingRenderController is unavailable (LifecycleStages.Ready)
+    const dispose = installCellModeWatch(runtime, (mode) => modes.push(mode))
+
+    // After Rendered, user begins typing (Enter mode) and presses F2
+    editingControllerReady = true
+    visible$.next({ visible: true, eventType: DeviceInputEventType.Keyboard, keycode: 65 })
+    expect(modes.at(-1)).toBe('enter')
+
+    const f2Handler = registeredCommands.get(TOGGLE_EDIT_MODE_F2_ID)!
+    expect(f2Handler(null)).toBe(true)
+    expect(modes.at(-1)).toBe('edit')
+    expect(editingController._cursorChange).toBe(2)
+
+    expect(f2Handler(null)).toBe(true)
+    expect(modes.at(-1)).toBe('enter')
+    expect(editingController._cursorChange).toBe(1)
 
     dispose()
   })

@@ -370,7 +370,7 @@ export const zh = {
   appEncMismatch: '两次输入的密码不一致',
   appRecentDocs: '最近使用的文档',
   // View
-  appSplitPaneLabel: '拆分窗格(只读预览,可独立滚动)',
+  appSplitPaneLabel: '拆分窗格(可实时编辑,可独立滚动)',
   appRemoveSplit: '取消拆分',
   appExitReadMode: '退出阅读视图 (Esc)',
   appExpandAiPanel: '展开 AI 编辑面板',

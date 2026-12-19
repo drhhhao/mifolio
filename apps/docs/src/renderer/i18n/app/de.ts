@@ -385,7 +385,7 @@ export const de = {
   appEncConfirmLabel: 'Kennwort bestätigen',
   appEncMismatch: 'Die Kennwörter stimmen nicht überein',
   appRecentDocs: 'Zuletzt verwendete Dokumente',
-  appSplitPaneLabel: 'Geteilter Bereich (schreibgeschützte Vorschau, unabhängig scrollbar)',
+  appSplitPaneLabel: 'Geteilter Bereich (live bearbeitbar, unabhängig scrollbar)',
   appRemoveSplit: 'Teilung aufheben',
   appExitReadMode: 'Lesemodus beenden (Esc)',
   appExpandAiPanel: 'KI-Bearbeitungsbereich erweitern',

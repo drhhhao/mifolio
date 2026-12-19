@@ -208,6 +208,7 @@ export function defaultChords(id: string, isMac = IS_MAC): readonly string[] {
  */
 const WINDOW_KEY_COMMANDS: readonly ActionCommandId[] = [
   'file-new-from-template',
+  'print',
   'edit-paste-special',
   'edit-find-next',
   'edit-find-previous',

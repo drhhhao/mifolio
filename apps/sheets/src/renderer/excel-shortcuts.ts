@@ -63,6 +63,7 @@ import {
   IEditorBridgeService,
   IMarkSelectionService,
   ISheetClipboardService,
+  MoveSelectionCommand,
   MoveSelectionEnterAndTabCommand,
   SetCellEditVisibleOperation,
   SetRangeBoldCommand,
@@ -73,7 +74,7 @@ import {
 } from '@univerjs/sheets-ui'
 import { BreakLineCommand } from '@univerjs/docs-ui'
 import { ReferenceAbsoluteOperation } from '@univerjs/sheets-formula-ui'
-import { DeviceInputEventType } from '@univerjs/engine-render'
+import { DeviceInputEventType, IRenderManagerService } from '@univerjs/engine-render'
 import type { IContextService } from '@univerjs/core'
 import type { UniverRuntime } from './univer-state'
 import { requestCellsAction } from './insert-delete-cells'
@@ -153,12 +154,35 @@ interface EditingMoveSelectionController {
   _moveSelection: (keycode: number | undefined, currentUnitId: string, worksheetId: string) => void
   _univerInstanceService: IUniverInstanceService
   _commandService: ICommandService
-  __genofficeReverseCommitPatched?: boolean
+  _workbookSelections?: {
+    getCurrentSelections: () => Array<{
+      range: IRange
+      primary?: IRange | null
+    }>
+  }
+}
+
+const patchedReverseCommitControllers = new WeakSet<object>()
+
+function isInsideMultiCellRangeForReverse(controller: EditingMoveSelectionController): boolean {
+  const selections = controller._workbookSelections?.getCurrentSelections()
+  if (!selections?.length) return false
+  const idx = selections.findIndex((s) => Boolean(s.primary))
+  if (idx < 0) return false
+  const sel = selections[idx]
+  if (!sel?.primary) return false
+  if (Rectangle.equals(sel.range, sel.primary)) return false
+  const atTopLeft =
+    sel.primary.startRow === sel.range.startRow && sel.primary.startColumn === sel.range.startColumn
+  // Univer 0.25.1's MoveSelectionEnterAndTabCommand has an off-by-one bug
+  // (`selections[currentSelectionIndex - 1]` -> `selections[-1]`) whenever
+  // `isLastCell` is true at index 0 in reverse direction.
+  return !(atTopLeft && idx === 0)
 }
 
 function patchReverseCommitMove(controller: EditingMoveSelectionController): void {
-  if (controller.__genofficeReverseCommitPatched) return
-  controller.__genofficeReverseCommitPatched = true
+  if (patchedReverseCommitControllers.has(controller)) return
+  patchedReverseCommitControllers.add(controller)
   const origMoveSelection = controller._moveSelection.bind(controller)
   controller._moveSelection = (keycode, currentUnitId, worksheetId) => {
     const rev = reverseMoveForEditCommitKeycode(keycode)
@@ -172,10 +196,53 @@ function patchReverseCommitMove(controller: EditingMoveSelectionController): voi
     if (currentUnitId && currentUnit?.getUnitId() !== currentUnitId) {
       controller._univerInstanceService.setCurrentUnitForType(currentUnitId)
     }
-    void controller._commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
-      keycode: rev.keycode,
+    if (isInsideMultiCellRangeForReverse(controller)) {
+      void controller._commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
+        keycode: rev.keycode,
+        direction: rev.direction,
+      })
+      return
+    }
+    // Single-cell reverse commit: use MoveSelectionCommand directly to avoid
+    // Univer 0.25.1's `selections[-1]` bug in MoveSelectionEnterAndTabCommand.
+    void controller._commandService.executeCommand(MoveSelectionCommand.id, {
       direction: rev.direction,
     })
+  }
+}
+
+function ensureReverseCommitMovePatched(accessor: IAccessor, unitId?: string): void {
+  let editingController: EditingMoveSelectionController | null = null
+  try {
+    // EditingRenderController is registered as a per-workbook render module on
+    // the UNIVER_SHEET render unit, so look it up via IRenderManagerService.
+    const renderManager = accessor.get(IRenderManagerService)
+    const targetUnitId =
+      unitId ??
+      accessor
+        .get(IUniverInstanceService)
+        .getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)
+        ?.getUnitId()
+    if (targetUnitId) {
+      editingController =
+        (renderManager
+          ?.getRenderById(targetUnitId)
+          ?.with(EditingRenderController) as unknown as EditingMoveSelectionController) ?? null
+    }
+  } catch {
+    editingController = null
+  }
+  if (!editingController) {
+    try {
+      // Fallback for unit-test harnesses that bind EditingRenderController in the root injector
+      editingController =
+        (accessor.get(EditingRenderController) as unknown as EditingMoveSelectionController) ?? null
+    } catch {
+      editingController = null
+    }
+  }
+  if (editingController && typeof editingController._moveSelection === 'function') {
+    patchReverseCommitMove(editingController)
   }
 }
 
@@ -629,7 +696,9 @@ export function registerExcelShortcuts(
     handler: async (accessor) => {
       const commandService = accessor.get(ICommandService)
       if (hasActiveClipboardMarchingAnts(accessor)) {
-        const pasted = await commandService.executeCommand(PasteCommand.id)
+        // Univer's SheetPermissionCheckUIController._permissionCheckByPaste
+        // reads `params.value` without null-checking `params`, so pass `{}`.
+        const pasted = await commandService.executeCommand(PasteCommand.id, {})
         if (pasted) {
           clearClipboardMarchingAnts(accessor)
           return true
@@ -645,17 +714,6 @@ export function registerExcelShortcuts(
 
   // Shift+Enter / Shift+Tab while editing a cell: commit the edit and move
   // active cell UP / LEFT (or previous cell within a multi-cell selection).
-  try {
-    const editingController = injector.get(
-      EditingRenderController,
-    ) as unknown as EditingMoveSelectionController
-    if (editingController && typeof editingController._moveSelection === 'function') {
-      patchReverseCommitMove(editingController)
-    }
-  } catch {
-    // EditingRenderController may be absent in minimal test harnesses
-  }
-
   const commitEditReverse: ICommand<{ keycode: number }> = {
     id: COMMIT_EDIT_REVERSE_ID,
     type: CommandType.OPERATION,
@@ -670,6 +728,7 @@ export function registerExcelShortcuts(
           .get(IUniverInstanceService)
           .getCurrentUnitOfType<Workbook>(UniverInstanceType.UNIVER_SHEET)
           ?.getUnitId()
+      ensureReverseCommitMovePatched(accessor, unitId)
       return accessor.get(ICommandService).syncExecuteCommand(SetCellEditVisibleOperation.id, {
         visible: false,
         eventType: DeviceInputEventType.Keyboard,

@@ -458,4 +458,260 @@ describe('P1-12: MasterView Undo/Redo stack, toolbar buttons & shortcuts', () =>
     await vi.waitFor(() => expect(masterSetPlaceholder).toHaveBeenCalledTimes(3))
     expect(masterSetPlaceholder.mock.calls[2]![0]).toEqual({ placeholder: 'hdr', visible: false })
   })
+
+  it('pushes undo history for structural layout ops and reverts/reapplies on Ctrl+Z / Ctrl+Y', async () => {
+    const baseSlide: RenderSlide = {
+      widthPx: 960,
+      heightPx: 540,
+      scale: 1,
+      background: { kind: 'solid', color: '#ffffff' },
+      nodes: [],
+    }
+    const slideWithPh: RenderSlide = {
+      ...baseSlide,
+      nodes: [makeShape('ph_new', 80, 120, 400, 200)],
+    }
+
+    const masterItem: MasterPartItem = {
+      partPath: 'ppt/slideMasters/slideMaster1.xml',
+      kind: 'master',
+      name: 'Master',
+      slide: baseSlide,
+    }
+    let layoutSeq = 1
+    let liveItems: MasterPartItem[] = [
+      masterItem,
+      {
+        partPath: 'ppt/slideLayouts/slideLayout1.xml',
+        kind: 'layout',
+        name: 'Title Slide',
+        slide: baseSlide,
+      },
+    ]
+    const snapshots: MasterPartItem[][] = []
+    const redoSnapshots: MasterPartItem[][] = []
+    const cloneItems = (arr: MasterPartItem[]) => arr.map((it) => ({ ...it }))
+
+    const masterDeleteElement = vi.fn(async () => baseSlide)
+    const masterClose = vi.fn(async () => [])
+    const masterEnter = vi.fn(async () => ({
+      view: 'slide' as const,
+      items: cloneItems(liveItems),
+    }))
+    const undo = vi.fn(async () => {
+      const prev = snapshots.pop()
+      if (!prev) return null
+      redoSnapshots.push(cloneItems(liveItems))
+      liveItems = prev
+      return []
+    })
+    const redo = vi.fn(async () => {
+      const next = redoSnapshots.pop()
+      if (!next) return null
+      snapshots.push(cloneItems(liveItems))
+      liveItems = next
+      return []
+    })
+
+    Object.defineProperty(window, 'slidesApi', {
+      configurable: true,
+      writable: true,
+      value: {
+        masterGuides: vi.fn(async () => []),
+        inheritedGuides: vi.fn(async () => ({ master: [], layout: [] })),
+        masterOpen: vi.fn(
+          async (p: string) => liveItems.find((it) => it.partPath === p)?.slide ?? baseSlide,
+        ),
+        masterDeleteElement,
+        masterClose,
+        masterEnter,
+        undo,
+        redo,
+      },
+    })
+
+    const onInsertLayout = vi.fn(async (_masterPath: string, name?: string) => {
+      snapshots.push(cloneItems(liveItems))
+      redoSnapshots.length = 0
+      layoutSeq += 1
+      liveItems = [
+        ...liveItems,
+        {
+          partPath: `ppt/slideLayouts/slideLayout${layoutSeq}.xml`,
+          kind: 'layout',
+          name: name ?? 'Custom Layout',
+          slide: baseSlide,
+        },
+      ]
+      return cloneItems(liveItems)
+    })
+
+    const onDuplicateLayout = vi.fn(async (layoutPath: string) => {
+      snapshots.push(cloneItems(liveItems))
+      redoSnapshots.length = 0
+      const src = liveItems.find((it) => it.partPath === layoutPath)
+      layoutSeq += 1
+      liveItems = [
+        ...liveItems,
+        {
+          partPath: `ppt/slideLayouts/slideLayout${layoutSeq}.xml`,
+          kind: 'layout',
+          name: `${src?.name ?? 'Layout'} (Copy)`,
+          slide: baseSlide,
+        },
+      ]
+      return cloneItems(liveItems)
+    })
+
+    const onRenameLayout = vi.fn(async (layoutPath: string, nextName: string) => {
+      snapshots.push(cloneItems(liveItems))
+      redoSnapshots.length = 0
+      liveItems = liveItems.map((it) =>
+        it.partPath === layoutPath ? { ...it, name: nextName } : it,
+      )
+      return cloneItems(liveItems)
+    })
+
+    const onDeleteLayout = vi.fn(async (layoutPath: string) => {
+      snapshots.push(cloneItems(liveItems))
+      redoSnapshots.length = 0
+      liveItems = liveItems.filter((it) => it.partPath !== layoutPath)
+      return cloneItems(liveItems)
+    })
+
+    const onInsertPlaceholder = vi.fn(async (layoutPath: string) => {
+      snapshots.push(cloneItems(liveItems))
+      redoSnapshots.length = 0
+      liveItems = liveItems.map((it) =>
+        it.partPath === layoutPath ? { ...it, slide: slideWithPh } : it,
+      )
+      return slideWithPh
+    })
+
+    const onEditMasterTextStyle = vi.fn(async () => {
+      snapshots.push(cloneItems(liveItems))
+      redoSnapshots.length = 0
+      return cloneItems(liveItems)
+    })
+
+    const el = mountEl(
+      createElement(MasterView, {
+        view: 'slide',
+        slideRatio: 16 / 9,
+        slidesPerPage: 6,
+        onSlidesPerPage: vi.fn(),
+        initialItems: cloneItems(liveItems),
+        onClose: vi.fn(),
+        showGuides: false,
+        guideActions: { current: null },
+        runCommand: vi.fn(),
+        onInsertLayout,
+        onDuplicateLayout,
+        onRenameLayout,
+        onDeleteLayout,
+        onInsertPlaceholder,
+        onEditMasterTextStyle,
+      }),
+    )
+
+    const undoBtn = el.querySelector<HTMLButtonElement>('[data-testid="master-undo"]')!
+    const redoBtn = el.querySelector<HTMLButtonElement>('[data-testid="master-redo"]')!
+    const layoutCount = () => el.querySelectorAll('.master-thumb-layout').length
+
+    expect(layoutCount()).toBe(1)
+    expect(undoBtn.disabled).toBe(true)
+
+    // 1. Insert Layout -> layout count 1 -> 2, Undo enabled, Ctrl+Z reverts to 1, Ctrl+Y restores 2
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-insert-layout"]')!.click()
+    })
+    await vi.waitFor(() => expect(layoutCount()).toBe(2))
+    expect(undoBtn.disabled).toBe(false)
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(layoutCount()).toBe(1))
+    expect(redoBtn.disabled).toBe(false)
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(layoutCount()).toBe(2))
+
+    // 2. Rename Layout -> Ctrl+Z restores previous name
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-rename-layout"]')!.click()
+    })
+    const renameInput = el.querySelector<HTMLInputElement>('[data-testid="master-rename-input"]')!
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    flushSync(() => {
+      setter.call(renameInput, 'Executive Summary')
+      renameInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-rename-apply"]')!.click()
+    })
+    await vi.waitFor(() => expect(el.textContent).toContain('Executive Summary'))
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() =>
+      expect(onRenameLayout).toHaveBeenLastCalledWith(
+        'ppt/slideLayouts/slideLayout3.xml',
+        'Custom Layout',
+      ),
+    )
+
+    // 3. Duplicate Layout -> 2 -> 3 -> Ctrl+Z reverts to 2
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-duplicate-layout"]')!.click()
+    })
+    await vi.waitFor(() => expect(layoutCount()).toBe(3))
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(layoutCount()).toBe(2))
+
+    // 4. Insert Placeholder -> Ctrl+Z removes inserted placeholder element
+    expect(redoBtn.disabled).toBe(false)
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-insert-placeholder"]')!.click()
+    })
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-ph-body"]')!.click()
+    })
+    await vi.waitFor(() => expect(onInsertPlaceholder).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(redoBtn.disabled).toBe(true))
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(masterDeleteElement).toHaveBeenCalledWith({ sourceId: 'ph_new' }))
+
+    // 5. Edit Master Text Style -> Ctrl+Z replays main-process snapshot undo
+    await vi.waitFor(() => expect(redoBtn.disabled).toBe(false))
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-text-style"]')!.click()
+    })
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-style-apply"]')!.click()
+    })
+    await vi.waitFor(() => expect(onEditMasterTextStyle).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(redoBtn.disabled).toBe(true))
+    const undoCallsBefore = undo.mock.calls.length
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(undo.mock.calls.length).toBe(undoCallsBefore + 1))
+
+    // 6. Delete Layout -> 2 -> 1 -> Ctrl+Z restores deleted layout via main-process snapshot undo
+    flushSync(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="master-delete-layout"]')!.click()
+    })
+    await vi.waitFor(() => expect(layoutCount()).toBe(1))
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }),
+    )
+    await vi.waitFor(() => expect(layoutCount()).toBe(2))
+  })
 })

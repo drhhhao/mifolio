@@ -366,7 +366,7 @@ export const th = {
   appEncConfirmLabel: 'ยืนยันรหัสผ่าน',
   appEncMismatch: 'รหัสผ่านไม่ตรงกัน',
   appRecentDocs: 'เอกสารล่าสุด',
-  appSplitPaneLabel: 'แยกหน้าต่าง (ตัวอย่างแบบอ่านอย่างเดียว เลื่อนแยกกันได้)',
+  appSplitPaneLabel: 'แยกหน้าต่าง (แก้ไขได้แบบเรียลไทม์ เลื่อนแยกกันได้)',
   appRemoveSplit: 'ยกเลิกการแยก',
   appExitReadMode: 'ออกจากมุมมองการอ่าน (Esc)',
   appExpandAiPanel: 'ขยายแผงแก้ไข AI',

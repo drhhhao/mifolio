@@ -115,3 +115,10 @@
   min-height: 120px;
   outline: none;
 }
+
+.editable-split-host .ProseMirror.split-doc,
+.editable-split-host.split-doc {
+  pointer-events: auto;
+  user-select: text;
+  cursor: text;
+}

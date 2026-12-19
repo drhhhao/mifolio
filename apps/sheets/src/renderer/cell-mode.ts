@@ -3,6 +3,7 @@ import {
   DOCS_NORMAL_EDITOR_UNIT_ID_KEY,
   Direction,
   ICommandService,
+  UniverInstanceType,
   type ICommand,
   type IDisposable,
 } from '@univerjs/core'
@@ -98,11 +99,31 @@ export function installCellModeWatch(
   const commandService = injector.get(ICommandService)
   const shortcutService = injector.get(IShortcutService)
   const renderManagerService = injector.get(IRenderManagerService)
-  let editingController: EditingCursorHolder | null = null
-  try {
-    editingController = injector.get(EditingRenderController) as unknown as EditingCursorHolder
-  } catch {
-    editingController = null
+  let fallbackEditingController: EditingCursorHolder | null = null
+  const resolveEditingController = (): EditingCursorHolder | null => {
+    try {
+      // EditingRenderController is a per-workbook render module registered on
+      // the UNIVER_SHEET render unit, so look it up via IRenderManagerService.
+      const unitId = bridge.getEditLocation?.()?.unitId
+      const targetRender = unitId
+        ? renderManagerService?.getRenderById(unitId)
+        : Array.from(renderManagerService?.getRenderAll?.().values() ?? []).find(
+            (r) => r.type === UniverInstanceType.UNIVER_SHEET,
+          )
+      const renderCtrl =
+        (targetRender?.with?.(EditingRenderController) as unknown as EditingCursorHolder) ?? null
+      if (renderCtrl) return renderCtrl
+    } catch {
+      // Fall through to root-injector lookup for minimal test harnesses
+    }
+    if (fallbackEditingController) return fallbackEditingController
+    try {
+      fallbackEditingController =
+        (injector.get(EditingRenderController) as unknown as EditingCursorHolder) ?? null
+      return fallbackEditingController
+    } catch {
+      return null
+    }
   }
 
   let state: CellModeState = INITIAL_CELL_MODE_STATE
@@ -117,10 +138,12 @@ export function installCellModeWatch(
   }
 
   const syncCursorChange = (next: CellModeState): void => {
-    if (!editingController || !next.visible) return
+    if (!next.visible) return
+    const controller = resolveEditingController()
+    if (!controller) return
     const mode = effectiveCellMode(next)
-    if (mode === 'edit') editingController._cursorChange = 2
-    else if (mode === 'enter') editingController._cursorChange = 1
+    if (mode === 'edit') controller._cursorChange = 2
+    else if (mode === 'enter') controller._cursorChange = 1
   }
 
   const visibleSub = bridge.visible$.subscribe((param) => {
@@ -144,11 +167,22 @@ export function installCellModeWatch(
     emitIfChanged()
   })
 
-  const editorRenderer = renderManagerService?.getRenderById(DOCS_NORMAL_EDITOR_UNIT_ID_KEY)
-  const pointerDownSub = editorRenderer?.mainComponent?.onPointerDown$.subscribeEvent(() => {
-    if (!state.visible) return
-    state = { ...state, baseMode: 'edit', forcedEdit: false }
-    emitIfChanged()
+  let pointerDownSub: { unsubscribe: () => void } | undefined
+  const attachEditorPointerDown = (
+    renderer: ReturnType<IRenderManagerService['getRenderById']> | null | undefined,
+  ): void => {
+    if (pointerDownSub || !renderer?.mainComponent) return
+    pointerDownSub = renderer.mainComponent.onPointerDown$.subscribeEvent(() => {
+      if (!state.visible) return
+      state = { ...state, baseMode: 'edit', forcedEdit: false }
+      emitIfChanged()
+    })
+  }
+  attachEditorPointerDown(renderManagerService?.getRenderById(DOCS_NORMAL_EDITOR_UNIT_ID_KEY))
+  const renderCreatedSub = renderManagerService?.created$?.subscribe((renderer) => {
+    if (renderer.unitId === DOCS_NORMAL_EDITOR_UNIT_ID_KEY) {
+      attachEditorPointerDown(renderer)
+    }
   })
 
   const toggleCommand: ICommand = {
@@ -207,6 +241,7 @@ export function installCellModeWatch(
   return () => {
     visibleSub.unsubscribe()
     pointSub.unsubscribe()
+    renderCreatedSub?.unsubscribe()
     pointerDownSub?.unsubscribe()
     for (const d of disposables) d.dispose()
   }

@@ -385,7 +385,7 @@ export const ko = {
   appEncMismatch: '암호가 일치하지 않습니다',
   appRecentDocs: '최근에 사용한 문서',
   // View
-  appSplitPaneLabel: '분할 창(읽기 전용 미리 보기, 독립 스크롤 가능)',
+  appSplitPaneLabel: '분할 창(실시간 편집 가능, 독립 스크롤 가능)',
   appRemoveSplit: '분할 제거',
   appExitReadMode: '읽기 모드 끝내기 (Esc)',
   appExpandAiPanel: 'AI 편집 패널 펼치기',

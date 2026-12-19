@@ -499,4 +499,66 @@ describe('P1-13: Rich NotesText formatting & plain-text IPC round-trip', () => {
     expect(toggleNotesBullets(editor)).toBe(true)
     expect(serializeRichNotes(editor)).toBe('• Intro\nRecall x=1')
   })
+
+  it('toggles bullets immediately via the toolbar button on freshly typed bare text nodes', () => {
+    const onChange = vi.fn()
+    const el = mountEl(
+      createElement(NotesText, {
+        text: '',
+        label: 'Speaker notes',
+        onChange,
+      }),
+    )
+
+    const editor = el.querySelector<HTMLElement>('.notes-rich')!
+    const bulletBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Bullets"]')!
+
+    // Simulate freshly typing plain text directly into an empty contentEditable box
+    const textNode = document.createTextNode('Freshly typed note')
+    editor.appendChild(textNode)
+    const range = document.createRange()
+    range.setStart(textNode, textNode.length)
+    range.collapse(true)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+
+    // Clicking the Bullets button wraps the bare text node into .notes-line and enables .notes-bullet
+    flushSync(() => bulletBtn.click())
+    const line = editor.querySelector<HTMLElement>('.notes-line')
+    expect(line).toBeTruthy()
+    expect(line!.classList.contains('notes-bullet')).toBe(true)
+    expect(line!.dataset.bullet).toBe('1')
+    expect(bulletBtn.getAttribute('aria-pressed')).toBe('true')
+    expect(onChange).toHaveBeenLastCalledWith('• Freshly typed note')
+
+    // Clicking again cleanly removes the bullet
+    flushSync(() => bulletBtn.click())
+    expect(line!.classList.contains('notes-bullet')).toBe(false)
+    expect(onChange).toHaveBeenLastCalledWith('Freshly typed note')
+  })
+
+  it('falls back to active line when caret collapses onto container after wrapping and splits mixed lines', () => {
+    const box = document.createElement('div')
+    box.contentEditable = 'true'
+    const firstText = document.createTextNode('First bare line')
+    const secondDiv = document.createElement('div')
+    secondDiv.textContent = 'Second block line'
+    box.appendChild(firstText)
+    box.appendChild(secondDiv)
+    document.body.appendChild(box)
+
+    // Place collapsed caret on box itself at offset 0 (as Chromium does when detaching a text node)
+    const range = document.createRange()
+    range.setStart(box, 0)
+    range.collapse(true)
+    const sel = window.getSelection()!
+    sel.removeAllRanges()
+    sel.addRange(range)
+
+    expect(toggleNotesBullets(box)).toBe(true)
+    expect(box.querySelectorAll('.notes-line')).toHaveLength(2)
+    expect(serializeRichNotes(box)).toBe('• First bare line\nSecond block line')
+    box.remove()
+  })
 })

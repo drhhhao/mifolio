@@ -4669,7 +4669,13 @@ function refreshTitleBarOverlay(): void {
   shellWindow.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors, currentUiScale))
 }
 
+/** True when E2E runs request invisible, non-focus-stealing windows. */
+function isSilentE2e(): boolean {
+  return process.env.GENOFFICE_E2E === '1' && process.env.GENOFFICE_E2E_SILENT === '1'
+}
+
 function createShellWindow(): void {
+  const silent = isSilentE2e()
   // Last session's geometry, when a display can still show it (issue #2049).
   // A saved position on an unplugged monitor falls back to the default
   // placement rather than opening where it cannot be grabbed.
@@ -4686,6 +4692,14 @@ function createShellWindow(): void {
     minWidth: SHELL_WINDOW_MIN_WIDTH,
     minHeight: SHELL_WINDOW_MIN_HEIGHT,
     title: 'GenOffice',
+    ...(silent
+      ? {
+          show: false,
+          skipTaskbar: true,
+          focusable: false,
+          paintWhenInitiallyHidden: true,
+        }
+      : {}),
     // Paint the theme's surface before the renderer's first frame so the window
     // does not flash white in dark mode. nativeTheme.themeSource is already set
     // from the saved theme in app.whenReady, before this window is created.
@@ -4710,11 +4724,12 @@ function createShellWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      ...(silent ? { backgroundThrottling: false } : {}),
     },
   })
   // the stored rectangle is the normal-state one, so a maximized session
   // reopens maximized instead of as a screen-sized ordinary window
-  if (restored?.maximized) win.maximize()
+  if (restored?.maximized && !silent) win.maximize()
   shellWindow = win
   nativeTheme.on('updated', refreshTitleBarOverlay)
   win.once('closed', () => nativeTheme.off('updated', refreshTitleBarOverlay))
@@ -4821,9 +4836,11 @@ function createShellWindow(): void {
       lastDockIndex = undefined
       if (!win.isDestroyed()) win.webContents.send(TABS_CHANNELS.dockPreview, null)
       manager.attachTab(tab, index)
-      if (win.isMinimized()) win.restore()
-      win.show()
-      win.focus()
+      if (!isSilentE2e()) {
+        if (win.isMinimized()) win.restore()
+        win.show()
+        win.focus()
+      }
     },
   })
 
@@ -4881,7 +4898,7 @@ function createShellWindow(): void {
     focusTab: (id) => {
       if (activateDetached(id)) return
       tabManager?.activateTab(id)
-      if (shellWindow && !shellWindow.isDestroyed()) {
+      if (shellWindow && !shellWindow.isDestroyed() && !isSilentE2e()) {
         if (shellWindow.isMinimized()) shellWindow.restore()
         shellWindow.focus()
       }
@@ -5056,8 +5073,10 @@ function notifyUnsupportedFile(filePath: string): void {
 function showAppWarning(message: string): void {
   const options = { type: 'warning' as const, message }
   if (shellWindow) {
-    shellWindow.show()
-    shellWindow.focus()
+    if (!isSilentE2e()) {
+      shellWindow.show()
+      shellWindow.focus()
+    }
     void dialog.showMessageBox(shellWindow, options)
   } else {
     void dialog.showMessageBox(options)
@@ -6370,7 +6389,7 @@ function detachTabToWindow(id: string): void {
   const record = tabManager.detachTab(id)
   if (!record) return
   const win = createDetachedEditorWindow({ ...record, applyMenuFor })
-  win.focus()
+  if (!isSilentE2e()) win.focus()
 }
 
 /** Docs' Arrange All: the shell window is a tile only while its active tab is a Docs document */
@@ -6400,8 +6419,10 @@ function arrangeDocsWindows(from: WebContents): void {
   if (shellShowsDocs && shellWindow && windows.length > 1)
     shellBoundsBeforeArrange ??= shellWindow.getBounds()
   tileWindows(ordered, screen.getDisplayMatching(fromWindow.getBounds()).workArea, holdDocking)
-  fromWindow.focus()
-  if (!from.isDestroyed()) from.focus()
+  if (!isSilentE2e()) {
+    fromWindow.focus()
+    if (!from.isDestroyed()) from.focus()
+  }
 }
 
 /** the shell window's place before Arrange All made a tile of it */
@@ -6418,10 +6439,12 @@ function gatherDocsWindows(from: WebContents): void {
   shellBoundsBeforeArrange = null
   const fromTab = from.isDestroyed() ? undefined : manager.tabIdForWebContents(from.id)
   if (fromTab) manager.activateTab(fromTab)
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
-  if (!from.isDestroyed()) from.focus()
+  if (!isSilentE2e()) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    if (!from.isDestroyed()) from.focus()
+  }
 }
 
 /** Tear-off: the tab leaves the strip for a window created under the held
@@ -6544,7 +6567,7 @@ function tabMenuActions(): TabMenuActions {
       const activeTab = tabManager.getActiveTab()
       const leftWc = activeTab ? tabManager.webContentsForTab(activeTab.id) : undefined
       if (leftWc && !leftWc.isDestroyed()) syncScroll?.pair(leftWc, record.view.webContents)
-      win.focus()
+      if (!isSilentE2e()) win.focus()
     },
     rename: (id) => {
       if (shellWindow && !shellWindow.isDestroyed())
@@ -7605,9 +7628,11 @@ function installBackToHomeItems(): void {
 function openSettingsView(): void {
   const win = shellWindow ?? BrowserWindow.getFocusedWindow()
   if (!win || win.isDestroyed()) return
-  if (win.isMinimized()) win.restore()
-  win.show()
-  win.focus()
+  if (!isSilentE2e()) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+  }
   tabManager?.openHomeTab()
   win.webContents.send(HOME_CHANNELS.openSettings, { section: 'general' })
 }
@@ -7676,6 +7701,7 @@ let controlServer: ControlServer | null = null
 // app keeps running — either way a file opened from Finder would land out of sight.
 function revealShellWindow(): void {
   if (!shellWindow) createShellWindow()
+  if (isSilentE2e()) return
   if (shellWindow?.isMinimized()) shellWindow.restore()
   shellWindow?.show()
   shellWindow?.focus()

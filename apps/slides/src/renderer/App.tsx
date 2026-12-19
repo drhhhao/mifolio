@@ -937,6 +937,47 @@ export function EditableOutlineView({
   )
 }
 
+export interface SelectionSnapshot {
+  startContainer: Node
+  startOffset: number
+  endContainer: Node
+  endOffset: number
+  text: string
+}
+
+/** Capture a lightweight signature for a non-collapsed DOM Selection. */
+export function captureSelectionSnapshot(sel: Selection | null): SelectionSnapshot | null {
+  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null
+  const range = sel.getRangeAt(0)
+  return {
+    startContainer: range.startContainer,
+    startOffset: range.startOffset,
+    endContainer: range.endContainer,
+    endOffset: range.endOffset,
+    text: sel.toString(),
+  }
+}
+
+/** Return true when two selection snapshots point to the exact same range and text. */
+export function isSameSelectionSnapshot(
+  a: SelectionSnapshot | null,
+  b: SelectionSnapshot | null,
+): boolean {
+  if (!a || !b) return false
+  return (
+    a.startContainer === b.startContainer &&
+    a.startOffset === b.startOffset &&
+    a.endContainer === b.endContainer &&
+    a.endOffset === b.endOffset &&
+    a.text === b.text
+  )
+}
+
+/** Ignore Escape and modifier-only keyups so dismissing MiniToolbar does not re-open it. */
+export function shouldIgnoreMiniToolbarKeyup(key: string): boolean {
+  return key === 'Escape' || key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta'
+}
+
 export function App() {
   const { lang } = useI18n()
   const [slides, setSlides] = useState<RenderSlide[]>([])
@@ -5336,18 +5377,25 @@ export function App() {
   // Office-style floating formatting MiniToolbar (shown above text selection or right-click on text/shape)
   const [miniToolbarAnchor, setMiniToolbarAnchor] = useState<MiniToolbarAnchorRect | null>(null)
   const [miniColorMenu, setMiniColorMenu] = useState<'text' | 'fill' | 'outline' | null>(null)
+  const dismissedMiniSelectionRef = useRef<SelectionSnapshot | null>(null)
   const dismissMiniToolbar = useCallback(() => {
     setMiniToolbarAnchor(null)
     setMiniColorMenu(null)
   }, [])
+  const handleMiniToolbarDismiss = useCallback(() => {
+    dismissedMiniSelectionRef.current = captureSelectionSnapshot(window.getSelection())
+    dismissMiniToolbar()
+  }, [dismissMiniToolbar])
 
   useEffect(() => {
+    dismissedMiniSelectionRef.current = null
     dismissMiniToolbar()
   }, [current, dismissMiniToolbar])
 
   // Show MiniToolbar above right-click on text or shape
   useEffect(() => {
     if (ctxMenu && (ctxMenu.kind === 'text' || ctxMenu.kind === 'element')) {
+      dismissedMiniSelectionRef.current = null
       setMiniColorMenu(null)
       setMiniToolbarAnchor({
         left: ctxMenu.x - 20,
@@ -5358,6 +5406,7 @@ export function App() {
         height: 12,
       })
     } else if (!editing) {
+      dismissedMiniSelectionRef.current = null
       setMiniToolbarAnchor(null)
       setMiniColorMenu(null)
     }
@@ -5369,6 +5418,7 @@ export function App() {
     const updateSelectionAnchor = () => {
       const sel = window.getSelection()
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        dismissedMiniSelectionRef.current = null
         if (!ctxMenu) dismissMiniToolbar()
         return
       }
@@ -5378,8 +5428,11 @@ export function App() {
           ? range.commonAncestorContainer
           : range.commonAncestorContainer.parentElement
       if (!ancestor?.closest('.slide-text-editor')) return
+      const snap = captureSelectionSnapshot(sel)
+      if (isSameSelectionSnapshot(snap, dismissedMiniSelectionRef.current)) return
       const rect = range.getBoundingClientRect()
       if (rect.width <= 0 && rect.height <= 0) return
+      dismissedMiniSelectionRef.current = null
       setMiniColorMenu(null)
       setMiniToolbarAnchor({
         left: rect.left,
@@ -5390,11 +5443,15 @@ export function App() {
         height: rect.height,
       })
     }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (shouldIgnoreMiniToolbarKeyup(e.key)) return
+      updateSelectionAnchor()
+    }
     document.addEventListener('mouseup', updateSelectionAnchor)
-    document.addEventListener('keyup', updateSelectionAnchor)
+    document.addEventListener('keyup', onKeyUp)
     return () => {
       document.removeEventListener('mouseup', updateSelectionAnchor)
-      document.removeEventListener('keyup', updateSelectionAnchor)
+      document.removeEventListener('keyup', onKeyUp)
     }
   }, [editing, readOnly, ctxMenu, dismissMiniToolbar])
 
@@ -7883,7 +7940,7 @@ export function App() {
         open={miniToolbarAnchor !== null && !readOnly && !slideShow && !presenter}
         anchorRect={miniToolbarAnchor}
         rows={miniToolbarRows}
-        onDismiss={dismissMiniToolbar}
+        onDismiss={handleMiniToolbarDismiss}
       />
 
       {ctxMenu && (

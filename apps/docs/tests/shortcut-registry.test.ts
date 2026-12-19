@@ -6,12 +6,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { Editor, Node } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
 import {
   SHORTCUTS,
   SHORTCUT_GROUPS,
   shortcutKeys,
   type ShortcutDef,
 } from '../src/renderer/shortcuts'
+import { moveCaret } from '../src/renderer/editor/caret-keys'
 import { strings } from '../src/renderer/i18n/strings'
 import { COMMANDS, type CommandDef } from '../src/shared/commands'
 import { toChord } from '../src/shared/keybindings'
@@ -548,5 +551,74 @@ describe('shortcut registry', () => {
       source.indexOf('const appMenu ='),
     )
     expect(prefBlock).toContain("isMac ? { accelerator: 'CmdOrCtrl+,' } : {}")
+  })
+
+  it('handles Ctrl+P print via windowKeyCommand on Windows/Linux and macOS', () => {
+    expect(windowKeyCommand({}, 'Ctrl+P', false)).toBe('print')
+    expect(windowKeyCommand({}, 'Cmd+P', true)).toBe('print')
+    expect(windowKeyCommand({}, 'Ctrl+Shift+P', false)).toBe(null)
+    expect(windowKeyCommand({}, 'Ctrl+Alt+P', false)).toBe(null)
+    const moved = assignChord({}, 'print', 'Ctrl+Shift+F12', false)!
+    expect(windowKeyCommand(moved, 'Ctrl+P', false)).toBe(null)
+  })
+
+  it('guards Ctrl+F and Ctrl+O in App.tsx so Ctrl+Alt+F reaches Insert Footnote', () => {
+    const appSource = readFileSync(join(__dirname, '../src/renderer/App.tsx'), 'utf8')
+    expect(appSource).toContain(
+      "if (isCommandKey(e) && !e.altKey && !e.shiftKey && isCommandLetter(e, 'o'))",
+    )
+    expect(appSource).toContain(
+      "if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && isCommandLetter(e, 'f'))",
+    )
+  })
+
+  it('collapses a non-empty selection and jumps to document start/end via moveCaret', () => {
+    const Doc = Node.create({ name: 'doc', topNode: true, content: 'block+' })
+    const Text = Node.create({ name: 'text', group: 'inline' })
+    const Paragraph = Node.create({
+      name: 'paragraph',
+      group: 'block',
+      content: 'inline*',
+      renderHTML() {
+        return ['p', 0]
+      },
+    })
+    const editor = new Editor({
+      extensions: [Doc, Text, Paragraph],
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'First line' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Second line' }] },
+        ],
+      },
+    })
+    try {
+      // Select "First" (positions 1..6), then doc-end collapses to very end
+      editor.view.dispatch(
+        editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 1, 6)),
+      )
+      expect(editor.state.selection.empty).toBe(false)
+      moveCaret(editor, 'doc-end', false)
+      expect(editor.state.selection.empty).toBe(true)
+      expect(editor.state.selection.from).toBe(editor.state.doc.content.size - 1)
+
+      // Select "Second" near the end, then doc-start collapses to very start
+      editor.view.dispatch(
+        editor.state.tr.setSelection(
+          TextSelection.create(
+            editor.state.doc,
+            editor.state.doc.content.size - 7,
+            editor.state.doc.content.size - 1,
+          ),
+        ),
+      )
+      expect(editor.state.selection.empty).toBe(false)
+      moveCaret(editor, 'doc-start', false)
+      expect(editor.state.selection.empty).toBe(true)
+      expect(editor.state.selection.from).toBe(1)
+    } finally {
+      editor.destroy()
+    }
   })
 })
