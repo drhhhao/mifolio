@@ -3,7 +3,7 @@
 
 use super::*;
 
-pub(crate) const CHART_TYPE_NAMES: [&str; 7] = [
+pub(crate) const CHART_TYPE_NAMES: [&str; 10] = [
     "barChart",
     "lineChart",
     "pieChart",
@@ -11,11 +11,81 @@ pub(crate) const CHART_TYPE_NAMES: [&str; 7] = [
     "areaChart",
     "scatterChart",
     "radarChart",
+    "bubbleChart",
+    "stockChart",
+    "surfaceChart",
 ];
+
+/// Office 2016+ chartEx layout identifiers (`cx:series/@layoutId`).
+pub(crate) const CHART_EX_LAYOUT_IDS: [&str; 8] = [
+    "waterfall",
+    "treemap",
+    "sunburst",
+    "histogram",
+    "boxWhisker",
+    "funnel",
+    "paretoLine",
+    "regionMap",
+];
+
+/// Full `c:trendline` specification parsed from a classic chart series.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrendlineSpec {
+    #[serde(rename = "type")]
+    pub trendline_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub period: Option<u32>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub disp_r_sqr: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub disp_eq: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forward: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub backward: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intercept: Option<f64>,
+}
+
+/// Full `c:errBars` specification parsed from a classic chart series.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ErrorBarsSpec {
+    pub dir: String,
+    pub bar_type: String,
+    pub val_type: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub val: Option<f64>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_end_cap: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plus_values: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minus_values: Option<Vec<f64>>,
+}
+
+/// Wire payload carried in `ChartSeries.trendline` when advanced trendline
+/// options, error bars, bubble sizes, or chartEx waterfall subtotals exist.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SeriesAnalyticsEnvelope {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    trendline: Option<TrendlineSpec>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    err_bars: Option<Vec<ErrorBarsSpec>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bubble_sizes: Option<Vec<f64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subtotals: Option<Vec<usize>>,
+}
 
 /// 3D plot elements fold onto their flat pipeline at parse time (flat 2D
 /// projection of the right chart type); the wire only carries the 2D name.
-/// stockChart/surfaceChart stay unmapped.
+/// `surface3DChart` stays unmapped for backwards compatibility with existing
+/// 3D fallback expectations.
 pub(crate) const CHART_TYPE_3D_FOLDS: [(&str, &str); 4] = [
     ("bar3DChart", "barChart"),
     ("line3DChart", "lineChart"),
@@ -167,6 +237,9 @@ pub(crate) fn chart_metadata(
     colors: &ColorContext,
     lookup: &mut SourceFormatLookup<'_>,
 ) -> ChartMetadata {
+    if is_chart_ex(document) {
+        return parse_chart_ex(document, colors, lookup);
+    }
     let chart_types = CHART_TYPE_NAMES
         .iter()
         .filter(|name| {
@@ -760,11 +833,26 @@ pub(crate) fn parse_chart_series(
             .as_deref()
             .and_then(|reference| lookup(reference))
     });
-    let trendline = series
-        .descendants()
-        .find(|node| node.has_tag_name("trendlineType"))
-        .and_then(|node| node.attribute("val"))
-        .map(ToOwned::to_owned);
+    let trendline_spec = parse_trendline_spec(series);
+    let err_bars_specs = parse_error_bars_specs(series);
+    let bubble_sizes = direct_child(series, "bubbleSize").map(|node| {
+        cached_points(node)
+            .into_iter()
+            .map(|point| {
+                point
+                    .as_deref()
+                    .and_then(|v| v.trim().parse::<f64>().ok())
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(1.0)
+            })
+            .collect::<Vec<_>>()
+    });
+    let trendline = encode_series_analytics(
+        trendline_spec,
+        (!err_bars_specs.is_empty()).then_some(err_bars_specs),
+        bubble_sizes.filter(|sizes| !sizes.is_empty()),
+        None,
+    );
     let explosion_pct = direct_child(series, "explosion")
         .and_then(|node| node.attribute("val"))
         .and_then(|value| value.parse::<u32>().ok());
@@ -1109,4 +1197,743 @@ pub(crate) fn marker_signed_value(marker: Node<'_, '_>, name: &str) -> Option<i6
 
 pub(crate) fn numeric_attribute(node: Node<'_, '_>, name: &str) -> Option<usize> {
     node.attribute(name)?.parse::<usize>().ok()
+}
+
+// ─── Full c:trendline & c:errBars Parsers ──────────────────────────────────
+
+fn ct_bool(parent: Node<'_, '_>, tag: &str) -> bool {
+    direct_child(parent, tag)
+        .is_some_and(|node| !matches!(node.attribute("val"), Some("0") | Some("false")))
+}
+
+/// Parses a classic `<c:trendline>` element with full regression properties:
+/// type (`linear`, `exp`, `log`, `poly`, `power`, `movingAvg`), polynomial
+/// `order`, moving-average `period`, `dispRSqr`, `dispEq`, `forward`,
+/// `backward`, and `intercept`.
+pub(crate) fn parse_trendline_spec(series: Node<'_, '_>) -> Option<TrendlineSpec> {
+    let node = direct_child(series, "trendline")
+        .or_else(|| series.descendants().find(|n| n.has_tag_name("trendline")))?;
+    let trendline_type = direct_child(node, "trendlineType")
+        .and_then(|n| n.attribute("val"))
+        .unwrap_or("linear")
+        .to_owned();
+    let order = direct_child(node, "order")
+        .and_then(|n| n.attribute("val"))
+        .and_then(|v| v.parse::<u32>().ok());
+    let period = direct_child(node, "period")
+        .and_then(|n| n.attribute("val"))
+        .and_then(|v| v.parse::<u32>().ok());
+    let disp_r_sqr = ct_bool(node, "dispRSqr");
+    let disp_eq = ct_bool(node, "dispEq");
+    let float_child = |tag: &str| {
+        direct_child(node, tag)
+            .and_then(|n| n.attribute("val"))
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+    };
+    Some(TrendlineSpec {
+        trendline_type,
+        order,
+        period,
+        disp_r_sqr,
+        disp_eq,
+        forward: float_child("forward"),
+        backward: float_child("backward"),
+        intercept: float_child("intercept"),
+    })
+}
+
+/// Parses all `<c:errBars>` elements of a series (X and/or Y error bars).
+pub(crate) fn parse_error_bars_specs(series: Node<'_, '_>) -> Vec<ErrorBarsSpec> {
+    series
+        .children()
+        .filter(|node| node.has_tag_name("errBars"))
+        .map(|node| {
+            let dir = direct_child(node, "errDir")
+                .and_then(|n| n.attribute("val"))
+                .unwrap_or("y")
+                .to_owned();
+            let bar_type = direct_child(node, "errBarType")
+                .and_then(|n| n.attribute("val"))
+                .unwrap_or("both")
+                .to_owned();
+            let val_type = direct_child(node, "errValType")
+                .and_then(|n| n.attribute("val"))
+                .unwrap_or("fixedVal")
+                .to_owned();
+            let val = direct_child(node, "val")
+                .and_then(|n| n.attribute("val"))
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|v| v.is_finite());
+            let no_end_cap = ct_bool(node, "noEndCap");
+            let parse_custom = |tag: &str| -> Option<Vec<f64>> {
+                let container = direct_child(node, tag)?;
+                let nums: Vec<f64> = cached_points(container)
+                    .into_iter()
+                    .map(|p| {
+                        p.as_deref()
+                            .and_then(|v| v.trim().parse::<f64>().ok())
+                            .filter(|v| v.is_finite())
+                            .unwrap_or(0.0)
+                    })
+                    .collect();
+                (!nums.is_empty()).then_some(nums)
+            };
+            let plus_values = if val_type == "cust" {
+                parse_custom("plus")
+            } else {
+                None
+            };
+            let minus_values = if val_type == "cust" {
+                parse_custom("minus")
+            } else {
+                None
+            };
+            ErrorBarsSpec {
+                dir,
+                bar_type,
+                val_type,
+                val,
+                no_end_cap,
+                plus_values,
+                minus_values,
+            }
+        })
+        .collect()
+}
+
+/// Encodes series analytics into `ChartSeries.trendline`:
+/// - Plain string (`"linear"`, `"exp"`, etc.) when only a simple trendline
+///   without extra options or error bars is present (backwards-compatible).
+/// - Compact JSON envelope when extra trendline options (`order`, `period`,
+///   `dispRSqr`, `dispEq`), `errBars`, `bubbleSizes`, or `subtotals` exist.
+fn encode_series_analytics(
+    trendline: Option<TrendlineSpec>,
+    err_bars: Option<Vec<ErrorBarsSpec>>,
+    bubble_sizes: Option<Vec<f64>>,
+    subtotals: Option<Vec<usize>>,
+) -> Option<String> {
+    if err_bars.is_none() && bubble_sizes.is_none() && subtotals.is_none() {
+        let spec = trendline?;
+        let is_plain = spec.order.is_none()
+            && spec.period.is_none()
+            && !spec.disp_r_sqr
+            && !spec.disp_eq
+            && spec.forward.is_none()
+            && spec.backward.is_none()
+            && spec.intercept.is_none();
+        if is_plain {
+            return Some(spec.trendline_type);
+        }
+        let env = SeriesAnalyticsEnvelope {
+            trendline: Some(spec),
+            ..Default::default()
+        };
+        return serde_json::to_string(&env).ok();
+    }
+    let env = SeriesAnalyticsEnvelope {
+        trendline,
+        err_bars,
+        bubble_sizes,
+        subtotals,
+    };
+    serde_json::to_string(&env).ok()
+}
+
+// ─── Office 2016+ chartEx (`cx:chartSpace` / `cx:chart`) Parser ────────────
+
+const CHART_EX_NS: &str = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+
+pub(crate) fn is_chart_ex(document: &Document<'_>) -> bool {
+    let root = document.root_element();
+    if root.tag_name().namespace() == Some(CHART_EX_NS) {
+        return true;
+    }
+    document.descendants().any(|node| {
+        node.is_element()
+            && (node.has_tag_name("chartData")
+                || node.has_tag_name("plotAreaRegion")
+                || (node.has_tag_name("series") && node.attribute("layoutId").is_some()))
+    })
+}
+
+struct ChartExDataBlock {
+    categories: Vec<String>,
+    category_groups: Option<Vec<CategoryGroup>>,
+    categories_ref: Option<String>,
+    values: Vec<f64>,
+    blanks: Vec<usize>,
+    values_ref: Option<String>,
+    number_format: Option<String>,
+}
+
+fn parse_chart_ex_data_block(
+    data_node: Node<'_, '_>,
+    lookup: &mut SourceFormatLookup<'_>,
+) -> ChartExDataBlock {
+    let mut categories: Vec<String> = Vec::new();
+    let mut category_groups: Option<Vec<CategoryGroup>> = None;
+    let mut categories_ref: Option<String> = None;
+
+    if let Some(str_dim) = direct_child(data_node, "strDim") {
+        categories_ref = formula_ref(str_dim);
+        let levels: Vec<Node<'_, '_>> = str_dim
+            .children()
+            .filter(|child| child.has_tag_name("lvl"))
+            .collect();
+        if let Some(inner_lvl) = levels.first() {
+            let pts: Vec<Node<'_, '_>> = inner_lvl
+                .children()
+                .filter(|child| child.has_tag_name("pt"))
+                .collect();
+            let count = inner_lvl
+                .attribute("ptCount")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(pts.len())
+                .min(MAX_CACHE_SLOTS);
+            let mut expanded = vec![String::new(); count.max(pts.len())];
+            for (pos, pt) in pts.iter().enumerate() {
+                let idx = numeric_attribute(*pt, "idx").unwrap_or(pos);
+                if idx < expanded.len() {
+                    expanded[idx] = pt.text().unwrap_or_default().to_owned();
+                }
+            }
+            categories = expanded;
+        }
+        // Second level of cx:strDim carries outer hierarchy groups (Treemap / Sunburst).
+        if let Some(outer_lvl) = levels.get(1) {
+            let mut starts: Vec<(usize, String)> = outer_lvl
+                .children()
+                .filter(|child| child.has_tag_name("pt"))
+                .filter_map(|pt| {
+                    let idx = numeric_attribute(pt, "idx")?;
+                    let label = pt.text()?.trim().to_owned();
+                    (!label.is_empty()).then_some((idx, label))
+                })
+                .collect();
+            starts.sort_by_key(|(idx, _)| *idx);
+            let total = categories.len();
+            let mut groups = Vec::new();
+            for (pos, (start, label)) in starts.iter().enumerate() {
+                let end = starts
+                    .get(pos + 1)
+                    .map_or(total, |(next_idx, _)| (*next_idx).min(total));
+                if *start < end {
+                    groups.push(CategoryGroup {
+                        label: label.clone(),
+                        start: *start,
+                        end,
+                    });
+                }
+            }
+            if !groups.is_empty() {
+                category_groups = Some(groups);
+            }
+        }
+    }
+
+    let mut values: Vec<f64> = Vec::new();
+    let mut blanks: Vec<usize> = Vec::new();
+    let mut values_ref: Option<String> = None;
+    let mut number_format: Option<String> = None;
+
+    if let Some(num_dim) = direct_child(data_node, "numDim") {
+        values_ref = formula_ref(num_dim);
+        if let Some(lvl) = direct_child(num_dim, "lvl") {
+            number_format = lvl
+                .attribute("formatCode")
+                .filter(|code| !code.is_empty() && *code != "General")
+                .map(ToOwned::to_owned)
+                .or_else(|| values_ref.as_deref().and_then(|r| lookup(r)));
+            let pts: Vec<Node<'_, '_>> = lvl
+                .children()
+                .filter(|child| child.has_tag_name("pt"))
+                .collect();
+            let count = lvl
+                .attribute("ptCount")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(pts.len())
+                .min(MAX_CACHE_SLOTS);
+            let slots = count.max(pts.len());
+            let mut raw_slots: Vec<Option<f64>> = vec![None; slots];
+            for (pos, pt) in pts.iter().enumerate() {
+                let idx = numeric_attribute(*pt, "idx").unwrap_or(pos);
+                if idx < raw_slots.len() {
+                    raw_slots[idx] = pt
+                        .text()
+                        .and_then(|v| v.trim().parse::<f64>().ok())
+                        .filter(|v| v.is_finite());
+                }
+            }
+            for (idx, slot) in raw_slots.into_iter().enumerate() {
+                match slot {
+                    Some(v) => values.push(v),
+                    None => {
+                        values.push(0.0);
+                        blanks.push(idx);
+                    }
+                }
+            }
+        }
+    }
+
+    ChartExDataBlock {
+        categories,
+        category_groups,
+        categories_ref,
+        values,
+        blanks,
+        values_ref,
+        number_format,
+    }
+}
+
+/// Parses an Office 2016+ `xl/charts/chartEx*.xml` (`cx:chartSpace`) document
+/// into `ChartMetadata` supporting `waterfall`, `treemap`, `sunburst`,
+/// `histogram`, `boxWhisker`, `funnel`, `paretoLine`, and `regionMap`.
+pub(crate) fn parse_chart_ex(
+    document: &Document<'_>,
+    colors: &ColorContext,
+    lookup: &mut SourceFormatLookup<'_>,
+) -> ChartMetadata {
+    let mut data_blocks: HashMap<String, ChartExDataBlock> = HashMap::new();
+    if let Some(chart_data) = document
+        .descendants()
+        .find(|node| node.has_tag_name("chartData"))
+    {
+        for data_node in chart_data
+            .children()
+            .filter(|node| node.has_tag_name("data"))
+        {
+            let id = data_node.attribute("id").unwrap_or("0").to_owned();
+            data_blocks.insert(id, parse_chart_ex_data_block(data_node, lookup));
+        }
+    }
+
+    let chart_node = document
+        .descendants()
+        .find(|node| node.has_tag_name("chart"));
+    let title = chart_node
+        .and_then(|chart| direct_child(chart, "title"))
+        .map(|node| {
+            let rich = node
+                .descendants()
+                .filter(|c| c.has_tag_name("t"))
+                .filter_map(|c| c.text())
+                .collect::<String>();
+            if !rich.is_empty() {
+                return rich;
+            }
+            node.descendants()
+                .filter(|c| c.has_tag_name("v"))
+                .filter_map(|c| c.text())
+                .collect::<String>()
+        })
+        .unwrap_or_default();
+
+    let legend = chart_node
+        .and_then(|chart| direct_child(chart, "legend"))
+        .map(|node| match node.attribute("pos") {
+            Some("b") => "bottom",
+            Some("t") => "top",
+            Some("l") => "left",
+            _ => "right",
+        })
+        .unwrap_or("none")
+        .to_owned();
+
+    let mut chart_types: Vec<String> = Vec::new();
+    let mut series_list: Vec<ChartSeries> = Vec::new();
+    let cx_series_nodes: Vec<Node<'_, '_>> = document
+        .descendants()
+        .filter(|node| node.has_tag_name("series") && node.attribute("layoutId").is_some())
+        .collect();
+
+    for (index, ser_node) in cx_series_nodes.iter().enumerate() {
+        let raw_layout = ser_node.attribute("layoutId").unwrap_or("waterfall");
+        let has_binning = ser_node
+            .descendants()
+            .any(|node| node.has_tag_name("binning"));
+        let layout_id = if raw_layout == "clusteredColumn" && has_binning {
+            "histogram"
+        } else if CHART_EX_LAYOUT_IDS.contains(&raw_layout) {
+            raw_layout
+        } else {
+            raw_layout
+        };
+        if !chart_types.iter().any(|existing| existing == layout_id) {
+            chart_types.push(layout_id.to_owned());
+        }
+
+        let name = direct_child(*ser_node, "tx")
+            .map(|tx| {
+                let rich = tx
+                    .descendants()
+                    .filter(|c| c.has_tag_name("t"))
+                    .filter_map(|c| c.text())
+                    .collect::<String>();
+                if !rich.is_empty() {
+                    return rich;
+                }
+                tx.descendants()
+                    .filter(|c| c.has_tag_name("v"))
+                    .filter_map(|c| c.text())
+                    .collect::<String>()
+            })
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| format!("Series{}", index + 1));
+
+        let data_id = direct_child(*ser_node, "dataId")
+            .and_then(|node| node.attribute("val"))
+            .unwrap_or("0");
+        let block = data_blocks.get(data_id);
+
+        let color = direct_child(*ser_node, "spPr")
+            .and_then(|sppr| drawing_fill_color(sppr, colors))
+            .or_else(|| theme_accent(colors, index % 6 + 1).map(|base| tint_to_hex(base, 0.0)));
+
+        // Waterfall subtotal point indices (`cx:layoutPr/cx:subtotals/cx:idx/@val`).
+        let subtotals: Vec<usize> = ser_node
+            .descendants()
+            .filter(|n| n.has_tag_name("subtotals"))
+            .flat_map(|sub| {
+                sub.children()
+                    .filter(|c| c.has_tag_name("idx"))
+                    .filter_map(|c| numeric_attribute(c, "val"))
+            })
+            .collect();
+
+        let data_labels = direct_child(*ser_node, "dLbls").map(|lbls| {
+            let vis = direct_child(lbls, "visibility");
+            let show_val = vis
+                .and_then(|v| v.attribute("value"))
+                .is_some_and(|v| v == "1" || v == "true");
+            let show_cat = vis
+                .and_then(|v| v.attribute("categoryName"))
+                .is_some_and(|v| v == "1" || v == "true");
+            if show_val {
+                "value".to_owned()
+            } else if show_cat {
+                "category-percent".to_owned()
+            } else {
+                "none".to_owned()
+            }
+        });
+
+        let trendline = encode_series_analytics(
+            None,
+            None,
+            None,
+            (!subtotals.is_empty()).then_some(subtotals),
+        );
+
+        series_list.push(ChartSeries {
+            name,
+            name_ref: None,
+            categories: block.map(|b| b.categories.clone()).unwrap_or_default(),
+            values: block.map(|b| b.values.clone()).unwrap_or_default(),
+            blanks: block.and_then(|b| (!b.blanks.is_empty()).then(|| b.blanks.clone())),
+            number_format: block.and_then(|b| b.number_format.clone()),
+            category_format: None,
+            color,
+            trendline,
+            values_ref: block.and_then(|b| b.values_ref.clone()),
+            categories_ref: block.and_then(|b| b.categories_ref.clone()),
+            point_colors: None,
+            explosion_pct: None,
+            point_explosions: None,
+            line_color: None,
+            line_width: None,
+            smooth: None,
+            marker: None,
+            category_groups: block.and_then(|b| b.category_groups.clone()),
+            plot: Some(layout_id.to_owned()),
+            data_labels,
+            point_labels: None,
+        });
+    }
+
+    let chart_data_labels = series_list.first().and_then(|s| s.data_labels.clone());
+    let mut x_axis: Option<AxisInfo> = None;
+    let mut y_axis: Option<AxisInfo> = None;
+    for axis_node in document
+        .descendants()
+        .filter(|node| node.has_tag_name("axis"))
+    {
+        let is_val = direct_child(axis_node, "valScaling").is_some();
+        let scaling = direct_child(axis_node, "valScaling");
+        let min = scaling
+            .and_then(|s| s.attribute("min"))
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite());
+        let max = scaling
+            .and_then(|s| s.attribute("max"))
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite());
+        let axis_title = direct_child(axis_node, "title")
+            .map(|t| {
+                t.descendants()
+                    .filter(|c| c.has_tag_name("t") || c.has_tag_name("v"))
+                    .filter_map(|c| c.text())
+                    .collect::<String>()
+            })
+            .filter(|t| !t.is_empty());
+        let info = AxisInfo {
+            title: axis_title,
+            min,
+            max,
+            major_unit: scaling
+                .and_then(|s| s.attribute("majorUnit"))
+                .and_then(|v| v.parse::<f64>().ok())
+                .filter(|v| v.is_finite()),
+            num_fmt: direct_child(axis_node, "numFmt")
+                .and_then(|n| n.attribute("formatCode"))
+                .filter(|c| !c.is_empty() && *c != "General")
+                .map(ToOwned::to_owned),
+            major_gridlines: direct_child(axis_node, "majorGridlines").is_some(),
+            hidden: axis_node
+                .attribute("hidden")
+                .is_some_and(|v| v == "1" || v == "true"),
+            reversed: false,
+            position: Some(if is_val { "l" } else { "b" }.to_owned()),
+            label_size: None,
+            label_color: None,
+            title_size: None,
+            title_color: None,
+            display_unit: None,
+            display_unit_label: None,
+        };
+        if is_val {
+            if y_axis.is_none() {
+                y_axis = Some(info);
+            }
+        } else if x_axis.is_none() {
+            x_axis = Some(info);
+        }
+    }
+
+    ChartMetadata {
+        chart_types,
+        bar_direction: None,
+        title,
+        legend,
+        data_labels: chart_data_labels,
+        data_label_position: None,
+        data_label_format: None,
+        axis_titles: None,
+        grouping: None,
+        gridlines: y_axis.as_ref().map(|axis| axis.major_gridlines),
+        value_axis: y_axis
+            .as_ref()
+            .filter(|a| a.min.is_some() || a.max.is_some())
+            .map(|a| ValueAxisBounds {
+                min: a.min,
+                max: a.max,
+            }),
+        category_axis_format: x_axis.as_ref().and_then(|a| a.num_fmt.clone()),
+        gap_width_pct: None,
+        hole_size_pct: None,
+        x_axis,
+        y_axis,
+        scatter_style: None,
+        line_markers: None,
+        secondary_y_axis: None,
+        disp_blanks_as: None,
+        title_style: None,
+        chart_area_fill: None,
+        plot_area_fill: None,
+        data_label_style: None,
+        series: series_list,
+    }
+}
+
+#[cfg(test)]
+mod p2_05_tests {
+    use super::*;
+
+    fn parse_meta(xml: &str) -> ChartMetadata {
+        let doc = roxmltree::Document::parse(xml).expect("valid xml");
+        let colors = ColorContext::default();
+        chart_metadata(&doc, &colors, &mut |_| None)
+    }
+
+    #[test]
+    fn parses_classic_bubble_stock_and_surface_charts() {
+        let bubble = parse_meta(
+            r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+              <c:chart><c:plotArea><c:bubbleChart>
+                <c:ser>
+                  <c:xVal><c:numCache><c:pt idx="0"><c:v>10</c:v></c:pt><c:pt idx="1"><c:v>20</c:v></c:pt></c:numCache></c:xVal>
+                  <c:yVal><c:numCache><c:pt idx="0"><c:v>5</c:v></c:pt><c:pt idx="1"><c:v>15</c:v></c:pt></c:numCache></c:yVal>
+                  <c:bubbleSize><c:numCache><c:pt idx="0"><c:v>4</c:v></c:pt><c:pt idx="1"><c:v>9</c:v></c:pt></c:numCache></c:bubbleSize>
+                </c:ser>
+              </c:bubbleChart></c:plotArea></c:chart>
+            </c:chartSpace>"#,
+        );
+        assert_eq!(bubble.chart_types, vec!["bubbleChart"]);
+        assert_eq!(bubble.series[0].values, vec![5.0, 15.0]);
+        assert!(
+            bubble.series[0]
+                .trendline
+                .as_deref()
+                .unwrap_or("")
+                .contains("\"bubbleSizes\":[4.0,9.0]")
+        );
+
+        let stock = parse_meta(
+            r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+              <c:chart><c:plotArea><c:stockChart><c:ser/></c:stockChart></c:plotArea></c:chart>
+            </c:chartSpace>"#,
+        );
+        assert_eq!(stock.chart_types, vec!["stockChart"]);
+
+        let surface = parse_meta(
+            r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+              <c:chart><c:plotArea><c:surfaceChart><c:ser/></c:surfaceChart></c:plotArea></c:chart>
+            </c:chartSpace>"#,
+        );
+        assert_eq!(surface.chart_types, vec!["surfaceChart"]);
+    }
+
+    #[test]
+    fn parses_trendline_options_and_error_bars() {
+        let xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+          <c:chart><c:plotArea><c:scatterChart>
+            <c:ser>
+              <c:xVal><c:numCache><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt></c:numCache></c:xVal>
+              <c:yVal><c:numCache><c:pt idx="0"><c:v>2</c:v></c:pt><c:pt idx="1"><c:v>4</c:v></c:pt></c:numCache></c:yVal>
+              <c:trendline>
+                <c:trendlineType val="poly"/>
+                <c:order val="3"/>
+                <c:dispRSqr val="1"/>
+                <c:dispEq val="1"/>
+              </c:trendline>
+              <c:errBars>
+                <c:errDir val="y"/>
+                <c:errBarType val="both"/>
+                <c:errValType val="percentage"/>
+                <c:val val="10"/>
+              </c:errBars>
+              <c:errBars>
+                <c:errDir val="x"/>
+                <c:errBarType val="plus"/>
+                <c:errValType val="fixedVal"/>
+                <c:val val="0.5"/>
+                <c:noEndCap val="1"/>
+              </c:errBars>
+            </c:ser>
+          </c:scatterChart></c:plotArea></c:chart>
+        </c:chartSpace>"#;
+        let doc = roxmltree::Document::parse(xml).unwrap();
+        let ser = doc.descendants().find(|n| n.has_tag_name("ser")).unwrap();
+        let tl = parse_trendline_spec(ser).expect("trendline parsed");
+        assert_eq!(tl.trendline_type, "poly");
+        assert_eq!(tl.order, Some(3));
+        assert!(tl.disp_r_sqr);
+        assert!(tl.disp_eq);
+
+        let eb = parse_error_bars_specs(ser);
+        assert_eq!(eb.len(), 2);
+        assert_eq!(eb[0].dir, "y");
+        assert_eq!(eb[0].bar_type, "both");
+        assert_eq!(eb[0].val_type, "percentage");
+        assert_eq!(eb[0].val, Some(10.0));
+        assert_eq!(eb[1].dir, "x");
+        assert_eq!(eb[1].bar_type, "plus");
+        assert_eq!(eb[1].val_type, "fixedVal");
+        assert_eq!(eb[1].val, Some(0.5));
+        assert!(eb[1].no_end_cap);
+
+        let meta = parse_meta(xml);
+        let encoded = meta.series[0].trendline.as_deref().unwrap();
+        let json: serde_json::Value = serde_json::from_str(encoded).unwrap();
+        assert_eq!(json["trendline"]["type"], "poly");
+        assert_eq!(json["trendline"]["order"], 3);
+        assert_eq!(json["trendline"]["dispRSqr"], true);
+        assert_eq!(json["trendline"]["dispEq"], true);
+        assert_eq!(json["errBars"][0]["valType"], "percentage");
+    }
+
+    #[test]
+    fn preserves_plain_linear_trendline_string() {
+        let meta = parse_meta(
+            r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+              <c:chart><c:plotArea><c:lineChart>
+                <c:ser><c:trendline><c:trendlineType val="linear"/></c:trendline></c:ser>
+              </c:lineChart></c:plotArea></c:chart>
+            </c:chartSpace>"#,
+        );
+        assert_eq!(meta.series[0].trendline.as_deref(), Some("linear"));
+    }
+
+    #[test]
+    fn parses_chart_ex_waterfall_treemap_sunburst_histogram_boxwhisker_funnel() {
+        let waterfall_xml = r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+          <cx:chartData>
+            <cx:data id="0">
+              <cx:strDim type="cat"><cx:lvl ptCount="3"><cx:pt idx="0">Start</cx:pt><cx:pt idx="1">Delta</cx:pt><cx:pt idx="2">Total</cx:pt></cx:lvl></cx:strDim>
+              <cx:numDim type="val"><cx:lvl ptCount="3"><cx:pt idx="0">100</cx:pt><cx:pt idx="1">-25</cx:pt><cx:pt idx="2">75</cx:pt></cx:lvl></cx:numDim>
+            </cx:data>
+          </cx:chartData>
+          <cx:chart>
+            <cx:title><cx:tx><cx:txData><cx:v>Cash Bridge</cx:v></cx:txData></cx:tx></cx:title>
+            <cx:plotArea><cx:plotAreaRegion>
+              <cx:series layoutId="waterfall">
+                <cx:tx><cx:txData><cx:v>Cash</cx:v></cx:txData></cx:tx>
+                <cx:dataId val="0"/>
+                <cx:layoutPr><cx:subtotals><cx:idx val="2"/></cx:subtotals></cx:layoutPr>
+              </cx:series>
+            </cx:plotAreaRegion></cx:plotArea>
+            <cx:legend pos="b"/>
+          </cx:chart>
+        </cx:chartSpace>"#;
+        let wf = parse_meta(waterfall_xml);
+        assert_eq!(wf.chart_types, vec!["waterfall"]);
+        assert_eq!(wf.title, "Cash Bridge");
+        assert_eq!(wf.legend, "bottom");
+        assert_eq!(wf.series[0].categories, vec!["Start", "Delta", "Total"]);
+        assert_eq!(wf.series[0].values, vec![100.0, -25.0, 75.0]);
+        assert!(
+            wf.series[0]
+                .trendline
+                .as_deref()
+                .unwrap_or("")
+                .contains("\"subtotals\":[2]")
+        );
+
+        let treemap_xml = r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+          <cx:chartData>
+            <cx:data id="0">
+              <cx:strDim type="cat">
+                <cx:lvl ptCount="3"><cx:pt idx="0">A</cx:pt><cx:pt idx="1">B</cx:pt><cx:pt idx="2">C</cx:pt></cx:lvl>
+                <cx:lvl ptCount="3"><cx:pt idx="0">North</cx:pt><cx:pt idx="2">South</cx:pt></cx:lvl>
+              </cx:strDim>
+              <cx:numDim type="val"><cx:lvl ptCount="3"><cx:pt idx="0">40</cx:pt><cx:pt idx="1">30</cx:pt><cx:pt idx="2">50</cx:pt></cx:lvl></cx:numDim>
+            </cx:data>
+          </cx:chartData>
+          <cx:chart><cx:plotArea><cx:plotAreaRegion>
+            <cx:series layoutId="treemap"><cx:dataId val="0"/></cx:series>
+          </cx:plotAreaRegion></cx:plotArea></cx:chart>
+        </cx:chartSpace>"#;
+        let tm = parse_meta(treemap_xml);
+        assert_eq!(tm.chart_types, vec!["treemap"]);
+        let groups = tm.series[0].category_groups.as_ref().expect("groups");
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].label, "North");
+        assert_eq!((groups[0].start, groups[0].end), (0, 2));
+        assert_eq!(groups[1].label, "South");
+        assert_eq!((groups[1].start, groups[1].end), (2, 3));
+
+        for layout in ["sunburst", "histogram", "boxWhisker", "funnel"] {
+            let xml = format!(
+                r#"<cx:chartSpace xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">
+                  <cx:chartData><cx:data id="0"><cx:numDim type="val"><cx:lvl ptCount="2"><cx:pt idx="0">10</cx:pt><cx:pt idx="1">20</cx:pt></cx:lvl></cx:numDim></cx:data></cx:chartData>
+                  <cx:chart><cx:plotArea><cx:plotAreaRegion><cx:series layoutId="{layout}"><cx:dataId val="0"/></cx:series></cx:plotAreaRegion></cx:plotArea></cx:chart>
+                </cx:chartSpace>"#
+            );
+            let parsed = parse_meta(&xml);
+            assert_eq!(parsed.chart_types, vec![layout]);
+            assert_eq!(parsed.series[0].values, vec![10.0, 20.0]);
+        }
+    }
 }

@@ -50,18 +50,18 @@ describe('handleDroppedFiles', () => {
 
   it('warns once with the combined extensions for known-unsupported drops', () => {
     const deps = fakeDeps()
-    handleDroppedFiles(['/tmp/old.xlsb', '/tmp/deck.pages', '/tmp/note.rtf'], deps)
+    handleDroppedFiles(['/tmp/old.key', '/tmp/deck.pages', '/tmp/sheet.numbers'], deps)
     expect(deps.opened).toEqual([])
     expect(deps.revealed).not.toHaveBeenCalled()
-    expect(deps.warned).toEqual(['unsupported: xlsb, pages, rtf'])
+    expect(deps.warned).toEqual(['unsupported: key, pages, numbers'])
   })
 
   it('opens the supported files and warns about the rest in a mixed drop', () => {
     const deps = fakeDeps()
-    handleDroppedFiles(['/tmp/new.docx', '/tmp/old.rtf'], deps)
+    handleDroppedFiles(['/tmp/new.docx', '/tmp/old.pages'], deps)
     expect(deps.opened).toEqual(['/tmp/new.docx'])
     expect(deps.revealed).toHaveBeenCalledOnce()
-    expect(deps.warned).toEqual(['unsupported: rtf'])
+    expect(deps.warned).toEqual(['unsupported: pages'])
   })
 
   it('opens dropped Visio drawings and explains a legacy .vsd', () => {

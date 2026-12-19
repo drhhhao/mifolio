@@ -1499,3 +1499,78 @@ describe('tab sleep (background renderers released to free memory)', () => {
     expect(manager.list().some((t) => t.id === a)).toBe(false)
   })
 })
+
+describe('RTL right-side sidebar mirroring & high UI scale contentBounds', () => {
+  it('docks sidebar inset on the physical right edge in RTL so WebContentsView starts at x = 0', () => {
+    manager.openDocsTab('/rtl/ar.docx')
+    const view = lastCreatedView(createDocsView)
+
+    // LTR: x starts at sidebar width (304px)
+    manager.setLayoutInsets(
+      () => 304,
+      () => 0,
+      () => 'left',
+    )
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 304,
+      y: TAB_STRIP_HEIGHT,
+      width: WINDOW_WIDTH - 304,
+      height: WINDOW_HEIGHT - TAB_STRIP_HEIGHT,
+    })
+
+    // RTL (ar / he): x = 0, width = winW - sidebarWidth
+    manager.setLayoutInsets(
+      () => 304,
+      () => 36,
+      () => 'right',
+    )
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 0,
+      y: TAB_STRIP_HEIGHT + 36,
+      width: WINDOW_WIDTH - 304,
+      height: WINDOW_HEIGHT - (TAB_STRIP_HEIGHT + 36),
+    })
+
+    // Switching back via setSidebarSide re-layouts immediately
+    manager.setSidebarSide('left')
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 304,
+      y: TAB_STRIP_HEIGHT + 36,
+      width: WINDOW_WIDTH - 304,
+      height: WINDOW_HEIGHT - (TAB_STRIP_HEIGHT + 36),
+    })
+  })
+
+  it('positions views cleanly at 175% and 200% UI scale without clipping', () => {
+    let scale = 1.75
+    const scaledManager = new TabManager(
+      shellWindow as never,
+      () => {},
+      () => {},
+      undefined,
+      () => scale,
+    )
+    scaledManager.setLayoutInsets(
+      () => 200,
+      () => 0,
+      () => 'right',
+    )
+    scaledManager.openDocsTab('/hidpi/doc.docx')
+    const view = lastCreatedView(createDocsView)
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 0,
+      y: 70,
+      width: WINDOW_WIDTH - 200,
+      height: WINDOW_HEIGHT - 70,
+    })
+
+    scale = 2
+    scaledManager.layout()
+    expect(view.setBounds).toHaveBeenLastCalledWith({
+      x: 0,
+      y: 80,
+      width: WINDOW_WIDTH - 200,
+      height: WINDOW_HEIGHT - 80,
+    })
+  })
+})

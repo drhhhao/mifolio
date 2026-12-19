@@ -13,10 +13,12 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 
 use calamine::{Data, Dimensions, Reader, Sheets, open_workbook_auto};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::SidecarError;
 use crate::escher::{self, Blip, BlipKind};
@@ -124,7 +126,78 @@ fn needs_unicode_override(source: &Path) -> Option<bool> {
     Some(biff8_1252(&prefix))
 }
 
+const TEMPLATE_CONTENT_TYPES: [&str; 2] = [
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
+    "application/vnd.ms-excel.template.macroEnabled.main+xml",
+];
+const SHEET_MAIN_CONTENT_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
+
+fn is_ooxml_template_extension(source: &Path) -> bool {
+    source.extension().is_some_and(|ext| {
+        ext.eq_ignore_ascii_case("xltx") || ext.eq_ignore_ascii_case("xltm")
+    })
+}
+
+/// Converts an OOXML template (`.xltx` / `.xltm`) into a regular `.xlsx`
+/// workbook by copying all ZIP entries verbatim and rewriting the workbook
+/// part's content type override from template to worksheet main.
+fn convert_ooxml_template_to_xlsx(
+    source: &Path,
+    target: &Path,
+) -> Result<ConvertResult, SidecarError> {
+    let mut archive = ZipArchive::new(File::open(source)?)?;
+    crate::archive::validate_entries(&mut archive)?;
+
+    let sheet_count = crate::workbook::read_sheet_declarations(&mut archive)
+        .map(|(sheets, _, _, _)| sheets.len())
+        .unwrap_or(0);
+    if sheet_count == 0 {
+        return Err(SidecarError::Workbook(
+            "The template workbook has no sheets.".into(),
+        ));
+    }
+
+    let target_file = File::create(target)?;
+    let mut writer = ZipWriter::new(target_file);
+    for index in 0..archive.len() {
+        let name = archive
+            .name_for_index(index)
+            .and_then(|r| r.ok())
+            .map(|s| s.into_owned());
+        let Some(name) = name else { continue };
+        let canonical = crate::archive::canonical_entry_name(&name).unwrap_or(name.clone());
+        if canonical == "[Content_Types].xml" {
+            let mut content = String::new();
+            archive.by_index(index)?.read_to_string(&mut content)?;
+            let mut rewritten = content;
+            for template_ct in TEMPLATE_CONTENT_TYPES {
+                rewritten = rewritten.replace(template_ct, SHEET_MAIN_CONTENT_TYPE);
+            }
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            writer.start_file("[Content_Types].xml", options)?;
+            writer.write_all(rewritten.as_bytes())?;
+        } else {
+            writer.raw_copy_file(archive.by_index_raw(index)?)?;
+        }
+    }
+    let finished = writer.finish()?;
+    crate::archive::sync_best_effort(&finished)?;
+    Ok(ConvertResult {
+        sheets: sheet_count,
+        cells: 0,
+    })
+}
+
 fn open_import(source: &Path) -> Result<Sheets<std::io::BufReader<File>>, calamine::Error> {
+    if source
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsb"))
+    {
+        let reader = std::io::BufReader::new(File::open(source)?);
+        return Ok(Sheets::Xlsb(calamine::Xlsb::new(reader)?));
+    }
     if source
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("xls"))
@@ -141,6 +214,9 @@ fn open_import(source: &Path) -> Result<Sheets<std::io::BufReader<File>>, calami
 }
 
 pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, SidecarError> {
+    if is_ooxml_template_extension(source) {
+        return convert_ooxml_template_to_xlsx(source, target);
+    }
     let mut workbook = match open_import(source) {
         Ok(workbook) => workbook,
         Err(error) => {
@@ -164,13 +240,20 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
     if names.is_empty() {
         return Err(SidecarError::Workbook("The workbook has no sheets.".into()));
     }
-    // The binary layer only exists for real .xls containers; ODF and XML
+    // The binary layer only exists for real .xls containers; XLSB, ODF, and XML
     // spreadsheets convert without it.
-    let binary = xls_biff::read_xls_binary(source);
+    let binary = match &workbook {
+        Sheets::Xls(_) => xls_biff::read_xls_binary(source),
+        _ => None,
+    };
     // ODF keeps its layout beside the cells calamine reads
     let mut ods = match &workbook {
         Sheets::Ods(_) => crate::ods_layout::read_ods_layout(source),
         _ => None,
+    };
+    let is_1904_xlsb = match &workbook {
+        Sheets::Xlsb(reader) => reader.has_1904_epoch(),
+        _ => false,
     };
 
     let mut sheet_xmls: Vec<String> = Vec::new();
@@ -190,7 +273,8 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
                 // An ODF formula with no provably-correct A1 spelling keeps only
                 // its cached result: `of:=[.A1]` is not an OOXML token sequence,
                 // and Excel answers one with a repair prompt.
-                let Some(translated) = crate::odf::translate_formula(formula) else {
+                let normalized = formula.strip_prefix('=').unwrap_or(formula);
+                let Some(translated) = crate::odf::translate_formula(normalized) else {
                     continue;
                 };
                 formula_map.insert(
@@ -253,6 +337,7 @@ pub fn convert_to_xlsx(source: &Path, target: &Path) -> Result<ConvertResult, Si
             &tail,
             &heights,
             &sheet_styles,
+            is_1904_xlsb,
         );
         cells += sheet_cells;
         sheet_xmls.push(xml);
@@ -522,6 +607,7 @@ fn worksheet_xml(
     tail: &str,
     heights: &HashMap<u16, (u16, bool)>,
     styles: &SheetStyles,
+    shift_1904_dates: bool,
 ) -> (String, usize) {
     // Rows carrying values plus rows carrying only formulas or a height.
     let mut rows: HashMap<u32, Vec<(u32, String)>> = HashMap::new();
@@ -531,7 +617,7 @@ fn worksheet_xml(
         let absolute = (start_row + row as u32, start_col + column as u32);
         let formula = formulas.get(&absolute).map(String::as_str);
         let style = date_twin(value, styles.cells.get(&absolute).copied(), styles);
-        if let Some(cell) = cell_xml(absolute, value, formula, style) {
+        if let Some(cell) = cell_xml(absolute, value, formula, style, shift_1904_dates) {
             cells += 1;
             rows.entry(absolute.0).or_default().push((absolute.1, cell));
         }
@@ -624,6 +710,7 @@ fn cell_xml(
     value: &Data,
     formula: Option<&str>,
     style: Option<u16>,
+    shift_1904_dates: bool,
 ) -> Option<String> {
     let reference = cell_reference(position.0, position.1);
     let head = match style {
@@ -650,7 +737,14 @@ fn cell_xml(
             r#"<c {head} t="b">{formula_xml}<v>{}</v></c>"#,
             if *flag { 1 } else { 0 },
         ),
-        Data::DateTime(datetime) => date_cell(&reference, &formula_xml, datetime.as_f64(), style),
+        Data::DateTime(datetime) => {
+            let serial = if shift_1904_dates {
+                datetime.as_f64() + 1462.0
+            } else {
+                datetime.as_f64()
+            };
+            date_cell(&reference, &formula_xml, serial, style)
+        }
         Data::Error(error) => format!(
             r#"<c {head} t="e">{formula_xml}<v>{}</v></c>"#,
             escape_xml(&error.to_string()),
@@ -1106,5 +1200,172 @@ mod tests {
         };
         let message = error.to_string();
         assert!(message.contains("Unable to read the workbook"), "{message}");
+    }
+
+    fn write_ooxml_template_fixture(path: &Path, content_type: &str) {
+        let mut writer = ZipWriter::new(File::create(path).unwrap());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        let content_types = format!(
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{content_type}"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>"#
+        );
+        let entries: [(&str, &str); 4] = [
+            ("[Content_Types].xml", &content_types),
+            (
+                "_rels/.rels",
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/workbook.xml",
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="TemplateSheet" sheetId="1" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,
+            ),
+        ];
+        for (name, body) in entries {
+            writer.start_file(name, opts).unwrap();
+            writer.write_all(body.as_bytes()).unwrap();
+        }
+        writer
+            .start_file("xl/_rels/workbook.xml.rels", opts)
+            .unwrap();
+        writer
+            .write_all(
+                br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            )
+            .unwrap();
+        writer.finish().unwrap();
+    }
+
+    #[test]
+    fn converts_xltx_and_xltm_templates_preserving_package_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        for (ext, ct) in [
+            ("xltx", TEMPLATE_CONTENT_TYPES[0]),
+            ("xltm", TEMPLATE_CONTENT_TYPES[1]),
+        ] {
+            let source = dir.path().join(format!("starter.{ext}"));
+            let target = dir.path().join(format!("out-{ext}.xlsx"));
+            write_ooxml_template_fixture(&source, ct);
+
+            let result = convert_to_xlsx(&source, &target).expect("template converts");
+            assert_eq!(result.sheets, 1);
+
+            let types = read_entry(&target, "[Content_Types].xml");
+            assert!(types.contains(SHEET_MAIN_CONTENT_TYPE));
+            assert!(!types.contains(ct));
+
+            let mut book = open_workbook_auto(&target).expect("converted xlsx opens");
+            assert_eq!(book.sheet_names(), ["TemplateSheet"]);
+            let range = book.worksheet_range("TemplateSheet").unwrap();
+            assert_eq!(range[(0, 0)], Data::Float(42.0));
+        }
+    }
+
+    fn write_biff12_record(buf: &mut Vec<u8>, id: u16, payload: &[u8]) {
+        // Record ID: 1- or 2-byte variable-length encoding (MS-XLSB 2.1.4).
+        if id < 0x80 {
+            buf.push(id as u8);
+        } else {
+            buf.push(((id & 0x7f) as u8) | 0x80);
+            buf.push((id >> 7) as u8);
+        }
+        // Payload length: 7-bit varint.
+        let mut len = payload.len();
+        loop {
+            let mut byte = (len & 0x7f) as u8;
+            len >>= 7;
+            if len != 0 {
+                byte |= 0x80;
+            }
+            buf.push(byte);
+            if len == 0 {
+                break;
+            }
+        }
+        buf.extend_from_slice(payload);
+    }
+
+    fn encode_xlwide_string(text: &str) -> Vec<u8> {
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        let mut out = Vec::with_capacity(4 + utf16.len() * 2);
+        out.extend_from_slice(&(utf16.len() as u32).to_le_bytes());
+        for unit in utf16 {
+            out.extend_from_slice(&unit.to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn converts_xlsb_binary_workbook_to_xlsx() {
+        // Build a minimal valid BIFF12 (.xlsb) package with one sheet and one numeric cell.
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("sample.xlsb");
+        let target = dir.path().join("sample.xlsx");
+
+        // xl/workbook.bin: BrtBeginBook(0x0083), BrtBeginBundleShs(0x008f),
+        // BrtBundleSh(0x009c), BrtEndBundleShs(0x0090), BrtEndBook(0x0084)
+        let mut wb_bin = Vec::new();
+        write_biff12_record(&mut wb_bin, 0x0083, &[]);
+        write_biff12_record(&mut wb_bin, 0x008f, &[]);
+        let mut sh_payload = Vec::new();
+        sh_payload.extend_from_slice(&0u32.to_le_bytes()); // hsState = visible
+        sh_payload.extend_from_slice(&1u32.to_le_bytes()); // iTabID = 1
+        sh_payload.extend_from_slice(&encode_xlwide_string("rId1")); // strRelID
+        sh_payload.extend_from_slice(&encode_xlwide_string("BinarySheet")); // strName
+        write_biff12_record(&mut wb_bin, 0x009c, &sh_payload);
+        write_biff12_record(&mut wb_bin, 0x0090, &[]);
+        write_biff12_record(&mut wb_bin, 0x0084, &[]);
+
+        // xl/worksheets/sheet1.bin: BrtBeginSheet(0x0081), BrtWsDim(0x0094),
+        // BrtBeginSheetData(0x0091), BrtRowHdr(0x0000), BrtCellReal(0x0005),
+        // BrtEndSheetData(0x0092), BrtEndSheet(0x0082)
+        let mut sh_bin = Vec::new();
+        write_biff12_record(&mut sh_bin, 0x0081, &[]);
+        let mut dim = Vec::new();
+        dim.extend_from_slice(&0u32.to_le_bytes()); // rwFirst
+        dim.extend_from_slice(&0u32.to_le_bytes()); // rwLast
+        dim.extend_from_slice(&0u32.to_le_bytes()); // colFirst
+        dim.extend_from_slice(&0u32.to_le_bytes()); // colLast
+        write_biff12_record(&mut sh_bin, 0x0094, &dim);
+        write_biff12_record(&mut sh_bin, 0x0091, &[]);
+        let mut row_hdr = vec![0u8; 17];
+        row_hdr[0..4].copy_from_slice(&0u32.to_le_bytes()); // rw = 0
+        write_biff12_record(&mut sh_bin, 0x0000, &row_hdr);
+        let mut cell_real = Vec::new();
+        cell_real.extend_from_slice(&0u32.to_le_bytes()); // column = 0
+        cell_real.extend_from_slice(&0u32.to_le_bytes()); // iStyleRef = 0
+        cell_real.extend_from_slice(&987.5f64.to_le_bytes()); // xnum
+        write_biff12_record(&mut sh_bin, 0x0005, &cell_real);
+        write_biff12_record(&mut sh_bin, 0x0092, &[]);
+        write_biff12_record(&mut sh_bin, 0x0082, &[]);
+
+        let mut writer = ZipWriter::new(File::create(&source).unwrap());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        writer.start_file("xl/workbook.bin", opts).unwrap();
+        writer.write_all(&wb_bin).unwrap();
+        writer
+            .start_file("xl/_rels/workbook.bin.rels", opts)
+            .unwrap();
+        writer
+            .write_all(
+                br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.bin"/></Relationships>"#,
+            )
+            .unwrap();
+        writer
+            .start_file("xl/worksheets/sheet1.bin", opts)
+            .unwrap();
+        writer.write_all(&sh_bin).unwrap();
+        writer.finish().unwrap();
+
+        let result = convert_to_xlsx(&source, &target).expect("xlsb converts");
+        assert_eq!(result.sheets, 1);
+        assert_eq!(result.cells, 1);
+
+        let mut book = open_workbook_auto(&target).expect("converted xlsx opens");
+        assert_eq!(book.sheet_names(), ["BinarySheet"]);
+        let range = book.worksheet_range("BinarySheet").unwrap();
+        assert_eq!(range[(0, 0)], Data::Float(987.5));
     }
 }

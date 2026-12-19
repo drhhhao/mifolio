@@ -14,6 +14,11 @@ import { rangeSlot } from './dom-range'
 import { effectiveParaFlags } from './editor/para-flags'
 import type { BlockPlan, PlanOf } from './pagination-plan'
 import { floatKeepWholeOf, wrapperObstacleFacts } from './editor/obstacle-plan'
+import {
+  resolveCharacterAnchorX,
+  type CharacterAnchorXInput,
+  type ResolvedCharacterAnchorX,
+} from './pagination-slices'
 
 /** the break facts of one block, from the plan or scraped from its DOM */
 interface BreakFacts {
@@ -66,6 +71,69 @@ import { appliedFloatShift } from './editor/layout-health'
 export function anchorShiftPx(el: HTMLElement): number {
   const anchor = parseFloat(el.dataset.anchorDy ?? '') || 0
   return anchor + (parseFloat(getComputedStyle(el).top) || 0)
+}
+
+/**
+ * Measure the horizontal offset (unzoomed CSS px from the text column's left
+ * edge) of an anchor element inside a paragraph for `relativeFrom="character"`
+ * (word-truths L839). Returns null when geometry cannot be determined.
+ */
+export function measureCharacterAnchorOffsetPx(
+  anchorEl: HTMLElement,
+  blockEl: HTMLElement,
+  zoomFactor = 1,
+): number | null {
+  const z = zoomFactor > 0 ? zoomFactor : 1
+  const explicit = parseFloat(anchorEl.dataset.anchorCharX ?? '')
+  if (Number.isFinite(explicit)) return explicit
+
+  const blockRect = blockEl.getBoundingClientRect()
+  const blockCs = getComputedStyle(blockEl)
+  const indentLeft = parseFloat(blockCs.marginLeft) || 0
+  const colLeft = blockRect.left - indentLeft * z
+
+  // Prefer the right edge of the text immediately preceding the anchor so
+  // zero-width or out-of-flow anchor wrappers still resolve to the caret X.
+  const doc = anchorEl.ownerDocument
+  if (doc && typeof doc.createRange === 'function') {
+    try {
+      const range = doc.createRange()
+      range.setStart(blockEl, 0)
+      range.setEndBefore(anchorEl)
+      const rects =
+        typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : []
+      const last = [...rects].reverse().find((r) => r.width > 0 || r.height > 0)
+      if (last) return Math.max(0, (last.right - colLeft) / z)
+    } catch {
+      /* anchor outside blockEl or unsupported range operation: fall back to element rect */
+    }
+  }
+
+  const anchorRect = anchorEl.getBoundingClientRect()
+  if (anchorRect.left !== 0 || anchorRect.width !== 0 || blockRect.left !== 0) {
+    return Math.max(0, (anchorRect.left - colLeft) / z)
+  }
+  return null
+}
+
+/**
+ * Measure and resolve a `relativeFrom="character"` horizontal anchor against
+ * the anchor run's live DOM position when available, falling back to paragraph
+ * indent / column edge otherwise.
+ */
+export function measureCharacterAnchorX(
+  anchorEl: HTMLElement | null,
+  blockEl: HTMLElement | null,
+  opts: Omit<CharacterAnchorXInput, 'anchorRunOffsetPx'> & { zoomFactor?: number },
+): ResolvedCharacterAnchorX {
+  const anchorRunOffsetPx =
+    anchorEl && blockEl
+      ? measureCharacterAnchorOffsetPx(anchorEl, blockEl, opts.zoomFactor ?? 1)
+      : null
+  return resolveCharacterAnchorX({
+    ...opts,
+    anchorRunOffsetPx,
+  })
 }
 
 /**
@@ -563,10 +631,17 @@ export function measureBlocks(
     let top = (rect.top - anchorShiftPx(el) * zoomFactor - origin - gapAccum) / zoomFactor + nudge
     // a page-opening section clears the previous section's page-bottom float:
     // it starts where the shifted float ends, without the float's text distance
-    const prev = blocks[blocks.length - 1]
-    if (el.classList.contains('doc-sect-page-start') && prev?.pageRelVyPx !== undefined) {
-      const prevDy = prev.floatShiftPx ?? 0
-      if (prevDy > 0) top = Math.min(top, prev.top + prevDy + prev.height)
+    // (skip over any intervening empty anchor paragraphs from the outgoing section)
+    if (el.classList.contains('doc-sect-page-start')) {
+      for (let pi = blocks.length - 1; pi >= 0; pi--) {
+        const prev = blocks[pi]
+        if (prev.pageRelVyPx !== undefined) {
+          const prevDy = prev.floatShiftPx ?? 0
+          if (prevDy > 0) top = Math.min(top, prev.top + prevDy + prev.height)
+          break
+        }
+        if (!prev.emptyPara && !prev.anchorOnly && !prev.floated) break
+      }
     }
     const height = (rect.height - innerGap) / zoomFactor
     const idxAttr = el.getAttribute('data-idx')

@@ -26,6 +26,7 @@ import type {
   SetModel3dViewOp,
   AddSmartArtOp,
   ApplyThemeOp,
+  ApplyThemeFontsOp,
   ReplaceFontOp,
   SetThemeColorsOp,
   DeckPropertyChanges,
@@ -82,6 +83,8 @@ import type {
   SaveRecordingOp,
   SetAdvanceTimesOp,
   SetAnimationsOp,
+  SetAnimationOptionsOp,
+  ReorderAnimationOp,
   SetSlideHiddenOp,
   SetTransitionOp,
   SetTransitionOptionsOp,
@@ -125,6 +128,12 @@ import type {
   MasterEditStrokeOp,
   MasterDeleteElementOp,
   MasterAddElementOp,
+  MasterInsertLayoutOp,
+  MasterDuplicateLayoutOp,
+  MasterRenameLayoutOp,
+  MasterDeleteLayoutOp,
+  MasterInsertPlaceholderOp,
+  MasterEditTextStyleOp,
   ExportImagesOp,
   SavePictureOp,
   ExportPdfOp,
@@ -336,6 +345,18 @@ const api: SlidesApi = {
   masterDeleteElement: (op: MasterDeleteElementOp) =>
     ipcRenderer.invoke('slides:master-delete-element', op),
   masterAddElement: (op: MasterAddElementOp) => ipcRenderer.invoke('slides:master-add-element', op),
+  masterInsertLayout: (op: MasterInsertLayoutOp) =>
+    ipcRenderer.invoke('slides:master-insert-layout', op),
+  masterDuplicateLayout: (op: MasterDuplicateLayoutOp) =>
+    ipcRenderer.invoke('slides:master-duplicate-layout', op),
+  masterRenameLayout: (op: MasterRenameLayoutOp) =>
+    ipcRenderer.invoke('slides:master-rename-layout', op),
+  masterDeleteLayout: (op: MasterDeleteLayoutOp) =>
+    ipcRenderer.invoke('slides:master-delete-layout', op),
+  masterInsertPlaceholder: (op: MasterInsertPlaceholderOp) =>
+    ipcRenderer.invoke('slides:master-insert-placeholder', op),
+  masterEditTextStyle: (op: MasterEditTextStyleOp) =>
+    ipcRenderer.invoke('slides:master-edit-text-style', op),
   editFill: (op: EditFillOp) => ipcRenderer.invoke('slides:edit-fill', op),
   editStroke: (op: EditStrokeOp) => ipcRenderer.invoke('slides:edit-stroke', op),
   flipElements: (op: FlipElementOp) => ipcRenderer.invoke('slides:flip-elements', op),
@@ -454,10 +475,14 @@ const api: SlidesApi = {
   getThemePalette: (slideIndex: number) =>
     ipcRenderer.invoke('slides:get-theme-palette', slideIndex),
   setThemeColors: (op: SetThemeColorsOp) => ipcRenderer.invoke('slides:set-theme-colors', op),
+  getThemeFonts: () => ipcRenderer.invoke('slides:get-theme-fonts'),
+  applyThemeFonts: (op: ApplyThemeFontsOp) => ipcRenderer.invoke('slides:apply-theme-fonts', op),
   saveAsTemplate: (defaultName: string, previewPng?: string) =>
     ipcRenderer.invoke('slides:save-as-template', defaultName, previewPng),
   newFromTemplate: (fitWidthPx: number, fromGallery?: string) =>
     ipcRenderer.invoke('slides:new-from-template', fitWidthPx, fromGallery),
+  openTemplate: (templateId: string, fitWidthPx: number) =>
+    ipcRenderer.invoke('slides:open-template', templateId, fitWidthPx),
   listTemplates: () => ipcRenderer.invoke('slides:list-templates'),
   getProperties: () => ipcRenderer.invoke('slides:get-properties'),
   setProperties: (changes: DeckPropertyChanges) =>
@@ -515,6 +540,9 @@ const api: SlidesApi = {
   getShapeKeys: (slideIndex: number, show?: true) =>
     ipcRenderer.invoke('slides:get-shape-keys', slideIndex, show),
   setAnimations: (op: SetAnimationsOp) => ipcRenderer.invoke('slides:set-animations', op),
+  setAnimationOptions: (op: SetAnimationOptionsOp) =>
+    ipcRenderer.invoke('slides:set-animation-options', op),
+  reorderAnimation: (op: ReorderAnimationOp) => ipcRenderer.invoke('slides:reorder-animation', op),
   setSlideHidden: (op: SetSlideHiddenOp) => ipcRenderer.invoke('slides:set-hidden', op),
   setSlidesHidden: (op: SetSlidesHiddenOp) => ipcRenderer.invoke('slides:set-slides-hidden', op),
   getSections: () => ipcRenderer.invoke('slides:get-sections'),

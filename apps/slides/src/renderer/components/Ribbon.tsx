@@ -1324,6 +1324,11 @@ type RibbonProps = Props & {
   mediaPreviewPlaying?: boolean
   onToggleMediaPreview?: () => void
   onMediaPlaybackChange?: (patch: Partial<MediaPlaybackConfig>) => void
+  /** Design tab triggers for Theme Colors and Theme Fonts dialogs. */
+  onOpenThemeColors?: () => void
+  onOpenThemeFonts?: () => void
+  /** Insert tab trigger for the searchable vector Icons dialog. */
+  onOpenIconsDialog?: () => void
 }
 
 export function Ribbon({
@@ -1340,6 +1345,9 @@ export function Ribbon({
   mediaPreviewPlaying,
   onToggleMediaPreview,
   onMediaPlaybackChange,
+  onOpenThemeColors,
+  onOpenThemeFonts,
+  onOpenIconsDialog,
   locked,
   deckEmpty,
   canUndo,
@@ -3403,7 +3411,7 @@ export function Ribbon({
         {tab === 'home' ? (
           <RibbonHomeTab rb={tabCtx} />
         ) : tab === 'insert' ? (
-          <RibbonInsertTab rb={tabCtx} />
+          <RibbonInsertTab rb={tabCtx} onOpenIconsDialog={onOpenIconsDialog} />
         ) : tab === 'draw' ? (
           <RibbonDrawTab
             hasDoc={hasDoc}
@@ -3449,26 +3457,52 @@ export function Ribbon({
                 ))}
               </div>
             </Group>
-            {variants.length > 0 && (
-              <>
-                <div className="ribbon-sep" />
-                <Group label={t('ribbonGroupVariants')} groupId="designVariants">
-                  <div className="variant-gallery">
-                    {variants.map((v, i) => (
-                      <button
-                        key={schemeKey(v)}
-                        className={`variant-card ${themeScheme && sameColors(v, themeScheme) ? 'active' : ''}`}
-                        aria-label={t('ribbonVariantTip', { n: i + 1 })}
-                        data-tip={t('ribbonVariantTip', { n: i + 1 })}
-                        onClick={() => onApplyVariant(v)}
-                      >
-                        <VariantSwatch scheme={v} />
-                      </button>
-                    ))}
-                  </div>
-                </Group>
-              </>
-            )}
+            <div className="ribbon-sep" />
+            <Group label={t('ribbonGroupVariants')} groupId="designVariants">
+              {variants.length > 0 && (
+                <div className="variant-gallery">
+                  {variants.map((v, i) => (
+                    <button
+                      key={schemeKey(v)}
+                      className={`variant-card ${themeScheme && sameColors(v, themeScheme) ? 'active' : ''}`}
+                      aria-label={t('ribbonVariantTip', { n: i + 1 })}
+                      data-tip={t('ribbonVariantTip', { n: i + 1 })}
+                      onClick={() => onApplyVariant(v)}
+                    >
+                      <VariantSwatch scheme={v} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {onOpenThemeColors && (
+                <button
+                  className="rb-big"
+                  data-testid="ribbon-theme-colors-btn"
+                  disabled={!hasDoc}
+                  onClick={onOpenThemeColors}
+                  data-tip={t('ribbonThemeColorsTitle')}
+                >
+                  <span className="rb-big-icon">
+                    <IconPalette size={BIG} />
+                  </span>
+                  <span>{t('ribbonThemeColorsTitle')}</span>
+                </button>
+              )}
+              {onOpenThemeFonts && (
+                <button
+                  className="rb-big"
+                  data-testid="ribbon-theme-fonts-btn"
+                  disabled={!hasDoc}
+                  onClick={onOpenThemeFonts}
+                  data-tip="Theme Fonts…"
+                >
+                  <span className="rb-big-icon">
+                    <IconTextFill size={BIG} />
+                  </span>
+                  <span>Theme Fonts…</span>
+                </button>
+              )}
+            </Group>
             <div className="ribbon-sep" />
             <Group label={t('ribbonGroupCustomize')} groupId="designCustomize">
               <div className="rb-drop-wrap">

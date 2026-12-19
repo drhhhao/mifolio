@@ -57,7 +57,8 @@ import {
 } from '../../../slides/src/main/slides-main'
 import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
-import { isSettledRect, tabStripHeight } from '../shared/tab-drag-geometry'
+import { isSettledRect } from '../shared/tab-drag-geometry'
+import { computeScaledContentBounds } from './ui-scale'
 import { mostRecentlyActive } from './whiteboard-insert'
 import { fileTitle } from './app-routing'
 import {
@@ -139,6 +140,7 @@ export class TabManager {
   private readonly spareTimers = new Map<SpareKind, ReturnType<typeof setTimeout>>()
   private leftInsetPx: () => number = () => 0
   private topBannerPx: () => number = () => 0
+  private sidebarSide: () => 'left' | 'right' = () => 'left'
   private inputFocusLocked = false
 
   constructor(
@@ -297,9 +299,19 @@ export class TabManager {
     return this.untitledTitleFor?.(kind) ?? fallback
   }
 
-  setLayoutInsets(leftInsetPx: () => number, topBannerPx: () => number): void {
+  setLayoutInsets(
+    leftInsetPx: () => number,
+    topBannerPx: () => number,
+    sidebarSide: () => 'left' | 'right' = () => 'left',
+  ): void {
     this.leftInsetPx = leftInsetPx
     this.topBannerPx = topBannerPx
+    this.sidebarSide = sidebarSide
+    this.layout()
+  }
+
+  setSidebarSide(side: 'left' | 'right' | (() => 'left' | 'right')): void {
+    this.sidebarSide = typeof side === 'function' ? side : () => side
     this.layout()
   }
 
@@ -316,19 +328,17 @@ export class TabManager {
     if (active?.view && this.bleedWcIds.has(active.view.webContents.id)) {
       return { x: 0, y: 0, width, height }
     }
-    // The strip is `zoom`ed by the interface scale, so its rendered height
-    // grows with it — positioning the view at the unscaled constant would paint
-    // the document underneath a taller tab strip.
-    const strip = tabStripHeight(this.uiScale())
-    const left = Math.max(0, Math.min(this.leftInsetPx(), Math.max(0, width - 240)))
-    const banner = Math.max(0, this.topBannerPx())
-    const top = strip + banner
-    return {
-      x: left,
-      y: top,
-      width: Math.max(0, width - left),
-      height: Math.max(0, height - top),
-    }
+    // The strip is `zoom`ed by the interface scale (up to 200% on 4K/HiDPI),
+    // and in RTL locales (`ar` / `he`) the workspace sidebar docks on the
+    // physical right edge so the document view starts at x = 0.
+    return computeScaledContentBounds({
+      windowWidth: width,
+      windowHeight: height,
+      uiScale: this.uiScale(),
+      sidebarInsetPx: this.leftInsetPx(),
+      topBannerPx: this.topBannerPx(),
+      sidebarSide: this.sidebarSide(),
+    })
   }
 
   /** Grow/restore a tab view over the tab strip on request (slides show fullscreen) */

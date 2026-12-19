@@ -54,6 +54,7 @@ function makeHost(over: Partial<CommandHost> = {}): CommandHost {
     toggleDark: vi.fn(),
     toggleMarks: vi.fn(),
     toggleStylesPane: vi.fn(),
+    toggleAccessibilityPane: vi.fn(),
     stepFontSize: vi.fn(),
     clearFormatting: vi.fn(),
     listNumId: vi.fn(() => '7'),
@@ -272,6 +273,7 @@ const ROUTES: [ActionCommandId, string | undefined, keyof CommandHost, unknown[]
   ['export-images', undefined, 'exportImages', []],
   ['print', undefined, 'printDoc', []],
   ['word-count', undefined, 'wordCount', []],
+  ['tools-accessibility', undefined, 'toggleAccessibilityPane', []],
   ['ai-proofread', undefined, 'aiProofread', []],
   ['table-gridlines', undefined, 'toggleTableGridlines', []],
 ]

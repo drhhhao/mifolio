@@ -13,14 +13,22 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use ironcalc::base::Model;
+use ironcalc::base::expressions::parser::Node;
+use ironcalc::base::expressions::token::OpSum;
 use ironcalc::base::types::{Cell, CellType, FormulaValue, SpillValue};
 use serde::{Deserialize, Serialize};
 
 use crate::rels_normalize::load_model;
 use crate::{CellRange, SidecarError};
+
+/// Exact serial-day difference between Excel's 1900 date system (used by
+/// IronCalc) and Excel's 1904 date system (`<workbookPr date1904="1"/>`):
+/// 1904-01-01 is serial 1462 in 1900 mode and serial 0 in 1904 mode.
+const DATE_1904_SERIAL_OFFSET: f64 = 1462.0;
 
 pub const MAX_RECALC_EDITS: usize = 10_000;
 pub const MAX_RECALC_READ_CELLS: usize = 20_000;
@@ -73,11 +81,10 @@ pub struct RecalcCell {
 
 /// Why a requested stale-cache audit came back without an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[allow(dead_code)]
 pub enum AuditSkipReason {
-    /// The workbook uses the 1904 date system (`<workbookPr date1904="1"/>`).
-    /// IronCalc 0.9.1 has no date1904 handling — nothing in the engine reads
-    /// the flag — so every date result it computes is 1462 days away from the
-    /// value Excel cached. Comparing the two would overwrite correct caches.
+    /// Legacy variant retained for schema compatibility; date1904 workbooks are
+    /// now evaluated directly with the 1462-day serial offset instead of skipped.
     #[serde(rename = "date1904")]
     Date1904,
 }
@@ -118,6 +125,12 @@ struct ResidentModel {
     model: Model<'static>,
     mtime: SystemTime,
     size: u64,
+    date_1904: bool,
+    /// Formula AST nodes already rewritten for the 1904 date offset, keyed by
+    /// `(sheet_index, shared_formula_index)`. Comparing by `Arc::ptr_eq` lets
+    /// incremental edits rewrite only newly added/replaced formulas without
+    /// ever double-shifting an existing formula.
+    date_1904_patched: HashMap<(usize, usize), Arc<Node>>,
     /// Edits already in the model, keyed by cell; a request whose edit set no
     /// longer covers these keys forces a rebuild (only the file knows the
     /// original content of a reverted cell).
@@ -242,17 +255,10 @@ pub fn recalc_cells_reporting(
             audit_skipped: None,
         });
     }
-    // IronCalc 0.9.1 ignores workbookPr@date1904, so on a 1904-system workbook
-    // every date it computes is 1462 days from the file's cache. The audit
-    // would compare those caches against a wrong answer and overwrite values
-    // Excel wrote correctly; skip it and tell the caller the caches were not
-    // checked. Reads still run: the caller asked for values, not for the audit.
-    let audit_skipped = if report_stale && workbook_uses_1904_dates(path)? {
-        Some(AuditSkipReason::Date1904)
-    } else {
-        None
-    };
-    let report_stale = report_stale && audit_skipped.is_none();
+    // Detect 1904 date system so IronCalc's 1900-based date functions are
+    // shifted by the exact 1462-day offset instead of skipping the audit.
+    let date_1904 = workbook_uses_1904_dates(path)?;
+    let audit_skipped = None;
 
     let metadata = std::fs::metadata(path).map_err(|error| SidecarError::Io(error.to_string()))?;
     let mtime = metadata
@@ -267,6 +273,7 @@ pub fn recalc_cells_reporting(
     let resident = cache.entries.remove(&key).filter(|entry| {
         entry.mtime == mtime
             && entry.size == size
+            && entry.date_1904 == date_1904
             && entry.applied.keys().all(|key| {
                 edits
                     .iter()
@@ -281,7 +288,16 @@ pub fn recalc_cells_reporting(
     // IronCalc's importer is strict and can panic on non-Excel producers
     // (missing cellStyles, whitespace nodes); contain that to this request.
     let (entry, cells, stale_audit) = catch_unwind(AssertUnwindSafe(|| {
-        run(resident, path, mtime, size, edits, reads, report_stale)
+        run(
+            resident,
+            path,
+            mtime,
+            size,
+            date_1904,
+            edits,
+            reads,
+            report_stale,
+        )
     }))
     .map_err(|_| {
         SidecarError::Workbook("The formula engine could not process this workbook.".into())
@@ -326,6 +342,7 @@ fn run(
     path: &Path,
     mtime: SystemTime,
     size: u64,
+    date_1904: bool,
     edits: &[RecalcEdit],
     reads: &[RecalcRead],
     report_stale: bool,
@@ -336,10 +353,16 @@ fn run(
             let mut model = load_model(path)?;
             requote_bare_sheet_names(&mut model);
             pin_unparsable_formulas(&mut model);
+            let mut date_1904_patched = HashMap::new();
+            if date_1904 {
+                apply_date1904_formula_offset(&mut model, &mut date_1904_patched);
+            }
             ResidentModel {
                 model,
                 mtime,
                 size,
+                date_1904,
+                date_1904_patched,
                 applied: HashMap::new(),
                 last_used: 0,
             }
@@ -371,6 +394,9 @@ fn run(
         entry.applied.insert(key, edit.input.clone());
         dirty = true;
     }
+    if dirty && entry.date_1904 {
+        apply_date1904_formula_offset(&mut entry.model, &mut entry.date_1904_patched);
+    }
     if dirty || entry.last_used == 0 {
         entry.model.evaluate();
     }
@@ -382,10 +408,13 @@ fn run(
             for column in read.range.start_column..=read.range.end_column {
                 let row_1 = row as i32 + 1;
                 let column_1 = column as i32 + 1;
-                let formatted = entry
-                    .model
-                    .get_formatted_cell_value(sheet, row_1, column_1)
-                    .unwrap_or_default();
+                let formatted = formatted_cell_value(
+                    &entry.model,
+                    sheet,
+                    row_1,
+                    column_1,
+                    entry.date_1904,
+                );
                 let formula = entry
                     .model
                     .get_cell_formula(sheet, row_1, column_1)
@@ -424,8 +453,400 @@ fn run(
             }
         }
     }
-    let stale = cached_values.map(|cached| stale_cached_values(&entry.model, cached));
+    let stale = cached_values.map(|cached| stale_cached_values(&entry.model, cached, entry.date_1904));
     Ok((entry, cells, stale))
+}
+
+/// Format a cell value for display, compensating for IronCalc's 1900-only date
+/// formatter when the workbook uses the 1904 date system (`date1904="1"`).
+fn formatted_cell_value(
+    model: &Model,
+    sheet: u32,
+    row_1: i32,
+    column_1: i32,
+    date_1904: bool,
+) -> String {
+    if date_1904
+        && let Some(number) = raw_number(model, sheet, row_1, column_1)
+        && let Ok(style) = model.get_style_for_cell(sheet, row_1, column_1)
+        && is_date_format_code(&style.num_fmt)
+    {
+        let locale = ironcalc::base::locale::get_locale(&model.workbook.settings.locale)
+            .unwrap_or_else(|_| ironcalc::base::locale::get_default_locale());
+        return ironcalc::base::formatter::format::format_number(
+            number + DATE_1904_SERIAL_OFFSET,
+            &style.num_fmt,
+            locale,
+        )
+        .text;
+    }
+    model
+        .get_formatted_cell_value(sheet, row_1, column_1)
+        .unwrap_or_default()
+}
+
+/// True when a number format code formats a serial number as a calendar date
+/// (ignoring quoted literals, bracketed color/locale conditions, and escaped
+/// characters). Pure elapsed-time formats such as `[h]:mm:ss` do not shift.
+fn is_date_format_code(code: &str) -> bool {
+    let trimmed = code.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("general") {
+        return false;
+    }
+    let mut bare = String::with_capacity(trimmed.len());
+    let mut chars = trimmed.chars().peekable();
+    let mut in_quotes = false;
+    let mut in_brackets = false;
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                in_quotes = false;
+            }
+            continue;
+        }
+        if in_brackets {
+            if ch == ']' {
+                in_brackets = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_quotes = true,
+            '[' => in_brackets = true,
+            '\\' => {
+                let _ = chars.next();
+            }
+            _ => bare.push(ch),
+        }
+    }
+    let lower = bare.to_ascii_lowercase();
+    let has_date_token = lower.contains('y') || lower.contains('d');
+    if has_date_token {
+        return true;
+    }
+    // Standalone month token `m` without hour/second context is a date format;
+    // `h:mm` or `mm:ss` is a pure time-of-day fraction (independent of 1900/1904).
+    lower.contains('m') && !lower.contains('h') && !lower.contains('s')
+}
+
+/// Rewrites parsed formula ASTs in `model` so IronCalc (which always evaluates
+/// dates on the 1900 system) computes exact Excel 1904-system serials:
+/// - Date-producing functions (`DATE`, `TODAY`, `NOW`, `DATEVALUE`) subtract 1462.
+/// - Date-consuming functions (`YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `WEEKNUM`,
+///   `ISOWEEKNUM`, `DATEDIF`, `DAYS`, `DAYS360`, `YEARFRAC`, `NETWORKDAYS`,
+///   `NETWORKDAYS.INTL`) add 1462 to their input serial arguments.
+/// - Date-transforming functions (`EDATE`, `EOMONTH`, `WORKDAY`, `WORKDAY.INTL`)
+///   add 1462 to their input serial argument and subtract 1462 from their result.
+fn apply_date1904_formula_offset(
+    model: &mut Model,
+    patched: &mut HashMap<(usize, usize), Arc<Node>>,
+) {
+    for (sheet_idx, formulas) in model.parsed_formulas.iter_mut().enumerate() {
+        for (formula_idx, (node_arc, _static_result)) in formulas.iter_mut().enumerate() {
+            if patched
+                .get(&(sheet_idx, formula_idx))
+                .is_some_and(|prev| Arc::ptr_eq(prev, node_arc))
+            {
+                continue;
+            }
+            let (rewritten, changed) = rewrite_node_for_date1904(node_arc.as_ref());
+            if changed {
+                *node_arc = Arc::new(rewritten);
+            }
+            patched.insert((sheet_idx, formula_idx), Arc::clone(node_arc));
+        }
+    }
+}
+
+fn add_1904_offset(node: Node) -> Node {
+    Node::OpSumKind {
+        kind: OpSum::Add,
+        left: Box::new(node),
+        right: Box::new(Node::NumberKind(DATE_1904_SERIAL_OFFSET)),
+    }
+}
+
+fn sub_1904_offset(node: Node) -> Node {
+    Node::OpSumKind {
+        kind: OpSum::Minus,
+        left: Box::new(node),
+        right: Box::new(Node::NumberKind(DATE_1904_SERIAL_OFFSET)),
+    }
+}
+
+fn shift_arg_in_place(args: &mut [Node], index: usize) -> bool {
+    if let Some(slot) = args.get_mut(index) {
+        if !matches!(slot, Node::EmptyArgKind) {
+            let taken = std::mem::replace(slot, Node::EmptyArgKind);
+            *slot = add_1904_offset(taken);
+            return true;
+        }
+    }
+    false
+}
+
+/// Shifts a scalar optional holiday argument; range arguments are left alone
+/// because adding a scalar to a range requires array broadcasting.
+fn shift_scalar_holiday_arg(args: &mut [Node], index: usize) -> bool {
+    if let Some(slot) = args.get_mut(index) {
+        if !matches!(
+            slot,
+            Node::EmptyArgKind | Node::RangeKind { .. } | Node::WrongRangeKind { .. }
+        ) {
+            let taken = std::mem::replace(slot, Node::EmptyArgKind);
+            *slot = add_1904_offset(taken);
+            return true;
+        }
+    }
+    false
+}
+
+fn rewrite_node_for_date1904(node: &Node) -> (Node, bool) {
+    match node {
+        Node::OpRangeKind { left, right } => {
+            let (l, cl) = rewrite_node_for_date1904(left);
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::OpRangeKind {
+                    left: Box::new(l),
+                    right: Box::new(r),
+                },
+                cl || cr,
+            )
+        }
+        Node::OpConcatenateKind { left, right } => {
+            let (l, cl) = rewrite_node_for_date1904(left);
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::OpConcatenateKind {
+                    left: Box::new(l),
+                    right: Box::new(r),
+                },
+                cl || cr,
+            )
+        }
+        Node::OpSumKind { kind, left, right } => {
+            let (l, cl) = rewrite_node_for_date1904(left);
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::OpSumKind {
+                    kind: kind.clone(),
+                    left: Box::new(l),
+                    right: Box::new(r),
+                },
+                cl || cr,
+            )
+        }
+        Node::OpProductKind { kind, left, right } => {
+            let (l, cl) = rewrite_node_for_date1904(left);
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::OpProductKind {
+                    kind: kind.clone(),
+                    left: Box::new(l),
+                    right: Box::new(r),
+                },
+                cl || cr,
+            )
+        }
+        Node::OpPowerKind { left, right } => {
+            let (l, cl) = rewrite_node_for_date1904(left);
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::OpPowerKind {
+                    left: Box::new(l),
+                    right: Box::new(r),
+                },
+                cl || cr,
+            )
+        }
+        Node::CompareKind { kind, left, right } => {
+            let (l, cl) = rewrite_node_for_date1904(left);
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::CompareKind {
+                    kind: kind.clone(),
+                    left: Box::new(l),
+                    right: Box::new(r),
+                },
+                cl || cr,
+            )
+        }
+        Node::UnaryKind { kind, right } => {
+            let (r, cr) = rewrite_node_for_date1904(right);
+            (
+                Node::UnaryKind {
+                    kind: kind.clone(),
+                    right: Box::new(r),
+                },
+                cr,
+            )
+        }
+        Node::LambdaDefKind { parameters, body } => {
+            let (b, cb) = rewrite_node_for_date1904(body);
+            (
+                Node::LambdaDefKind {
+                    parameters: parameters.clone(),
+                    body: Box::new(b),
+                },
+                cb,
+            )
+        }
+        Node::LambdaCallKind { lambda, args } => {
+            let (l, mut changed) = rewrite_node_for_date1904(lambda);
+            let mut next_args = Vec::with_capacity(args.len());
+            for arg in args {
+                let (a, ca) = rewrite_node_for_date1904(arg);
+                changed |= ca;
+                next_args.push(a);
+            }
+            (
+                Node::LambdaCallKind {
+                    lambda: Box::new(l),
+                    args: next_args,
+                },
+                changed,
+            )
+        }
+        Node::NamedFunctionKind { id, name, args } => {
+            let mut changed = false;
+            let mut next_args = Vec::with_capacity(args.len());
+            for arg in args {
+                let (a, ca) = rewrite_node_for_date1904(arg);
+                changed |= ca;
+                next_args.push(a);
+            }
+            (
+                Node::NamedFunctionKind {
+                    id: *id,
+                    name: name.clone(),
+                    args: next_args,
+                },
+                changed,
+            )
+        }
+        Node::ImplicitIntersection { automatic, child } => {
+            let (c, cc) = rewrite_node_for_date1904(child);
+            (
+                Node::ImplicitIntersection {
+                    automatic: *automatic,
+                    child: Box::new(c),
+                },
+                cc,
+            )
+        }
+        Node::SpillRangeOperator { child } => {
+            let (c, cc) = rewrite_node_for_date1904(child);
+            (
+                Node::SpillRangeOperator {
+                    child: Box::new(c),
+                },
+                cc,
+            )
+        }
+        Node::FunctionKind { kind, args } => {
+            let mut changed = false;
+            let mut next_args = Vec::with_capacity(args.len());
+            for arg in args {
+                let (a, ca) = rewrite_node_for_date1904(arg);
+                changed |= ca;
+                next_args.push(a);
+            }
+            let kind_name = format!("{kind:?}");
+            match kind_name.as_str() {
+                // Date-producing functions: IronCalc returns a 1900 serial.
+                "Date" | "Today" | "Now" | "Datevalue" => {
+                    let call = Node::FunctionKind {
+                        kind: kind.clone(),
+                        args: next_args,
+                    };
+                    (sub_1904_offset(call), true)
+                }
+                // Single-date-input functions returning non-serial calendar fields.
+                "Year" | "Month" | "Day" | "Weekday" | "Weeknum" | "Isoweeknum" => {
+                    changed |= shift_arg_in_place(&mut next_args, 0);
+                    (
+                        Node::FunctionKind {
+                            kind: kind.clone(),
+                            args: next_args,
+                        },
+                        changed,
+                    )
+                }
+                // Two-date-input functions returning day/year counts.
+                "Datedif" | "Days" | "Days360" | "Yearfrac" => {
+                    changed |= shift_arg_in_place(&mut next_args, 0);
+                    changed |= shift_arg_in_place(&mut next_args, 1);
+                    (
+                        Node::FunctionKind {
+                            kind: kind.clone(),
+                            args: next_args,
+                        },
+                        changed,
+                    )
+                }
+                "Networkdays" => {
+                    changed |= shift_arg_in_place(&mut next_args, 0);
+                    changed |= shift_arg_in_place(&mut next_args, 1);
+                    changed |= shift_scalar_holiday_arg(&mut next_args, 2);
+                    (
+                        Node::FunctionKind {
+                            kind: kind.clone(),
+                            args: next_args,
+                        },
+                        changed,
+                    )
+                }
+                "NetworkdaysIntl" => {
+                    changed |= shift_arg_in_place(&mut next_args, 0);
+                    changed |= shift_arg_in_place(&mut next_args, 1);
+                    changed |= shift_scalar_holiday_arg(&mut next_args, 3);
+                    (
+                        Node::FunctionKind {
+                            kind: kind.clone(),
+                            args: next_args,
+                        },
+                        changed,
+                    )
+                }
+                // Date-transforming functions: consume a date serial and return one.
+                "Edate" | "Eomonth" => {
+                    shift_arg_in_place(&mut next_args, 0);
+                    let call = Node::FunctionKind {
+                        kind: kind.clone(),
+                        args: next_args,
+                    };
+                    (sub_1904_offset(call), true)
+                }
+                "Workday" => {
+                    shift_arg_in_place(&mut next_args, 0);
+                    shift_scalar_holiday_arg(&mut next_args, 2);
+                    let call = Node::FunctionKind {
+                        kind: kind.clone(),
+                        args: next_args,
+                    };
+                    (sub_1904_offset(call), true)
+                }
+                "WorkdayIntl" => {
+                    shift_arg_in_place(&mut next_args, 0);
+                    shift_scalar_holiday_arg(&mut next_args, 3);
+                    let call = Node::FunctionKind {
+                        kind: kind.clone(),
+                        args: next_args,
+                    };
+                    (sub_1904_offset(call), true)
+                }
+                _ => (
+                    Node::FunctionKind {
+                        kind: kind.clone(),
+                        args: next_args,
+                    },
+                    changed,
+                ),
+            }
+        }
+        _ => (node.clone(), false),
+    }
 }
 
 /// IronCalc writes a sheet name that needs quoting without its quotes when it
@@ -839,16 +1260,21 @@ fn worksheet_cell<'a>(
 
 /// One reported stale cell in wire coordinates (0-based row/column, like
 /// `reads`), with the engine's current display value.
-fn stale_cell(model: &Model, sheet: usize, row: i32, column: i32, is_formula: bool) -> RecalcCell {
+fn stale_cell(
+    model: &Model,
+    sheet: usize,
+    row: i32,
+    column: i32,
+    is_formula: bool,
+    date_1904: bool,
+) -> RecalcCell {
     let sheet_index = sheet as u32;
     RecalcCell {
         sheet: model.workbook.worksheets[sheet].name.clone(),
         // IronCalc coordinates are 1-based; the wire is 0-based like `reads`.
         row: (row - 1) as u32,
         column: (column - 1) as u32,
-        formatted: model
-            .get_formatted_cell_value(sheet_index, row, column)
-            .unwrap_or_default(),
+        formatted: formatted_cell_value(model, sheet_index, row, column, date_1904),
         number: raw_number(model, sheet_index, row, column),
         boolean: raw_boolean(model, sheet_index, row, column),
         is_error: matches!(
@@ -862,7 +1288,7 @@ fn stale_cell(model: &Model, sheet: usize, row: i32, column: i32, is_formula: bo
 /// The cells whose evaluated value disagrees with the cached `<v>` the file
 /// carried. Cells pinned to their cache (external-workbook references) are
 /// value cells by the time this runs, so they are left alone.
-fn stale_cached_values(model: &Model, cached: CachedValues) -> StaleAudit {
+fn stale_cached_values(model: &Model, cached: CachedValues, date_1904: bool) -> StaleAudit {
     let mut cells = Vec::new();
     let mut unrefreshed = Vec::new();
     for entry in cached.formulas {
@@ -894,6 +1320,7 @@ fn stale_cached_values(model: &Model, cached: CachedValues) -> StaleAudit {
                 entry.row,
                 entry.column,
                 true,
+                date_1904,
             ));
             continue;
         }
@@ -907,6 +1334,7 @@ fn stale_cached_values(model: &Model, cached: CachedValues) -> StaleAudit {
             entry.row,
             entry.column,
             true,
+            date_1904,
         ));
     }
     let mut spill_cells = Vec::new();
@@ -930,6 +1358,7 @@ fn stale_cached_values(model: &Model, cached: CachedValues) -> StaleAudit {
                 entry.row,
                 entry.column,
                 false,
+                date_1904,
             ));
             continue;
         }
@@ -941,6 +1370,7 @@ fn stale_cached_values(model: &Model, cached: CachedValues) -> StaleAudit {
             entry.row,
             entry.column,
             false,
+            date_1904,
         ));
     }
     StaleAudit {
@@ -1140,6 +1570,8 @@ mod tests {
                     model: Model::new_empty("fixture", "en", "UTC", "en").unwrap(),
                     mtime: SystemTime::now(),
                     size,
+                    date_1904: false,
+                    date_1904_patched: HashMap::new(),
                     applied: HashMap::new(),
                     last_used: cache.tick,
                 },
@@ -2214,14 +2646,12 @@ mod tests {
         assert!(workbook_uses_1904_dates(&dated).unwrap());
     }
 
-    /// IronCalc 0.9.1 evaluates dates on the 1900 system whatever the file
-    /// says, so on a `date1904="1"` workbook its answer for a date formula is
-    /// 1462 days away from Excel's cached value. The audit must not treat
-    /// that difference as staleness and overwrite the file's caches; it skips
-    /// and says why. The same sheet bytes without the flag are audited
-    /// normally, which proves the gate is what changed.
+    /// A `date1904="1"` workbook evaluates date formulas with the exact
+    /// 1462-day serial offset so Excel-accurate 1904 caches audit cleanly
+    /// without skipping (`audit_skipped: None`), while stale 1904 caches are
+    /// detected and refreshed with 1904 serials.
     #[test]
-    fn skips_the_audit_on_a_date_1904_workbook() {
+    fn audits_date_1904_workbook_with_1462_day_offset() {
         let dir = tempfile::tempdir().unwrap();
         let rows = r#"<row r="1"><c r="A1"><f>DATE(2024,1,1)</f><v>43830</v></c><c r="B1"><f>A1+1</f><v>43831</v></c></row>"#;
         let sheet = worksheet("A1:B1", rows);
@@ -2230,20 +2660,154 @@ mod tests {
         write_sheet_package(&dated, true, &sheet);
         let mut cache = RecalcCache::new();
         let result = recalc_cells_reporting(&mut cache, &dated, &[], &[], true).unwrap();
-        assert_eq!(result.audit_skipped, Some(AuditSkipReason::Date1904));
-        assert!(result.stale.is_none());
-        assert!(result.stale_spill_cells.is_none());
-        assert!(result.stale_unrefreshed.is_none());
-        assert!(result.cells.is_empty());
+        assert!(result.audit_skipped.is_none());
+        assert_eq!(result.stale.unwrap().len(), 0);
+        assert_eq!(result.stale_spill_cells.unwrap().len(), 0);
+        assert_eq!(result.stale_unrefreshed.unwrap().len(), 0);
 
+        // Same caches without date1904 are stale against the 1900 system (45292 / 45293).
         let plain = dir.path().join("plain.xlsx");
         write_sheet_package(&plain, false, &sheet);
         let mut cache = RecalcCache::new();
         let result = recalc_cells_reporting(&mut cache, &plain, &[], &[], true).unwrap();
         assert!(result.audit_skipped.is_none());
-        // both caches were written for the 1900 system, so both look stale
         let stale = result.stale.unwrap();
         assert_eq!(stale.len(), 2);
+
+        // A genuinely stale 1904 cache is detected and refreshed with the exact 1904 serial.
+        let stale_rows = r#"<row r="1"><c r="A1"><f>DATE(2024,1,1)</f><v>43800</v></c><c r="B1"><f>A1+1</f><v>43801</v></c></row>"#;
+        let dated_stale = dir.path().join("dated-stale.xlsx");
+        write_sheet_package(&dated_stale, true, &worksheet("A1:B1", stale_rows));
+        let mut cache = RecalcCache::new();
+        let result = recalc_cells_reporting(&mut cache, &dated_stale, &[], &[], true).unwrap();
+        assert!(result.audit_skipped.is_none());
+        let stale = result.stale.unwrap();
+        assert_eq!(stale.len(), 2);
+        assert_eq!(stale[0].number, Some(43830.0));
+        assert_eq!(stale[1].number, Some(43831.0));
+    }
+
+    #[test]
+    fn evaluates_date_1904_functions_and_incremental_edits_accurately() {
+        let dir = tempfile::tempdir().unwrap();
+        let rows = concat!(
+            r#"<row r="1"><c r="A1"><f>DATE(2024,1,1)</f><v>43830</v></c></row>"#,
+            r#"<row r="2"><c r="A2"><f>YEAR(A1)</f><v>2024</v></c></row>"#,
+            r#"<row r="3"><c r="A3"><f>MONTH(A1)</f><v>1</v></c></row>"#,
+            r#"<row r="4"><c r="A4"><f>DAY(A1)</f><v>1</v></c></row>"#,
+            r#"<row r="5"><c r="A5"><f>WEEKDAY(A1)</f><v>2</v></c></row>"#,
+            r#"<row r="6"><c r="A6"><f>EDATE(A1,1)</f><v>43861</v></c></row>"#,
+            r#"<row r="7"><c r="A7"><f>EOMONTH(A1,1)</f><v>43889</v></c></row>"#,
+            r#"<row r="8"><c r="A8"><f>DATEDIF(DATE(2024,1,1),DATE(2024,3,1),"D")</f><v>60</v></c></row>"#,
+            r#"<row r="9"><c r="A9"><f>NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,5))</f><v>5</v></c></row>"#,
+            r#"<row r="10"><c r="A10"><f>WORKDAY(DATE(2024,1,5),1)</f><v>43837</v></c></row>"#,
+            r#"<row r="11"><c r="A11"><f>DATEVALUE("2024-01-01")</f><v>43830</v></c></row>"#,
+        );
+        let path = dir.path().join("date1904-funcs.xlsx");
+        write_sheet_package(&path, true, &worksheet("A1:A11", rows));
+
+        let read_all = RecalcRead {
+            sheet: "Sheet1".into(),
+            range: CellRange {
+                start_row: 0,
+                end_row: 10,
+                start_column: 0,
+                end_column: 0,
+            },
+        };
+        let mut cache = RecalcCache::new();
+        let result = recalc_cells_reporting(&mut cache, &path, &[], &[read_all], true).unwrap();
+        assert!(result.audit_skipped.is_none());
+        assert_eq!(result.stale.unwrap().len(), 0);
+        let val = |row: u32| {
+            result
+                .cells
+                .iter()
+                .find(|cell| cell.row == row)
+                .unwrap()
+                .number
+        };
+        assert_eq!(val(0), Some(43830.0)); // DATE(2024,1,1)
+        assert_eq!(val(1), Some(2024.0));  // YEAR
+        assert_eq!(val(2), Some(1.0));     // MONTH
+        assert_eq!(val(3), Some(1.0));     // DAY
+        assert_eq!(val(4), Some(2.0));     // WEEKDAY (Monday = 2)
+        assert_eq!(val(5), Some(43861.0)); // EDATE(+1m -> 2024-02-01)
+        assert_eq!(val(6), Some(43889.0)); // EOMONTH(+1m -> 2024-02-29)
+        assert_eq!(val(7), Some(60.0));    // DATEDIF across leap day
+        assert_eq!(val(8), Some(5.0));     // NETWORKDAYS Mon..Fri
+        assert_eq!(val(9), Some(43837.0)); // WORKDAY Fri + 1 -> Mon 2024-01-08
+        assert_eq!(val(10), Some(43830.0)); // DATEVALUE
+
+        // Resident incremental edit on the same 1904 workbook must shift the
+        // new formula once and must not double-shift existing formulas.
+        let edited = recalc_cells(
+            &mut cache,
+            &path,
+            &[edit("A1", "=DATE(2025,6,15)")],
+            &[RecalcRead {
+                sheet: "Sheet1".into(),
+                range: CellRange {
+                    start_row: 0,
+                    end_row: 3,
+                    start_column: 0,
+                    end_column: 0,
+                },
+            }],
+        )
+        .unwrap();
+        assert!(edited.cached);
+        let edited_val = |row: u32| {
+            edited
+                .cells
+                .iter()
+                .find(|cell| cell.row == row)
+                .unwrap()
+                .number
+        };
+        assert_eq!(edited_val(0), Some(44361.0)); // 2025-06-15 in 1904 system (45823 - 1462)
+        assert_eq!(edited_val(1), Some(2025.0));
+        assert_eq!(edited_val(2), Some(6.0));
+        assert_eq!(edited_val(3), Some(15.0));
+    }
+
+    #[test]
+    fn shifts_today_and_now_by_1462_days_in_date_1904_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let rows = r#"<row r="1"><c r="A1"><f>TODAY()</f><v>0</v></c><c r="B1"><f>NOW()</f><v>0</v></c></row>"#;
+        let sheet = worksheet("A1:B1", rows);
+        let p1900 = dir.path().join("today-1900.xlsx");
+        let p1904 = dir.path().join("today-1904.xlsx");
+        write_sheet_package(&p1900, false, &sheet);
+        write_sheet_package(&p1904, true, &sheet);
+
+        let read = RecalcRead {
+            sheet: "Sheet1".into(),
+            range: CellRange {
+                start_row: 0,
+                end_row: 0,
+                start_column: 0,
+                end_column: 1,
+            },
+        };
+        let mut cache = RecalcCache::new();
+        let r1900 = recalc_cells(&mut cache, &p1900, &[], &[read]).unwrap();
+        let read2 = RecalcRead {
+            sheet: "Sheet1".into(),
+            range: CellRange {
+                start_row: 0,
+                end_row: 0,
+                start_column: 0,
+                end_column: 1,
+            },
+        };
+        let r1904 = recalc_cells(&mut cache, &p1904, &[], &[read2]).unwrap();
+        let t1900 = r1900.cells[0].number.unwrap();
+        let t1904 = r1904.cells[0].number.unwrap();
+        assert_eq!(t1900 - t1904, DATE_1904_SERIAL_OFFSET);
+        let n1900 = r1900.cells[1].number.unwrap();
+        let n1904 = r1904.cells[1].number.unwrap();
+        assert!((n1900 - n1904 - DATE_1904_SERIAL_OFFSET).abs() < 1e-3);
     }
 
     /// A formula-free 1904 workbook cannot carry a stale cache: the audit

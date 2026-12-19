@@ -1,0 +1,89 @@
+/* Component-local styles for EvaluateFormulaDialog.
+ * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+
+.evaluate-formula-dialog {
+  width: 460px;
+  max-width: calc(100vw - 32px);
+}
+
+.evaluate-formula-ref-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.evaluate-formula-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.evaluate-formula-breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-family: var(--font-mono, monospace);
+  color: var(--text);
+}
+
+.evaluate-formula-crumb {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-subtle, var(--bg-subtle));
+  border: 1px solid var(--border);
+}
+
+.evaluate-formula-crumb.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.evaluate-formula-box {
+  min-height: 92px;
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface, var(--bg));
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.evaluate-formula-underline {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.evaluate-formula-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.evaluate-formula-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.evaluate-formula-actions-left,
+.evaluate-formula-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

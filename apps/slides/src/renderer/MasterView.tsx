@@ -37,6 +37,22 @@ import { newGuidePosition } from './use-grid-guides'
 import { t, type StringKey } from './i18n/locale'
 import { setImageSource } from './image-loader'
 import { HANDOUT_PICKS, handoutSlideBoxes, type HandoutPick } from '../shared/handout-page'
+import type {
+  LayoutPlaceholderKind,
+  MasterTextStylePatch,
+  MasterTextStyleRole,
+} from '@genoffice/pptx-engine'
+
+export const MASTER_PLACEHOLDER_CHOICES: ReadonlyArray<{
+  kind: LayoutPlaceholderKind
+  label: string
+}> = [
+  { kind: 'body', label: 'Content' },
+  { kind: 'title', label: 'Title' },
+  { kind: 'pic', label: 'Picture' },
+  { kind: 'tbl', label: 'Table' },
+  { kind: 'chart', label: 'Chart' },
+]
 
 interface Props {
   view: MasterViewKind
@@ -54,6 +70,21 @@ interface Props {
   /** while the slide master is open, the guide commands act on the part shown here */
   guideActions: React.RefObject<MasterGuideActions | null>
   runCommand: (id: CommandId, payload?: string) => void
+  /** Optional structural management callbacks wired by Wave 3B IPC */
+  onInsertLayout?: (masterPartPath: string, name?: string) => Promise<MasterPartItem[] | null>
+  onDuplicateLayout?: (layoutPartPath: string) => Promise<MasterPartItem[] | null>
+  onRenameLayout?: (layoutPartPath: string, newName: string) => Promise<MasterPartItem[] | null>
+  onDeleteLayout?: (layoutPartPath: string) => Promise<MasterPartItem[] | null>
+  onInsertPlaceholder?: (
+    layoutPartPath: string,
+    kind: LayoutPlaceholderKind,
+  ) => Promise<RenderSlide | null>
+  onEditMasterTextStyle?: (
+    masterPartPath: string,
+    role: MasterTextStyleRole,
+    level: number,
+    patch: MasterTextStylePatch,
+  ) => Promise<MasterPartItem[] | null>
 }
 
 export interface MasterGuideActions {
@@ -247,6 +278,12 @@ export function MasterView({
   showGuides,
   guideActions,
   runCommand,
+  onInsertLayout,
+  onDuplicateLayout,
+  onRenameLayout,
+  onDeleteLayout,
+  onInsertPlaceholder,
+  onEditMasterTextStyle,
 }: Props) {
   const fitWidthPx = masterFitWidth(view)
   const [handout, setHandout] = useState<HandoutSetup | null>(null)
@@ -269,6 +306,17 @@ export function MasterView({
   const [images, setImages] = useState<Map<string, HTMLImageElement>>(new Map())
   const [drawKind, setDrawKind] = useState<string | null>(null)
   const [shapesOpen, setShapesOpen] = useState(false)
+  const [phMenuOpen, setPhMenuOpen] = useState(false)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameDraft, setRenameDraft] = useState('')
+  const [textStyleOpen, setTextStyleOpen] = useState(false)
+  const [styleRole, setStyleRole] = useState<MasterTextStyleRole>('titleStyle')
+  const [styleLevel, setStyleLevel] = useState(1)
+  const [styleFont, setStyleFont] = useState('Calibri')
+  const [styleSizePt, setStyleSizePt] = useState(32)
+  const [styleBold, setStyleBold] = useState(false)
+  const [styleItalic, setStyleItalic] = useState(false)
+  const [styleColor, setStyleColor] = useState('#242424')
   const [switchOpen, setSwitchOpen] = useState(false)
   const switchRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -279,9 +327,12 @@ export function MasterView({
     document.addEventListener('pointerdown', close, true)
     return () => document.removeEventListener('pointerdown', close, true)
   }, [switchOpen])
-  useEscapeLayer(shapesOpen || switchOpen, () => {
+  useEscapeLayer(shapesOpen || switchOpen || phMenuOpen || renameOpen || textStyleOpen, () => {
     setShapesOpen(false)
     setSwitchOpen(false)
+    setPhMenuOpen(false)
+    setRenameOpen(false)
+    setTextStyleOpen(false)
   })
   const colorInputRef = useRef<HTMLInputElement>(null)
   const colorTargetRef = useRef<{ kind: 'fill' | 'stroke'; sourceId: string } | null>(null)
@@ -884,6 +935,14 @@ export function MasterView({
     runCommand,
   ])
 
+  // Current owning master path (either the selected master or the nearest preceding master)
+  const currentMasterPath = useMemo(() => {
+    for (let k = sel; k >= 0; k--) {
+      if (items[k]?.kind === 'master') return items[k]!.partPath
+    }
+    return items.find((it) => it.kind === 'master')?.partPath ?? ''
+  }, [items, sel])
+
   if (!slide) return null
 
   const shown = new Set(slide.nodes.map((n) => ('placeholder' in n ? n.placeholder : undefined)))
@@ -924,6 +983,78 @@ export function MasterView({
         redo: () => window.slidesApi.masterSetPlaceholder({ placeholder, visible }),
       })
     }
+  }
+
+  const currentItem = items[sel]
+
+  const handleInsertLayout = async () => {
+    if (!onInsertLayout || !currentMasterPath) return
+    const updated = await onInsertLayout(currentMasterPath)
+    if (updated?.length) {
+      setItems(updated)
+      setSel(updated.length - 1)
+      setSelectedIds([])
+      setEditing(null)
+    }
+  }
+
+  const handleDuplicateLayout = async () => {
+    if (!onDuplicateLayout || !currentItem || currentItem.kind !== 'layout') return
+    const updated = await onDuplicateLayout(currentItem.partPath)
+    if (updated?.length) {
+      setItems(updated)
+      setSel(updated.length - 1)
+      setSelectedIds([])
+      setEditing(null)
+    }
+  }
+
+  const handleOpenRename = () => {
+    if (!currentItem || currentItem.kind !== 'layout') return
+    setRenameDraft(currentItem.name)
+    setRenameOpen((v) => !v)
+    setPhMenuOpen(false)
+    setTextStyleOpen(false)
+  }
+
+  const handleCommitRename = async () => {
+    if (!onRenameLayout || !currentItem || currentItem.kind !== 'layout') return
+    const nextName = renameDraft.trim()
+    if (!nextName) return
+    setRenameOpen(false)
+    const updated = await onRenameLayout(currentItem.partPath, nextName)
+    if (updated?.length) setItems(updated)
+  }
+
+  const handleDeleteLayout = async () => {
+    if (!onDeleteLayout || !currentItem || currentItem.kind !== 'layout') return
+    const updated = await onDeleteLayout(currentItem.partPath)
+    if (updated?.length) {
+      setItems(updated)
+      setSel((cur) => Math.min(cur, updated.length - 1))
+      setSelectedIds([])
+      setEditing(null)
+    }
+  }
+
+  const handleInsertPlaceholder = async (kind: LayoutPlaceholderKind) => {
+    setPhMenuOpen(false)
+    if (!onInsertPlaceholder || !currentItem || currentItem.kind !== 'layout') return
+    const updatedSlide = await onInsertPlaceholder(currentItem.partPath, kind)
+    if (updatedSlide) applyCurrent(updatedSlide)
+  }
+
+  const handleApplyTextStyle = async () => {
+    setTextStyleOpen(false)
+    if (!onEditMasterTextStyle || !currentMasterPath) return
+    const updated = await onEditMasterTextStyle(currentMasterPath, styleRole, styleLevel, {
+      fontFamily: styleFont.trim() || undefined,
+      fontSizePt: styleSizePt > 0 ? styleSizePt : undefined,
+      bold: styleBold,
+      italic: styleItalic,
+      color: styleColor,
+    })
+    if (updated?.length) setItems(updated)
   }
 
   return (
@@ -1013,6 +1144,285 @@ export function MasterView({
           </div>
         )}
         <div className="master-tools" ref={toolsRef} hidden={view !== 'slide'}>
+          <button
+            type="button"
+            className="master-tool"
+            style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+            data-testid="master-insert-layout"
+            disabled={!onInsertLayout || !currentMasterPath}
+            data-tip="Insert Layout"
+            aria-label="Insert Layout"
+            onClick={() => void handleInsertLayout()}
+          >
+            + Layout
+          </button>
+          <button
+            type="button"
+            className="master-tool"
+            style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+            data-testid="master-duplicate-layout"
+            disabled={!onDuplicateLayout || partKind !== 'layout'}
+            data-tip="Duplicate Layout"
+            aria-label="Duplicate Layout"
+            onClick={() => void handleDuplicateLayout()}
+          >
+            Duplicate
+          </button>
+          <div className="master-tool-anchor">
+            <button
+              type="button"
+              className={`master-tool ${renameOpen ? 'active' : ''}`}
+              style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+              data-testid="master-rename-layout"
+              disabled={!onRenameLayout || partKind !== 'layout'}
+              data-tip="Rename Layout"
+              aria-label="Rename Layout"
+              onClick={handleOpenRename}
+            >
+              Rename
+            </button>
+            {renameOpen && (
+              <div
+                className="master-tool-drop"
+                data-testid="master-rename-popover"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  minWidth: 220,
+                  color: 'var(--text)',
+                }}
+              >
+                <input
+                  type="text"
+                  value={renameDraft}
+                  data-testid="master-rename-input"
+                  aria-label="Layout Name"
+                  style={{
+                    flex: 1,
+                    height: 26,
+                    padding: '0 8px',
+                    border: '1px solid var(--toolbar-field-border)',
+                    borderRadius: 'var(--radius-6)',
+                    background: 'var(--surface)',
+                    color: 'var(--text)',
+                    fontSize: 12,
+                  }}
+                  onChange={(e) => setRenameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleCommitRename()
+                  }}
+                />
+                <button
+                  type="button"
+                  data-testid="master-rename-apply"
+                  style={{
+                    height: 26,
+                    padding: '0 10px',
+                    border: 'none',
+                    borderRadius: 'var(--radius-6)',
+                    background: 'var(--color-btn-primary)',
+                    color: 'var(--color-btn-primary-text)',
+                    fontSize: 12,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => void handleCommitRename()}
+                >
+                  Apply
+                </button>
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            className="master-tool"
+            style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+            data-testid="master-delete-layout"
+            disabled={!onDeleteLayout || partKind !== 'layout'}
+            data-tip="Delete Layout"
+            aria-label="Delete Layout"
+            onClick={() => void handleDeleteLayout()}
+          >
+            Delete
+          </button>
+          <div className="master-tool-anchor">
+            <button
+              type="button"
+              className={`master-tool ${phMenuOpen ? 'active' : ''}`}
+              style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+              data-testid="master-insert-placeholder"
+              disabled={!onInsertPlaceholder || partKind !== 'layout'}
+              data-tip="Insert Placeholder"
+              aria-label="Insert Placeholder"
+              onClick={() => {
+                setPhMenuOpen((v) => !v)
+                setRenameOpen(false)
+                setTextStyleOpen(false)
+              }}
+            >
+              + Placeholder ▾
+            </button>
+            {phMenuOpen && (
+              <div
+                className="master-tool-drop"
+                role="menu"
+                data-testid="master-placeholder-menu"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  minWidth: 140,
+                }}
+              >
+                {MASTER_PLACEHOLDER_CHOICES.map((ch) => (
+                  <button
+                    key={ch.kind}
+                    type="button"
+                    role="menuitem"
+                    data-testid={`master-ph-${ch.kind}`}
+                    style={{
+                      padding: '6px 10px',
+                      border: 'none',
+                      borderRadius: 'var(--radius-6)',
+                      background: 'transparent',
+                      color: 'var(--text)',
+                      fontSize: 12,
+                      textAlign: 'left',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => void handleInsertPlaceholder(ch.kind)}
+                  >
+                    {ch.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="master-tool-anchor">
+            <button
+              type="button"
+              className={`master-tool ${textStyleOpen ? 'active' : ''}`}
+              style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+              data-testid="master-text-style"
+              disabled={!onEditMasterTextStyle || !currentMasterPath}
+              data-tip="Master Text Style"
+              aria-label="Master Text Style"
+              onClick={() => {
+                setTextStyleOpen((v) => !v)
+                setPhMenuOpen(false)
+                setRenameOpen(false)
+              }}
+            >
+              Text Style
+            </button>
+            {textStyleOpen && (
+              <div
+                className="master-tool-drop"
+                data-testid="master-text-style-popover"
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  minWidth: 236,
+                  padding: 10,
+                  color: 'var(--text)',
+                  fontSize: 12,
+                }}
+              >
+                <label style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>Role</span>
+                  <select
+                    value={styleRole}
+                    data-testid="master-style-role"
+                    onChange={(e) => setStyleRole(e.target.value as MasterTextStyleRole)}
+                  >
+                    <option value="titleStyle">Title Style</option>
+                    <option value="bodyStyle">Body Style</option>
+                    <option value="otherStyle">Other Style</option>
+                  </select>
+                </label>
+                <label style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>Level</span>
+                  <select
+                    value={styleLevel}
+                    data-testid="master-style-level"
+                    onChange={(e) => setStyleLevel(Number(e.target.value))}
+                  >
+                    {[1, 2, 3, 4, 5].map((lv) => (
+                      <option key={lv} value={lv}>
+                        Level {lv}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>Font</span>
+                  <input
+                    type="text"
+                    value={styleFont}
+                    data-testid="master-style-font"
+                    style={{ width: 120 }}
+                    onChange={(e) => setStyleFont(e.target.value)}
+                  />
+                </label>
+                <label style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>Size (pt)</span>
+                  <input
+                    type="number"
+                    min={8}
+                    max={144}
+                    value={styleSizePt}
+                    data-testid="master-style-size"
+                    style={{ width: 72 }}
+                    onChange={(e) => setStyleSizePt(Number(e.target.value))}
+                  />
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <input
+                      type="checkbox"
+                      checked={styleBold}
+                      data-testid="master-style-bold"
+                      onChange={(e) => setStyleBold(e.target.checked)}
+                    />
+                    <span>Bold</span>
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <input
+                      type="checkbox"
+                      checked={styleItalic}
+                      data-testid="master-style-italic"
+                      onChange={(e) => setStyleItalic(e.target.checked)}
+                    />
+                    <span>Italic</span>
+                  </label>
+                  <input
+                    type="color"
+                    value={styleColor}
+                    data-testid="master-style-color"
+                    aria-label="Text Color"
+                    onChange={(e) => setStyleColor(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-testid="master-style-apply"
+                  style={{
+                    height: 26,
+                    border: 'none',
+                    borderRadius: 'var(--radius-6)',
+                    background: 'var(--color-btn-primary)',
+                    color: 'var(--color-btn-primary-text)',
+                    fontSize: 12,
+                    cursor: 'pointer',
+                  }}
+                  onClick={() => void handleApplyTextStyle()}
+                >
+                  Apply Style
+                </button>
+              </div>
+            )}
+          </div>
           <button
             className={`master-tool ${drawKind === 'textbox' ? 'active' : ''}`}
             data-tip={t('appMasterInsertTextBox')}

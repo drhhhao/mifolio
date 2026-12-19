@@ -21,7 +21,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { tmpdir, userInfo } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { createCloseStateQuery } from './close-state-query'
 import { moveFile, renamedDocPath } from './doc-move'
@@ -167,13 +167,25 @@ import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-fo
 import {
   OPENABLE_DOC_EXTENSIONS,
   docImportKindForPath,
+  encodeOfficeLockContent,
   findOpenableDocPath,
+  isMacroEnabledDocPath,
+  isNativeOoxmlDocPath,
   isOpenableDocPath,
+  officeLockCandidateNames,
+  parseOfficeLockOwner,
+  primaryOfficeLockFileName,
 } from '../shared/open-file'
+import {
+  buildBuiltinTemplateDocx,
+  isBuiltinTemplateName,
+  listBuiltinTemplateEntries,
+} from './builtin-templates'
 import { atomicWriteFile, looksLikeZip } from './atomic-write'
 import {
   buildThmx,
   readThemeFileXml,
+  rtfToDocxBuffer,
   templateThumbnail,
   withTemplateThumbnail,
 } from '@genoffice/docx-engine'
@@ -7480,6 +7492,94 @@ const crashedWcIds = new Set<number>()
 // per renderer, kept current on open/save/save-as/rename; only the local-media allowlist reads it
 const openDocByWc = new Map<number, string>()
 
+// MS Office ~$ owner lockfiles held by open renderers, ref-counted so multiple
+// windows viewing the same document share one lock and release it only when the
+// last viewer closes.
+const heldOfficeLocksByWc = new Map<number, { docPath: string; lockPath: string }>()
+const heldOfficeLockRefCount = new Map<string, number>()
+
+function currentLockOwnerName(): string {
+  try {
+    const name = userInfo().username?.trim()
+    if (name) return name
+  } catch {
+    /* headless / restricted environment without passwd entry */
+  }
+  return 'GenOffice'
+}
+
+/**
+ * Inspect whether an external Office-compatible `~$` lockfile exists beside
+ * `filePath` (ignoring any lock currently held by this GenOffice process).
+ */
+async function readOfficeLock(
+  filePath: string,
+): Promise<{ lockPath: string; owner: string } | null> {
+  const dir = dirname(filePath)
+  const fileName = basename(filePath)
+  for (const candidate of officeLockCandidateNames(fileName)) {
+    const lockPath = join(dir, candidate)
+    if (heldOfficeLockRefCount.has(lockPath)) continue
+    if (!existsSync(lockPath)) continue
+    try {
+      const bytes = await readFile(lockPath)
+      const owner = parseOfficeLockOwner(new Uint8Array(bytes)) ?? 'another user'
+      return { lockPath, owner }
+    } catch {
+      return { lockPath, owner: 'another user' }
+    }
+  }
+  return null
+}
+
+async function acquireOfficeLock(wcId: number, filePath: string): Promise<void> {
+  if (isHeadlessMode() || isHiddenExportPath(filePath)) return
+  const existing = heldOfficeLocksByWc.get(wcId)
+  if (existing?.docPath === filePath) return
+  if (existing) await releaseOfficeLock(wcId)
+  const lockPath = join(dirname(filePath), primaryOfficeLockFileName(basename(filePath)))
+  const prevCount = heldOfficeLockRefCount.get(lockPath) ?? 0
+  if (prevCount > 0) {
+    heldOfficeLockRefCount.set(lockPath, prevCount + 1)
+    heldOfficeLocksByWc.set(wcId, { docPath: filePath, lockPath })
+    return
+  }
+  // Never overwrite an external editor's lockfile; only create when absent
+  if (existsSync(lockPath)) return
+  try {
+    await writeFile(lockPath, encodeOfficeLockContent(currentLockOwnerName()), { flag: 'wx' })
+    heldOfficeLockRefCount.set(lockPath, 1)
+    heldOfficeLocksByWc.set(wcId, { docPath: filePath, lockPath })
+  } catch {
+    /* read-only folder or concurrent external lock: continue without locking */
+  }
+}
+
+async function releaseOfficeLock(wcId: number): Promise<void> {
+  const held = heldOfficeLocksByWc.get(wcId)
+  if (!held) return
+  heldOfficeLocksByWc.delete(wcId)
+  const remaining = (heldOfficeLockRefCount.get(held.lockPath) ?? 1) - 1
+  if (remaining > 0) {
+    heldOfficeLockRefCount.set(held.lockPath, remaining)
+    return
+  }
+  heldOfficeLockRefCount.delete(held.lockPath)
+  try {
+    await unlink(held.lockPath)
+  } catch {
+    /* lockfile already removed externally */
+  }
+}
+
+/** Notify sibling windows viewing the same saved file so they reload immediately after save. */
+function notifySameDocWindowsOnSave(sourceWcId: number, filePath: string): void {
+  for (const [otherWcId, otherPath] of openDocByWc.entries()) {
+    if (otherWcId === sourceWcId || otherPath !== filePath) continue
+    void handleDocsExternalDiskChange(otherWcId, filePath)
+  }
+}
+
 // the encrypted document a password prompt is open for, per renderer: the
 // decrypt retry's path must be the one main itself flagged as needing a
 // password, not any path the renderer names
@@ -7499,6 +7599,7 @@ function rememberOpenDoc(wcId: number, filePath: string): void {
   openDocByWc.set(wcId, filePath)
   if (!isHeadlessMode() && !isHiddenExportPath(filePath)) {
     ensureDocsDiskWatcher(wcId, filePath)
+    void acquireOfficeLock(wcId, filePath)
   }
 }
 
@@ -7566,6 +7667,7 @@ function releaseSpellIgnores(wcId: number): void {
 
 function dropDocWriter(wcId: number): void {
   disposeDocsExternalSync(wcId)
+  void releaseOfficeLock(wcId)
   releaseSpellIgnores(wcId)
   docWritablePaths.delete(wcId)
   pendingDecryptByWc.delete(wcId)
@@ -7645,7 +7747,7 @@ function dispatchDocsExternalReload(
 }
 
 async function loadDocxForHotReload(filePath: string, wcId: number): Promise<OpenDocxResult> {
-  if (typeof filePath !== 'string' || !/\.docx$/i.test(filePath)) return null
+  if (typeof filePath !== 'string' || !isNativeOoxmlDocPath(filePath)) return null
   if (!existsSync(filePath)) return null
   const loaded = await retryOnTransientReadError(async () => {
     const s = await stat(filePath)
@@ -8020,6 +8122,7 @@ async function prepareDocumentForOpen(
   if (!importKind) return filePath
   // .hwp and .hwpx route by content: sites serve each under the other's name
   const isHwp = importKind === 'hwp'
+  const isRtf = importKind === 'rtf'
   const word97 = importKind === 'word97'
   if (!(await confirmLossyImport(filePath, importKind, parent))) return null
   const picked = await showSaveDialogWithMemory(
@@ -8029,7 +8132,7 @@ async function prepareDocumentForOpen(
       title: tm('dlgSaveAs'),
       defaultPath: join(
         dirname(filePath),
-        basename(filePath).replace(/\.(odt|ott|hwpx?|doc|dot)$/i, '.docx'),
+        basename(filePath).replace(/\.(odt|ott|hwpx?|doc|dot|rtf)$/i, '.docx'),
       ),
       filters: [{ name: tm('filterWord'), extensions: ['docx'] }],
     },
@@ -8052,12 +8155,16 @@ async function prepareDocumentForOpen(
       return null
     }
     const source = new Uint8Array(await readFile(filePath))
-    const result = word97
-      ? await convertLegacyDocToDocx(source)
-      : isHwp
-        ? await convertHwpToDocx(source)
-        : await convertOdtToDocx(source)
-    await atomicWriteFile(picked.filePath, Buffer.from(result.docx))
+    const docxBytes = isRtf
+      ? await rtfToDocxBuffer(source)
+      : (
+          await (word97
+            ? convertLegacyDocToDocx(source)
+            : isHwp
+              ? convertHwpToDocx(source)
+              : convertOdtToDocx(source))
+        ).docx
+    await atomicWriteFile(picked.filePath, Buffer.from(docxBytes))
   } catch {
     if (parent && !parent.isDestroyed()) {
       await dialog.showMessageBox(parent, {
@@ -8111,8 +8218,34 @@ async function loadDocx(
   wcId: number,
   password?: string,
 ): Promise<OpenDocxResult> {
-  if (typeof filePath !== 'string' || !/\.docx$/i.test(filePath)) return null
+  if (typeof filePath !== 'string' || !isNativeOoxmlDocPath(filePath)) return null
   if (!existsSync(filePath)) return null
+  // Warn if another Office application holds an active ~$ lockfile for this document
+  if (!isHeadlessMode() && !isHiddenExportPath(filePath) && process.env.GENOFFICE_E2E !== '1') {
+    const externalLock = await readOfficeLock(filePath)
+    if (externalLock) {
+      const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
+      const options = {
+        type: 'warning' as const,
+        message: `${basename(filePath)} is currently in use`,
+        detail: `This document appears to be locked by ${externalLock.owner} (${basename(externalLock.lockPath)}). Opening it while another program is editing it may cause save conflicts.`,
+        buttons: ['Open Anyway', tm('btnCancel')],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      }
+      const { response } =
+        parent && !parent.isDestroyed()
+          ? await dialog.showMessageBox(parent, options)
+          : await dialog.showMessageBox(options)
+      if (response !== 0) return null
+    }
+    if (isMacroEnabledDocPath(filePath)) {
+      console.info(
+        `[docs] Opening macro-enabled package ${basename(filePath)} with VBA macros disabled`,
+      )
+    }
+  }
   const size = (await stat(filePath)).size
   const lazy = await openLazyDocx(filePath, wcId)
   if ((lazy?.bytes.length ?? size) > MAX_OPEN_BYTES) {
@@ -8750,6 +8883,7 @@ export function registerDocsIpc(): void {
         )
         clearRecoveryCopy(filePath)
         pushRecent(filePath)
+        notifySameDocWindowsOnSave(event.sender.id, filePath)
         return {
           ok: true,
           passwordIntentPending,
@@ -8940,6 +9074,7 @@ export function registerDocsIpc(): void {
           result.filePath,
         )
         pushRecent(result.filePath)
+        notifySameDocWindowsOnSave(event.sender.id, result.filePath)
         // the renderer has no path yet to match a rename notification against,
         // so the reply must carry the path it may save to next
         const savedPath = notifyFileSaved(event.sender, result.filePath)
@@ -9763,7 +9898,7 @@ export function registerDocsIpc(): void {
     },
   )
 
-  // the templates folder as a gallery: every template in it, with the preview picture it carries
+  // the templates folder as a gallery: user-saved templates plus the 5 built-in starter templates
   ipcMain.handle('docs:list-templates', async (): Promise<TemplateEntry[]> => {
     const dir = await templatesDir()
     const names = (await readdir(dir))
@@ -9771,20 +9906,29 @@ export function registerDocsIpc(): void {
       .sort((a, b) => a.localeCompare(b))
       .slice(0, MAX_GALLERY_TEMPLATES)
     // a few at a time: each one is read whole and inflated to find its picture
-    return mapBounded(names, GALLERY_READS_AT_ONCE, async (name): Promise<TemplateEntry> => {
-      try {
-        const filePath = join(dir, name)
-        if (/\.dot$/i.test(name) || (await stat(filePath)).size > MAX_OPEN_BYTES) return { name }
-        const picture = await templateThumbnail(await readFile(filePath))
-        if (!picture || picture.data.length > MAX_THUMBNAIL_BYTES) return { name }
-        return {
-          name,
-          thumbnail: `data:${picture.mime};base64,${Buffer.from(picture.data).toString('base64')}`,
+    const userEntries = await mapBounded(
+      names,
+      GALLERY_READS_AT_ONCE,
+      async (name): Promise<TemplateEntry> => {
+        try {
+          const filePath = join(dir, name)
+          if (/\.dot$/i.test(name) || (await stat(filePath)).size > MAX_OPEN_BYTES) return { name }
+          const picture = await templateThumbnail(await readFile(filePath))
+          if (!picture || picture.data.length > MAX_THUMBNAIL_BYTES) return { name }
+          return {
+            name,
+            thumbnail: `data:${picture.mime};base64,${Buffer.from(picture.data).toString('base64')}`,
+          }
+        } catch {
+          return { name }
         }
-      } catch {
-        return { name }
-      }
-    })
+      },
+    )
+    const userNamesLower = new Set(userEntries.map((entry) => entry.name.toLowerCase()))
+    const builtinEntries = listBuiltinTemplateEntries().filter(
+      (entry) => !userNamesLower.has(entry.name.toLowerCase()),
+    )
+    return [...builtinEntries, ...userEntries].slice(0, MAX_GALLERY_TEMPLATES)
   })
 
   // Design > Themes: a saved theme is an Office theme file in the themes folder;
@@ -9880,7 +10024,20 @@ export function registerDocsIpc(): void {
         const name = String(fromGallery)
         if (name !== basename(name) || !TEMPLATE_FILE.test(name)) return null
         filePath = join(await templatesDir(), name)
-        if (!existsSync(filePath)) return null
+        if (!existsSync(filePath)) {
+          if (isBuiltinTemplateName(name)) {
+            const bytes = await buildBuiltinTemplateDocx(name)
+            if (!bytes) return null
+            return {
+              path: '',
+              name,
+              dataUrl: handOffBytes(Buffer.from(bytes)),
+              hash: '',
+              template: true,
+            }
+          }
+          return null
+        }
       } else {
         const result = await openDialog(event, {
           title: tm('dlgOpenDoc'),
@@ -10539,8 +10696,17 @@ export function buildDocsMenu(): void {
     'new-window': [
       {
         label: tm('menuNewWindow'),
-        // Word uses Shift+Cmd+N / Ctrl+Shift+N for Normal style, so New Window stays menu-only
+        // Word uses Shift+Cmd+N / Ctrl+Shift+N for Normal style, so New Window stays menu-only.
+        // When a saved document is active, open a second window viewing that same document
+        // (matching Word's View > New Window); fall back to a blank document if unsaved.
         click: () => {
+          const activeWc = activeDocsWebContents()
+          const activePath = activeWc ? openDocByWc.get(activeWc.id) : undefined
+          if (activePath) {
+            if (shellHooks) shellHooks.openTab(activePath)
+            else createDocsWindow(activePath)
+            return
+          }
           if (shellHooks) shellHooks.openTab(undefined, { newBlank: true })
           else markDocsNewBlank(createDocsWindow().webContents.id)
         },

@@ -1,0 +1,246 @@
+/* Token-only styles for AnimationEffectOptionsDialog and AnimationPane visual timeline. */
+
+.anim-opts-dlg {
+  width: 460px;
+  max-width: 92vw;
+}
+
+.anim-opts-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin: 8px 0 12px;
+}
+
+.anim-opts-tab {
+  padding: 6px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.anim-opts-tab:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.anim-opts-tab.active {
+  color: var(--text-primary);
+  border-bottom-color: var(--color-border-brand);
+  font-weight: 600;
+}
+
+.anim-opts-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 210px;
+}
+
+.anim-opts-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.anim-opts-row > span {
+  flex: 0 0 148px;
+  color: var(--text-secondary);
+}
+
+.anim-opts-control {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.anim-opts-control select,
+.anim-opts-control input[type='number'],
+.anim-opts-control input[type='text'] {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--toolbar-field-border);
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.anim-opts-control input[type='range'] {
+  flex: 1;
+}
+
+.anim-opts-unit {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.anim-opts-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.anim-opts-dim-swatch {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.anim-opts-section-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  margin-top: 4px;
+}
+
+/* ── AnimationPane visual timeline & drag-drop enhancements ───────── */
+
+.anim-timeline-ruler {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 18px;
+  padding: 0 10px 2px 34px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  font-size: 10px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.anim-row-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.anim-row-shell.drag-over-before {
+  border-top: 2px solid var(--color-border-brand);
+}
+
+.anim-row-shell.drag-over-after {
+  border-bottom: 2px solid var(--color-border-brand);
+}
+
+.anim-row-shell.dragging {
+  opacity: 0.45;
+}
+
+.anim-row-top {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 4px;
+}
+
+.anim-timeline-track {
+  position: relative;
+  height: 12px;
+  margin: 0 6px 2px 26px;
+  border-radius: 3px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  overflow: visible;
+}
+
+.anim-timeline-bar {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  min-width: 8px;
+  border-radius: 2px;
+  cursor: grab;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.anim-timeline-bar.anim-bar-entrance {
+  background: var(--slides-anim-entr);
+}
+
+.anim-timeline-bar.anim-bar-emphasis {
+  background: var(--slides-anim-emph);
+}
+
+.anim-timeline-bar.anim-bar-exit {
+  background: var(--slides-anim-exit);
+}
+
+.anim-timeline-bar.anim-bar-path {
+  background: var(--slides-anim-path);
+}
+
+.anim-timeline-bar.anim-bar-media {
+  background: var(--slides-anim-media);
+}
+
+.anim-timeline-handle {
+  width: 6px;
+  height: 100%;
+  cursor: ew-resize;
+  flex-shrink: 0;
+  border-radius: 2px;
+}
+
+.anim-timeline-handle:hover {
+  background: var(--color-bg-overlay);
+}
+
+.anim-row-context {
+  position: fixed;
+  z-index: 90;
+  min-width: 164px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.anim-row-context button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.anim-row-context button:hover {
+  background: var(--hover);
+}

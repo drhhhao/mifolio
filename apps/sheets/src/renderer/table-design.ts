@@ -203,3 +203,222 @@ export function totalsFunctionFor(values: readonly unknown[]): 109 | 103 {
   if (filled.length === 0) return 103
   return filled.every((value) => typeof value === 'number') ? 109 : 103
 }
+
+// ─── Table Auto-Expansion, Calculated Columns & Total Row Dropdown ─────────
+
+export type TableSubtotalCode = 101 | 102 | 103 | 104 | 105 | 107 | 109 | 110
+
+export interface TableTotalFunctionOption {
+  readonly key: string
+  readonly label: string
+  readonly code: TableSubtotalCode | null
+}
+
+/// Complete Excel Total Row per-column dropdown options (`SUBTOTAL` 1xx codes).
+export const TABLE_TOTAL_FUNCTIONS: readonly TableTotalFunctionOption[] = [
+  { key: 'none', label: 'None', code: null },
+  { key: 'average', label: 'Average', code: 101 },
+  { key: 'count', label: 'Count', code: 103 },
+  { key: 'countNums', label: 'Count Numbers', code: 102 },
+  { key: 'max', label: 'Max', code: 104 },
+  { key: 'min', label: 'Min', code: 105 },
+  { key: 'sum', label: 'Sum', code: 109 },
+  { key: 'stdDev', label: 'StdDev', code: 107 },
+  { key: 'var', label: 'Var', code: 110 },
+]
+
+export function isTableSubtotalCode(code: number): code is TableSubtotalCode {
+  return (
+    code === 101 ||
+    code === 102 ||
+    code === 103 ||
+    code === 104 ||
+    code === 105 ||
+    code === 107 ||
+    code === 109 ||
+    code === 110
+  )
+}
+
+/// Builds the `=SUBTOTAL(<code>,<colDataRange>)` formula for a table's totals
+/// row cell, or returns null when `code` is null ("None").
+export function buildTotalRowFormula(
+  code: TableSubtotalCode | null,
+  column: number,
+  area: TableRegion,
+  hasHeaderRow: boolean,
+): string | null {
+  if (code === null) return null
+  const dataStart = area.startRow + (hasHeaderRow ? 1 : 0)
+  const dataEnd = area.endRow - 1
+  if (dataEnd < dataStart) return null
+  const columnRef = areaToA1({
+    startRow: dataStart,
+    endRow: dataEnd,
+    startColumn: column,
+    endColumn: column,
+  })
+  return `=SUBTOTAL(${code},${columnRef})`
+}
+
+export interface AutoExpandTableDescriptor {
+  readonly id: string
+  readonly name: string
+  readonly area: TableRegion
+  readonly headerRow?: boolean | undefined
+  readonly totalsRow?: boolean | undefined
+}
+
+export interface TableAutoExpandMatch {
+  readonly table: AutoExpandTableDescriptor
+  readonly direction: 'row' | 'column'
+  readonly nextArea: TableRegion
+}
+
+/// Detects Excel-style table auto-expansion: typing into a cell immediately
+/// below the last row (when no totals row blocks it) or immediately right of
+/// the last column expands the table range by one row or column, provided the
+/// expanded range does not collide with another table on the sheet.
+export function detectTableAutoExpand(
+  tables: readonly AutoExpandTableDescriptor[],
+  editedRow: number,
+  editedColumn: number,
+): TableAutoExpandMatch | null {
+  for (const table of tables) {
+    const { area } = table
+    let direction: 'row' | 'column' | null = null
+    let nextArea: TableRegion | null = null
+
+    if (
+      !table.totalsRow &&
+      editedRow === area.endRow + 1 &&
+      editedColumn >= area.startColumn &&
+      editedColumn <= area.endColumn
+    ) {
+      direction = 'row'
+      nextArea = { ...area, endRow: area.endRow + 1 }
+    } else if (
+      editedColumn === area.endColumn + 1 &&
+      editedRow >= area.startRow &&
+      editedRow <= area.endRow
+    ) {
+      direction = 'column'
+      nextArea = { ...area, endColumn: area.endColumn + 1 }
+    }
+
+    if (!direction || !nextArea) continue
+    const overlapsOther = tables.some(
+      (other) => other.id !== table.id && areasIntersect(nextArea!, other.area),
+    )
+    if (overlapsOther) continue
+    return { table, direction, nextArea }
+  }
+  return null
+}
+
+/// Shifts relative (non-`$`-anchored) row numbers in an Excel A1 formula by
+/// `rowDelta`, leaving string literals, quoted sheet names, and `$row` locks
+/// untouched.
+export function shiftFormulaRowRefs(formula: string, rowDelta: number): string {
+  if (rowDelta === 0) return formula
+  let out = ''
+  let i = 0
+  const n = formula.length
+  while (i < n) {
+    const ch = formula[i]!
+    if (ch === '"') {
+      const start = i
+      i += 1
+      while (i < n) {
+        if (formula[i] === '"') {
+          i += 1
+          if (formula[i] === '"') {
+            i += 1
+            continue
+          }
+          break
+        }
+        i += 1
+      }
+      out += formula.slice(start, i)
+      continue
+    }
+    if (ch === "'") {
+      const start = i
+      i += 1
+      while (i < n) {
+        if (formula[i] === "'") {
+          i += 1
+          if (formula[i] === "'") {
+            i += 1
+            continue
+          }
+          break
+        }
+        i += 1
+      }
+      out += formula.slice(start, i)
+      continue
+    }
+    const prev = i > 0 ? formula[i - 1]! : ''
+    const canStartRef = i === 0 || !/[A-Za-z0-9_.]/.test(prev)
+    if (canStartRef) {
+      const match = /^(\$?[A-Za-z]{1,3})(\$?)([1-9][0-9]*)(?![A-Za-z0-9_(])/.exec(formula.slice(i))
+      if (match) {
+        const [, colPart, rowLock, rowDigits] = match
+        const nextRow =
+          rowLock === '$' ? Number(rowDigits) : Math.max(1, Number(rowDigits) + rowDelta)
+        out += `${colPart}${rowLock}${nextRow}`
+        i += match[0].length
+        continue
+      }
+    }
+    out += ch
+    i += 1
+  }
+  return out
+}
+
+export interface CalculatedColumnFillCell {
+  readonly row: number
+  readonly column: number
+  readonly formula: string
+}
+
+/// Plans Excel's Calculated Column auto-fill: when a user enters a formula
+/// into a data cell of a table column whose other data cells are all empty,
+/// generates row-shifted formulas for every other data row in that column.
+export function planCalculatedColumnFill(
+  area: TableRegion,
+  options: Pick<TableStyleOptionFlags, 'headerRow' | 'totalsRow'>,
+  editedRow: number,
+  editedColumn: number,
+  formula: string,
+  existingColumnValues: readonly unknown[],
+): CalculatedColumnFillCell[] {
+  if (!formula.startsWith('=')) return []
+  if (editedColumn < area.startColumn || editedColumn > area.endColumn) return []
+  const dataStart = area.startRow + (options.headerRow ? 1 : 0)
+  const dataEnd = area.endRow - (options.totalsRow ? 1 : 0)
+  if (dataEnd <= dataStart) return []
+  if (editedRow < dataStart || editedRow > dataEnd) return []
+
+  const dataCount = dataEnd - dataStart + 1
+  const editedOffset = editedRow - dataStart
+  for (let offset = 0; offset < dataCount; offset += 1) {
+    if (offset === editedOffset) continue
+    const value = existingColumnValues[offset]
+    if (value !== null && value !== undefined && value !== '') return []
+  }
+
+  const fills: CalculatedColumnFillCell[] = []
+  for (let row = dataStart; row <= dataEnd; row += 1) {
+    if (row === editedRow) continue
+    fills.push({
+      row,
+      column: editedColumn,
+      formula: shiftFormulaRowRefs(formula, row - editedRow),
+    })
+  }
+  return fills
+}

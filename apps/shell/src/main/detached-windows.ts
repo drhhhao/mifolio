@@ -31,6 +31,7 @@ import { canonicalPath } from './tab-manager'
 import type { DetachedTab } from './tab-manager'
 import { shellQuitTracker } from './window-close-guard'
 import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
+import { EXTERNAL_SYNC_CHANNELS, type ActiveExternalSyncBanner } from '../shared/external-sync-api'
 import {
   DOCK_BAND_SLACK,
   DOCK_DWELL_MS,
@@ -69,6 +70,14 @@ interface DetachedRecord {
   hovering: boolean
   /** dwell timer: docks once the cursor has rested over the strip */
   dockTimer: ReturnType<typeof setTimeout> | null
+  /** base title before any external-sync conflict prefix */
+  baseTitle: string
+  /** active external-sync conflict banner state for this detached window */
+  syncBanner: ActiveExternalSyncBanner | null
+  /** top pixel inset reserved when a conflict banner is active */
+  syncBannerHeightPx: number
+  /** relayout helper bound to this window */
+  layoutView: () => void
 }
 
 /** keyed by the view's webContents id — the same key the app modules use */
@@ -78,10 +87,18 @@ const detached = new Map<number, DetachedRecord>()
 const ID_PREFIX = 'detached:'
 
 let onChanged: () => void = () => {}
+let onClosedTab: ((detachedTabId: string) => void) | null = null
 
 /** fires whenever a detached window opens, closes, or changes file (open-documents publishing) */
 export function setDetachedChangedListener(listener: () => void): void {
   onChanged = listener
+}
+
+/** fires when a detached window closes or docks so external-sync can drop its state */
+export function setDetachedClosedListener(
+  listener: ((detachedTabId: string) => void) | null,
+): void {
+  onClosedTab = listener
 }
 
 /**
@@ -158,6 +175,75 @@ export function findDetachedTabByPath(
     }
   }
   return undefined
+}
+
+/** lookup a detached editor by its hosted view's webContents id (external-sync & sync-scroll) */
+export function findByWebContentsId(wcId: number):
+  | {
+      id: string
+      kind: TabKind
+      filePath?: string
+      webContents: WebContents
+      window: BrowserWindow
+    }
+  | undefined {
+  const rec = detached.get(wcId)
+  if (!rec || rec.released || rec.window.isDestroyed()) return undefined
+  return {
+    id: ID_PREFIX + wcId,
+    kind: rec.kind,
+    ...(rec.filePath ? { filePath: rec.filePath } : {}),
+    webContents: rec.view.webContents,
+    window: rec.window,
+  }
+}
+
+/** all live detached tab ids (`detached:<wcId>`), for external-sync pruning checks */
+export function listDetachedIds(): string[] {
+  const ids: string[] = []
+  for (const [wcId, rec] of detached) {
+    if (!rec.released && !rec.window.isDestroyed()) ids.push(ID_PREFIX + wcId)
+  }
+  return ids
+}
+
+/** surface or clear an external-sync conflict banner on a detached editor window */
+export function setDetachedSyncBanner(
+  wcId: number,
+  banner: ActiveExternalSyncBanner | null,
+  heightPx = 0,
+): boolean {
+  const rec = detached.get(wcId)
+  if (!rec || rec.released || rec.window.isDestroyed()) return false
+  rec.syncBanner = banner
+  rec.syncBannerHeightPx = banner ? Math.max(0, Math.round(heightPx)) : 0
+  const prefix =
+    banner?.status === 'deleted'
+      ? '[Deleted on disk] '
+      : banner?.status === 'conflict'
+        ? '[Modified externally] '
+        : ''
+  rec.window.setTitle(prefix ? `${prefix}${rec.baseTitle}` : rec.baseTitle)
+  rec.layoutView()
+  const wc = rec.view.webContents as WebContents & {
+    send?: (ch: string, ...args: unknown[]) => void
+  }
+  if (!wc.isDestroyed() && typeof wc.send === 'function') {
+    wc.send(EXTERNAL_SYNC_CHANNELS.snapshotChanged, {
+      activeBanner: banner,
+      pulses: banner
+        ? [{ filePath: banner.filePath, updatedAt: banner.updatedAt, state: 'conflict' as const }]
+        : [],
+      conflictTabIds: banner ? [banner.tabId] : [],
+      recentlyReloadedTabIds: [],
+    })
+  }
+  return true
+}
+
+/** active external-sync banner currently attached to a detached window (for inspection/tests) */
+export function detachedSyncBannerFor(wcId: number): ActiveExternalSyncBanner | null {
+  return detached.get(wcId)?.syncBanner ?? null
 }
 
 /** the detached window hosting this webContents (dialog parenting: fromWebContents
@@ -354,7 +440,8 @@ export function detachedSetFileFor(webContentsId: number, filePath: string): voi
   const rec = detached.get(webContentsId)
   if (!rec) return
   rec.filePath = filePath
-  if (!rec.window.isDestroyed()) rec.window.setTitle(basename(filePath))
+  rec.baseTitle = basename(filePath)
+  if (!rec.window.isDestroyed()) rec.window.setTitle(rec.baseTitle)
   onChanged()
 }
 
@@ -362,6 +449,7 @@ export function detachedSetFileFor(webContentsId: number, filePath: string): voi
 export function detachedSetTitleFor(webContentsId: number, title: string): void {
   const rec = detached.get(webContentsId)
   if (!rec || rec.filePath || rec.window.isDestroyed()) return
+  rec.baseTitle = title
   rec.window.setTitle(title)
 }
 
@@ -374,7 +462,8 @@ export function detachedRenameFile(
   for (const rec of detached.values()) {
     if (rec.filePath && canonicalPath(rec.filePath) === wanted) {
       rec.filePath = newPath
-      if (!rec.window.isDestroyed()) rec.window.setTitle(fileTitle(newPath))
+      rec.baseTitle = fileTitle(newPath)
+      if (!rec.window.isDestroyed()) rec.window.setTitle(rec.baseTitle)
       onChanged()
       return { kind: rec.kind, webContents: rec.view.webContents }
     }
@@ -412,12 +501,14 @@ function releaseDetached(rec: DetachedRecord): DetachedTab {
   clearDockHover(rec)
   rec.released = true
   if (torn?.rec === rec) torn = null
-  const title = win.isDestroyed() ? (filePath ? basename(filePath) : '') : win.getTitle()
+  const title = rec.baseTitle || (filePath ? basename(filePath) : '')
+  const detachedId = ID_PREFIX + view.webContents.id
   detached.delete(view.webContents.id)
   if (!win.isDestroyed()) {
     win.contentView.removeChildView(view)
     win.destroy()
   }
+  onClosedTab?.(detachedId)
   onChanged()
   return { view, kind, title, filePath }
 }
@@ -503,9 +594,14 @@ export function createDetachedEditorWindow(options: {
     title,
     show: !tearOffAt,
     // native frame: the editor view fills the window, so the OS title bar is
-    // the only drag surface / window-controls host
-    autoHideMenuBar: true,
+    // the only drag surface / window-controls host. Keep the top menu bar
+    // visible on Windows so detached windows retain full File/Edit/View menu
+    // access without needing a shell tab-strip hamburger button.
+    autoHideMenuBar: process.platform !== 'win32',
   })
+  if (process.platform === 'win32' && typeof win.setMenuBarVisibility === 'function') {
+    win.setMenuBarVisibility(true)
+  }
   const wcId = view.webContents.id
   let closeConfirmed = false
   // Detach the view before destroying the window so the docs teardown path
@@ -522,6 +618,21 @@ export function createDetachedEditorWindow(options: {
     else view.webContents.close()
     win.destroy()
   }
+  const layout = () => {
+    if (win.isDestroyed()) return
+    const bounds = win.getContentBounds()
+    // A minimized or mid-restore window can report a degenerate client rect;
+    // applying it would blank the document view (the white screen after a
+    // Windows taskbar restore). Keep the last good layout instead.
+    if (!isSettledRect(bounds)) return
+    const top = Math.min(rec.syncBannerHeightPx, Math.max(0, bounds.height - 120))
+    view.setBounds({
+      x: 0,
+      y: top,
+      width: bounds.width,
+      height: Math.max(0, bounds.height - top),
+    })
+  }
   const rec: DetachedRecord = {
     window: win,
     view,
@@ -531,20 +642,15 @@ export function createDetachedEditorWindow(options: {
     released: false,
     hovering: false,
     dockTimer: null,
+    baseTitle: title,
+    syncBanner: null,
+    syncBannerHeightPx: 0,
+    layoutView: layout,
   }
   detached.set(wcId, rec)
   onChanged()
 
   win.contentView.addChildView(view)
-  const layout = () => {
-    if (win.isDestroyed()) return
-    const bounds = win.getContentBounds()
-    // A minimized or mid-restore window can report a degenerate client rect;
-    // applying it would blank the document view (the white screen after a
-    // Windows taskbar restore). Keep the last good layout instead.
-    if (!isSettledRect(bounds)) return
-    view.setBounds({ x: 0, y: 0, width: bounds.width, height: bounds.height })
-  }
   // same Linux/X11 quirk as the shell window: `resize` fires before the WM
   // applies the new size, so a follow-up layout on the next tick is required
   win.on('resize', () => {
@@ -645,6 +751,7 @@ export function createDetachedEditorWindow(options: {
     clearDockHover(rec)
     if (torn?.rec === rec) torn = null
     detached.delete(wcId)
+    onClosedTab?.(ID_PREFIX + wcId)
     onChanged()
   })
   return win

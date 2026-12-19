@@ -66,7 +66,17 @@ import {
   sharedPathGrants,
   captureScreenSource,
   listScreenSources,
+  readOfficeLock,
+  acquireOfficeLock,
+  releaseOfficeLock,
+  type OfficeLockInfo,
 } from '@genoffice/electron-utils'
+import {
+  listBuiltinSlideTemplates,
+  createBuiltinTemplatePptx,
+  type BuiltinSlideTemplateId,
+  type BuiltinSlideTemplateInfo,
+} from './builtin-templates'
 import { createMainProcessProxyDispatcher } from '@genoffice/electron-utils/main-proxy'
 import {
   equationLatex,
@@ -165,6 +175,13 @@ import {
   materializeSlide,
   listMasterParts,
   parseMasterPart,
+  insertSlideLayout,
+  duplicateSlideLayout,
+  renameSlideLayout,
+  deleteSlideLayout,
+  insertLayoutPlaceholder,
+  editMasterTextStyle,
+  type LayoutPlaceholderKind,
   ensurePageMaster,
   notesPageFrames,
   notesPageSize,
@@ -194,6 +211,7 @@ import {
   narrationSpids,
   getSlideAdvanceTime,
   getSlideAnimations,
+  setSlideAnimations,
   type AnimTarget,
   listEmbeddedFonts,
   openPptx,
@@ -211,6 +229,10 @@ import {
   parsePartGuides,
   readCustomShows,
   readThemeScheme,
+  applyCustomThemeColors,
+  applyThemeFonts,
+  readThemeFonts,
+  type ThemeColorSlot,
   themePalette,
   saveTemplateToFile,
   readPackageThumbnail,
@@ -336,6 +358,7 @@ import type {
   SmartArtEditOp,
   AddTableOp,
   ApplyThemeOp,
+  ApplyThemeFontsOp,
   ReplaceFontOp,
   SetThemeColorsOp,
   DeckFileInfo,
@@ -393,6 +416,12 @@ import type {
   MasterEditStrokeOp,
   MasterDeleteElementOp,
   MasterAddElementOp,
+  MasterInsertLayoutOp,
+  MasterDuplicateLayoutOp,
+  MasterRenameLayoutOp,
+  MasterDeleteLayoutOp,
+  MasterInsertPlaceholderOp,
+  MasterEditTextStyleOp,
   MasterEnterResult,
   MasterSetPlaceholderOp,
   NotesFramesInfo,
@@ -446,6 +475,8 @@ import type {
   SetTransitionSoundOp,
   TransitionSound,
   SetAnimationsOp,
+  SetAnimationOptionsOp,
+  ReorderAnimationOp,
   SetNotesOp,
   SetSlideHiddenOp,
   SetTransitionOp,
@@ -797,11 +828,48 @@ function ensureSessionWatcher(session: Session): DocumentDiskWatcher {
   return watcher
 }
 
+const sessionOfficeLocks = new WeakMap<Session, string>()
+
+function releaseSessionOfficeLock(session: Session | undefined): void {
+  if (!session) return
+  const lockedPath = sessionOfficeLocks.get(session)
+  if (!lockedPath) return
+  releaseOfficeLock(lockedPath, { pid: process.pid })
+  sessionOfficeLocks.delete(session)
+}
+
+function acquireSessionOfficeLock(
+  session: Session,
+  filePath: string,
+): { lockedByOther: OfficeLockInfo | null } {
+  if (!filePath || isHeadlessMode() || isHiddenExportPath(filePath)) {
+    releaseSessionOfficeLock(session)
+    return { lockedByOther: null }
+  }
+  if (sessionOfficeLocks.get(session) === filePath) return { lockedByOther: null }
+  releaseSessionOfficeLock(session)
+  const existing = readOfficeLock(filePath)
+  if (existing && !(existing.source === 'genoffice' && existing.pid === process.pid)) {
+    return { lockedByOther: existing }
+  }
+  const owner = configuredAuthorName(app) || 'GenOffice User'
+  const res = acquireOfficeLock(filePath, owner)
+  if (res.acquired) {
+    sessionOfficeLocks.set(session, filePath)
+    return { lockedByOther: null }
+  }
+  if (res.existing && !(res.existing.source === 'genoffice' && res.existing.pid === process.pid)) {
+    return { lockedByOther: res.existing }
+  }
+  return { lockedByOther: null }
+}
+
 function disposeSessionWatcherIfOrphaned(session: Session | undefined): void {
   if (!session) return
   if (attachedIds(session).length === 0) {
     session.watcher?.dispose()
     session.watcher = undefined
+    releaseSessionOfficeLock(session)
   }
 }
 
@@ -1486,6 +1554,11 @@ async function openAndBuild(
     redoStack: [],
     ...(recovered ? { metaDirty: true } : {}),
   }
+  const { lockedByOther } = acquireSessionOfficeLock(newSession, path)
+  if (lockedByOther) {
+    newSession.readOnly = true
+    newSession.readOnlyAsked = true
+  }
   rememberDeckPassword(newSession, encrypted ? password! : null)
   attachSessionToWc(wc.id, newSession)
   scheduleHistoryNotify(newSession)
@@ -1500,6 +1573,9 @@ async function openAndBuild(
     size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
     defaultFont: deckDefaultFont(opened),
     encrypted,
+    ...(lockedByOther
+      ? { lockedBy: { owner: lockedByOther.owner, source: lockedByOther.source } }
+      : {}),
   }
 }
 
@@ -2038,6 +2114,12 @@ const MAX_IMAGE_THUMBS = 8
 export function registerSlidesIpc(): void {
   if (ipcRegistered) return
   ipcRegistered = true
+
+  app.once('will-quit', () => {
+    for (const session of new Set(sessions.values())) {
+      releaseSessionOfficeLock(session)
+    }
+  })
 
   // AI-generated slide pages land in app-owned temp directories; sweep
   // expired ones at startup (never at land time — markers can be redeemed
@@ -4316,6 +4398,158 @@ export function registerSlidesIpc(): void {
     const sourceId = r?.records?.[0]?.created?.[0]
     if (!r || !sourceId) return null
     return { slide: masterEditDone(session), sourceId }
+  })
+
+  // Rebuild rendered thumbnails for [master, ...layouts] in Slide Master view.
+  const buildSlideMasterItems = (session: Session): MasterEnterResult['items'] => {
+    const items: MasterEnterResult['items'] = []
+    for (const p of listMasterParts(session.opened.archive)) {
+      const slide = parseMasterPart(session.opened.archive, p.partPath)
+      if (!slide) continue
+      const rendered = buildRenderSlide(slide, session.opened.deck.size, {
+        fitWidthPx: session.fitWidthPx,
+        media: makeMediaResolver(session.opened),
+        metrics: getFontMetrics(),
+        now: new Date(),
+      })
+      items.push({ partPath: p.partPath, kind: p.kind, name: p.name, slide: rendered })
+    }
+    return items
+  }
+
+  const defaultPlaceholderBox = (size: { cx: number; cy: number }, kind: LayoutPlaceholderKind) =>
+    kind === 'title'
+      ? {
+          x: Math.round(size.cx * 0.08),
+          y: Math.round(size.cy * 0.06),
+          cx: Math.round(size.cx * 0.84),
+          cy: Math.round(size.cy * 0.16),
+        }
+      : {
+          x: Math.round(size.cx * 0.08),
+          y: Math.round(size.cy * 0.26),
+          cx: Math.round(size.cx * 0.84),
+          cy: Math.round(size.cy * 0.62),
+        }
+
+  ipcMain.handle('slides:master-insert-layout', (e, op: MasterInsertLayoutOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const created = insertSlideLayout(session.opened, op.masterPartPath, op.name)
+    if (!created) {
+      session.undoStack.pop()
+      return null
+    }
+    const parsed = parseMasterPart(session.opened.archive, created.partPath)
+    if (parsed) session.masterEdit = { partPath: created.partPath, slide: parsed }
+    markMetaDirty(session)
+    return buildSlideMasterItems(session)
+  })
+
+  ipcMain.handle('slides:master-duplicate-layout', (e, op: MasterDuplicateLayoutOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const cloned = duplicateSlideLayout(session.opened, op.layoutPartPath)
+    if (!cloned) {
+      session.undoStack.pop()
+      return null
+    }
+    const parsed = parseMasterPart(session.opened.archive, cloned.partPath)
+    if (parsed) session.masterEdit = { partPath: cloned.partPath, slide: parsed }
+    markMetaDirty(session)
+    return buildSlideMasterItems(session)
+  })
+
+  ipcMain.handle('slides:master-rename-layout', (e, op: MasterRenameLayoutOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const ok = renameSlideLayout(session.opened, op.layoutPartPath, op.newName)
+    if (!ok) {
+      session.undoStack.pop()
+      return null
+    }
+    markMetaDirty(session)
+    return buildSlideMasterItems(session)
+  })
+
+  ipcMain.handle('slides:master-delete-layout', (e, op: MasterDeleteLayoutOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const res = deleteSlideLayout(session.opened, op.layoutPartPath)
+    if (!res.deleted) {
+      session.undoStack.pop()
+      return null
+    }
+    const items = buildSlideMasterItems(session)
+    if (session.masterEdit?.partPath === op.layoutPartPath && items[0]) {
+      const parsed = parseMasterPart(session.opened.archive, items[0].partPath)
+      if (parsed) session.masterEdit = { partPath: items[0].partPath, slide: parsed }
+    }
+    markMetaDirty(session)
+    return items
+  })
+
+  ipcMain.handle('slides:master-insert-placeholder', (e, op: MasterInsertPlaceholderOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const box = defaultPlaceholderBox(session.opened.deck.size, op.kind)
+    const inserted = insertLayoutPlaceholder(session.opened, op.layoutPartPath, op.kind, box)
+    if (!inserted) {
+      session.undoStack.pop()
+      return null
+    }
+    const parsed = parseMasterPart(session.opened.archive, op.layoutPartPath)
+    if (!parsed) return null
+    session.masterEdit = { partPath: op.layoutPartPath, slide: parsed }
+    markMetaDirty(session)
+    return buildMasterRenderSlide(session)
+  })
+
+  ipcMain.handle('slides:master-edit-text-style', (e, op: MasterEditTextStyleOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    pushHistory(session)
+    const ok = editMasterTextStyle(session.opened, op.masterPartPath, op.role, op.level, op.patch)
+    if (!ok) {
+      session.undoStack.pop()
+      return null
+    }
+    if (session.masterEdit) {
+      const refreshed = parseMasterPart(session.opened.archive, session.masterEdit.partPath)
+      if (refreshed)
+        session.masterEdit = { partPath: session.masterEdit.partPath, slide: refreshed }
+    }
+    markMetaDirty(session)
+    return buildSlideMasterItems(session)
   })
 
   ipcMain.handle('slides:edit-picture-opacity', (e, op: EditPictureOpacityOp) => {
@@ -7129,16 +7363,85 @@ export function registerSlidesIpc(): void {
     }
   })
 
-  // A variant swaps the theme's colour scheme only; the deck reparses so resolved colours refresh
+  const THEME_COLOR_SLOTS: readonly ThemeColorSlot[] = [
+    'dk1',
+    'lt1',
+    'dk2',
+    'lt2',
+    'accent1',
+    'accent2',
+    'accent3',
+    'accent4',
+    'accent5',
+    'accent6',
+    'hlink',
+    'folHlink',
+  ]
+
+  // A variant or custom 12-slot color scheme swaps clrScheme only; the deck reparses so resolved colours refresh
   ipcMain.handle('slides:set-theme-colors', (e, op: SetThemeColorsOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
-    const payload = { op: 'setThemeColors', name: op.name, colors: op.colors }
-    const plan = runTxn(session.opened, { ops: [payload], dryRun: true })
-    if (plan.failures?.length) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    const normalized = {} as Record<ThemeColorSlot, string>
+    for (const slot of THEME_COLOR_SLOTS) {
+      const raw = op.colors?.[slot]
+      if (typeof raw !== 'string') return null
+      const hex = raw.trim().replace(/^#/, '').toUpperCase()
+      if (!/^[0-9A-F]{6}$/.test(hex)) return null
+      normalized[slot] = hex
+    }
+    const schemeName = op.name?.trim() || 'Custom Colors'
+    const current = readThemeScheme(session.opened)
+    if (
+      current &&
+      current.name === schemeName &&
+      THEME_COLOR_SLOTS.every((slot) => current.colors[slot]?.toUpperCase() === normalized[slot])
+    ) {
+      return null
+    }
     pushHistory(session)
-    const r = journaledTxn(session, 'edit', { ops: [payload] })
-    if (!r.applied) {
+    commitSaved(session.opened)
+    const patched = applyCustomThemeColors(session.opened, schemeName, normalized)
+    if (patched === 0) {
+      session.undoStack.pop()
+      return null
+    }
+    session.opened = reparseDeck(session.opened)
+    markMetaDirty(session)
+    session.fitWidthPx = op.fitWidthPx
+    return buildAllRenderSlides(session.opened, op.fitWidthPx)
+  })
+
+  ipcMain.handle('slides:get-theme-fonts', (e) => {
+    const session = sessions.get(e.sender.id)
+    return session ? readThemeFonts(session.opened) : null
+  })
+
+  ipcMain.handle('slides:apply-theme-fonts', (e, op: ApplyThemeFontsOp) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    const majorLatin = op.majorLatin?.trim()
+    const minorLatin = op.minorLatin?.trim()
+    if (!majorLatin || !minorLatin) return null
+    pushHistory(session)
+    commitSaved(session.opened)
+    const patched = applyThemeFonts(session.opened, op.name?.trim() || 'Custom Fonts', {
+      majorLatin,
+      minorLatin,
+      ...(op.majorEa !== undefined ? { majorEa: op.majorEa } : {}),
+      ...(op.minorEa !== undefined ? { minorEa: op.minorEa } : {}),
+      ...(op.majorCs !== undefined ? { majorCs: op.majorCs } : {}),
+      ...(op.minorCs !== undefined ? { minorCs: op.minorCs } : {}),
+    })
+    if (patched === 0) {
       session.undoStack.pop()
       return null
     }
@@ -7157,6 +7460,55 @@ export function registerSlidesIpc(): void {
   const TEMPLATE_FILE = /\.(potx|pptx)$/i
   const MAX_GALLERY_TEMPLATES = 60
   const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024
+
+  const builtinTemplateThumbnail = (tpl: BuiltinSlideTemplateInfo): string => {
+    const safeTitle = tpl.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">` +
+      `<rect width="320" height="180" fill="#${tpl.backgroundHex}"/>` +
+      `<rect width="320" height="12" fill="#${tpl.accentHex}"/>` +
+      `<text x="24" y="84" font-family="sans-serif" font-size="22" font-weight="700" fill="#${tpl.textHex}">${safeTitle}</text>` +
+      `<rect x="24" y="102" width="128" height="6" rx="3" fill="#${tpl.accentHex}" opacity="0.85"/>` +
+      `<rect x="24" y="118" width="196" height="4" rx="2" fill="#${tpl.textHex}" opacity="0.35"/>` +
+      `<rect x="24" y="130" width="160" height="4" rx="2" fill="#${tpl.textHex}" opacity="0.25"/>` +
+      `</svg>`
+    return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`
+  }
+
+  const findBuiltinTemplate = (nameOrId: string): BuiltinSlideTemplateInfo | undefined => {
+    const normalized = nameOrId
+      .trim()
+      .toLowerCase()
+      .replace(/\.(potx|pptx)$/i, '')
+    return listBuiltinSlideTemplates().find(
+      (t) => t.id.toLowerCase() === normalized || t.name.toLowerCase() === normalized,
+    )
+  }
+
+  const openBuiltinTemplateSession = async (
+    wcId: number,
+    templateId: BuiltinSlideTemplateId,
+    fitWidthPx: number,
+  ): Promise<OpenResult> => {
+    const bytes = await createBuiltinTemplatePptx(templateId)
+    const opened = await openPptx(bytes)
+    setPackageKind(opened.archive, 'presentation')
+    const templateSession: Session = {
+      path: '',
+      opened,
+      fitWidthPx,
+      undoStack: [],
+      redoStack: [],
+    }
+    attachSessionToWc(wcId, templateSession)
+    scheduleHistoryNotify(templateSession)
+    return {
+      path: '',
+      slides: buildAllRenderSlides(opened, fitWidthPx),
+      size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
+      defaultFont: deckDefaultFont(opened),
+    }
+  }
 
   // A template is a copy of the deck declared as one: the session keeps its own file.
   // `previewPng` is the first slide as the renderer drew it, for a deck with no preview picture.
@@ -7187,12 +7539,18 @@ export function registerSlidesIpc(): void {
   })
 
   ipcMain.handle('slides:list-templates', async (): Promise<TemplateEntry[]> => {
+    const entries: TemplateEntry[] = listBuiltinSlideTemplates().map((tpl) => ({
+      name: tpl.name,
+      builtinId: tpl.id,
+      description: tpl.description,
+      category: tpl.category,
+      thumbnail: builtinTemplateThumbnail(tpl),
+    }))
     const dir = await templatesDir()
     const names = (await readdir(dir))
       .filter((name) => TEMPLATE_FILE.test(name) && !name.startsWith('.') && !name.startsWith('~$'))
       .sort((a, b) => a.localeCompare(b))
       .slice(0, MAX_GALLERY_TEMPLATES)
-    const entries: TemplateEntry[] = []
     for (const name of names) {
       try {
         const picture = await readPackageThumbnail(await readFile(join(dir, name)))
@@ -7211,12 +7569,48 @@ export function registerSlidesIpc(): void {
     return entries
   })
 
-  // `fromGallery` names a file of the templates folder; without it the reader picks one
+  // Open a built-in starter template by ID/name or a user template file from the templates folder.
+  ipcMain.handle(
+    'slides:open-template',
+    async (e, templateId: string, fitWidthPx: number): Promise<OpenResult | null> => {
+      const builtin = findBuiltinTemplate(String(templateId ?? ''))
+      if (builtin) {
+        return openBuiltinTemplateSession(e.sender.id, builtin.id, fitWidthPx)
+      }
+      const name = String(templateId ?? '')
+      if (!name || name !== basename(name) || !TEMPLATE_FILE.test(name)) return null
+      const filePath = join(await templatesDir(), name)
+      if (!existsSync(filePath)) return null
+      const opened = await openPptx(await readFile(filePath))
+      setPackageKind(opened.archive, 'presentation')
+      const templateSession: Session = {
+        path: '',
+        opened,
+        fitWidthPx,
+        undoStack: [],
+        redoStack: [],
+      }
+      attachSessionToWc(e.sender.id, templateSession)
+      scheduleHistoryNotify(templateSession)
+      return {
+        path: '',
+        slides: buildAllRenderSlides(opened, fitWidthPx),
+        size: { cx: opened.deck.size.cx, cy: opened.deck.size.cy },
+        defaultFont: deckDefaultFont(opened),
+      }
+    },
+  )
+
+  // `fromGallery` names a built-in template or a file of the templates folder; without it the reader picks one
   ipcMain.handle(
     'slides:new-from-template',
     async (e, fitWidthPx: number, fromGallery?: string): Promise<OpenResult | null> => {
       let filePath: string
       if (fromGallery !== undefined) {
+        const builtin = findBuiltinTemplate(String(fromGallery))
+        if (builtin) {
+          return openBuiltinTemplateSession(e.sender.id, builtin.id, fitWidthPx)
+        }
         const name = String(fromGallery)
         if (name !== basename(name) || !TEMPLATE_FILE.test(name)) return null
         filePath = join(await templatesDir(), name)
@@ -7383,6 +7777,7 @@ export function registerSlidesIpc(): void {
     const recovery = autosavePathFor(from)
     if (existsSync(recovery)) await moveFile(recovery, autosavePathFor(to)).catch(() => {})
     session.path = to
+    acquireSessionOfficeLock(session, to)
     void ensureSessionWatcher(session).watch(to)
     if (slidesFileMovedHook) slidesFileMovedHook(from, to)
     else await replaceSlidesRecentFile(from, to)
@@ -7669,10 +8064,11 @@ export function registerSlidesIpc(): void {
   }
 
   // ── Shape animations (<p:timing>; the spid <-> temporary element id mapping happens here) ──
-  ipcMain.handle('slides:get-animations', (e, slideIndex: number, show?: true): AnimationItem[] => {
-    const session = deckRead(e.sender.id, show)
-    const slide = session?.opened.deck.slides[slideIndex]
-    if (!slide) return []
+  const mapSlideAnimations = (
+    session: Session | { opened: OpenedPptx; fitWidthPx: number },
+    slide: Slide,
+    slideIndex: number,
+  ): AnimationItem[] => {
     const typeLabel: Record<string, string> = {
       text: tm('labelTextBox'),
       shape: tm('labelShape'),
@@ -7750,6 +8146,17 @@ export function registerSlidesIpc(): void {
         ...(a.pathPreset != null ? { pathPreset: a.pathPreset } : {}),
         ...(a.pathLocked ? { pathLocked: true } : {}),
         ...(a.paragraph != null ? { paragraph: a.paragraph } : {}),
+        ...(a.repeatCount !== undefined ? { repeatCount: a.repeatCount } : {}),
+        ...(a.rewind ? { rewind: true } : {}),
+        ...(a.smoothStartSec !== undefined ? { smoothStartSec: a.smoothStartSec } : {}),
+        ...(a.smoothEndSec !== undefined ? { smoothEndSec: a.smoothEndSec } : {}),
+        ...(a.autoReverse ? { autoReverse: true } : {}),
+        ...(a.afterAnimation !== undefined ? { afterAnimation: a.afterAnimation } : {}),
+        ...(a.soundName ? { soundName: a.soundName } : {}),
+        ...(a.textAnimateBy !== undefined ? { textAnimateBy: a.textAnimateBy } : {}),
+        ...(a.textAnimateDelayPct !== undefined
+          ? { textAnimateDelayPct: a.textAnimateDelayPct }
+          : {}),
         ...(a.presetXml != null ? { presetXml: a.presetXml } : {}),
         ...animColorsOf(a, scheme),
         ...(ref.target ? animTextOf(a, ref.target) : {}),
@@ -7763,6 +8170,27 @@ export function registerSlidesIpc(): void {
       })
     }
     return out
+  }
+
+  // Indices in getSlideAnimations(slide) that survive the visible target/trigger filter.
+  const visibleAnimationIndices = (slide: Slide): number[] => {
+    const refOf = animRefs(slide, (el) => el.name || '')
+    const raw = getSlideAnimations(slide)
+    const out: number[] = []
+    for (let i = 0; i < raw.length; i++) {
+      const a = raw[i]!
+      if (!refOf(a.spid)) continue
+      if (a.triggerSpid != null && !refOf(a.triggerSpid)) continue
+      out.push(i)
+    }
+    return out
+  }
+
+  ipcMain.handle('slides:get-animations', (e, slideIndex: number, show?: true): AnimationItem[] => {
+    const session = deckRead(e.sender.id, show)
+    const slide = session?.opened.deck.slides[slideIndex]
+    if (!session || !slide) return []
+    return mapSlideAnimations(session, slide, slideIndex)
   })
 
   // Pairing keys for Morph transitions: sourceId changes on every reparse, so match across pages by cNvPr id/name
@@ -7783,7 +8211,113 @@ export function registerSlidesIpc(): void {
     const r = sessionTxn(session, {
       ops: [{ op: 'setAnimations', target: { slide: op.slideIndex }, items: op.items }],
     })
-    return r !== null
+    if (r === null) return false
+    // Propagate extended P2-07c SlideAnimation options that pptx-ops setAnimations omits.
+    const hasExtended = op.items.some(
+      (it) =>
+        it.repeatCount !== undefined ||
+        it.rewind !== undefined ||
+        it.smoothStartSec !== undefined ||
+        it.smoothEndSec !== undefined ||
+        it.autoReverse !== undefined ||
+        it.afterAnimation !== undefined ||
+        it.soundName !== undefined ||
+        it.textAnimateBy !== undefined ||
+        it.textAnimateDelayPct !== undefined,
+    )
+    if (hasExtended) {
+      const slide = session.opened.deck.slides[op.slideIndex]
+      if (slide) {
+        const current = getSlideAnimations(slide)
+        if (current.length === op.items.length) {
+          const merged = current.map((anim, i): SlideAnimation => {
+            const src = op.items[i]!
+            return {
+              ...anim,
+              ...(src.repeatCount !== undefined ? { repeatCount: src.repeatCount } : {}),
+              ...(src.rewind ? { rewind: true } : {}),
+              ...(src.smoothStartSec !== undefined ? { smoothStartSec: src.smoothStartSec } : {}),
+              ...(src.smoothEndSec !== undefined ? { smoothEndSec: src.smoothEndSec } : {}),
+              ...(src.autoReverse ? { autoReverse: true } : {}),
+              ...(src.afterAnimation !== undefined ? { afterAnimation: src.afterAnimation } : {}),
+              ...(src.soundName ? { soundName: src.soundName } : {}),
+              ...(src.textAnimateBy !== undefined ? { textAnimateBy: src.textAnimateBy } : {}),
+              ...(src.textAnimateDelayPct !== undefined
+                ? { textAnimateDelayPct: src.textAnimateDelayPct }
+                : {}),
+            }
+          })
+          setSlideAnimations(slide, merged)
+        }
+      }
+    }
+    return true
+  })
+
+  ipcMain.handle('slides:set-animation-options', (e, op: SetAnimationOptionsOp) => {
+    const session = sessions.get(e.sender.id)
+    const slide = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !slide) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    const visible = visibleAnimationIndices(slide)
+    const realIdx = visible[op.animIndex]
+    if (realIdx === undefined) return null
+    const all = getSlideAnimations(slide)
+    const cur = all[realIdx]
+    if (!cur) return null
+    pushHistory(session)
+    const p = op.patch
+    const nextEntry: SlideAnimation = {
+      ...cur,
+      ...(p.trigger !== undefined ? { trigger: p.trigger } : {}),
+      ...(p.durationMs !== undefined && Number.isFinite(p.durationMs)
+        ? { durationMs: Math.max(0, Math.round(p.durationMs)) }
+        : {}),
+      ...(p.delayMs !== undefined && Number.isFinite(p.delayMs)
+        ? { delayMs: Math.max(0, Math.round(p.delayMs)) }
+        : {}),
+      ...('repeatCount' in p ? { repeatCount: p.repeatCount } : {}),
+      ...('rewind' in p ? { rewind: p.rewind } : {}),
+      ...('smoothStartSec' in p ? { smoothStartSec: p.smoothStartSec } : {}),
+      ...('smoothEndSec' in p ? { smoothEndSec: p.smoothEndSec } : {}),
+      ...('autoReverse' in p ? { autoReverse: p.autoReverse } : {}),
+      ...('afterAnimation' in p ? { afterAnimation: p.afterAnimation } : {}),
+      ...('soundName' in p ? { soundName: p.soundName } : {}),
+      ...('textAnimateBy' in p ? { textAnimateBy: p.textAnimateBy } : {}),
+      ...('textAnimateDelayPct' in p ? { textAnimateDelayPct: p.textAnimateDelayPct } : {}),
+    }
+    // Drop verbatim presetXml so the engine writer emits the updated effect options.
+    delete nextEntry.presetXml
+    const nextList = all.map((a, idx) => (idx === realIdx ? nextEntry : a))
+    setSlideAnimations(slide, nextList)
+    markMetaDirty(session)
+    return mapSlideAnimations(session, slide, op.slideIndex)
+  })
+
+  ipcMain.handle('slides:reorder-animation', (e, op: ReorderAnimationOp) => {
+    const session = sessions.get(e.sender.id)
+    const slide = session?.opened.deck.slides[op.slideIndex]
+    if (!session || !slide) return null
+    if (session.readOnly) {
+      notifyReadOnlyBlocked(session)
+      return null
+    }
+    const visible = visibleAnimationIndices(slide)
+    const fromReal = visible[op.fromIndex]
+    const toReal = visible[op.toIndex]
+    if (fromReal === undefined || toReal === undefined) return null
+    if (fromReal === toReal) return mapSlideAnimations(session, slide, op.slideIndex)
+    const all = getSlideAnimations(slide)
+    pushHistory(session)
+    const nextList = [...all]
+    const [moved] = nextList.splice(fromReal, 1)
+    nextList.splice(toReal, 0, moved!)
+    setSlideAnimations(slide, nextList)
+    markMetaDirty(session)
+    return mapSlideAnimations(session, slide, op.slideIndex)
   })
 
   ipcMain.handle('slides:set-hidden', (e, op: SetSlideHiddenOp) => {
@@ -8079,6 +8613,7 @@ export function registerSlidesIpc(): void {
       commitDeckPasswordSave(session, pwdSnapshot)
       if (!hadExistingPath) {
         session.path = targetPath
+        acquireSessionOfficeLock(session, session.path)
         await pushRecent(session.path)
         slidesOpenedHook?.(e.sender, session.path)
       }
@@ -8121,6 +8656,7 @@ export function registerSlidesIpc(): void {
       })
       commitDeckPasswordSave(session, pwdSnapshot)
       session.path = r.filePath
+      acquireSessionOfficeLock(session, r.filePath)
       autosaveBackoff.delete(r.filePath)
       dropUntitledRecovery(e.sender.id)
       await pushRecent(r.filePath)

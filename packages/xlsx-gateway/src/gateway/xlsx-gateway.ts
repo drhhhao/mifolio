@@ -264,6 +264,34 @@ export interface ImportedXlsx {
   readonly sheetNamesById: Readonly<Record<string, string>>
 }
 
+export type WorkbookCalcMode = 'auto' | 'autoNoTable' | 'manual'
+
+export interface WorkbookCalcOptions {
+  readonly calcMode?: WorkbookCalcMode | undefined
+  readonly iterate?: boolean | undefined
+  readonly iterateCount?: number | undefined
+  readonly iterateDelta?: number | undefined
+  readonly fullCalcOnLoad?: boolean | undefined
+}
+
+/// One serialized `<c>` element upserted at a 1-based column by the Rust
+/// sidecar's streaming patch pass (see `stream_patch.rs`).
+export interface StreamPatchCell {
+  readonly col: number
+  readonly xml: string
+}
+
+/// Upserts for one 1-based row, columns strictly ascending.
+export interface StreamPatchRow {
+  readonly row: number
+  readonly cells: readonly StreamPatchCell[]
+}
+
+/// A worksheet part's streaming cell-upsert program, rows strictly ascending.
+export interface StreamPatchProgram {
+  readonly rows: readonly StreamPatchRow[]
+}
+
 export interface CellEdit {
   readonly sheetName: string
   readonly row: number
@@ -276,6 +304,69 @@ export interface CellEdit {
   readonly rich?: readonly WorkbookRichRun[] | undefined
   /// Reset the cell to the default style (xf 0) before applying `style`.
   readonly styleReset?: boolean | undefined
+  /// Explicit CSE array formula range (e.g. `A1:B5`) written on `<f t="array" ref="..."/>`.
+  readonly arrayRef?: string | undefined
+}
+
+export interface CseArrayPatchInput {
+  readonly sheetName: string
+  readonly startRow: number
+  readonly startColumn: number
+  readonly endRow: number
+  readonly endColumn: number
+  readonly formula: string
+}
+
+export interface CseArrayPatchResult {
+  readonly ref: string
+  readonly anchorXml: string
+  readonly edits: readonly CellEdit[]
+}
+
+/// Builds a legacy CSE multi-cell array formula patch emitting
+/// `<f t="array" ref="A1:B5">...</f>` on the top-left anchor and clearing
+/// non-anchor follower cells so stale values do not linger in the array extent.
+export function buildCseArrayPatch(input: CseArrayPatchInput): CseArrayPatchResult {
+  const minRow = Math.min(input.startRow, input.endRow)
+  const maxRow = Math.max(input.startRow, input.endRow)
+  const minCol = Math.min(input.startColumn, input.endColumn)
+  const maxCol = Math.max(input.startColumn, input.endColumn)
+  if (minRow < 0 || minCol < 0 || maxRow >= MAX_GRID_ROWS || maxCol >= MAX_GRID_COLUMNS) {
+    throw new Error('CSE array range is outside worksheet grid bounds.')
+  }
+  const startAddr = toA1Address(minRow, minCol)
+  const endAddr = toA1Address(maxRow, maxCol)
+  const ref = startAddr === endAddr ? startAddr : `${startAddr}:${endAddr}`
+  const trimmed = input.formula.trim()
+  const body = trimmed.startsWith('=') ? trimmed.slice(1) : trimmed
+  if (body.length === 0) {
+    throw new Error('CSE array formula must not be empty.')
+  }
+  const normalizedFormula = `=${body}`
+  const anchorXml = `<c r="${startAddr}">${formulaXml(startAddr, body, ref)}</c>`
+  const edits: CellEdit[] = [
+    {
+      sheetName: input.sheetName,
+      row: minRow,
+      column: minCol,
+      writeValue: true,
+      cell: { value: null, formula: normalizedFormula },
+      arrayRef: ref,
+    },
+  ]
+  for (let row = minRow; row <= maxRow; row += 1) {
+    for (let column = minCol; column <= maxCol; column += 1) {
+      if (row === minRow && column === minCol) continue
+      edits.push({
+        sheetName: input.sheetName,
+        row,
+        column,
+        writeValue: true,
+        cell: { value: null },
+      })
+    }
+  }
+  return { ref, anchorXml, edits }
 }
 
 export interface BulkConstantFill {
@@ -311,6 +402,8 @@ export interface MutationPlan {
   readonly added: ReadonlyMap<string, string>
   /// Non-text entries (media bytes); disjoint from `added`.
   readonly addedBinary: ReadonlyMap<string, Uint8Array>
+  /// Oversized worksheet entries patched via the sidecar's streaming XML pass.
+  readonly streamPatches?: ReadonlyMap<string, StreamPatchProgram> | undefined
   readonly removedEntries: readonly string[]
   readonly addedEntries: readonly string[]
   readonly touchedEntries: readonly string[]
@@ -321,6 +414,7 @@ export interface MutationPlan {
 class PackageEditor {
   private readonly overlay = new Map<string, string>()
   private readonly binaryOverlay = new Map<string, Uint8Array>()
+  private readonly streamPatchOverlay = new Map<string, StreamPatchProgram>()
   private readonly removed = new Set<string>()
   private readonly addedPaths = new Set<string>()
 
@@ -361,8 +455,14 @@ class PackageEditor {
     this.binaryOverlay.set(path, bytes)
   }
 
+  setStreamPatch(path: string, program: StreamPatchProgram): void {
+    if (this.removed.has(path)) throw new Error(`Cannot stream-patch removed entry ${path}.`)
+    this.streamPatchOverlay.set(path, program)
+  }
+
   remove(path: string): void {
     this.overlay.delete(path)
+    this.streamPatchOverlay.delete(path)
     if (!this.addedPaths.delete(path)) this.removed.add(path)
   }
 
@@ -401,6 +501,9 @@ class PackageEditor {
       replaced,
       added,
       addedBinary: new Map(this.binaryOverlay),
+      ...(this.streamPatchOverlay.size > 0
+        ? { streamPatches: new Map(this.streamPatchOverlay) }
+        : {}),
       removedEntries: [...this.removed].sort(),
       addedEntries: [...this.addedPaths, ...this.binaryOverlay.keys()].sort(),
       touchedEntries: [...touchedEntries].sort(),
@@ -831,6 +934,7 @@ export async function applyCellEditsToXlsx(
   noteStates: readonly SheetNoteState[] = [],
   formulaValues: readonly SheetFormulaValues[] = [],
   redactionStates: readonly SheetRedactionState[] | null = null,
+  calcOptions: WorkbookCalcOptions | null = null,
 ): Promise<XlsxMutation> {
   const plan = await planCellEditsToXlsx(
     await createBufferEntrySource(source),
@@ -870,6 +974,9 @@ export async function applyCellEditsToXlsx(
     [],
     null,
     redactionStates,
+    null,
+    [],
+    calcOptions,
   )
   return assembleWithJsZip(source, plan)
 }
@@ -1125,6 +1232,7 @@ export async function planCellEditsToXlsx(
   // defaults would silently swallow an older caller's array.
   slicerState: SheetSlicerState | null = null,
   cellImageRemovals: readonly SheetCellImageRemoval[] = [],
+  calcOptions: WorkbookCalcOptions | null = null,
 ): Promise<MutationPlan> {
   // A pending pivot pins final coordinates for its source and output; shifts
   // on either sheet, and sheet renames (worksheetSource@sheet), would desync
@@ -1281,12 +1389,51 @@ export async function planCellEditsToXlsx(
     ...pageSetupStates.map((state) => state.sheetName),
     ...protectedRangeStates.map((state) => state.sheetName),
   ])
+  // Identify sheets whose edits are strictly pure cell-value/formula writes so
+  // oversized (>500 MiB) worksheet parts can bypass full-string loading and
+  // route into the Rust sidecar's streaming cell-upsert pass instead.
+  const nonStreamableSheets = new Set<string>([
+    ...formulaValues.filter((sheet) => sheet.cells.length > 0).map((sheet) => sheet.sheetName),
+    ...structuralOps.filter((sheet) => sheet.ops.length > 0).map((sheet) => sheet.sheetName),
+    ...filterStates.map((state) => state.sheetName),
+    ...hyperlinkEdits.map((sheet) => sheet.sheetName),
+    ...cfStates.map((state) => state.sheetName),
+    ...dvStates.map((state) => state.sheetName),
+    ...sheetProtections.map((state) => state.sheetName),
+    ...tabColorStates.map((state) => state.sheetName),
+    ...pageSetupStates.map((state) => state.sheetName),
+    ...protectedRangeStates.map((state) => state.sheetName),
+    ...noteStates.map((state) => state.sheetName),
+    ...tableAdditions.map((state) => state.sheetName),
+    ...tableEdits.map((state) => state.sheetName),
+    ...pivotAdditions.map((state) => state.sheetName),
+    ...visualAdditions.map((state) => state.sheetName),
+    ...sparklineAdditions.map((state) => state.sheetName),
+    ...cellImageAdditions.map((state) => state.sheetName),
+    ...cellImageRemovals.map((state) => state.sheetName),
+    ...(slicerState?.slicers.map((slicer) => slicer.sheetName) ?? []),
+  ])
+  for (const edit of edits) {
+    // Style-only edits need the existing `<c>` value from the XML; only full
+    // value/formula writes can be serialized standalone for streaming upsert.
+    if (!edit.writeValue) nonStreamableSheets.add(edit.sheetName)
+  }
+
   const worksheetXmls = new Map<string, string>()
   const worksheetPaths = new Map<string, string>()
+  const streamPatchedSheets = new Set<string>()
   for (const sheetName of sheetNames) {
     const worksheetPath =
       additionPaths.get(sheetName) ?? (await resolveWorksheetPath(pkg, sheetName))
     worksheetPaths.set(sheetName, worksheetPath)
+    if (
+      !additionPaths.has(sheetName) &&
+      !nonStreamableSheets.has(sheetName) &&
+      !(await pkg.canPatch(worksheetPath))
+    ) {
+      streamPatchedSheets.add(sheetName)
+      continue
+    }
     const worksheetXml = await pkg.readText(worksheetPath)
     // Every later anchor lookup would report a bare "no sheetData"; name the
     // part and what was read so an empty or truncated extraction is visible.
@@ -1461,6 +1608,20 @@ export async function planCellEditsToXlsx(
   // 300MB sheet avoids allocating two successive full-size output strings.
   const cellMutationSheets = new Set([...fillsBySheet.keys(), ...editsBySheet.keys()])
   for (const sheetName of cellMutationSheets) {
+    if (streamPatchedSheets.has(sheetName)) {
+      const worksheetPath = worksheetPaths.get(sheetName)
+      if (worksheetPath === undefined) continue
+      const cellMutations = groupCellMutations(
+        fillsBySheet.get(sheetName) ?? [],
+        editsBySheet.get(sheetName) ?? [],
+      )
+      const program = buildStreamPatchProgram(sheetName, cellMutations, stylesheet, dynamicArrayCm)
+      if (program.rows.length > 0) {
+        pkg.setStreamPatch(worksheetPath, program)
+        touchedEntries.add(worksheetPath)
+      }
+      continue
+    }
     const worksheetXml = inferWorksheetAddresses(worksheetXmls.get(sheetName) ?? '')
     const cellMutations = groupCellMutations(
       fillsBySheet.get(sheetName) ?? [],
@@ -1504,6 +1665,7 @@ export async function planCellEditsToXlsx(
   }
   if (dynamicArrayCm !== null) {
     for (const [sheetName, group] of groupBySheet(spillEdits)) {
+      if (streamPatchedSheets.has(sheetName)) continue
       let worksheetXml = worksheetXmls.get(sheetName) ?? ''
       for (const edit of group) {
         worksheetXml = markDynamicArrayAnchor(
@@ -1963,9 +2125,9 @@ export async function planCellEditsToXlsx(
     workbookXml = await applySlicerState(pkg, resolved, workbookXml, touchedEntries)
   }
 
-  // Excel trusts cached formula values on open, so formulas that depend on an
-  // edited cell would show stale results without a forced recalculation.
-  workbookXml = ensureFullCalcOnLoad(workbookXml)
+  // Persist workbook calculation mode, iterative calculation settings, and
+  // fullCalcOnLoad so Excel recalculates stale caches and restores user options.
+  workbookXml = applyCalcPrOptions(workbookXml, calcOptions)
 
   // The defined-name mirror goes in last, on the final XML: it records each
   // sheet by its position in workbook order, so it has to be written against
@@ -2827,6 +2989,7 @@ function patchCellKeepingStyle(
   cell: CellState,
   styleOverride?: number,
   rich?: readonly WorkbookRichRun[],
+  arrayRef?: string,
 ): string {
   const cellPattern = new RegExp(`<c\\b([^>]*)\\br="${address}"([^>]*?)(?:/>|>[\\s\\S]*?</c>)`)
   const existing = cellPattern.exec(worksheetXml)
@@ -2841,7 +3004,7 @@ function patchCellKeepingStyle(
     cell,
     styleIndex,
     rich,
-    existingArrayRef(existing?.[0] ?? ''),
+    arrayRef ?? existingArrayRef(existing?.[0] ?? ''),
   )
   // Function replacements throughout: user text can contain `$1`/`$&`, which
   // string replacements would expand as backreferences and corrupt the XML.
@@ -2929,10 +3092,17 @@ function applyEditToCellXml(
   }
   if (edit.writeValue) {
     if (cellXml !== '') {
-      return patchCellKeepingStyle(cellXml, address, edit.cell, styleOverride, edit.rich)
+      return patchCellKeepingStyle(
+        cellXml,
+        address,
+        edit.cell,
+        styleOverride,
+        edit.rich,
+        edit.arrayRef,
+      )
     }
     const styleIndex = styleOverride === undefined ? undefined : String(styleOverride)
-    return serializeStyledCell(address, edit.cell, styleIndex, edit.rich)
+    return serializeStyledCell(address, edit.cell, styleIndex, edit.rich, edit.arrayRef)
   }
   if (styleOverride === undefined) return cellXml
   if (cellXml === '') return `<c r="${address}" s="${styleOverride}"/>`
@@ -3464,6 +3634,143 @@ function serializeRunProperties(run: WorkbookRichRun): string {
   }
   if (run.vertAlign !== undefined) parts.push(`<vertAlign val="${run.vertAlign}"/>`)
   return parts.length === 0 ? '' : `<rPr>${parts.join('')}</rPr>`
+}
+
+function buildStreamPatchProgram(
+  sheetName: string,
+  cellMutations: SheetCellItems<CellMutation>,
+  stylesheet: StylesheetEditor | null,
+  dynamicArrayCm: number | null,
+): StreamPatchProgram {
+  const sortedRows = [...cellMutations.keys()].sort((left, right) => left - right)
+  const rows: StreamPatchRow[] = []
+  for (const rowNumber of sortedRows) {
+    const columns = cellMutations.get(rowNumber)
+    if (!columns || columns.size === 0) continue
+    const sortedCols = [...columns.keys()].sort((left, right) => left - right)
+    const cells: StreamPatchCell[] = []
+    for (const column of sortedCols) {
+      const mutation = columns.get(column)
+      if (!mutation) continue
+      const address = toA1Address(rowNumber - 1, column)
+      let cellXml = ''
+      if (mutation.fill) {
+        cellXml = applyEditToCellXml(
+          cellXml,
+          address,
+          {
+            sheetName,
+            row: rowNumber - 1,
+            column,
+            writeValue: true,
+            cell: { value: mutation.fill.value },
+          },
+          stylesheet,
+        )
+      }
+      if (mutation.edits) {
+        cellXml = applyCellEdits(cellXml, rowNumber, column, mutation.edits, stylesheet)
+        const editsList = Array.isArray(mutation.edits) ? mutation.edits : [mutation.edits]
+        const lastEdit = editsList[editsList.length - 1]
+        if (
+          dynamicArrayCm !== null &&
+          lastEdit?.writeValue &&
+          lastEdit.cell.formula &&
+          spillsDynamicArray(lastEdit.cell.formula)
+        ) {
+          cellXml = markDynamicArrayAnchor(cellXml, address, dynamicArrayCm)
+        }
+      }
+      // Rust stream_patch.rs requires non-empty cell XML; a cleared cell
+      // serializes as a valid self-closing empty `<c r="..."/>`.
+      const finalXml = cellXml === '' ? `<c r="${address}"/>` : cellXml
+      cells.push({ col: column + 1, xml: finalXml })
+    }
+    if (cells.length > 0) {
+      rows.push({ row: rowNumber, cells })
+    }
+  }
+  return { rows }
+}
+
+/// Reads `<calcPr .../>` calculation mode and iterative calculation settings
+/// from `xl/workbook.xml`.
+export function readWorkbookCalcOptions(workbookXml: string): WorkbookCalcOptions {
+  const match = /<calcPr\b([^>]*?)\/?>/.exec(workbookXml)
+  if (!match) {
+    return {
+      calcMode: 'auto',
+      iterate: false,
+      iterateCount: 100,
+      iterateDelta: 0.001,
+      fullCalcOnLoad: false,
+    }
+  }
+  const attrs = match[1] ?? ''
+  const rawMode = readXmlAttribute(attrs, 'calcMode')
+  const calcMode: WorkbookCalcMode =
+    rawMode === 'manual' || rawMode === 'autoNoTable' || rawMode === 'auto' ? rawMode : 'auto'
+  const rawIterate = readXmlAttribute(attrs, 'iterate')
+  const iterate = rawIterate === '1' || rawIterate === 'true'
+  const rawCount = Number(readXmlAttribute(attrs, 'iterateCount'))
+  const iterateCount = Number.isFinite(rawCount) && rawCount >= 1 ? Math.round(rawCount) : 100
+  const rawDelta = Number(readXmlAttribute(attrs, 'iterateDelta'))
+  const iterateDelta = Number.isFinite(rawDelta) && rawDelta > 0 ? rawDelta : 0.001
+  const rawFull = readXmlAttribute(attrs, 'fullCalcOnLoad')
+  const fullCalcOnLoad = rawFull === '1' || rawFull === 'true'
+  return { calcMode, iterate, iterateCount, iterateDelta, fullCalcOnLoad }
+}
+
+/// Applies `<calcPr>` attributes (`calcMode`, `iterate`, `iterateCount`,
+/// `iterateDelta`, and `fullCalcOnLoad`) to `xl/workbook.xml`.
+export function applyCalcPrOptions(
+  workbookXml: string,
+  options?: WorkbookCalcOptions | null,
+): string {
+  if (!options) return ensureFullCalcOnLoad(workbookXml)
+  const fullCalc = options.fullCalcOnLoad ?? true
+  const hasCalcPr = /<calcPr\b/.test(workbookXml)
+  const buildAttrs = (existingAttrs: string): string => {
+    let attrs = existingAttrs
+    if (options.calcMode !== undefined) {
+      attrs = attrs.replace(/\s*calcMode="[^"]*"/g, '')
+    }
+    if (options.iterate !== undefined) {
+      attrs = attrs.replace(/\s*iterate(?:Count|Delta)?="[^"]*"/g, '')
+    }
+    attrs = attrs.replace(/\s*fullCalcOnLoad="[^"]*"/g, '')
+    const additions: string[] = []
+    if (options.calcMode !== undefined) {
+      additions.push(`calcMode="${options.calcMode}"`)
+    }
+    if (options.iterate === true) {
+      const count = Math.max(1, Math.min(32767, Math.round(options.iterateCount ?? 100)))
+      const delta =
+        options.iterateDelta !== undefined &&
+        Number.isFinite(options.iterateDelta) &&
+        options.iterateDelta > 0
+          ? options.iterateDelta
+          : 0.001
+      additions.push(`iterate="1"`)
+      additions.push(`iterateCount="${count}"`)
+      additions.push(`iterateDelta="${delta}"`)
+    }
+    if (fullCalc) {
+      additions.push('fullCalcOnLoad="1"')
+    }
+    const suffix = additions.length > 0 ? ` ${additions.join(' ')}` : ''
+    return `${attrs}${suffix}`
+  }
+
+  if (hasCalcPr) {
+    return workbookXml.replace(
+      /<calcPr\b([^>]*?)(\/?>)/,
+      (_full, attributes: string, close: string) => `<calcPr${buildAttrs(attributes)}${close}`,
+    )
+  }
+  const anchor = workbookXml.includes('</definedNames>') ? '</definedNames>' : '</sheets>'
+  if (!workbookXml.includes(anchor)) return workbookXml
+  return workbookXml.replace(anchor, `${anchor}<calcPr${buildAttrs('')}/>`)
 }
 
 function ensureFullCalcOnLoad(workbookXml: string): string {

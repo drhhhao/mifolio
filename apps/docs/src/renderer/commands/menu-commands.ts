@@ -61,6 +61,7 @@ import { runUiOps } from '../ai/ops'
 import {
   TEXTBOX_HEIGHT_EMU,
   TEXTBOX_WIDTH_EMU,
+  clearParagraphFormatting,
   focusTextboxEditorAt,
   insertShapeAt,
   insertTableAt,
@@ -243,6 +244,7 @@ export interface CommandHost {
   toggleStylesPane(): void
   toggleSelectionPane(): void
   toggleCitationsPane(): void
+  toggleAccessibilityPane(): void
   /** the Quick Cite bar over the document */
   openZoteroQuickCite(): void
   toggleZoteroLibrary(): void
@@ -1944,6 +1946,13 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'clear-formatting': (host) => {
     if (formatTarget(host)) host.clearFormatting()
   },
+  'clear-para-formatting': (host) => {
+    const target = bodyTarget(host)
+    if (target) clearParagraphFormatting(target)
+  },
+  'clear-char-formatting': (host) => {
+    formatTarget(host)?.chain().focus().unsetAllMarks().run()
+  },
   bullets: toggleList('bullet'),
   numbering: toggleList('ordered'),
   'list-none': (host) => {
@@ -2271,6 +2280,9 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'tools-language': (host) => {
     const target = formatTarget(host)
     if (host.hasDoc && target) host.openLanguage(target)
+  },
+  'tools-accessibility': (host) => {
+    if (host.hasDoc) host.toggleAccessibilityPane()
   },
   'format-fit-text': (host) => {
     const target = formatTarget(host)

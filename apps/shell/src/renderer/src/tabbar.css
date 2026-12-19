@@ -64,30 +64,27 @@ html.genoffice-popover-open .tab-bar {
 }
 
 /* room for the macOS traffic lights (titleBarStyle: hiddenInset).
- * The strip is `zoom`ed but the traffic lights are not, so below 100% the
- * spacer is divided back up to keep its 78px on screen; at or above 100% it
- * keeps growing with the strip as before. */
+ * The strip is `zoom`ed by `--ui-scale` (up to 200% on 4K/HiDPI) while the
+ * native traffic lights stay fixed in physical px, so dividing by `--ui-scale`
+ * keeps the exact reserve without wasting strip width at 175%/200%. */
 .tab-bar-drag-spacer {
-  width: calc(78px / min(var(--ui-scale), 1));
+  width: calc(78px / var(--ui-scale));
   flex-shrink: 0;
 }
 
 /* desktops that put the window controls on the leading edge (some Linux
-   layouts) report them as titlebar-area-x; keep the menu button clear.
-   Divided back below 100% like the macOS spacer: the strip is zoomed, the
-   caption buttons are not. */
+   layouts) report them as titlebar-area-x; keep the menu button clear. */
 body.overlay-title-bar .tab-bar-drag-spacer {
-  width: calc(max(8px, env(titlebar-area-x, 0px)) / min(var(--ui-scale), 1));
+  width: calc(max(8px, env(titlebar-area-x, 0px)) / var(--ui-scale));
 }
 
-/* Windows/Linux caption buttons are drawn over the strip's right end
-   (titleBarOverlay); the Window Controls Overlay env vars give their width,
-   and resolve to 0 where the overlay is absent. Divided back below 100% so
-   the reserve stays the width of the unzoomed buttons. */
+/* Windows/Linux caption buttons are drawn over the strip's trailing end
+   (titleBarOverlay); divide by `--ui-scale` so the reserve stays the exact
+   width of the native caption buttons at both <100% and 175%/200%. */
 .tab-bar-caption-spacer {
   flex-shrink: 0;
   width: calc(
-    (100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) / min(var(--ui-scale), 1)
+    (100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) / var(--ui-scale)
   );
 }
 
@@ -466,4 +463,59 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   border-radius: 4px;
   padding: 1px 4px;
   outline: none;
+}
+
+/* ---- RTL tab strip mirroring (ar / he) ---- */
+
+[dir='rtl'] .tab-item {
+  padding: 0 8px 0 3.5px;
+}
+
+[dir='rtl'] .tab-item:not(.active):not(.tab-home) .tab-close {
+  right: auto;
+  left: 3.5px;
+}
+
+[dir='rtl'] .tab-item:not(.active):not(.tab-home) .tab-title {
+  padding-right: 0;
+  padding-left: 4.5px;
+}
+
+[dir='rtl'] .tab-item:not(.active):not(.tab-home):hover .tab-title,
+[dir='rtl'] .tab-item:not(.active):not(.tab-home):focus-within .tab-title {
+  padding-right: 0;
+  padding-left: 28px;
+}
+
+[dir='rtl'] .tab-app-menu-btn,
+[dir='rtl'] .tab-sidebar-toggle-btn {
+  margin-right: 0;
+  margin-left: 2px;
+}
+
+[dir='rtl'] .tab-new-btn {
+  margin-left: 0;
+  margin-right: 1px;
+}
+
+[dir='rtl'] .tab-overflow-btn {
+  margin: 0 2px 0 8px;
+}
+
+[dir='rtl'] .tab-overflow-btn::before {
+  left: auto;
+  right: -6px;
+}
+
+[dir='rtl'] .tab-item.tab-home {
+  box-shadow:
+    0 0 0 3px var(--tabstrip-bg),
+    8px 0 0 3px var(--tabstrip-bg);
+}
+
+[dir='rtl'] .tab-item.tab-home.active {
+  box-shadow:
+    var(--tab-active-ring),
+    0 0 0 3px var(--tabstrip-bg),
+    8px 0 0 3px var(--tabstrip-bg);
 }

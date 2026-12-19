@@ -19,21 +19,28 @@ import { t } from './i18n/locale'
 import { inferContinuousRegion, type TableRegion } from './table-actions'
 import {
   TABLE_OPTION_KEYS,
+  TABLE_TOTAL_FUNCTIONS,
   areaToA1,
   areasIntersect,
+  buildTotalRowFormula,
   containsCell,
+  detectTableAutoExpand,
   fileTableArea,
+  isTableSubtotalCode,
   isValidTableName,
   liveFileTables,
   optionsOfFileTable,
   optionsOfTableAdd,
   originalFileTableName,
+  planCalculatedColumnFill,
   resizeProblem,
   resolveCreateTableRange,
   totalsFunctionFor,
   uniqueColumnNames,
+  type AutoExpandTableDescriptor,
   type TableOptionKey,
   type TableStyleOptionFlags,
+  type TableSubtotalCode,
 } from './table-design'
 import {
   DEFAULT_TABLE_STYLE,
@@ -274,6 +281,19 @@ export function handleTableDesignCommand(ctx: TableDesignContext, command: strin
   }
   if (command === 'table-convert-range') {
     runGuarded(ctx, () => convertToRange(ctx))
+    return true
+  }
+  if (command.startsWith('table-total-fn:')) {
+    const [, colRaw = '', fnRaw = ''] = command.split(':')
+    const column = Number(colRaw)
+    const parsedCode = fnRaw === 'none' || fnRaw === '' ? null : Number(fnRaw)
+    if (
+      Number.isInteger(column) &&
+      column >= 0 &&
+      (parsedCode === null || isTableSubtotalCode(parsedCode))
+    ) {
+      runGuarded(ctx, () => setTableTotalRowFunction(ctx, column, parsedCode))
+    }
     return true
   }
   return false
@@ -895,4 +915,161 @@ function convertToRange(ctx: TableDesignContext): string | void {
   }
   repaintSheet(ctx, selected)
   return t('appTableConverted')
+}
+
+// ─── Auto-Expansion, Calculated Column Auto-Fill & Total Row Picker ────────
+
+export { TABLE_TOTAL_FUNCTIONS }
+
+/// Applies Excel's Total Row per-column dropdown function (`SUBTOTAL(109,...)`
+/// Sum, `101` Average, `103` Count, `102` Count Numbers, `104` Max, `105` Min,
+/// `107` StdDev, `110` Var, or `null` for None) to the selected table's totals
+/// row at `column` (absolute 0-based worksheet column index).
+export function setTableTotalRowFunction(
+  ctx: TableDesignContext,
+  column: number,
+  code: TableSubtotalCode | null,
+): void {
+  const selected = selectedRef(ctx)
+  if (!selected) return
+  const { ref, worksheet } = selected
+  const area = refArea(ref)
+  const options = refOptions(ref)
+  if (!options.totalsRow) return
+  if (column < area.startColumn || column > area.endColumn) return
+  const cell = worksheet.getRange(area.endRow, column, 1, 1)
+  const formula = buildTotalRowFormula(code, column, area, options.headerRow)
+  if (formula === null) {
+    cell.clearContent()
+  } else {
+    cell.setValue({ f: formula })
+    cell.setFontWeight('bold')
+  }
+}
+
+/// Fills down a newly typed formula in an empty data column of an Excel table
+/// to every data row in that column (adjusting relative row references).
+/// Returns the number of rows auto-filled.
+export function applyCalculatedColumnAutoFill(
+  worksheet: UniverWorksheet,
+  area: TableRegion,
+  options: Pick<TableStyleOptionFlags, 'headerRow' | 'totalsRow'>,
+  editedRow: number,
+  editedColumn: number,
+  formula: string,
+): number {
+  const dataStart = area.startRow + (options.headerRow ? 1 : 0)
+  const dataEnd = area.endRow - (options.totalsRow ? 1 : 0)
+  if (dataEnd <= dataStart) return 0
+  const existingValues = worksheet
+    .getRange(dataStart, editedColumn, dataEnd - dataStart + 1, 1)
+    .getValues()
+    .map((row) => row[0])
+  const fills = planCalculatedColumnFill(
+    area,
+    options,
+    editedRow,
+    editedColumn,
+    formula,
+    existingValues,
+  )
+  for (const fill of fills) {
+    worksheet.getRange(fill.row, fill.column, 1, 1).setValue({ f: fill.formula })
+  }
+  return fills.length
+}
+
+interface SetRangeValuesCell {
+  readonly v?: unknown
+  readonly f?: unknown
+}
+
+interface SetRangeValuesParams {
+  readonly subUnitId?: string
+  readonly cellValue?: Record<number, Record<number, SetRangeValuesCell | null | undefined>>
+}
+
+/// Installs an automatic table expansion & calculated-column listener on
+/// Univer's command stream (ready for Wave 3B 1-line hook):
+/// - Typing a non-empty value immediately below the last row or right of the
+///   last column of a table invokes `onResizeTable(table, nextArea, direction)`.
+/// - Typing a formula into an otherwise empty data column of a table fills
+///   down every data row in that column with row-adjusted formulas.
+export function installTableAutoExpand(
+  univerAPI: UniverRuntime['univerAPI'],
+  getTables: (sheetId: string) => readonly AutoExpandTableDescriptor[],
+  onResizeTable: (
+    table: AutoExpandTableDescriptor,
+    nextArea: TableRegion,
+    direction: 'row' | 'column',
+  ) => void | Promise<void>,
+): { dispose(): void } {
+  let busy = false
+  const disposable = univerAPI.onCommandExecuted((command: { id?: string; params?: unknown }) => {
+    if (busy || command?.id !== 'sheet.mutation.set-range-values') return
+    const params = command.params as SetRangeValuesParams | undefined
+    const cellValue = params?.cellValue
+    if (!cellValue) return
+    const workbook = univerAPI.getActiveWorkbook()
+    const worksheet =
+      (params.subUnitId ? workbook?.getSheetBySheetId(params.subUnitId) : null) ??
+      workbook?.getActiveSheet()
+    if (!worksheet) return
+    const sheetId = worksheet.getSheetId()
+    const tables = getTables(sheetId)
+    if (tables.length === 0) return
+
+    // Collect non-empty single-cell edits from the mutation payload.
+    const editedCells: { row: number; column: number; formula: string | null }[] = []
+    for (const [rowKey, cols] of Object.entries(cellValue)) {
+      if (!cols) continue
+      const row = Number(rowKey)
+      for (const [colKey, cell] of Object.entries(cols)) {
+        if (!cell) continue
+        const hasFormula = typeof cell.f === 'string' && cell.f.startsWith('=')
+        const hasValue = cell.v !== null && cell.v !== undefined && cell.v !== ''
+        if (!hasFormula && !hasValue) continue
+        editedCells.push({
+          row,
+          column: Number(colKey),
+          formula: hasFormula ? (cell.f as string) : null,
+        })
+      }
+    }
+    if (editedCells.length === 0) return
+
+    busy = true
+    try {
+      // 1. Auto-expand adjacent row/column edits.
+      for (const edit of editedCells) {
+        const match = detectTableAutoExpand(getTables(sheetId), edit.row, edit.column)
+        if (match) {
+          void onResizeTable(match.table, match.nextArea, match.direction)
+        }
+      }
+      // 2. Calculated column auto-fill when a single formula lands in an empty data column.
+      if (editedCells.length === 1 && editedCells[0]!.formula !== null) {
+        const single = editedCells[0]!
+        for (const table of getTables(sheetId)) {
+          if (!containsCell(table.area, single.row, single.column)) continue
+          applyCalculatedColumnAutoFill(
+            worksheet,
+            table.area,
+            { headerRow: table.headerRow ?? true, totalsRow: table.totalsRow ?? false },
+            single.row,
+            single.column,
+            single.formula!,
+          )
+          break
+        }
+      }
+    } finally {
+      busy = false
+    }
+  })
+  return {
+    dispose() {
+      disposable?.dispose?.()
+    },
+  }
 }

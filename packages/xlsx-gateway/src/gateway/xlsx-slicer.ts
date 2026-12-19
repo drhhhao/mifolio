@@ -54,12 +54,17 @@ export class SlicerAddError extends Error {}
 // ─── Constants ─────────────────────────────────────────────────────────────
 
 const X14_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/main'
+const X15_NS = 'http://schemas.microsoft.com/office/spreadsheetml/2010/11/main'
 const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const MC_NS = 'http://schemas.openxmlformats.org/markup-compatibility/2006'
+const TIMELINE_DRAWING_NS = 'http://schemas.microsoft.com/office/drawing/2012/timeslicer'
 
 export const SLICER_REL_TYPE = 'http://schemas.microsoft.com/office/2007/relationships/slicer'
 export const SLICER_CACHE_REL_TYPE =
   'http://schemas.microsoft.com/office/2007/relationships/slicerCache'
+export const TIMELINE_REL_TYPE = 'http://schemas.microsoft.com/office/2011/relationships/timeline'
+export const TIMELINE_CACHE_REL_TYPE =
+  'http://schemas.microsoft.com/office/2011/relationships/timelineCache'
 /// ECMA-376: the worksheet → pivotTable part relationship, used to find which
 /// sheet hosts a pivot (the slicerCache binding's tabId is that sheet's sheetId)
 const PIVOT_TABLE_REL_TYPE =
@@ -67,6 +72,8 @@ const PIVOT_TABLE_REL_TYPE =
 
 const SLICER_CONTENT_TYPE = 'application/vnd.ms-excel.slicer+xml'
 const SLICER_CACHE_CONTENT_TYPE = 'application/vnd.ms-excel.slicerCache+xml'
+export const TIMELINE_CONTENT_TYPE = 'application/vnd.ms-excel.timeline+xml'
+export const TIMELINE_CACHE_CONTENT_TYPE = 'application/vnd.ms-excel.timelineCache+xml'
 
 /// Ext URIs per MS-XLSX 2.2.2. The worksheet URI must be this exact value:
 /// a wrong one made Excel treat the worksheet ext as foreign, never
@@ -75,6 +82,9 @@ const SLICER_CACHE_CONTENT_TYPE = 'application/vnd.ms-excel.slicerCache+xml'
 /// x14:slicerList ext.
 const WORKSHEET_SLICER_LIST_URI = '{A8765BA9-456A-4dab-B4F3-ACF838C121DE}'
 const WORKBOOK_SLICER_CACHES_URI = '{BBE1A952-AA13-448e-AADC-164F8A28A991}'
+/// MS-XLSX 2.2.2 ext URIs for Excel 2013+ x15 Pivot Timelines.
+export const WORKSHEET_TIMELINE_REFS_URI = '{7E03D99C-DC04-49d9-9315-930204A7B6E9}'
+export const WORKBOOK_TIMELINE_CACHE_REFS_URI = '{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}'
 /// The x14 pivotCacheDefinition ext that makes a pivot cache slicer-bound
 /// (MS-XLSX): its @pivotCacheId is what tabular@pivotCacheId must equal. The
 /// id lives in its own space, unrelated to the workbook pivotCache@cacheId.
@@ -1483,4 +1493,699 @@ export async function parseSlicerState(reader: SlicerPartReader): Promise<Slicer
 
 async function hasEntry(reader: SlicerPartReader, path: string): Promise<boolean> {
   return (await reader.paths()).includes(path)
+}
+
+// ─── x15 Pivot Timeline OOXML Persistence (Writer & Reader) ────────────────
+
+/// MS-XLSX ST_TimelineLevel: 0 = years, 1 = quarters, 2 = months, 3 = days.
+export type TimelineLevel = 0 | 1 | 2 | 3
+
+export interface TimelineControlWrite {
+  readonly worksheetPath: string
+  readonly pivotPath: string
+  /// timelineCacheDefinition/@sourceName — the bound date field's name.
+  readonly sourceName: string
+  readonly caption: string
+  readonly name?: string | undefined
+  readonly partPath?: string | undefined
+  readonly cachePath?: string | undefined
+  readonly cacheName?: string | undefined
+  /// Display granularity level (defaults to 2 = months).
+  readonly level?: TimelineLevel | undefined
+  /// Active filter range in ISO `YYYY-MM-DD` format (null/undefined = unfiltered).
+  readonly selectionStartDate?: string | null | undefined
+  readonly selectionEndDate?: string | null | undefined
+  /// Full domain bounds in ISO `YYYY-MM-DD` format (optional).
+  readonly startDate?: string | undefined
+  readonly endDate?: string | undefined
+}
+
+export interface TimelineRemovalWrite {
+  readonly partPath: string
+  readonly cachePath: string
+}
+
+export interface TimelineStateWrite {
+  readonly timelines: readonly TimelineControlWrite[]
+  readonly removals: readonly TimelineRemovalWrite[]
+}
+
+export interface TimelinePartState {
+  readonly sheetId: string
+  readonly worksheetPath: string
+  readonly partPath: string
+  readonly cachePath: string
+  readonly name: string
+  readonly cacheName: string
+  readonly sourceName: string
+  readonly caption: string
+  readonly pivotCacheDefinitionPath: string | null
+  readonly level: TimelineLevel
+  readonly selectionStartDate: string | null
+  readonly selectionEndDate: string | null
+  readonly startDate: string | null
+  readonly endDate: string | null
+}
+
+const WORKSHEET_TIMELINE_WIRING: ExtWiring = {
+  uri: WORKSHEET_TIMELINE_REFS_URI,
+  prefix: 'x15',
+  namespace: X15_NS,
+  container: 'timelineRefs',
+  item: 'timelineRef',
+}
+
+const WORKBOOK_TIMELINE_WIRING: ExtWiring = {
+  uri: WORKBOOK_TIMELINE_CACHE_REFS_URI,
+  prefix: 'x15',
+  namespace: X15_NS,
+  container: 'timelineCacheRefs',
+  item: 'timelineCacheRef',
+}
+
+interface CarriedTimelineControl {
+  readonly name: string
+  readonly cacheName: string
+  readonly caption: string
+  readonly level: TimelineLevel
+  readonly attributes: string
+  readonly inner: string
+}
+
+interface CarriedTimelinePart {
+  readonly root: string
+  readonly controls: readonly CarriedTimelineControl[]
+}
+
+function normalizeTimelineLevel(raw: string | number | undefined): TimelineLevel {
+  const num = typeof raw === 'number' ? raw : Number(raw)
+  if (num === 0 || num === 1 || num === 2 || num === 3) return num
+  return 2
+}
+
+function parseTimelineControls(xml: string): CarriedTimelineControl[] {
+  const controls: CarriedTimelineControl[] = []
+  const tag = /<timeline\b[^>]*?(\/?)>/g
+  let match: RegExpExecArray | null
+  while ((match = tag.exec(xml)) !== null) {
+    const start = match[0]
+    const startAt = match.index
+    let inner = ''
+    if (match[1] !== '/') {
+      const close = xml.indexOf('</timeline>', startAt + start.length)
+      if (close === -1) break
+      inner = xml.slice(startAt + start.length, close)
+      tag.lastIndex = close + '</timeline>'.length
+    }
+    const name = attr(start, 'name')
+    const cache = attr(start, 'cache')
+    if (name === undefined || cache === undefined) continue
+    const level = normalizeTimelineLevel(attr(start, 'level'))
+    let attributes = ''
+    for (const attribute of rawAttributes(start)) {
+      if (
+        attribute.name === 'name' ||
+        attribute.name === 'cache' ||
+        attribute.name === 'caption' ||
+        attribute.name === 'level'
+      ) {
+        continue
+      }
+      attributes += ' ' + attribute.raw
+    }
+    controls.push({
+      name: decodeAttribute(name),
+      cacheName: decodeAttribute(cache),
+      caption: decodeAttribute(attr(start, 'caption') ?? name),
+      level,
+      attributes,
+      inner,
+    })
+  }
+  return controls
+}
+
+function carryOverTimelinePart(existingXml: string | null): CarriedTimelinePart {
+  const xml = existingXml ?? ''
+  const rootTag = /<timelines\b[^>]*>/.exec(xml)?.[0] ?? ''
+  let root = ''
+  for (const attribute of rawAttributes(rootTag)) {
+    if (attribute.name === 'xmlns') continue
+    root += ' ' + attribute.raw
+  }
+  return { root, controls: parseTimelineControls(xml) }
+}
+
+function timelineControlXml(control: CarriedTimelineControl): string {
+  const showHeader = control.attributes.includes('showHeader=') ? '' : ' showHeader="1"'
+  const showSelectionLabel = control.attributes.includes('showSelectionLabel=')
+    ? ''
+    : ' showSelectionLabel="1"'
+  const showTimeLevel = control.attributes.includes('showTimeLevel=') ? '' : ' showTimeLevel="1"'
+  const element =
+    `<timeline name="${escapeAttribute(control.name)}"` +
+    ` cache="${escapeAttribute(control.cacheName)}"` +
+    ` caption="${escapeAttribute(control.caption)}"` +
+    ` level="${control.level}"` +
+    `${control.attributes}${showHeader}${showSelectionLabel}${showTimeLevel}`
+  return control.inner === '' ? `${element}/>` : `${element}>${control.inner}</timeline>`
+}
+
+function buildTimelinePartXml(carried: CarriedTimelinePart): string {
+  const controls = carried.controls.map(timelineControlXml).join('')
+  return `${XML_DECL}<timelines xmlns="${X15_NS}"${carried.root}>${controls}</timelines>`
+}
+
+function upsertTimelineControl(
+  carried: CarriedTimelinePart,
+  updated: CarriedTimelineControl,
+): CarriedTimelinePart {
+  const found = carried.controls.some((control) => control.name === updated.name)
+  return {
+    root: carried.root,
+    controls: found
+      ? carried.controls.map((control) => (control.name === updated.name ? updated : control))
+      : [...carried.controls, updated],
+  }
+}
+
+function withoutTimelineControl(carried: CarriedTimelinePart, name: string): CarriedTimelinePart {
+  return {
+    root: carried.root,
+    controls: carried.controls.filter((control) => control.name !== name),
+  }
+}
+
+function buildTimelineCacheXml(
+  cacheName: string,
+  sourceName: string,
+  binding: { readonly tabId: number; readonly name: string },
+  control: TimelineControlWrite,
+  existingXml: string | null,
+): string {
+  const existing = existingXml ?? ''
+  let root = ''
+  const rootTag = /<timelineCacheDefinition\b[^>]*>/.exec(existing)?.[0] ?? ''
+  for (const attribute of rawAttributes(rootTag)) {
+    if (['name', 'sourceName', 'xmlns', 'xmlns:r'].includes(attribute.name)) continue
+    root += ` ${attribute.raw}`
+  }
+  const pivotTablesBlock =
+    /<pivotTables\b[^>]*?(?:\/>|>[\s\S]*?<\/pivotTables>)/.exec(existing)?.[0] ??
+    `<pivotTables><pivotTable tabId="${binding.tabId}" name="${escapeAttribute(binding.name)}"/></pivotTables>`
+
+  const hasSelection =
+    typeof control.selectionStartDate === 'string' &&
+    control.selectionStartDate.length > 0 &&
+    typeof control.selectionEndDate === 'string' &&
+    control.selectionEndDate.length > 0
+  const boundsStart = control.startDate ?? control.selectionStartDate ?? undefined
+  const boundsEnd = control.endDate ?? control.selectionEndDate ?? undefined
+  const boundsAttrs =
+    boundsStart && boundsEnd
+      ? ` startDate="${escapeAttribute(boundsStart)}" endDate="${escapeAttribute(boundsEnd)}"`
+      : ''
+  const selectionXml = hasSelection
+    ? `<selection startDate="${escapeAttribute(control.selectionStartDate!)}" endDate="${escapeAttribute(control.selectionEndDate!)}"/>`
+    : ''
+  const singleRangeAttr = hasSelection
+    ? ' singleRangeFilterState="1"'
+    : ' singleRangeFilterState="0"'
+  const stateXml = `<state${singleRangeAttr}${boundsAttrs}>${selectionXml}</state>`
+
+  const extLstStart = existing.indexOf('<extLst')
+  const extLstClose = existing.lastIndexOf('</extLst>')
+  const extLst =
+    extLstStart !== -1 && extLstClose > extLstStart
+      ? existing.slice(extLstStart, extLstClose + '</extLst>'.length)
+      : ''
+
+  return (
+    `${XML_DECL}<timelineCacheDefinition xmlns="${X15_NS}" xmlns:r="${REL_NS}"${root}` +
+    ` name="${escapeAttribute(cacheName)}" sourceName="${escapeAttribute(sourceName)}">` +
+    `${pivotTablesBlock}${stateXml}${extLst}</timelineCacheDefinition>`
+  )
+}
+
+async function timelinePartPathForWorksheet(
+  pkg: MutablePackage,
+  worksheetPath: string,
+): Promise<string | null> {
+  const relsPath = relsPathFor(worksheetPath)
+  if (!(await pkg.has(relsPath))) return null
+  for (const entry of parseRelationships(await pkg.readText(relsPath))) {
+    if (entry.type !== TIMELINE_REL_TYPE) continue
+    const target = resolveRelTarget(worksheetPath, entry.target)
+    if (await pkg.has(target)) return target
+  }
+  return null
+}
+
+async function collectTimelineControlNames(pkg: MutablePackage): Promise<Set<string>> {
+  const names = new Set<string>()
+  for (const path of await pkg.paths()) {
+    if (!/^xl\/timelines\/[^/]+\.xml$/.test(path)) continue
+    for (const control of parseTimelineControls(await pkg.readText(path))) names.add(control.name)
+  }
+  return names
+}
+
+async function otherTimelineUsesCache(pkg: MutablePackage, cacheName: string): Promise<boolean> {
+  for (const path of await pkg.paths()) {
+    if (!/^xl\/timelines\/[^/]+\.xml$/.test(path)) continue
+    if (!(await pkg.has(path))) continue
+    for (const control of parseTimelineControls(await pkg.readText(path))) {
+      if (control.cacheName === cacheName) return true
+    }
+  }
+  return false
+}
+
+async function ensureTimelineControlFrame(
+  pkg: MutablePackage,
+  worksheetPath: string,
+  name: string,
+  touchedEntries: Set<string>,
+): Promise<void> {
+  const drawing = await ensureSheetDrawing(pkg, worksheetPath, touchedEntries)
+  const xml = await pkg.readText(drawing.path)
+  if (new RegExp(`<tle:timeslicer\\b[^>]*\\bname="${escapeRegExp(name)}"`).test(xml)) return
+  const anchors = (xml.match(/<xdr:twoCellAnchor\b/g) ?? []).length
+  const fromCol = 8 + (anchors % 4) * 5
+  const fromRow = 2 + Math.floor(anchors / 4) * 8
+  const marker = (col: number, row: number) =>
+    `<xdr:col>${col}</xdr:col><xdr:colOff>0</xdr:colOff>` +
+    `<xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff>`
+  let maxId = 1
+  for (const id of xml.matchAll(/<xdr:cNvPr\b[^>]*\bid="(\d+)"/g)) {
+    const parsed = Number(id[1])
+    if (Number.isInteger(parsed) && parsed > maxId) maxId = parsed
+  }
+  const control = `<tle:timeslicer xmlns:tle="${TIMELINE_DRAWING_NS}" name="${escapeAttribute(name)}"/>`
+  const frame =
+    '<xdr:twoCellAnchor editAs="oneCell">' +
+    `<xdr:from>${marker(fromCol, fromRow)}</xdr:from>` +
+    `<xdr:to>${marker(fromCol + 4, fromRow + 6)}</xdr:to>` +
+    `<mc:AlternateContent xmlns:mc="${MC_NS}">` +
+    `<mc:Choice xmlns:tle="${TIMELINE_DRAWING_NS}" Requires="tle">` +
+    '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr>' +
+    `<xdr:cNvPr id="${maxId + 1}" name="${escapeAttribute(name)}"/>` +
+    '<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>' +
+    '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>' +
+    `<a:graphic><a:graphicData uri="${TIMELINE_DRAWING_NS}">` +
+    control +
+    '</a:graphicData></a:graphic></xdr:graphicFrame>' +
+    '</mc:Choice>' +
+    '<mc:Fallback><xdr:sp macro="" textlink=""><xdr:nvSpPr>' +
+    `<xdr:cNvPr id="${maxId + 2}" name="${escapeAttribute(name)} Fallback"/>` +
+    '<xdr:cNvSpPr/><xdr:nvPr/></xdr:nvSpPr>' +
+    '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></a:xfrm>' +
+    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></xdr:spPr>' +
+    '<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></xdr:txBody>' +
+    '</xdr:sp></mc:Fallback>' +
+    '</mc:AlternateContent>' +
+    '<xdr:clientData/>' +
+    '</xdr:twoCellAnchor>'
+  pkg.write(drawing.path, xml.replace('</xdr:wsDr>', `${frame}</xdr:wsDr>`))
+  touchedEntries.add(drawing.path)
+}
+
+async function removeTimelineControlFrame(
+  pkg: MutablePackage,
+  worksheetPath: string,
+  name: string,
+  touchedEntries: Set<string>,
+): Promise<void> {
+  const relsPath = relsPathFor(worksheetPath)
+  if (!(await pkg.has(relsPath))) return
+  const relsXml = await pkg.readText(relsPath)
+  let drawingPath: string | null = null
+  for (const entry of parseRelationships(relsXml)) {
+    if (
+      entry.type === 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing'
+    ) {
+      drawingPath = resolveRelTarget(worksheetPath, entry.target)
+      break
+    }
+  }
+  if (drawingPath === null || !(await pkg.has(drawingPath))) return
+  const xml = await pkg.readText(drawingPath)
+  const pattern = new RegExp(
+    `<xdr:twoCellAnchor\\b[^>]*>(?:(?!</xdr:twoCellAnchor>)[\\s\\S])*?` +
+      `<tle:timeslicer\\b[^>]*\\bname="${escapeRegExp(name)}"[^>]*/>` +
+      `[\\s\\S]*?</xdr:twoCellAnchor>\\s*`,
+  )
+  const stripped = xml.replace(pattern, '')
+  if (stripped !== xml) {
+    pkg.write(drawingPath, stripped)
+    touchedEntries.add(drawingPath)
+  }
+}
+
+async function writeTimelineControl(
+  pkg: MutablePackage,
+  control: TimelineControlWrite,
+  workbookXml: string,
+  touchedEntries: Set<string>,
+  takenControlNames: Set<string>,
+  takenCacheNames: Set<string>,
+): Promise<string> {
+  if (!(await pkg.has(control.worksheetPath))) {
+    throw new SlicerAddError(`Timeline host worksheet ${control.worksheetPath} is missing.`)
+  }
+  const binding = await pivotBinding(pkg, workbookXml, control.pivotPath)
+  const workbookCacheId = await pivotCacheIdOf(pkg, control.pivotPath)
+  await ensurePivotCacheSlicerExt(
+    pkg,
+    workbookXml,
+    control.pivotPath,
+    workbookCacheId,
+    touchedEntries,
+  )
+
+  const partPath =
+    control.partPath ??
+    (await timelinePartPathForWorksheet(pkg, control.worksheetPath)) ??
+    (await allocatePartPath(pkg, 'xl/timelines/timeline', '.xml'))
+  const cachePath =
+    control.cachePath ?? (await allocatePartPath(pkg, 'xl/timelineCaches/timelineCache', '.xml'))
+  const cacheName =
+    control.cacheName ??
+    uniqueName(`NativeTimeline_${sanitizeNameBase(control.sourceName)}`, takenCacheNames)
+  const name =
+    control.name ??
+    uniqueName(sanitizeNameBase(control.caption || control.sourceName), takenControlNames)
+
+  const existingPart = (await pkg.has(partPath)) ? await pkg.readText(partPath) : null
+  const existingCache = (await pkg.has(cachePath)) ? await pkg.readText(cachePath) : null
+  const cacheXml = buildTimelineCacheXml(
+    cacheName,
+    control.sourceName,
+    binding,
+    control,
+    existingCache,
+  )
+  if (existingCache !== null) pkg.write(cachePath, cacheXml)
+  else pkg.add(cachePath, cacheXml)
+  touchedEntries.add(cachePath)
+  await registerContentTypeOverride(pkg, cachePath, TIMELINE_CACHE_CONTENT_TYPE, touchedEntries)
+
+  const relId = await appendOrReuseRelationship(
+    pkg,
+    'xl/_rels/workbook.xml.rels',
+    TIMELINE_CACHE_REL_TYPE,
+    'xl/workbook.xml',
+    cachePath,
+    touchedEntries,
+  )
+  let wiredWorkbook = addExtRef(workbookXml, WORKBOOK_TIMELINE_WIRING, relId, '</workbook>')
+  wiredWorkbook = addSlicerDefinedName(wiredWorkbook, cacheName)
+
+  const carried = carryOverTimelinePart(existingPart)
+  const previous = carried.controls.find((item) => item.name === name)
+  const partXml = buildTimelinePartXml(
+    upsertTimelineControl(carried, {
+      name,
+      cacheName,
+      caption: control.caption,
+      level: control.level ?? previous?.level ?? 2,
+      attributes: previous?.attributes ?? '',
+      inner: previous?.inner ?? '',
+    }),
+  )
+  if (existingPart === null) pkg.add(partPath, partXml)
+  else pkg.write(partPath, partXml)
+  touchedEntries.add(partPath)
+  await registerContentTypeOverride(pkg, partPath, TIMELINE_CONTENT_TYPE, touchedEntries)
+
+  await ensureWorksheetRef(
+    pkg,
+    control.worksheetPath,
+    partPath,
+    TIMELINE_REL_TYPE,
+    WORKSHEET_TIMELINE_WIRING,
+    touchedEntries,
+  )
+  await ensureTimelineControlFrame(pkg, control.worksheetPath, name, touchedEntries)
+  return wiredWorkbook
+}
+
+/// Persists Excel 2013+ `x15` Pivot Timelines (`xl/timelines/timelineN.xml` +
+/// `xl/timelineCaches/timelineCacheN.xml` + worksheet/workbook `x15` `extLst`
+/// + `[Content_Types].xml` + rels + drawing `tle:timeslicer` frames).
+export async function applyTimelineState(
+  pkg: MutablePackage,
+  state: TimelineStateWrite,
+  workbookXml: string,
+  touchedEntries: Set<string>,
+): Promise<string> {
+  const writtenCachePaths = new Set(
+    state.timelines.flatMap((control) =>
+      control.cachePath === undefined ? [] : [control.cachePath],
+    ),
+  )
+  for (const removal of state.removals) {
+    if (writtenCachePaths.has(removal.cachePath)) {
+      throw new SlicerAddError('A removed timeline cache cannot also be written in the same save.')
+    }
+    const partXml = (await pkg.has(removal.partPath)) ? await pkg.readText(removal.partPath) : null
+    const cacheXml = (await pkg.has(removal.cachePath))
+      ? await pkg.readText(removal.cachePath)
+      : null
+    const cacheNameRaw = attr(
+      /<timelineCacheDefinition\b[^>]*>/.exec(cacheXml ?? '')?.[0] ?? '',
+      'name',
+    )
+    const cacheName = cacheNameRaw === undefined ? undefined : decodeAttribute(cacheNameRaw)
+    const carried = carryOverTimelinePart(partXml)
+    const target =
+      cacheName === undefined
+        ? undefined
+        : carried.controls.find((control) => control.cacheName === cacheName)
+    const name = target?.name ?? null
+    const remaining = name === null ? carried : withoutTimelineControl(carried, name)
+    for (const host of await worksheetsReferencing(pkg, removal.partPath, TIMELINE_REL_TYPE)) {
+      if (name !== null) await removeTimelineControlFrame(pkg, host, name, touchedEntries)
+      if (remaining.controls.length === 0) {
+        await removeWorksheetRef(
+          pkg,
+          host,
+          removal.partPath,
+          TIMELINE_REL_TYPE,
+          WORKSHEET_TIMELINE_WIRING,
+          touchedEntries,
+        )
+      }
+    }
+    if (name !== null) {
+      if (remaining.controls.length > 0) {
+        pkg.write(removal.partPath, buildTimelinePartXml(remaining))
+        touchedEntries.add(removal.partPath)
+      } else {
+        await removePartWithSatellites(pkg, removal.partPath, touchedEntries)
+      }
+    }
+    const cacheStillUsed = cacheName !== undefined && (await otherTimelineUsesCache(pkg, cacheName))
+    if (!cacheStillUsed) {
+      if (cacheName !== undefined) {
+        workbookXml = removeSlicerDefinedName(workbookXml, cacheName)
+      }
+      const relsPath = 'xl/_rels/workbook.xml.rels'
+      if (await pkg.has(relsPath)) {
+        const relsXml = await pkg.readText(relsPath)
+        const existing = findRelationshipTo(
+          relsXml,
+          TIMELINE_CACHE_REL_TYPE,
+          'xl/workbook.xml',
+          removal.cachePath,
+        )
+        if (existing) {
+          pkg.write(relsPath, removeRelationshipById(relsXml, existing.id))
+          touchedEntries.add(relsPath)
+          workbookXml = removeExtRef(workbookXml, WORKBOOK_TIMELINE_WIRING, existing.id)
+        }
+      }
+      await removePartWithSatellites(pkg, removal.cachePath, touchedEntries)
+    }
+  }
+
+  if (state.timelines.length > 0) {
+    const takenNames = await collectTimelineControlNames(pkg)
+    const takenCaches = await collectCacheNames(pkg, 'xl/timelineCaches/')
+    for (const timeline of state.timelines) {
+      workbookXml = await writeTimelineControl(
+        pkg,
+        timeline,
+        workbookXml,
+        touchedEntries,
+        takenNames,
+        takenCaches,
+      )
+    }
+  }
+  return workbookXml
+}
+
+interface ParsedTimelineCachePart {
+  readonly path: string
+  readonly name: string
+  readonly sourceName: string
+  readonly pivotBindings: readonly { readonly tabId: number; readonly name: string }[]
+  readonly selectionStartDate: string | null
+  readonly selectionEndDate: string | null
+  readonly startDate: string | null
+  readonly endDate: string | null
+}
+
+function parseTimelineCachePart(path: string, xml: string): ParsedTimelineCachePart | null {
+  const root =
+    /<timelineCacheDefinition(?:\s[^>]*)?(?:\/>|[\s\S]*?<\/timelineCacheDefinition>)/.exec(xml)?.[0]
+  if (root === undefined) return null
+  const name = attr(root, 'name')
+  const sourceName = attr(root, 'sourceName')
+  if (name === undefined || sourceName === undefined) return null
+
+  const pivotBindings: { tabId: number; name: string }[] = []
+  for (const pt of root.matchAll(/<pivotTable\b[^>]*\/>/g)) {
+    const tabIdRaw = attr(pt[0], 'tabId')
+    const ptName = attr(pt[0], 'name')
+    const tabId = tabIdRaw === undefined ? NaN : Number(tabIdRaw)
+    if (Number.isInteger(tabId) && ptName !== undefined) {
+      pivotBindings.push({ tabId, name: decodeAttribute(ptName) })
+    }
+  }
+
+  const stateTag = /<state\b[^>]*>/.exec(root)?.[0] ?? ''
+  const selectionTag = /<selection\b[^>]*\/>/.exec(root)?.[0] ?? ''
+  const startDate = attr(stateTag, 'startDate')
+  const endDate = attr(stateTag, 'endDate')
+  const selectionStartDate = attr(selectionTag, 'startDate')
+  const selectionEndDate = attr(selectionTag, 'endDate')
+
+  return {
+    path,
+    name: decodeAttribute(name),
+    sourceName: decodeAttribute(sourceName),
+    pivotBindings,
+    selectionStartDate:
+      selectionStartDate === undefined ? null : decodeAttribute(selectionStartDate),
+    selectionEndDate: selectionEndDate === undefined ? null : decodeAttribute(selectionEndDate),
+    startDate: startDate === undefined ? null : decodeAttribute(startDate),
+    endDate: endDate === undefined ? null : decodeAttribute(endDate),
+  }
+}
+
+/// Reads every `x15` Pivot Timeline part (`xl/timelines/*.xml` +
+/// `xl/timelineCaches/*.xml`) in the package and resolves its hosting
+/// worksheet and bound `pivotCacheDefinition` part path.
+export async function parseTimelineState(reader: SlicerPartReader): Promise<TimelinePartState[]> {
+  const paths = await reader.paths()
+  const timelineParts = paths.filter((path) => /^xl\/timelines\/[^/]+\.xml$/.test(path)).sort()
+  if (timelineParts.length === 0) return []
+
+  const workbookXml = await reader.readText('xl/workbook.xml')
+  const workbookRelsXml = (await hasEntry(reader, 'xl/_rels/workbook.xml.rels'))
+    ? await reader.readText('xl/_rels/workbook.xml.rels')
+    : null
+  const workbookRels = workbookRelsXml === null ? [] : parseRelationships(workbookRelsXml)
+  const relTarget = (relId: string): string | null => {
+    const entry = workbookRels.find((rel) => rel.id === relId)
+    return entry ? resolveRelTarget('xl/workbook.xml', entry.target) : null
+  }
+
+  const cachePathByCacheId = new Map<number, string>()
+  for (const pivotCache of workbookXml.matchAll(/<pivotCache\b[^>]*>/g)) {
+    const cacheId = attr(pivotCache[0], 'cacheId')
+    const relId = attr(pivotCache[0], 'r:id')
+    if (cacheId === undefined || relId === undefined) continue
+    const parsed = Number(cacheId)
+    const target = relTarget(relId)
+    if (target !== null && Number.isInteger(parsed)) cachePathByCacheId.set(parsed, target)
+  }
+
+  const sheetIdByWorksheet = new Map<string, string>()
+  const worksheetByTabId = new Map<number, string>()
+  for (const sheet of workbookXml.matchAll(/<sheet\b[^>]*>/g)) {
+    const sheetId = attr(sheet[0], 'sheetId')
+    const relId = attr(sheet[0], 'r:id')
+    if (sheetId === undefined || relId === undefined) continue
+    const target = relTarget(relId)
+    if (target !== null) {
+      sheetIdByWorksheet.set(target, `sheet-${decodeAttribute(sheetId)}`)
+      const tabId = Number(sheetId)
+      if (Number.isInteger(tabId)) worksheetByTabId.set(tabId, target)
+    }
+  }
+
+  // Map (tabId, pivotName) -> pivotCacheDefinitionPath via worksheet pivotTable rels.
+  const pivotCacheByTabAndName = new Map<string, string>()
+  for (const [tabId, worksheetPath] of worksheetByTabId) {
+    const relsPath = relsPathFor(worksheetPath)
+    if (!(await hasEntry(reader, relsPath))) continue
+    for (const entry of parseRelationships(await reader.readText(relsPath))) {
+      if (entry.type !== PIVOT_TABLE_REL_TYPE) continue
+      const pivotPath = resolveRelTarget(worksheetPath, entry.target)
+      if (!(await hasEntry(reader, pivotPath))) continue
+      const pivotXml = await reader.readText(pivotPath)
+      const ptName = attr(pivotXml, 'name')
+      const cacheId = Number(attr(pivotXml, 'cacheId') ?? NaN)
+      const cacheDefPath = Number.isInteger(cacheId) ? cachePathByCacheId.get(cacheId) : undefined
+      if (ptName !== undefined && cacheDefPath !== undefined) {
+        pivotCacheByTabAndName.set(`${tabId}:${decodeAttribute(ptName)}`, cacheDefPath)
+      }
+    }
+  }
+
+  const cachesByName = new Map<string, ParsedTimelineCachePart>()
+  for (const path of paths) {
+    if (!/^xl\/timelineCaches\/[^/]+\.xml$/.test(path)) continue
+    const parsed = parseTimelineCachePart(path, await reader.readText(path))
+    if (parsed) cachesByName.set(parsed.name, parsed)
+  }
+
+  const hostByPart = new Map<string, string>()
+  for (const path of paths) {
+    if (!/^xl\/worksheets\/[^/]+\.xml$/.test(path)) continue
+    const relsPath = relsPathFor(path)
+    if (!(await hasEntry(reader, relsPath))) continue
+    for (const entry of parseRelationships(await reader.readText(relsPath))) {
+      if (entry.type !== TIMELINE_REL_TYPE) continue
+      hostByPart.set(resolveRelTarget(path, entry.target), path)
+    }
+  }
+
+  const states: TimelinePartState[] = []
+  for (const partPath of timelineParts) {
+    const xml = await reader.readText(partPath)
+    for (const control of parseTimelineControls(xml)) {
+      const cache = cachesByName.get(control.cacheName)
+      const host = hostByPart.get(partPath)
+      if (cache === undefined || host === undefined) continue
+      let pivotCacheDefinitionPath: string | null = null
+      for (const binding of cache.pivotBindings) {
+        const resolved = pivotCacheByTabAndName.get(`${binding.tabId}:${binding.name}`)
+        if (resolved) {
+          pivotCacheDefinitionPath = resolved
+          break
+        }
+      }
+      states.push({
+        sheetId: sheetIdByWorksheet.get(host) ?? '',
+        worksheetPath: host,
+        partPath,
+        cachePath: cache.path,
+        name: control.name,
+        cacheName: cache.name,
+        sourceName: cache.sourceName,
+        caption: control.caption,
+        pivotCacheDefinitionPath,
+        level: control.level,
+        selectionStartDate: cache.selectionStartDate,
+        selectionEndDate: cache.selectionEndDate,
+        startDate: cache.startDate,
+        endDate: cache.endDate,
+      })
+    }
+  }
+  return states
 }

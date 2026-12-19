@@ -5,8 +5,14 @@ import { runGuardedCandidate, runGuardedDocumentAction } from '../src/renderer/d
 import {
   OPENABLE_DOC_EXTENSIONS,
   docImportKindForPath,
+  encodeOfficeLockContent,
   findOpenableDocPath,
+  isMacroEnabledDocPath,
+  isNativeOoxmlDocPath,
   isOpenableDocPath,
+  officeLockCandidateNames,
+  parseOfficeLockOwner,
+  primaryOfficeLockFileName,
 } from '../src/shared/open-file'
 
 describe('findOpenableDocPath', () => {
@@ -17,12 +23,17 @@ describe('findOpenableDocPath', () => {
     expect(findOpenableDocPath(['GenOffice Docs.exe', 'C:\\Users\\Me\\REPORT.DOCX'])).toBe(
       'C:\\Users\\Me\\REPORT.DOCX',
     )
+    // macro-enabled OOXML packages open directly without executing macros
+    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/budget.docm'])).toBe('/tmp/budget.docm')
+    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/MACRO.DOTM'])).toBe('/tmp/MACRO.DOTM')
+    // .rtf routes through the RTF -> DOCX importer
+    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/memo.RTF'])).toBe('/tmp/memo.RTF')
     // an .odt argument routes through the import filter like the shell open
     expect(findOpenableDocPath(['GenOffice Docs', '/tmp/notes.odt'])).toBe('/tmp/notes.odt')
     // and so do the .ott template and legacy Word .doc/.dot, in either case
     expect(findOpenableDocPath(['GenOffice Docs', '/tmp/letter.ott'])).toBe('/tmp/letter.ott')
     // .hwpx (Hancom) joins too, as a converted .docx copy
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/신고서.HWPX'])).toBe('/tmp/신고서.HWPX')
+    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/report.HWPX'])).toBe('/tmp/report.HWPX')
     expect(findOpenableDocPath(['GenOffice Docs', '/tmp/LETTER.OTT'])).toBe('/tmp/LETTER.OTT')
     expect(findOpenableDocPath(['GenOffice Docs', '/tmp/legacy.doc'])).toBe('/tmp/legacy.doc')
     expect(findOpenableDocPath(['GenOffice Docs', '/tmp/TEMPLATE.DOT'])).toBe('/tmp/TEMPLATE.DOT')
@@ -42,28 +53,83 @@ describe('findOpenableDocPath', () => {
  */
 describe('OPENABLE_DOC_EXTENSIONS', () => {
   it('covers every extension the argv route and the guard accept', () => {
-    expect(OPENABLE_DOC_EXTENSIONS).toEqual(['docx', 'odt', 'ott', 'doc', 'dot', 'hwpx', 'hwp'])
+    expect(OPENABLE_DOC_EXTENSIONS).toEqual([
+      'docx',
+      'docm',
+      'dotm',
+      'odt',
+      'ott',
+      'doc',
+      'dot',
+      'rtf',
+      'hwpx',
+      'hwp',
+    ])
     for (const extension of OPENABLE_DOC_EXTENSIONS) {
       expect(isOpenableDocPath(`/tmp/Quarterly Plan.${extension.toUpperCase()}`)).toBe(true)
     }
   })
 
   it('rejects the neighbouring formats Docs does not open', () => {
-    for (const path of ['/tmp/notes.txt', '/tmp/legacy.rtf', '/tmp/deck.odp', '/tmp/book.ods']) {
+    for (const path of ['/tmp/notes.txt', '/tmp/deck.odp', '/tmp/book.ods', '/tmp/slide.pptx']) {
       expect(isOpenableDocPath(path)).toBe(false)
     }
   })
 })
 
-describe('docImportKindForPath', () => {
-  it('separates the two import filters from the native and foreign formats', () => {
+describe('docImportKindForPath and OOXML predicates', () => {
+  it('separates import filters from native OOXML and foreign formats', () => {
     expect(docImportKindForPath('/tmp/notes.odt')).toBe('odf')
     expect(docImportKindForPath('/tmp/LETTER.OTT')).toBe('odf')
     expect(docImportKindForPath('/tmp/legacy.doc')).toBe('word97')
     expect(docImportKindForPath('/tmp/TEMPLATE.DOT')).toBe('word97')
+    expect(docImportKindForPath('/tmp/memo.rtf')).toBe('rtf')
+    expect(docImportKindForPath('/tmp/REPORT.RTF')).toBe('rtf')
+    expect(docImportKindForPath('/tmp/doc.hwp')).toBe('hwp')
     expect(docImportKindForPath('/tmp/report.docx')).toBeNull()
+    expect(docImportKindForPath('/tmp/macros.docm')).toBeNull()
+    expect(docImportKindForPath('/tmp/template.dotm')).toBeNull()
     expect(docImportKindForPath('/tmp/notes.txt')).toBeNull()
     expect(docImportKindForPath('/tmp/noextension')).toBeNull()
+
+    expect(isNativeOoxmlDocPath('/tmp/report.docx')).toBe(true)
+    expect(isNativeOoxmlDocPath('/tmp/macros.docm')).toBe(true)
+    expect(isNativeOoxmlDocPath('/tmp/template.dotm')).toBe(true)
+    expect(isNativeOoxmlDocPath('/tmp/memo.rtf')).toBe(false)
+
+    expect(isMacroEnabledDocPath('/tmp/macros.docm')).toBe(true)
+    expect(isMacroEnabledDocPath('/tmp/template.dotm')).toBe(true)
+    expect(isMacroEnabledDocPath('/tmp/report.docx')).toBe(false)
+  })
+})
+
+describe('MS Office ~$ lockfile helpers', () => {
+  it('computes Word-compatible ~$ candidate lock filenames', () => {
+    expect(primaryOfficeLockFileName('Notes.docx')).toBe('~$Notes.docx')
+    expect(primaryOfficeLockFileName('Reports.docx')).toBe('~$eports.docx')
+    expect(primaryOfficeLockFileName('QuarterlyReport.docx')).toBe('~$arterlyReport.docx')
+    expect(officeLockCandidateNames('QuarterlyReport.docx')).toEqual([
+      '~$arterlyReport.docx',
+      '~$QuarterlyReport.docx',
+    ])
+    expect(officeLockCandidateNames('Notes.docx')).toEqual(['~$Notes.docx'])
+  })
+
+  it('round-trips ASCII and Unicode owner names in ~$ lockfile payloads', () => {
+    const ascii = encodeOfficeLockContent('Alice')
+    expect(ascii.length).toBe(162)
+    expect(parseOfficeLockOwner(ascii)).toBe('Alice')
+
+    const unicode = encodeOfficeLockContent('Alex Chen')
+    expect(parseOfficeLockOwner(unicode)).toBe('Alex Chen')
+
+    // Word 54-byte ASCII-only lockfile format
+    const shortLock = new Uint8Array(54)
+    shortLock[0] = 3
+    shortLock[1] = 'B'.charCodeAt(0)
+    shortLock[2] = 'o'.charCodeAt(0)
+    shortLock[3] = 'b'.charCodeAt(0)
+    expect(parseOfficeLockOwner(shortLock)).toBe('Bob')
   })
 })
 
@@ -72,7 +138,7 @@ describe('docImportKindForPath', () => {
  * module, which no unit test can import. Asserting both sites reference the one
  * shared list is what keeps the dialog and the guard from drifting apart.
  */
-describe('the open dialog and the external-open guard', () => {
+describe('the open dialog, same-doc New Window, lockfile check and templates in docs-main', () => {
   const source = readFileSync(join(import.meta.dirname, '../src/main/docs-main.ts'), 'utf8')
 
   it('offers exactly the extensions the guard accepts', () => {
@@ -84,17 +150,39 @@ describe('the open dialog and the external-open guard', () => {
     expect(source).toContain('if (!isOpenableDocPath(filePath)) return')
   })
 
-  it('opens .hwp/.hwpx as a converted .docx copy, like .odt', () => {
+  it('routes .rtf through rtfToDocxBuffer and opens .docx/.docm/.dotm directly', () => {
     const prepare = source.slice(
       source.indexOf('async function prepareDocumentForOpen('),
       source.indexOf('async function loadDocx('),
     )
     expect(prepare).toContain("const isHwp = importKind === 'hwp'")
-    expect(prepare).toContain("isHwp ? 'hwpImportDetail' : 'odtImportDetail'")
-    expect(prepare).toContain('? await convertHwpToDocx(source)')
-    expect(prepare).toContain(".replace(/\\.(odt|ott|hwpx?|doc|dot)$/i, '.docx')")
-    // loadDocx itself still opens nothing but .docx
-    expect(source).toContain('!/\\.docx$/i.test(filePath)) return null')
+    expect(prepare).toContain("const isRtf = importKind === 'rtf'")
+    expect(prepare).toContain('await rtfToDocxBuffer(source)')
+    expect(prepare).toContain(".replace(/\\.(odt|ott|hwpx?|doc|dot|rtf)$/i, '.docx')")
+    expect(source).toContain('!isNativeOoxmlDocPath(filePath)')
+  })
+
+  it('opens the active saved document in a second window on View > New Window and syncs on save', () => {
+    const newWindowBlock = source.slice(
+      source.indexOf("'new-window': ["),
+      source.indexOf("'open-recent': ["),
+    )
+    expect(newWindowBlock).toContain('activeDocsWebContents()')
+    expect(newWindowBlock).toContain('openDocByWc.get(activeWc.id)')
+    expect(newWindowBlock).toContain('shellHooks.openTab(activePath)')
+    expect(newWindowBlock).toContain('createDocsWindow(activePath)')
+    expect(source).toContain('notifySameDocWindowsOnSave(event.sender.id, filePath)')
+  })
+
+  it('wires MS Office ~$ lock check on open and release on close', () => {
+    expect(source).toContain('readOfficeLock(filePath)')
+    expect(source).toContain('acquireOfficeLock(wcId, filePath)')
+    expect(source).toContain('releaseOfficeLock(wcId)')
+  })
+
+  it('serves built-in starter templates in docs:list-templates and docs:open-template', () => {
+    expect(source).toContain('listBuiltinTemplateEntries()')
+    expect(source).toContain('buildBuiltinTemplateDocx(name)')
   })
 
   it('routes legacy Word files through doc2docx with its own dialog keys', () => {

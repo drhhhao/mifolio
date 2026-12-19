@@ -298,6 +298,9 @@ export {
   type AnimClass,
   type AnimEffectKind,
   type AnimTrigger,
+  type AnimRepeatCount,
+  type AnimAfterEffect,
+  type AnimTextAnimateBy,
   type SlideAnimation,
   lockedPathOrigins,
   holdLockedPaths,
@@ -433,7 +436,19 @@ export {
   type PictureRecolor,
   type PictureXmlPatch,
 } from './picture-format'
-export { applyThemeToArchive, patchThemeXml, readThemeScheme, type ThemeSpec } from './theme-apply'
+export {
+  THEME_COLOR_SLOTS,
+  applyCustomThemeColors,
+  applyThemeFonts,
+  applyThemeToArchive,
+  patchThemeFontsXml,
+  patchThemeXml,
+  readThemeFonts,
+  readThemeScheme,
+  type ThemeColorSlot,
+  type ThemeFontSpec,
+  type ThemeSpec,
+} from './theme-apply'
 export { escapeXmlText, escapeXmlAttr } from './xml-utils'
 export {
   custGeomXml,
@@ -709,7 +724,21 @@ export {
   type TableStyleEdit,
   type TableStylePreset,
 } from './table-edit'
-export { listMasterParts, parseMasterPart, type MasterPartInfo } from './master-edit'
+export {
+  listMasterParts,
+  parseMasterPart,
+  insertSlideLayout,
+  duplicateSlideLayout,
+  renameSlideLayout,
+  deleteSlideLayout,
+  insertLayoutPlaceholder,
+  editMasterTextStyle,
+  type MasterPartInfo,
+  type LayoutPlaceholderKind,
+  type MasterTextStyleRole,
+  type MasterTextStylePatch,
+  type DeleteSlideLayoutResult,
+} from './master-edit'
 export {
   HANDOUT_SLIDES_PER_PAGE,
   PAGE_MASTER_PLACEHOLDERS,

@@ -72,7 +72,7 @@ import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
 import menuWhiteboardIcon2x from './assets/menu-whiteboard@2x.png?asset'
-import { createI18n, isLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
+import { createI18n, isLang, isRtlLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
 import {
   EXCLUDED_FOLDERS_KEY,
   isUnderExcludedFolder,
@@ -393,6 +393,12 @@ import { tabKeyAction } from './tab-keys'
 import { TabManager } from './tab-manager'
 import { installWorkspaceSidebar, type WorkspaceSidebarController } from './workspace-sidebar'
 import { installExternalSync, type ExternalSyncController } from './external-sync'
+import { installSyncScroll, type SyncScrollController } from './sync-scroll'
+import {
+  CRASH_RECOVERY_MANIFEST_FILE,
+  installCrashRecoveryRegistry,
+  type CrashRecoveryController,
+} from './crash-recovery-registry'
 import { tabMenuTemplate, type TabMenuActions, isProgramFile } from './tab-menu'
 import { runTabDocumentAction, type TabDocumentAction } from './tab-document-actions'
 import { duplicateDocumentFile } from './tab-duplicate'
@@ -426,6 +432,7 @@ import {
   releaseDetachedOf,
   dragTornWindow,
   endTornDrag,
+  findByWebContentsId as findDetachedByWebContentsId,
   findDetachedTabByPath,
   focusDetachedByPath,
   focusedDetachedKind,
@@ -433,7 +440,10 @@ import {
   isDetachedEditorWindow,
   isDetachedTabId,
   isTearingOff,
+  listDetachedIds,
   setDetachedChangedListener,
+  setDetachedClosedListener,
+  setDetachedSyncBanner,
   setDockHost,
   takeTornTab,
 } from './detached-windows'
@@ -635,6 +645,8 @@ const OPEN_DOCUMENTS_PATH = () => join(app.getPath('userData'), OPEN_DOCUMENTS_F
 let ownsOpenDocumentsRegistry = false
 let workspaceSidebar: WorkspaceSidebarController | null = null
 let externalSync: ExternalSyncController | null = null
+let syncScroll: SyncScrollController | null = null
+let crashRecovery: CrashRecoveryController | null = null
 const publishOpenDocumentsIfOwner = (paths: readonly string[], dirtyPaths?: readonly string[]) => {
   if (ownsOpenDocumentsRegistry) publishOpenDocuments(OPEN_DOCUMENTS_PATH(), paths, dirtyPaths)
 }
@@ -4772,14 +4784,25 @@ function createShellWindow(): void {
   externalSync = installExternalSync({
     shellWindow: win,
     tabManager: manager,
+    detached: {
+      findByWebContentsId: findDetachedByWebContentsId,
+      webContentsFor: detachedWebContentsFor,
+      listIds: listDetachedIds,
+      notifyBanner: setDetachedSyncBanner,
+    },
     uiScale: () => currentUiScale,
     republishOpenDocuments: publishAllOpenDocuments,
   })
-  manager.setLayoutInsets(workspaceSidebar.getLeftInsetPx, externalSync.getTopBannerHeightPx)
+  setDetachedClosedListener((detachedId) => externalSync?.onTabClosed(detachedId))
+  manager.setLayoutInsets(workspaceSidebar.getLeftInsetPx, externalSync.getTopBannerHeightPx, () =>
+    isRtlLang(currentLang()) ? 'right' : 'left',
+  )
+  win.webContents.once('did-finish-load', () => crashRecovery?.pushToRenderer())
   manager.setClosedListener((closed) => recentlyClosed.push(closed))
   const stopSleepSweeper = manager.startSleepSweeper(tabSleepEnabled)
   win.once('closed', () => {
     stopSleepSweeper()
+    setDetachedClosedListener(null)
     workspaceSidebar = (workspaceSidebar?.dispose(), null)
     externalSync = (externalSync?.dispose(), null)
   })
@@ -5754,6 +5777,7 @@ function registerHomeIpc(): void {
   ipcMain.handle(HOME_CHANNELS.setLanguage, (_event, lang: unknown) => {
     if (!isLang(lang) || lang === currentLang()) return
     persistLang(lang)
+    tabManager?.layout()
     // the switcher lives on the home page, so the home menu is the active one
     buildHomeMenu()
     installDockMenu()
@@ -6517,6 +6541,9 @@ function tabMenuActions(): TabMenuActions {
         tile()
       }
       win.setBounds({ x: area.x + half, y: area.y, width: area.width - half, height: area.height })
+      const activeTab = tabManager.getActiveTab()
+      const leftWc = activeTab ? tabManager.webContentsForTab(activeTab.id) : undefined
+      if (leftWc && !leftWc.isDestroyed()) syncScroll?.pair(leftWc, record.view.webContents)
       win.focus()
     },
     rename: (id) => {
@@ -7985,6 +8012,12 @@ app.whenReady().then(async () => {
   installGrantRelease()
   installUiScale()
   installTabKeys()
+  syncScroll = installSyncScroll()
+  crashRecovery = installCrashRecoveryRegistry({
+    manifestPath: () => join(app.getPath('userData'), CRASH_RECOVERY_MANIFEST_FILE),
+    shellWindow: () => shellWindow,
+    restoreEntry: (entry) => openDocumentPath(entry.originalPath ?? entry.recoveryPath),
+  })
   createShellWindow()
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   installBackToHomeItems()

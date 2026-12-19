@@ -17,9 +17,15 @@ import { ColorDropdown } from './ColorDropdown'
 import { useI18n, type StringKey, type TFunc } from './i18n/locale'
 import {
   comboLineIndices,
+  parseSeriesAnalytics,
+  selectedVisualIds,
+  setChartAnalyticsOverride,
   type ChartEditData,
   type ChartElementRef,
   type ChartVectorRead,
+  type ErrorBarsConfig,
+  type TrendlineConfig,
+  type TrendlineType,
 } from './WorkbookVisuals'
 import { useModalDialog } from './modal-dialog'
 
@@ -154,17 +160,46 @@ function BoundRange({
 export function ChartFormatPane({
   chart,
   element,
+  visualId,
   onEdit,
   onClose,
 }: {
   readonly chart: ChartVisualState
   readonly element: ChartElementRef | null
+  readonly visualId?: string | undefined
   readonly onEdit: (edit: ChartEditData) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
   const { isPie, isDoughnut, isBar, hasAxes } = chartFamily(chart)
   const primary = chart.series[0]
+  const activeSeriesIndex =
+    element?.kind === 'series' || element?.kind === 'point' ? element.seriesIndex : 0
+  const activeSeries = chart.series[activeSeriesIndex] ?? primary
+  const initialAnalytics = parseSeriesAnalytics(activeSeries?.trendline)
+  const [trendlineState, setTrendlineState] = useState<TrendlineConfig | undefined>(
+    initialAnalytics.trendline,
+  )
+  const [errBarState, setErrBarState] = useState<ErrorBarsConfig | undefined>(
+    initialAnalytics.errBars?.[0],
+  )
+  const targetVisualId = visualId ?? selectedVisualIds().at(-1)
+
+  const commitTrendline = (next: TrendlineConfig | undefined): void => {
+    setTrendlineState(next)
+    if (targetVisualId) {
+      setChartAnalyticsOverride(targetVisualId, activeSeriesIndex, { trendline: next })
+    }
+  }
+
+  const commitErrBar = (next: ErrorBarsConfig | undefined): void => {
+    setErrBarState(next)
+    if (targetVisualId) {
+      setChartAnalyticsOverride(targetVisualId, activeSeriesIndex, {
+        errBars: next ? [next] : undefined,
+      })
+    }
+  }
   return (
     <div className="chart-format-pane">
       <header>
@@ -327,6 +362,158 @@ export function ChartFormatPane({
             value={chart.valueAxis?.max}
             onCommit={(max) => onEdit({ valueAxis: { max } })}
           />
+        </div>
+      )}
+      {hasAxes && activeSeries && (
+        <div className="pane-section" data-testid="chart-trendline-section">
+          <strong>Trendline</strong>
+          <label>
+            Type
+            <Dropdown
+              ariaLabel="Trendline Type"
+              value={trendlineState?.type ?? 'none'}
+              options={[
+                { value: 'none', label: t('appNone') },
+                { value: 'linear', label: 'Linear' },
+                { value: 'exp', label: 'Exponential' },
+                { value: 'log', label: 'Logarithmic' },
+                { value: 'poly', label: 'Polynomial' },
+                { value: 'power', label: 'Power' },
+                { value: 'movingAvg', label: 'Moving Average' },
+              ]}
+              onPick={(value) => {
+                if (value === 'none') {
+                  commitTrendline(undefined)
+                } else {
+                  const type = value as TrendlineType
+                  commitTrendline({
+                    ...trendlineState,
+                    type,
+                    order: type === 'poly' ? (trendlineState?.order ?? 2) : undefined,
+                    period: type === 'movingAvg' ? (trendlineState?.period ?? 2) : undefined,
+                  })
+                }
+              }}
+            />
+          </label>
+          {trendlineState?.type === 'poly' && (
+            <BoundInput
+              label="Order (2–6)"
+              value={trendlineState.order ?? 2}
+              onCommit={(next) => {
+                const order = Math.max(2, Math.min(6, Math.trunc(next ?? 2)))
+                commitTrendline({ ...trendlineState, order })
+              }}
+            />
+          )}
+          {trendlineState?.type === 'movingAvg' && (
+            <BoundInput
+              label="Period"
+              value={trendlineState.period ?? 2}
+              onCommit={(next) => {
+                const period = Math.max(2, Math.min(24, Math.trunc(next ?? 2)))
+                commitTrendline({ ...trendlineState, period })
+              }}
+            />
+          )}
+          {trendlineState && (
+            <>
+              <label>
+                Display Equation
+                <input
+                  type="checkbox"
+                  checked={trendlineState.dispEq === true}
+                  onChange={(event) =>
+                    commitTrendline({ ...trendlineState, dispEq: event.target.checked })
+                  }
+                />
+              </label>
+              <label>
+                Display R-squared
+                <input
+                  type="checkbox"
+                  checked={trendlineState.dispRSqr === true}
+                  onChange={(event) =>
+                    commitTrendline({ ...trendlineState, dispRSqr: event.target.checked })
+                  }
+                />
+              </label>
+            </>
+          )}
+        </div>
+      )}
+      {hasAxes && activeSeries && (
+        <div className="pane-section" data-testid="chart-error-bars-section">
+          <strong>Error Bars</strong>
+          <label>
+            Error Amount
+            <Dropdown
+              ariaLabel="Error Bar Type"
+              value={errBarState?.valType ?? 'none'}
+              options={[
+                { value: 'none', label: t('appNone') },
+                { value: 'stdErr', label: 'Standard Error' },
+                { value: 'percentage', label: 'Percentage' },
+                { value: 'stdDev', label: 'Standard Deviation' },
+                { value: 'fixedVal', label: 'Fixed Value' },
+              ]}
+              onPick={(value) => {
+                if (value === 'none') {
+                  commitErrBar(undefined)
+                } else {
+                  const valType = value as ErrorBarsConfig['valType']
+                  const defaultVal =
+                    valType === 'percentage'
+                      ? 5
+                      : valType === 'stdDev'
+                        ? 1
+                        : valType === 'fixedVal'
+                          ? 1
+                          : undefined
+                  commitErrBar({
+                    dir: 'y',
+                    barType: errBarState?.barType ?? 'both',
+                    valType,
+                    val: errBarState?.val ?? defaultVal,
+                  })
+                }
+              }}
+            />
+          </label>
+          {errBarState && (
+            <>
+              <label>
+                Direction
+                <Dropdown
+                  ariaLabel="Error Bar Direction"
+                  value={errBarState.barType}
+                  options={[
+                    { value: 'both', label: 'Both' },
+                    { value: 'plus', label: 'Plus' },
+                    { value: 'minus', label: 'Minus' },
+                  ]}
+                  onPick={(value) =>
+                    commitErrBar({
+                      ...errBarState,
+                      barType: value as ErrorBarsConfig['barType'],
+                    })
+                  }
+                />
+              </label>
+              {errBarState.valType !== 'stdErr' && (
+                <BoundInput
+                  label={errBarState.valType === 'percentage' ? 'Percent (%)' : 'Value'}
+                  value={errBarState.val ?? 1}
+                  onCommit={(next) =>
+                    commitErrBar({
+                      ...errBarState,
+                      val: Math.max(0, next ?? 1),
+                    })
+                  }
+                />
+              )}
+            </>
+          )}
         </div>
       )}
       {isBar && (

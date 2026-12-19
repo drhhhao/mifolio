@@ -95,7 +95,12 @@ import type { ChartSeriesVisualState } from '@genoffice/xlsx-gateway/domain/char
 import type {
   WorkbookConnection as QueryConnection,
   WorkbookQueriesResult,
+  WorkbookTemplateInfo,
 } from '../shared/desktop-api'
+import { DEFAULT_ITERATIVE_CALC, type CalcMode, type IterativeCalcSettings } from './calc-options'
+import { IterativeCalcDialog } from './IterativeCalcDialog'
+import { EvaluateFormulaDialog } from './EvaluateFormulaDialog'
+import type { EvaluateFormulaResolver } from './evaluate-formula'
 import {
   PivotDialog,
   type PivotCreateRequest,
@@ -127,7 +132,13 @@ import { SubtotalDialog, type SubtotalConfig } from './SubtotalDialog'
 import { ConsolidateDialog } from './ConsolidateDialog'
 import type { ConsolidateConfig } from './consolidate'
 import { HeaderFooterDialog, type HeaderFooterResult } from './HeaderFooterDialog'
-import { PageLayoutView, type PageLayoutResult } from './PageLayoutView'
+import {
+  PageLayoutView,
+  type HeaderFooterSection,
+  type HeaderFooterZone,
+  type PageLayoutHeaderFooter,
+  type PageLayoutResult,
+} from './PageLayoutView'
 import type { PrintPreviewHost } from './page-layout-actions'
 import { PrintDialog } from './PrintDialog'
 import type { HeaderFooterParts } from './edit-journal'
@@ -348,6 +359,15 @@ interface ExcelShellProps {
   readonly onGetGridCanvas: () => HTMLElement | null
   readonly onPageLayoutSelectCell: (row: number, column: number) => void
   readonly onPageLayoutOpenCell: (row: number, column: number) => void
+  readonly onPageLayoutCommitCell?: (row: number, column: number, value: string) => void
+  readonly onPageLayoutGetCellEditValue?: (row: number, column: number) => string
+  readonly pageLayoutHeaderFooter?: PageLayoutHeaderFooter | undefined
+  readonly onPageLayoutCommitHeaderFooter?: (
+    zone: HeaderFooterZone,
+    section: HeaderFooterSection,
+    text: string,
+  ) => void
+  readonly onSheetGroupChange?: (groupedSheetIds: readonly string[]) => void
   /// Allow-edit ranges of the active sheet, read when the dialog opens.
   readonly onGetProtectedRanges: () => {
     ranges: readonly {
@@ -418,6 +438,22 @@ interface ExcelShellProps {
   readonly pageLayout: PageLayoutEcho
   /// Manual-recalc mode echo for the Calculation Options menu.
   readonly calcManual: boolean
+  /// Active calculation mode (`auto`, `autoNoTable`, `manual`).
+  readonly calcMode?: CalcMode
+  /// Active workbook iterative calculation settings.
+  readonly iterativeCalc?: IterativeCalcSettings
+  /// Persists iterative calculation changes back to the runtime & workbook.
+  readonly onApplyIterativeCalc?: (settings: IterativeCalcSettings) => void
+  /// Builds an Evaluate Formula session seed for the active cell (null if no formula).
+  readonly onGetEvaluateFormulaSeed?: () => {
+    readonly formula: string
+    readonly cellRef: string
+    readonly resolver: EvaluateFormulaResolver
+  } | null
+  /// Built-in & user `.xltx` template gallery actions.
+  readonly onListTemplates?: () => Promise<WorkbookTemplateInfo[]>
+  readonly onCreateFromTemplate?: (templateId: string) => Promise<void>
+  readonly onSaveAsTemplate?: () => Promise<void>
   /// The workbook's refreshable web queries.
   readonly queryConnections: readonly QueryConnection[]
   /// Formula view (sheetView/@showFormulas) of the active sheet: the sheet
@@ -498,6 +534,11 @@ export function ExcelShell({
   onGetGridCanvas,
   onPageLayoutSelectCell,
   onPageLayoutOpenCell,
+  onPageLayoutCommitCell,
+  onPageLayoutGetCellEditValue,
+  pageLayoutHeaderFooter,
+  onPageLayoutCommitHeaderFooter,
+  onSheetGroupChange,
   onGetProtectedRanges,
   onApplyProtectedRanges,
   onGetDefinedNames,
@@ -563,6 +604,13 @@ export function ExcelShell({
   onGetCreateTableRange,
   pageLayout,
   calcManual,
+  calcMode,
+  iterativeCalc,
+  onApplyIterativeCalc,
+  onGetEvaluateFormulaSeed,
+  onListTemplates,
+  onCreateFromTemplate,
+  onSaveAsTemplate,
   queryConnections,
   showFormulas,
   onGoalSeek,
@@ -733,6 +781,25 @@ export function ExcelShell({
   const [printRevision, setPrintRevision] = useState(0)
   const [showAllowEditRanges, setShowAllowEditRanges] = useState(false)
   const [protectSheetMode, setProtectSheetMode] = useState<'protect' | 'unprotect' | null>(null)
+  const [showIterativeCalc, setShowIterativeCalc] = useState(false)
+  const [evaluateFormulaSeed, setEvaluateFormulaSeed] = useState<{
+    readonly formula: string
+    readonly cellRef: string
+    readonly resolver: EvaluateFormulaResolver
+  } | null>(null)
+  const [showTemplateGallery, setShowTemplateGallery] = useState(false)
+  const [templateList, setTemplateList] = useState<readonly WorkbookTemplateInfo[]>([])
+  const [templatesLoading, setTemplatesLoading] = useState(false)
+  const openTemplateGallery = useCallback(() => {
+    setShowTemplateGallery(true)
+    if (!onListTemplates) return
+    setTemplatesLoading(true)
+    void onListTemplates()
+      .then((list) => setTemplateList(list))
+      .catch(() => setTemplateList([]))
+      .finally(() => setTemplatesLoading(false))
+  }, [onListTemplates])
+  const effectiveCalcMode: CalcMode = calcMode ?? (calcManual ? 'manual' : 'auto')
   /// Non-null while the Chart Design → Add Chart Element text prompt is open.
   const [chartTextTarget, setChartTextTarget] = useState<ChartTextTarget | null>(null)
   const onCommandRef = useRef(onCommand)
@@ -769,6 +836,11 @@ export function ExcelShell({
     else if (command === PASTE_SPECIAL_OPEN_SHELL_COMMAND) {
       void onReadPasteSpecialSource().then((source) => setPasteSpecialSource(source))
     } else if (command === 'header-footer-open') setShowHeaderFooter(true)
+    else if (command === 'calc-iterative-open') setShowIterativeCalc(true)
+    else if (command === 'evaluate-formula-open') {
+      const seed = onGetEvaluateFormulaSeed?.() ?? null
+      if (seed) setEvaluateFormulaSeed(seed)
+    } else if (command === 'templates-open') openTemplateGallery()
     else if (command === 'allow-edit-ranges-open') setShowAllowEditRanges(true)
     else if (command === 'sheet-protect') {
       const protection = onGetSheetProtection()
@@ -1187,6 +1259,37 @@ export function ExcelShell({
       disabled: !canSaveAs,
       keywords: ['save as', 'copy', 'export'],
       run: onSaveAs,
+    },
+    {
+      id: 'new-from-template',
+      label: 'New from Template…',
+      category: t('appTabFile'),
+      disabled: !onListTemplates || !onCreateFromTemplate,
+      keywords: ['template', 'new', 'budget', 'invoice', 'kpi', 'tracker', 'xltx'],
+      run: openTemplateGallery,
+    },
+    {
+      id: 'save-as-template',
+      label: 'Save as Template…',
+      category: t('appTabFile'),
+      disabled: !canSaveAs || !onSaveAsTemplate,
+      keywords: ['template', 'save', 'xltx'],
+      run: () => void onSaveAsTemplate?.(),
+    },
+    {
+      id: 'evaluate-formula',
+      label: 'Evaluate Formula',
+      category: t('appTabFormulas'),
+      disabled: !onGetEvaluateFormulaSeed,
+      keywords: ['evaluate', 'formula', 'debug', 'step in', 'audit'],
+      run: () => dispatchCommand('evaluate-formula-open'),
+    },
+    {
+      id: 'iterative-calculation',
+      label: 'Iterative Calculation…',
+      category: t('appTabFormulas'),
+      keywords: ['iterative', 'circular', 'calculation', 'calc', 'iterations'],
+      run: () => setShowIterativeCalc(true),
     },
     {
       id: 'print',
@@ -1757,6 +1860,19 @@ export function ExcelShell({
                   >
                     {t('appFileOpen')} <span className="file-menu-key">Ctrl+O</span>
                   </button>
+                  {onListTemplates && onCreateFromTemplate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="file-menu-new-from-template"
+                      onClick={() => {
+                        setFileMenuOpen(false)
+                        openTemplateGallery()
+                      }}
+                    >
+                      New from Template…
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -1779,6 +1895,20 @@ export function ExcelShell({
                   >
                     {t('appSaveAs')} <span className="file-menu-key">Ctrl+Shift+S</span>
                   </button>
+                  {onSaveAsTemplate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="file-menu-save-as-template"
+                      disabled={!canSaveAs}
+                      onClick={() => {
+                        setFileMenuOpen(false)
+                        void onSaveAsTemplate()
+                      }}
+                    >
+                      Save as Template…
+                    </button>
+                  )}
                   <div className="file-menu-sep" role="separator" />
                   {onExportPdf && (
                     <button
@@ -1919,7 +2049,8 @@ export function ExcelShell({
               )
               .map((entry) => entry.name)
           }}
-          calcManual={calcManual}
+          calcMode={effectiveCalcMode}
+          iterativeCalcEnabled={iterativeCalc?.enabled === true}
           queryConnections={queryConnections}
           showFormulas={showFormulas}
           onRefreshPivot={onRefreshPivot}
@@ -1944,6 +2075,14 @@ export function ExcelShell({
                 onSelectCell={onPageLayoutSelectCell}
                 onOpenCell={onPageLayoutOpenCell}
                 onEditHeaderFooter={() => setShowHeaderFooter(true)}
+                {...(onPageLayoutCommitCell ? { onCommitCell: onPageLayoutCommitCell } : {})}
+                {...(onPageLayoutGetCellEditValue
+                  ? { getCellEditValue: onPageLayoutGetCellEditValue }
+                  : {})}
+                headerFooter={pageLayoutHeaderFooter}
+                {...(onPageLayoutCommitHeaderFooter
+                  ? { onCommitHeaderFooter: onPageLayoutCommitHeaderFooter }
+                  : {})}
               />
             )}
             {emptyCsvNotice && (
@@ -2350,11 +2489,38 @@ export function ExcelShell({
           }}
         />
       )}
+      {showIterativeCalc && (
+        <IterativeCalcDialog
+          settings={iterativeCalc ?? DEFAULT_ITERATIVE_CALC}
+          onApply={(next) => onApplyIterativeCalc?.(next)}
+          onClose={() => setShowIterativeCalc(false)}
+        />
+      )}
+      {evaluateFormulaSeed && (
+        <EvaluateFormulaDialog
+          formula={evaluateFormulaSeed.formula}
+          cellRef={evaluateFormulaSeed.cellRef}
+          resolver={evaluateFormulaSeed.resolver}
+          onClose={() => setEvaluateFormulaSeed(null)}
+        />
+      )}
+      {showTemplateGallery && (
+        <TemplateGalleryDialog
+          templates={templateList}
+          loading={templatesLoading}
+          onSelect={(templateId) => {
+            setShowTemplateGallery(false)
+            void onCreateFromTemplate?.(templateId)
+          }}
+          onClose={() => setShowTemplateGallery(false)}
+        />
+      )}
       <SheetTabContextMenu
         actions={sheetTabActions}
         getSheetProtected={() => onGetSheetProtection()?.protected ?? null}
         getWorkbookLocked={onGetWorkbookProtection}
         onProtectSheet={() => dispatchCommand('sheet-protect')}
+        {...(onSheetGroupChange ? { onGroupChange: onSheetGroupChange } : {})}
       />
     </main>
   )
@@ -2818,7 +2984,8 @@ function Ribbon({
   outlineSummary,
   onCommand,
   onListNames,
-  calcManual,
+  calcMode,
+  iterativeCalcEnabled,
   queryConnections,
   showFormulas,
   onRefreshPivot,
@@ -2852,8 +3019,10 @@ function Ribbon({
   readonly showFormulas: boolean
   /** Defined names for the Use in Formula menu. */
   readonly onListNames: () => readonly string[]
-  /** Manual-recalc mode echo for the Calculation Options menu. */
-  readonly calcManual: boolean
+  /** Active calculation mode (`auto`, `autoNoTable`, `manual`). */
+  readonly calcMode: CalcMode
+  /** True when iterative calculation is enabled for the workbook. */
+  readonly iterativeCalcEnabled: boolean
   /** The workbook's refreshable web queries, listed under Data ▸ Get data. */
   readonly queryConnections: readonly QueryConnection[]
   readonly onRefreshPivot: () => string | null
@@ -3882,6 +4051,13 @@ function Ribbon({
           />
           <RibbonButton
             large
+            label="Evaluate Formula"
+            detail="Step through formula"
+            symbol="ƒx"
+            onClick={() => onCommand('evaluate-formula-open')}
+          />
+          <RibbonButton
+            large
             label={t('appWatchWindow')}
             detail={t('appWatchWindowDetail')}
             symbol="👓"
@@ -3897,8 +4073,22 @@ function Ribbon({
         </RibbonGroup>
         <RibbonGroup id="appGroupCalculation" label={t('appGroupCalculation')}>
           {largeMenu(t('appCalculationOptions'), '🧮', t('appCalculationOptionsTitle'), [
-            { value: 'calc-mode:auto', label: t('appCalcAuto') + (calcManual ? '' : ' ✓') },
-            { value: 'calc-mode:manual', label: t('appCalcManual') + (calcManual ? ' ✓' : '') },
+            {
+              value: 'calc-mode:auto',
+              label: t('appCalcAuto') + (calcMode === 'auto' ? ' ✓' : ''),
+            },
+            {
+              value: 'calc-mode:autoNoTable',
+              label: 'Automatic except for data tables' + (calcMode === 'autoNoTable' ? ' ✓' : ''),
+            },
+            {
+              value: 'calc-mode:manual',
+              label: t('appCalcManual') + (calcMode === 'manual' ? ' ✓' : ''),
+            },
+            {
+              value: 'calc-iterative-open',
+              label: 'Iterative Calculation…' + (iterativeCalcEnabled ? ' ✓' : ''),
+            },
           ])}
           <div className="row-stack">
             <button
@@ -5711,4 +5901,82 @@ function queryConnectionHost(source: string): string {
   } catch {
     return source
   }
+}
+
+function TemplateGalleryDialog({
+  templates,
+  loading,
+  onSelect,
+  onClose,
+}: {
+  readonly templates: readonly WorkbookTemplateInfo[]
+  readonly loading: boolean
+  readonly onSelect: (templateId: string) => void
+  readonly onClose: () => void
+}): React.JSX.Element {
+  const { t } = useI18n()
+  const [selectedId, setSelectedId] = useState<string>('')
+  const modal = useModalDialog(onClose)
+  const effectiveId = selectedId || templates[0]?.id || ''
+  const selectedTemplate = templates.find((item) => item.id === effectiveId) ?? templates[0]
+
+  const commit = (): void => {
+    if (selectedTemplate) onSelect(selectedTemplate.id)
+  }
+
+  return (
+    <div className="dialog-backdrop" onClick={onClose}>
+      <div
+        className="format-cells-dialog sheet-tab-dialog"
+        role="dialog"
+        {...modal}
+        aria-label="New from Template"
+        data-testid="template-gallery-dialog"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header>New from Template</header>
+        <section className="dialog-body">
+          {loading ? (
+            <p className="dialog-note">Loading templates…</p>
+          ) : templates.length === 0 ? (
+            <p className="dialog-note">No templates available.</p>
+          ) : (
+            <>
+              <label className="dialog-span sheet-tab-label">
+                Template:
+                <select
+                  autoFocus
+                  size={Math.min(8, Math.max(4, templates.length))}
+                  className="sheet-tab-select"
+                  value={effectiveId}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                  onDoubleClick={commit}
+                >
+                  {templates.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedTemplate && <p className="dialog-note">{selectedTemplate.description}</p>}
+            </>
+          )}
+        </section>
+        <div className="dialog-actions">
+          <button type="button" className="secondary" onClick={onClose}>
+            {t('dlgCancel')}
+          </button>
+          <button
+            type="button"
+            className="primary-action"
+            disabled={loading || !selectedTemplate}
+            onClick={commit}
+          >
+            {t('dlgOk')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 }

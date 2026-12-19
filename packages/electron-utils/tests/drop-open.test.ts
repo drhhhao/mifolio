@@ -146,9 +146,26 @@ describe('partitionDropPayload', () => {
   })
 
   it('collects known-unsupported extensions uniquely, first-seen order', () => {
-    const result = partitionDropPayload(['old.xlsb', 'x.pages', 'y.rtf', 'z.XLSB'])
+    const result = partitionDropPayload(['old.key', 'x.pages', 'y.numbers', 'z.KEY'])
     expect(result.supported).toEqual([])
-    expect(result.unsupportedExts).toEqual(['xlsb', 'pages', 'rtf'])
+    expect(result.unsupportedExts).toEqual(['key', 'pages', 'numbers'])
+  })
+
+  it('treats expanded Office formats (.rtf, .docm, .xlsb, .xltx, .pptm, .ppsx) as openable', () => {
+    const result = partitionDropPayload([
+      '/docs/a.rtf',
+      '/docs/b.docm',
+      '/docs/c.dotm',
+      '/sheets/d.xlsb',
+      '/sheets/e.xltx',
+      '/sheets/f.xltm',
+      '/slides/g.pptm',
+      '/slides/h.ppsx',
+      '/slides/i.ppsm',
+      '/slides/j.potx',
+    ])
+    expect(result.supported).toHaveLength(10)
+    expect(result.unsupportedExts).toEqual([])
   })
 
   it('opens everything the open route takes, Visio drawings included', () => {

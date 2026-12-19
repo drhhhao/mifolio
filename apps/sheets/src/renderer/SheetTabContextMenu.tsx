@@ -3,7 +3,12 @@ import { ColorPicker } from '@genoffice/ui'
 
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
-import type { SheetTabActions, SheetTabInfo } from './sheet-tab-actions'
+import {
+  isTabDuplicateModifier,
+  resolveTabDragTarget,
+  type SheetTabActions,
+  type SheetTabInfo,
+} from './sheet-tab-actions'
 import {
   insertIndex,
   moveTargets,
@@ -36,6 +41,7 @@ export function SheetTabContextMenu({
   getSheetProtected,
   getWorkbookLocked,
   onProtectSheet,
+  onGroupChange,
 }: {
   readonly actions: SheetTabActions | null
   /// Sampled when the menu opens, for the sheet that was just activated.
@@ -43,6 +49,9 @@ export function SheetTabContextMenu({
   /// Workbook structure lock: Excel greys every structural tab command.
   readonly getWorkbookLocked: () => boolean | null
   readonly onProtectSheet: () => void
+  /// Notifies the host whenever the grouped sheet-tab selection changes (for
+  /// Sheet Group Editing + window title `[Group]` badge).
+  readonly onGroupChange?: (groupedSheetIds: readonly string[]) => void
 }): React.JSX.Element | null {
   const { t } = useI18n()
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
@@ -65,6 +74,12 @@ export function SheetTabContextMenu({
   groupRef.current = group
   const actionsRef = useRef(actions)
   actionsRef.current = actions
+  const onGroupChangeRef = useRef(onGroupChange)
+  onGroupChangeRef.current = onGroupChange
+
+  useEffect(() => {
+    onGroupChangeRef.current?.(group)
+  }, [group])
 
   const refresh = useCallback((): SheetTabInfo[] => {
     const list = actionsRef.current?.listSheets() ?? []
@@ -109,13 +124,44 @@ export function SheetTabContextMenu({
         setMenuAt({ x: event.clientX, y: event.clientY })
       })
     }
+    let dragDup: {
+      sourceId: string
+      startX: number
+      moved: boolean
+      toggleGroupOnClick: boolean
+    } | null = null
+
+    const toggleGroupForTab = (id: string, current: SheetTabActions): void => {
+      const active = current.activeSheetId()
+      const base = groupRef.current.length > 0 ? groupRef.current : active ? [active] : []
+      setGroup(base.includes(id) ? base.filter((tab) => tab !== id) : [...base, id])
+    }
+
     const onPointerDown = (event: PointerEvent): void => {
       const id = tabIdAt(event.target)
       const current = actionsRef.current
       if (!id || !current || event.button !== 0) return
-      const modifier = IS_MAC ? event.metaKey : event.ctrlKey
-      if (IS_MAC && event.ctrlKey && !modifier) return
-      if (!modifier && !event.shiftKey) {
+      const duplicateMod = isTabDuplicateModifier(event, IS_MAC)
+      const groupMod = IS_MAC ? event.metaKey : event.ctrlKey
+      if (IS_MAC && event.ctrlKey && !groupMod && !duplicateMod) return
+
+      // Ctrl+drag (Windows/Linux) or Option+drag (macOS) duplicates the dragged tab.
+      // On Windows/Linux, Ctrl is shared with Ctrl+click grouping: if the pointer
+      // moves >= 8px we duplicate on release; otherwise a stationary release toggles
+      // tab grouping as usual.
+      if (duplicateMod && !event.shiftKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        dragDup = {
+          sourceId: id,
+          startX: event.clientX,
+          moved: false,
+          toggleGroupOnClick: groupMod,
+        }
+        return
+      }
+
+      if (!groupMod && !event.shiftKey) {
         if (!groupRef.current.includes(id)) setGroup([])
         return
       }
@@ -126,14 +172,46 @@ export function SheetTabContextMenu({
         setGroup(active ? tabRange(current.listSheets(), active, id) : [id])
         return
       }
-      const base = groupRef.current.length > 0 ? groupRef.current : active ? [active] : []
-      setGroup(base.includes(id) ? base.filter((tab) => tab !== id) : [...base, id])
+      toggleGroupForTab(id, current)
     }
+
+    const onPointerMove = (event: PointerEvent): void => {
+      if (!dragDup) return
+      if (!dragDup.moved && Math.abs(event.clientX - dragDup.startX) >= 8) {
+        dragDup.moved = true
+      }
+    }
+
+    const onPointerUp = (event: PointerEvent): void => {
+      if (!dragDup) return
+      const pending = dragDup
+      dragDup = null
+      const current = actionsRef.current
+      if (!current) return
+      if (!pending.moved) {
+        if (pending.toggleGroupOnClick) toggleGroupForTab(pending.sourceId, current)
+        return
+      }
+      if (getWorkbookLockedRef.current() === true) return
+      const tabRects = Array.from(document.querySelectorAll<HTMLElement>(TAB_SELECTOR))
+        .map((node) => {
+          const rect = node.getBoundingClientRect()
+          return { id: node.dataset.id ?? '', left: rect.left, width: rect.width }
+        })
+        .filter((entry) => entry.id.length > 0)
+      const target = resolveTabDragTarget(tabRects, event.clientX, pending.sourceId)
+      void current.moveOrCopy([target.sourceId], target.beforeId, true)
+    }
+
     document.addEventListener('contextmenu', onContextMenu, true)
     document.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('pointermove', onPointerMove, true)
+    window.addEventListener('pointerup', onPointerUp, true)
     return () => {
       document.removeEventListener('contextmenu', onContextMenu, true)
       document.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('pointermove', onPointerMove, true)
+      window.removeEventListener('pointerup', onPointerUp, true)
     }
   }, [refresh])
 
@@ -189,6 +267,14 @@ export function SheetTabContextMenu({
 
   return (
     <>
+      {group.length > 1 && (
+        <div className="sheet-group-banner" role="status" data-testid="sheet-group-banner">
+          <span>{`[Group] (${group.length})`}</span>
+          <button type="button" onClick={() => setGroup([])}>
+            {t('dlgSheetTabUngroup')}
+          </button>
+        </div>
+      )}
       {menuAt && (
         <div ref={menuRef} className="sheet-tab-menu" role="menu" style={menuStyle}>
           {item(

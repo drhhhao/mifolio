@@ -14,6 +14,55 @@
 import substitutions from '../measurements/substitutions.json'
 import substitutionSteps from '../measurements/substitution-steps.json'
 
+/** Platform vertical-metrics profile: Word for Mac uses hhea; Windows Word uses OS/2 USE_TYPO_METRICS / usWin */
+export type MetricsPlatform = 'mac' | 'win'
+
+/** Normalized (em-unit) OS/2 vertical metrics for Windows Word line-pitch resolution */
+export interface WindowsOs2Metrics {
+  /** OS/2 fsSelection bit 7 (0x80, USE_TYPO_METRICS) */
+  useTypoMetrics: boolean
+  /** OS/2 sTypoAscender / unitsPerEm (positive) */
+  typoAscender?: number | null
+  /** OS/2 sTypoDescender / unitsPerEm (signed, negative below baseline) */
+  typoDescender?: number | null
+  /** OS/2 sTypoLineGap / unitsPerEm */
+  typoLineGap?: number | null
+  /** OS/2 usWinAscent / unitsPerEm (positive) */
+  winAscent?: number | null
+  /** OS/2 usWinDescent / unitsPerEm (positive) */
+  winDescent?: number | null
+}
+
+/** Raw sfnt vertical metrics input (compatible with FaceVerticalMetrics from metrics.ts) */
+export interface RawVerticalMetricsInput {
+  unitsPerEm: number
+  hheaAscender: number
+  hheaDescender: number
+  hheaLineGap: number
+  typoAscender?: number | null
+  typoDescender?: number | null
+  typoLineGap?: number | null
+  winAscent?: number | null
+  winDescent?: number | null
+  /** OS/2 fsSelection bitfield (bit 7 = 0x80 = USE_TYPO_METRICS); read when useTypoMetrics is omitted */
+  fsSelection?: number | null
+  /** OS/2 fsSelection & 0x80 (USE_TYPO_METRICS) */
+  useTypoMetrics?: boolean
+}
+
+export interface ResolvedWindowsMetrics {
+  /** single-spacing line factor (total / unitsPerEm) under Windows Word rules */
+  lineFactor: number
+  /** positive ascender / unitsPerEm */
+  ascent: number
+  /** positive descender magnitude / unitsPerEm */
+  descent: number
+  /** lineGap / unitsPerEm (0 for usWin metrics) */
+  lineGap: number
+  /** metric group selected by Windows Word */
+  source: 'typo' | 'win' | 'hhea'
+}
+
 export interface FaceMetrics {
   /** (hhea ascender - descender + lineGap) / unitsPerEm */
   hheaTotal: number
@@ -23,6 +72,8 @@ export interface FaceMetrics {
   xAvg: number | null
   /** OS/2 ulCodePageRange1 bits 17-21 (JIS / GB / KR / Big5 / Johab) */
   eastAsian: boolean
+  /** Optional OS/2 vertical metrics used when platform === 'win' */
+  os2?: WindowsOs2Metrics
 }
 
 export interface FaceHints {
@@ -85,8 +136,10 @@ export interface ResolveContext {
   installed(key: string): StoredFace | null
   wordFace(key: string): StoredFace | null
   hints(key: string): FaceHints | undefined
+  /** Platform metrics profile: 'mac' (default, Word for Mac hhea) or 'win' (Windows Word OS/2) */
+  platform?: MetricsPlatform
   /** the platform's Word matches installed faces by their localized family
-      name (Windows does; Word for Mac does not, hence the default false) */
+      name (Windows does; Word for Mac does not, hence the default false on mac / true on win) */
   matchesLocalizedNames?: boolean
 }
 
@@ -95,16 +148,116 @@ export const faceKey = (name: string): string =>
 
 const round4 = (v: number) => Math.round(v * 1e4) / 1e4
 
+/** OS/2 ulCodePageRange1 bits 17-21 (JIS / GB / Wansung / Big5 / Johab) */
+const EA_CODEPAGE_MASK = 0x3e0000
+
+/**
+ * Windows Word vertical metrics resolution (OpenType OS/2 table):
+ * - When OS/2 fsSelection bit 7 (0x80, USE_TYPO_METRICS) is set and sTypo* are
+ *   present: line pitch = (sTypoAscender - sTypoDescender + sTypoLineGap) / unitsPerEm.
+ * - Otherwise when usWinAscent / usWinDescent are present:
+ *   line pitch = (usWinAscent + usWinDescent) / unitsPerEm (lineGap = 0).
+ * - Falls back to hhea when OS/2 vertical metrics are absent.
+ */
+export function resolveWindowsVerticalMetrics(
+  raw: RawVerticalMetricsInput,
+): ResolvedWindowsMetrics {
+  const upm = raw.unitsPerEm
+  const useTypo =
+    raw.useTypoMetrics !== undefined ? raw.useTypoMetrics : ((raw.fsSelection ?? 0) & 0x80) !== 0
+  if (useTypo && raw.typoAscender != null && raw.typoDescender != null) {
+    const gap = raw.typoLineGap ?? 0
+    const total = raw.typoAscender - raw.typoDescender + gap
+    return {
+      lineFactor: round4(total / upm),
+      ascent: round4(raw.typoAscender / upm),
+      descent: round4(Math.abs(raw.typoDescender) / upm),
+      lineGap: round4(gap / upm),
+      source: 'typo',
+    }
+  }
+  if (raw.winAscent != null && raw.winDescent != null && raw.winAscent + raw.winDescent > 0) {
+    const total = raw.winAscent + raw.winDescent
+    return {
+      lineFactor: round4(total / upm),
+      ascent: round4(raw.winAscent / upm),
+      descent: round4(raw.winDescent / upm),
+      lineGap: 0,
+      source: 'win',
+    }
+  }
+  const total = raw.hheaAscender - raw.hheaDescender + raw.hheaLineGap
+  return {
+    lineFactor: round4(total / upm),
+    ascent: round4(raw.hheaAscender / upm),
+    descent: round4(Math.abs(raw.hheaDescender) / upm),
+    lineGap: round4(raw.hheaLineGap / upm),
+    source: 'hhea',
+  }
+}
+
+/** Build FaceMetrics (including normalized OS/2 vertical metrics) from raw sfnt table reads. */
+export function faceMetricsFromVertical(
+  raw: RawVerticalMetricsInput & {
+    xAvgCharWidth?: number | null
+    codePageRange1?: number | null
+  },
+): FaceMetrics {
+  const upm = raw.unitsPerEm
+  const useTypo =
+    raw.useTypoMetrics !== undefined ? raw.useTypoMetrics : ((raw.fsSelection ?? 0) & 0x80) !== 0
+  const hasOs2 =
+    (raw.typoAscender != null && raw.typoDescender != null) ||
+    (raw.winAscent != null && raw.winDescent != null)
+  return {
+    hheaTotal: round4((raw.hheaAscender - raw.hheaDescender + raw.hheaLineGap) / upm),
+    ascent: round4(raw.hheaAscender / upm),
+    descent: round4(Math.abs(raw.hheaDescender) / upm),
+    xAvg: raw.xAvgCharWidth != null ? round4(raw.xAvgCharWidth / upm) : null,
+    eastAsian: raw.codePageRange1 != null && (raw.codePageRange1 & EA_CODEPAGE_MASK) !== 0,
+    ...(hasOs2
+      ? {
+          os2: {
+            useTypoMetrics: useTypo,
+            typoAscender: raw.typoAscender != null ? raw.typoAscender / upm : null,
+            typoDescender: raw.typoDescender != null ? raw.typoDescender / upm : null,
+            typoLineGap: raw.typoLineGap != null ? raw.typoLineGap / upm : null,
+            winAscent: raw.winAscent != null ? raw.winAscent / upm : null,
+            winDescent: raw.winDescent != null ? raw.winDescent / upm : null,
+          },
+        }
+      : {}),
+  }
+}
+
 /**
  * East Asian faces: Word drops hhea lineGap and applies its 1.3 multiplier
  * (a product of the recorded four-decimal metrics, kept at that precision).
- * A Latin face keeps its hhea total as the font gives it: Word lays lines out
- * at the exact metric (probe 2026-12-15: Times New Roman 12pt single is
- * 2355/2048 x 12 = 13.7988pt, Calibri 10pt 12.207pt, neither rounded to a
- * twip), and 1.1499 for 2355/2048 puts a 12pt double line just under the
- * Blink layout unit the exact value lands on, half a unit short a line
+ * A Latin face keeps its hhea total as the font gives it on Word for Mac
+ * (probe 2026-12-15: Times New Roman 12pt single is 2355/2048 x 12 = 13.7988pt,
+ * Calibri 10pt 12.207pt, neither rounded to a twip). Under platform === 'win',
+ * Windows Word uses OS/2 typo metrics when USE_TYPO_METRICS (fsSelection & 0x80)
+ * is set, otherwise usWinAscent + usWinDescent.
  */
-export function lineFactorOf(m: FaceMetrics): number {
+export function lineFactorOf(m: FaceMetrics, platform: MetricsPlatform = 'mac'): number {
+  if (platform === 'win' && m.os2) {
+    const os2 = m.os2
+    if (m.eastAsian) {
+      if (os2.useTypoMetrics && os2.typoAscender != null && os2.typoDescender != null) {
+        return round4((os2.typoAscender + Math.abs(os2.typoDescender)) * 1.3)
+      }
+      if (os2.winAscent != null && os2.winDescent != null && os2.winAscent + os2.winDescent > 0) {
+        return round4((os2.winAscent + os2.winDescent) * 1.3)
+      }
+      return round4((m.ascent + m.descent) * 1.3)
+    }
+    if (os2.useTypoMetrics && os2.typoAscender != null && os2.typoDescender != null) {
+      return round4(os2.typoAscender - os2.typoDescender + (os2.typoLineGap ?? 0))
+    }
+    if (os2.winAscent != null && os2.winDescent != null && os2.winAscent + os2.winDescent > 0) {
+      return round4(os2.winAscent + os2.winDescent)
+    }
+  }
   return m.eastAsian ? round4((m.ascent + m.descent) * 1.3) : m.hheaTotal
 }
 
@@ -314,7 +467,8 @@ function direct(key: string, display: string, ctx: ResolveContext): StoredFace |
   // installed index must answer before the table steps in — an installed
   // FZ XiaoBiao Song must lay out as itself, not be substituted to SimSun
   // (issue genoffice#3044). Missing names still take the han step on every platform.
-  const installed = localizedName(key) && !ctx.matchesLocalizedNames ? null : ctx.installed(key)
+  const matchesLocalized = ctx.matchesLocalizedNames ?? ctx.platform === 'win'
+  const installed = localizedName(key) && !matchesLocalized ? null : ctx.installed(key)
   if (installed) return installed.family === key ? { ...installed, family: display } : installed
   return word
 }
@@ -348,7 +502,7 @@ export function resolveFace(name: string, ctx: ResolveContext): ResolvedFace | n
         substituted: depth > 0 || !!stripped,
         exception,
         metrics: face,
-        lineFactor: lineFactorOf(face),
+        lineFactor: lineFactorOf(face, ctx.platform ?? 'mac'),
         path,
         rules,
       }
@@ -376,9 +530,11 @@ export function storeContext(
     installed?: (key: string) => StoredFace | null | undefined
     hints?: (key: string) => FaceHints | undefined
     embedded?: (key: string) => FaceMetrics | null
+    platform?: MetricsPlatform
     matchesLocalizedNames?: boolean
   } = {},
 ): ResolveContext {
+  const platform = live.platform ?? 'mac'
   return {
     embedded: (key) => live.embedded?.(key) ?? null,
     // the macOS snapshot stands in while the installed index has no answer
@@ -388,6 +544,7 @@ export function storeContext(
     },
     wordFace: (key) => data.faces[key] ?? null,
     hints: (key) => live.hints?.(key),
-    matchesLocalizedNames: live.matchesLocalizedNames,
+    platform,
+    matchesLocalizedNames: live.matchesLocalizedNames ?? (platform === 'win' ? true : undefined),
   }
 }

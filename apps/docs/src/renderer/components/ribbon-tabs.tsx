@@ -815,6 +815,7 @@ interface ReviewTabProps extends TabProps {
   /** reviewers in first-appearance order (Specific People, Accept All by …) */
   revisionAuthors: string[]
   showReviewPane: boolean
+  showAccessibilityPane?: boolean
   /** an editing restriction or write lock makes the body read-only */
   isProtected: boolean
   /** comments restriction: adding comments stays allowed although the body is read-only */
@@ -842,6 +843,7 @@ export function ReviewTab({
   revisionFilter,
   revisionAuthors,
   showReviewPane,
+  showAccessibilityPane = false,
   isProtected,
   commentsAllowed,
   trackChangesForced,
@@ -916,6 +918,38 @@ export function ReviewTab({
           </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupProofing')}</div>
+      </div>
+
+      <div className="ribbon-sep" />
+
+      <div className="ribbon-group">
+        <div className="ribbon-group-items">
+          <button
+            className={`rb-big ${showAccessibilityPane ? 'active' : ''}`}
+            disabled={!hasDoc}
+            data-tip="Check Accessibility"
+            onClick={() => runCommand('tools-accessibility')}
+          >
+            <span className="rb-big-icon">
+              <svg
+                width={BIG}
+                height={BIG}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="4.5" r="1.8" />
+                <path d="M5 8.5h14M12 8.5v5.5m0 0-3.5 6m3.5-6 3.5 6" />
+              </svg>
+            </span>
+            <span>Check Accessibility</span>
+          </button>
+        </div>
+        <div className="ribbon-group-label">Accessibility</div>
       </div>
 
       <div className="ribbon-sep" />

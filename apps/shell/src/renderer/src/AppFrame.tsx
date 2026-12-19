@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
+import { isRtlLang } from '@genoffice/i18n'
 import type { ExternalSyncSnapshot } from '../../shared/external-sync-api'
 import { DEFAULT_SIDEBAR_STATE, computeSidebarTotalWidth } from '../../shared/sidebar-api'
 import type { SidebarState } from '../../shared/sidebar-api'
 import type { TabSummary } from '../../shared/tabs-api'
+import { CrashRecoveryBanner } from './CrashRecoveryBanner'
 import { Home } from './Home'
+import { useI18n } from './locale'
 import { Onboarding } from './Onboarding'
 import { ExternalSyncBanner } from './sidebar/ExternalSyncBanner'
 import { WorkspaceSidebar } from './sidebar/WorkspaceSidebar'
@@ -23,6 +27,8 @@ const EMPTY_EXTERNAL_SYNC: ExternalSyncSnapshot = {
 }
 
 export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
+  const { lang } = useI18n()
+  const rtl = isRtlLang(lang)
   const [tabs, setTabs] = useState<TabSummary[]>([])
   const [homeActive, setHomeActive] = useState(true)
   const [activeFilePath, setActiveFilePath] = useState<string | undefined>(undefined)
@@ -95,9 +101,12 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
   }
 
   const sidebarTotalWidth = computeSidebarTotalWidth(sidebarState)
+  const frameStyle = {
+    '--ws-sidebar-inset': `${sidebarTotalWidth}px`,
+  } as CSSProperties
 
   return (
-    <div className="app-frame">
+    <div className="app-frame" dir={rtl ? 'rtl' : 'ltr'} style={frameStyle}>
       <TabBar
         sidebarOpen={sidebarState.open}
         onToggleSidebar={toggleSidebar}
@@ -113,7 +122,7 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
       />
       <ExternalSyncBanner
         banner={!homeActive ? externalSync.activeBanner : null}
-        leftOffsetPx={sidebarTotalWidth}
+        leftOffsetPx={rtl ? 0 : sidebarTotalWidth}
       />
       {/* docs/sheets tabs render as WebContentsView children of this window, positioned
        * by the main process to cover this area — only Home paints its own content here. */}
@@ -121,9 +130,10 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
         className="app-frame-content"
         style={{
           visibility: homeActive ? 'visible' : 'hidden',
-          marginLeft: `${sidebarTotalWidth}px`,
+          marginInlineStart: `${sidebarTotalWidth}px`,
         }}
       >
+        {homeActive && <CrashRecoveryBanner />}
         <Home hasGlobalSidebar />
       </div>
       {/* editor WebContentsViews paint above ALL shell DOM, so the overlay only

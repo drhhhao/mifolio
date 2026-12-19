@@ -158,6 +158,7 @@ export class XlsxSidecarClient {
     readonly replacements: readonly { name: string; contentPath: string }[]
     readonly removals: readonly string[]
     readonly additions: readonly { name: string; contentPath: string }[]
+    readonly streamPatches?: readonly { name: string; patchPath: string }[] | undefined
   }): Promise<unknown> {
     return this.request({ command: 'save_archive', ...input }, ARCHIVE_TIMEOUT_MS)
   }

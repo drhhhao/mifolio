@@ -13,13 +13,22 @@ class FakeWindow {
   destroyed = false
   title: string
   shown: boolean
+  autoHideMenuBar?: boolean
   position: [number, number]
   handlers = new Map<string, (...args: never[]) => void>()
   contentView = { addChildView: vi.fn(), removeChildView: vi.fn() }
+  setMenuBarVisibility = vi.fn()
 
-  constructor(opts: { title?: string; show?: boolean; x?: number; y?: number }) {
+  constructor(opts: {
+    title?: string
+    show?: boolean
+    x?: number
+    y?: number
+    autoHideMenuBar?: boolean
+  }) {
     this.title = opts.title ?? ''
     this.shown = opts.show !== false
+    this.autoHideMenuBar = opts.autoHideMenuBar
     this.position = [opts.x ?? 0, opts.y ?? 0]
     instances.push(this)
   }
@@ -639,5 +648,67 @@ describe('dockBandFor', () => {
     win.shown = false
     expect(detached.dockBandFor(win as never)).toBeNull()
     expect(detached.dockBandFor(null)).toBeNull()
+  })
+})
+
+describe('detached window external-sync & menu-bar parity', () => {
+  it('looks up detached windows by webContents id and surfaces/clears conflict banners', () => {
+    const view = {
+      ...fakeView(44),
+      webContents: {
+        id: 44,
+        isDestroyed: () => false,
+        focus: vi.fn(),
+        close: vi.fn(),
+        send: vi.fn(),
+      },
+    }
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'docs',
+      title: 'report.docx',
+      filePath: '/vault/report.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    expect(detached.findByWebContentsId(44)).toMatchObject({
+      id: 'detached:44',
+      kind: 'docs',
+      filePath: '/vault/report.docx',
+    })
+    expect(detached.listDetachedIds()).toEqual(['detached:44'])
+
+    // Surface conflict banner -> title prefixed, snapshot sent, view shifted cleanly
+    const banner = {
+      tabId: 'detached:44',
+      filePath: '/vault/report.docx',
+      status: 'conflict' as const,
+      updatedAt: 1234,
+    }
+    expect(detached.setDetachedSyncBanner(44, banner, 36)).toBe(true)
+    expect(win.getTitle()).toBe('[Modified externally] report.docx')
+    expect(detached.detachedSyncBannerFor(44)).toEqual(banner)
+    expect(view.webContents.send).toHaveBeenCalled()
+
+    // Clear banner -> original title restored
+    expect(detached.setDetachedSyncBanner(44, null, 0)).toBe(true)
+    expect(win.getTitle()).toBe('report.docx')
+    expect(detached.detachedSyncBannerFor(44)).toBeNull()
+  })
+
+  it('keeps the top menu bar visible on Windows detached windows', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(55) as never,
+      kind: 'docs',
+      title: 'menu.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    if (process.platform === 'win32') {
+      expect(win.autoHideMenuBar).toBe(false)
+      expect(win.setMenuBarVisibility).toHaveBeenCalledWith(true)
+    } else {
+      expect(win.autoHideMenuBar).toBe(true)
+    }
   })
 })

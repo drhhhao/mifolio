@@ -67,8 +67,12 @@ import type {
   ExternalLinkUsageCell,
   ExternalLinkUsageResult,
   PickIdPayload,
+  SaveAsTemplateRequest,
+  SaveAsTemplateResult,
+  WorkbookCalcOptions,
   WorkbookPickSelection,
   WorkbookTabsResult,
+  WorkbookTemplateInfo,
 } from '../shared/desktop-api'
 import {
   HEADER_FOOTER_PICTURE_POSITION,
@@ -84,6 +88,8 @@ import {
   SAVE_EDITS_CHUNK_JSON_MAX,
 } from '../shared/ipc-channels'
 import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+
+let pendingCalcOptions: WorkbookCalcOptions | null = null
 
 const desktopApi: DesktopApi = {
   getLanguage: () => ipcRenderer.invoke('app:get-language'),
@@ -490,7 +496,11 @@ const desktopApi: DesktopApi = {
     return result as WorkbookQueriesResult
   },
   async saveWorkbookEdits(request) {
-    const validatedRequest = parseSaveRequest(request)
+    const withCalcOptions =
+      request.calcOptions !== undefined || pendingCalcOptions === null
+        ? request
+        : { ...request, calcOptions: pendingCalcOptions }
+    const validatedRequest = parseSaveRequest(withCalcOptions)
     const result: unknown = await ipcRenderer.invoke(IPC_CHANNELS.saveWorkbook, validatedRequest)
     return parseSaveResult(result)
   },
@@ -546,7 +556,11 @@ const desktopApi: DesktopApi = {
     })
   },
   async writeWorkbookRecovery(request) {
-    const validatedRequest = parseSaveRequest(request)
+    const withCalcOptions =
+      request.calcOptions !== undefined || pendingCalcOptions === null
+        ? request
+        : { ...request, calcOptions: pendingCalcOptions }
+    const validatedRequest = parseSaveRequest(withCalcOptions)
     const result: unknown = await ipcRenderer.invoke(
       IPC_CHANNELS.writeWorkbookRecovery,
       validatedRequest,
@@ -982,6 +996,52 @@ const desktopApi: DesktopApi = {
   getPathForFile(file) {
     return webUtils.getPathForFile(file)
   },
+  setPendingCalcOptions(options) {
+    pendingCalcOptions = options === null ? null : (parseCalcOptions(options) ?? null)
+  },
+  async listTemplates() {
+    const result: unknown = await ipcRenderer.invoke('sheets:list-templates')
+    if (!Array.isArray(result)) throw new Error('Invalid workbook templates list.')
+    return result.map(parseWorkbookTemplateInfo)
+  },
+  async createFromTemplate(templateId) {
+    if (typeof templateId !== 'string' || templateId.length === 0 || templateId.length > 255) {
+      throw new Error('Invalid template id.')
+    }
+    const result: unknown = await ipcRenderer.invoke('sheets:create-from-template', { templateId })
+    return parseWorkbookFile(result)
+  },
+  async saveAsTemplate(request: SaveAsTemplateRequest) {
+    if (!isRecord(request) || !isUuid(request.sessionId)) {
+      throw new Error('Invalid save-as-template request.')
+    }
+    if (
+      request.name !== undefined &&
+      (typeof request.name !== 'string' || request.name.length === 0 || request.name.length > 120)
+    ) {
+      throw new Error('Invalid template name.')
+    }
+    if (
+      request.targetPath !== undefined &&
+      (typeof request.targetPath !== 'string' ||
+        request.targetPath.length === 0 ||
+        request.targetPath.length > 1024)
+    ) {
+      throw new Error('Invalid template target path.')
+    }
+    const payload: Record<string, unknown> = { sessionId: request.sessionId }
+    if (request.name !== undefined) payload.name = request.name
+    if (request.targetPath !== undefined) payload.targetPath = request.targetPath
+    const result: unknown = await ipcRenderer.invoke('sheets:save-as-template', payload)
+    if (
+      !isRecord(result) ||
+      typeof result.canceled !== 'boolean' ||
+      (result.canceled === false && (typeof result.path !== 'string' || result.path.length === 0))
+    ) {
+      throw new Error('Invalid save-as-template response.')
+    }
+    return result as SaveAsTemplateResult
+  },
 }
 
 /// Guards the EMF copy payload: cell text, alignment letters and non-negative
@@ -1141,6 +1201,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     sha256,
     fileBytes,
     fullCalcOnLoad,
+    calcOptions,
     entryCount,
     sheets,
     styles,
@@ -1175,6 +1236,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
   ) {
     throw new Error('Invalid workbook response.')
   }
+  const parsedCalcOptions = calcOptions === undefined ? undefined : parseCalcOptions(calcOptions)
   const parsedDefinedNames = definedNames.map((entry) => {
     if (
       !isRecord(entry) ||
@@ -1497,6 +1559,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     sha256,
     ...(fileBytes === undefined ? {} : { fileBytes }),
     ...(fullCalcOnLoad === undefined ? {} : { fullCalcOnLoad }),
+    ...(parsedCalcOptions === undefined ? {} : { calcOptions: parsedCalcOptions }),
     entryCount,
     sheets: parsedSheets,
     activeTab,
@@ -2901,9 +2964,17 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
     )
   )
     invalid('redaction states: malformed entry')
+  if (input.calcOptions !== undefined && input.calcOptions !== null) {
+    try {
+      parseCalcOptions(input.calcOptions)
+    } catch {
+      invalid('calc options')
+    }
+  }
   if (
     input.mode !== 'save-as' &&
     input.restoreWriteBack !== true &&
+    input.calcOptions == null &&
     input.editsTransferId === undefined &&
     input.edits.length === 0 &&
     (input.bulkConstantFills?.length ?? 0) === 0 &&
@@ -4917,4 +4988,53 @@ function isOptionalEnum<T extends string>(
   values: readonly T[],
 ): input is T | undefined {
   return input === undefined || (values as readonly unknown[]).includes(input)
+}
+
+function parseCalcOptions(input: unknown): WorkbookCalcOptions {
+  if (!isRecord(input)) throw new Error('Invalid workbook calc options.')
+  const { calcMode, iterate, iterateCount, iterateDelta, fullCalcOnLoad } = input
+  if (
+    !isOptionalEnum(calcMode, ['auto', 'autoNoTable', 'manual'] as const) ||
+    (iterate !== undefined && typeof iterate !== 'boolean') ||
+    (iterateCount !== undefined && (!isPositiveInteger(iterateCount) || iterateCount > 32767)) ||
+    (iterateDelta !== undefined &&
+      (typeof iterateDelta !== 'number' || !Number.isFinite(iterateDelta) || iterateDelta <= 0)) ||
+    (fullCalcOnLoad !== undefined && typeof fullCalcOnLoad !== 'boolean')
+  ) {
+    throw new Error('Invalid workbook calc options.')
+  }
+  return {
+    ...(calcMode === undefined ? {} : { calcMode }),
+    ...(iterate === undefined ? {} : { iterate }),
+    ...(iterateCount === undefined ? {} : { iterateCount }),
+    ...(iterateDelta === undefined ? {} : { iterateDelta }),
+    ...(fullCalcOnLoad === undefined ? {} : { fullCalcOnLoad }),
+  }
+}
+
+function parseWorkbookTemplateInfo(input: unknown): WorkbookTemplateInfo {
+  if (
+    !isRecord(input) ||
+    typeof input.id !== 'string' ||
+    input.id.length === 0 ||
+    typeof input.name !== 'string' ||
+    input.name.length === 0 ||
+    typeof input.description !== 'string' ||
+    !['general', 'finance', 'project', 'business', 'analytics', 'custom'].includes(
+      String(input.category),
+    ) ||
+    typeof input.isBuiltin !== 'boolean' ||
+    (input.filePath !== undefined &&
+      (typeof input.filePath !== 'string' || input.filePath.length === 0))
+  ) {
+    throw new Error('Invalid workbook template info.')
+  }
+  return {
+    id: input.id,
+    name: input.name,
+    description: input.description,
+    category: input.category as WorkbookTemplateInfo['category'],
+    isBuiltin: input.isBuiltin,
+    ...(input.filePath === undefined ? {} : { filePath: input.filePath }),
+  }
 }

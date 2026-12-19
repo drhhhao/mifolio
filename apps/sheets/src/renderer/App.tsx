@@ -147,11 +147,21 @@ import { createUniver } from './create-univer'
 import { planFileTableRegistrations } from './file-tables'
 import {
   createTableDefaultRange,
+  handleTableDesignCommand,
+  installTableAutoExpand,
   selectedTableEcho,
   selectedTableEquals,
   type SelectedTableRibbon,
   type TableDesignContext,
 } from './table-design-actions'
+import {
+  areaToA1,
+  fileTableArea,
+  liveFileTables,
+  optionsOfFileTable,
+  optionsOfTableAdd,
+  type AutoExpandTableDescriptor,
+} from './table-design'
 
 import { type WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
 import {
@@ -298,6 +308,7 @@ import {
   handleCreatePivot as handleCreatePivotImpl,
   handleCreateSlicer as handleCreateSlicerImpl,
   handleEditPivotApply as handleEditPivotApplyImpl,
+  handlePivotDrillDown as handlePivotDrillDownImpl,
   handleRefreshPivot as handleRefreshPivotImpl,
   handleCreateTimeline as handleCreateTimelineImpl,
   handleRemoveSlicer as handleRemoveSlicerImpl,
@@ -311,11 +322,13 @@ import {
   pivotFieldOptions as pivotFieldOptionsImpl,
   pivotSelectionKey as pivotSelectionKeyImpl,
   restoreSlicerPanels,
+  syncPivotRegistryForSheet as syncPivotRegistryForSheetImpl,
   type PivotActionContext,
   type PivotEditContext,
   type SlicerPickerState,
   type TimelinePickerState,
 } from './pivot-actions'
+import { clearRegisteredPivotTables } from './pivot-engine'
 import type { ChartRecommendations } from '@genoffice/xlsx-gateway/domain/chart-recommend'
 import {
   cellAtClientPoint,
@@ -342,7 +355,7 @@ import { installTsvClipboardFix } from './clipboard-tsv'
 import { installFilteredCopyHook } from './filtered-copy'
 import { installSortFormulaRefs } from './sort-formula-refs'
 import { installFilterRangeOutlineSuppression } from './filter-range-outline'
-import { createSheetTabActions } from './sheet-tab-actions'
+import { createSheetTabActions, installSheetGroupEditing } from './sheet-tab-actions'
 import { installVeryHiddenSheetGuard } from './very-hidden-sheets'
 import { installFormulaBarAutosize } from './formula-bar-autosize'
 import { installFormulaBarSurface } from './formula-bar-surface'
@@ -490,9 +503,17 @@ import {
   type PrintPreviewHost,
   type PageLayoutContext,
 } from './page-layout-actions'
-import { IRenderManagerService as PageLayoutRenderManager } from '@univerjs/engine-render'
+import {
+  DeviceInputEventType,
+  IRenderManagerService as PageLayoutRenderManager,
+} from '@univerjs/engine-render'
 import { assemblePrintHtml, PrintError } from './print-html'
-import type { PageLayoutResult } from './PageLayoutView'
+import type {
+  HeaderFooterSection,
+  HeaderFooterZone,
+  PageLayoutHeaderFooter,
+  PageLayoutResult,
+} from './PageLayoutView'
 import { usePageLayout } from './use-page-layout'
 import {
   csvNeutralizeFormulasEnabled,
@@ -571,11 +592,32 @@ import { installWheelZoomSteps } from './wheel-zoom'
 import { ScreenshotDialog } from './ScreenshotDialog'
 import { SymbolDialog } from './SymbolDialog'
 import {
+  applyWorkbookCalcOptions,
+  calculateFullRebuild,
   calculateNow,
   calculateSheet,
-  resetCalculationMode,
-  setManualCalculation,
+  DEFAULT_ITERATIVE_CALC,
+  getCalculationMode,
+  getIterativeCalcSettings,
+  getWorkbookCalcOptionsForSave,
+  normalizeIterativeCalcSettings,
+  setCalculationMode,
+  setIterativeCalcSettings,
+  type CalcMode,
+  type IterativeCalcSettings,
 } from './calc-options'
+import {
+  makeFormulaError,
+  type EvaluateFormulaResolver,
+  type FormulaValue,
+} from './evaluate-formula'
+import {
+  collectDependentsMultiLevel,
+  collectPrecedentsMultiLevel,
+  CrossSheetTracePicker,
+  installTraceArrows,
+  type CrossSheetTraceRef,
+} from './trace-arrows'
 import { applyFillSeries, fillSeriesContext } from './fill-series-apply'
 import { solveGoalSeek } from './goal-seek'
 import { applyDataTable } from './data-table'
@@ -705,6 +747,17 @@ export function App({
     disposables: [],
     nextId: 0,
   })
+  const traceDepthRef = useRef<{
+    sheetId: string
+    row: number
+    column: number
+    kind: 'precedents' | 'dependents'
+    depth: number
+  } | null>(null)
+  const [crossSheetTraceRefs, setCrossSheetTraceRefs] = useState<
+    readonly CrossSheetTraceRef[] | null
+  >(null)
+  const groupedSheetIdsRef = useRef<readonly string[]>([])
   /// Page Break Preview overlay layers per sheet; the sheet-id set drives the
   /// ribbon echo, the ref owns the float DOM disposables.
   const [pageBreakPreviewSheets, setPageBreakPreviewSheets] = useState<ReadonlySet<string>>(
@@ -1011,7 +1064,14 @@ export function App({
   /// cleared once the save settles (see saveContext).
   const pendingExternalLinkOpsRef = useRef<ExternalLinkOps | null>(null)
   const [watchCells, setWatchCells] = useState<readonly WatchCell[]>([])
-  const [calcManual, setCalcManual] = useState(false)
+  const [calcMode, setCalcMode] = useState<CalcMode>('auto')
+  const [iterativeCalc, setIterativeCalc] = useState<IterativeCalcSettings>({
+    ...DEFAULT_ITERATIVE_CALC,
+  })
+  const [calcOptionsDirty, setCalcOptionsDirty] = useState(false)
+  const calcOptionsDirtyRef = useRef(false)
+  calcOptionsDirtyRef.current = calcOptionsDirty
+  const calcManual = calcMode === 'manual'
   /// Non-null while the "Insert Slicer" field picker is open.
   const [slicerPicker, setSlicerPicker] = useState<SlicerPickerState | null>(null)
   /// In-session timelines (session-only: timeline parts are not persisted yet).
@@ -1144,6 +1204,10 @@ export function App({
       onTableCreated: () => setTableCreatedSeq((seq) => seq + 1),
     }
   }
+  const tableDesignContextRef = useRef<() => TableDesignContext>(tableDesignContext)
+  tableDesignContextRef.current = tableDesignContext
+  const pivotContextRef = useRef<() => PivotActionContext>(pivotContext)
+  pivotContextRef.current = pivotContext
 
   function pageLayoutContext(): PageLayoutContext {
     return {
@@ -1554,6 +1618,63 @@ export function App({
     // View ▸ Split: panes drawn as a freeze that stays out of the journal
     const split = installSplit(runtime, setSplitActive)
     splitRef.current = split
+    // Excel-style automatic table expansion & calculated-column fill-down
+    const tableAutoExpandDispose = installTableAutoExpand(
+      runtime.univerAPI,
+      (sheetId) => {
+        const state = lazyWorkbookRef.current
+        if (!state) return []
+        const tables: AutoExpandTableDescriptor[] = []
+        for (const add of state.editJournal.tableAdds) {
+          if (add.sheetId !== sheetId) continue
+          const opts = optionsOfTableAdd(add)
+          tables.push({
+            id: `session:${sheetId}:${add.name}`,
+            name: add.name,
+            area: add.area,
+            headerRow: opts.headerRow,
+            totalsRow: opts.totalsRow,
+          })
+        }
+        for (const live of liveFileTables(state, sheetId)) {
+          const opts = optionsOfFileTable(live.table, live.edit)
+          tables.push({
+            id: `file:${sheetId}:${live.index}`,
+            name: live.table.name ?? live.originalName,
+            area: fileTableArea(live.table),
+            headerRow: opts.headerRow,
+            totalsRow: opts.totalsRow,
+          })
+        }
+        return tables
+      },
+      (table, nextArea) => {
+        const workbook = runtime.univerAPI.getActiveWorkbook()
+        const worksheet = workbook?.getActiveSheet()
+        const prevRange = workbook?.getActiveRange()?.getRange() ?? null
+        if (!worksheet) return
+        worksheet.getRange(table.area.startRow, table.area.startColumn, 1, 1).activate()
+        handleTableDesignCommand(
+          tableDesignContextRef.current(),
+          `table-resize:${areaToA1(nextArea)}`,
+        )
+        if (prevRange) {
+          worksheet
+            .getRange(
+              prevRange.startRow,
+              prevRange.startColumn,
+              prevRange.endRow - prevRange.startRow + 1,
+              prevRange.endColumn - prevRange.startColumn + 1,
+            )
+            .activate()
+        }
+      },
+    )
+    // Sheet Group Editing: mirrors cell edits across Ctrl/Shift-grouped tabs
+    const sheetGroupEditingDispose = installSheetGroupEditing(
+      runtime.univerAPI,
+      () => groupedSheetIdsRef.current,
+    )
     // Excel's scroll thumbs: sized by the used range and the view, not the sheet
     const virtualScrollbarDispose = installVirtualScrollbar(runtime)
     // pictures, charts and shapes stop at the scrollbars instead of covering them
@@ -2091,7 +2212,8 @@ export function App({
           return
         }
         // Pivot output is baked into the worksheet; editing it would corrupt
-        // the file's pivot semantics. Protected in every load mode.
+        // the file's pivot semantics. Protected in every load mode; double-
+        // clicking a PivotTable value cell drills down into a detail sheet.
         if (
           sheet.pivotRanges.some(
             (range) =>
@@ -2102,6 +2224,19 @@ export function App({
           )
         ) {
           event.cancel = true
+          if (event.eventType === DeviceInputEventType.Dblclick) {
+            const drilled = handlePivotDrillDownImpl(
+              pivotContextRef.current(),
+              event.row,
+              event.column,
+            )
+            if (drilled !== null) {
+              setMessage(
+                `Drilled down ${drilled.matchCount} rows into ${drilled.suggestedSheetName}`,
+              )
+              return
+            }
+          }
           setMessage(t('appPivotCellNoEdit'))
           return
         }
@@ -3356,6 +3491,8 @@ export function App({
       gridGrowthDispose()
       split.dispose()
       splitRef.current = null
+      tableAutoExpandDispose.dispose()
+      sheetGroupEditingDispose.dispose()
       virtualScrollbarDispose()
       floatClipDispose()
       canvasResizeDispose()
@@ -3985,14 +4122,32 @@ export function App({
       return
     }
     const runtime = univerRef.current
-    if (command === 'calc-mode:auto' || command === 'calc-mode:manual') {
+    if (
+      command === 'calc-mode:auto' ||
+      command === 'calc-mode:autoNoTable' ||
+      command === 'calc-mode:manual'
+    ) {
       if (!runtime) return
-      const manual = command === 'calc-mode:manual'
-      setManualCalculation(runtime, manual)
-      setCalcManual(manual)
-      // Excel recalculates when flipping back to automatic.
-      if (!manual) calculateNow(runtime)
-      setMessage(t(manual ? 'appCalcManualOn' : 'appCalcAutoOn'))
+      const nextMode: CalcMode =
+        command === 'calc-mode:manual'
+          ? 'manual'
+          : command === 'calc-mode:autoNoTable'
+            ? 'autoNoTable'
+            : 'auto'
+      const wasManual = getCalculationMode(runtime) === 'manual'
+      setCalculationMode(runtime, nextMode)
+      setCalcMode(nextMode)
+      setCalcOptionsDirty(true)
+      window.desktopApi?.setPendingCalcOptions?.(getWorkbookCalcOptionsForSave(runtime))
+      // Excel recalculates when flipping back from manual to automatic.
+      if (wasManual && nextMode !== 'manual') calculateNow(runtime)
+      setMessage(
+        nextMode === 'manual'
+          ? t('appCalcManualOn')
+          : nextMode === 'autoNoTable'
+            ? 'Calculation mode: Automatic except for data tables'
+            : t('appCalcAutoOn'),
+      )
       return
     }
     if (command === 'calculate-now' || command === 'calculate-sheet') {
@@ -4002,7 +4157,159 @@ export function App({
       setMessage(t('appRecalculated'))
       return
     }
+    if (command === 'calculate-full-rebuild' || command === 'calculate-full-rebuild-dependencies') {
+      if (!runtime) return
+      calculateFullRebuild(runtime, command === 'calculate-full-rebuild-dependencies')
+      setMessage(t('appRecalculated'))
+      return
+    }
+    if (command === 'trace-precedents' || command === 'trace-dependents') {
+      const workbook = runtime?.univerAPI.getActiveWorkbook()
+      const worksheet = workbook?.getActiveSheet()
+      const active = workbook?.getActiveRange()
+      if (!runtime || !workbook || !worksheet || !active) {
+        setMessage(t('appSelectCellFirst'))
+        return
+      }
+      const sheetId = worksheet.getSheetId()
+      const row = active.getRow()
+      const column = active.getColumn()
+      const kind = command === 'trace-precedents' ? 'precedents' : 'dependents'
+      const prev = traceDepthRef.current
+      const sameTarget =
+        prev !== null &&
+        prev.sheetId === sheetId &&
+        prev.row === row &&
+        prev.column === column &&
+        prev.kind === kind
+      const depth = sameTarget ? Math.min(prev.depth + 1, 16) : 1
+      const idPrefix = `trace-${traceArrowsRef.current.nextId}`
+      traceArrowsRef.current.nextId += 1
+
+      if (command === 'trace-precedents') {
+        const formula = worksheet.getRange(row, column).getFormula()
+        if (!formula) {
+          setMessage(t('appTraceNoFormula'))
+          return
+        }
+        const result = collectPrecedentsMultiLevel(
+          workbook.getSnapshot(),
+          worksheet.getSheetName(),
+          { row, column },
+          {
+            lastRow: worksheet.getLastRow(),
+            lastColumn: worksheet.getLastColumn(),
+            maxRows: worksheet.getMaxRows(),
+            maxColumns: worksheet.getMaxColumns(),
+          },
+          depth,
+        )
+        if (
+          result.arrows.length === 0 &&
+          result.crossSheetRefs.length === 0 &&
+          result.offSheet === 0
+        ) {
+          setMessage(t('appTraceNoRefs'))
+          return
+        }
+        if (sameTarget) {
+          for (const disposable of traceArrowsRef.current.disposables) {
+            try {
+              disposable.dispose()
+            } catch {
+              // Ignore layers already removed with a closed workbook.
+            }
+          }
+          traceArrowsRef.current.disposables = []
+        }
+        traceDepthRef.current = { sheetId, row, column, kind, depth }
+        traceArrowsRef.current.disposables.push(
+          ...installTraceArrows(
+            runtime,
+            worksheet,
+            result.arrows,
+            result.highlights,
+            idPrefix,
+            result.crossSheetRefs.length > 0
+              ? {
+                  refs: result.crossSheetRefs,
+                  onOpenPicker: (refs) => setCrossSheetTraceRefs(refs),
+                }
+              : undefined,
+          ),
+        )
+        setMessage(
+          t('appTracedPrecedents', { count: result.arrows.length }) +
+            (result.offSheet > 0
+              ? ` ${t('appTraceOffSheetRefs', { count: result.offSheet })}`
+              : ''),
+        )
+        return
+      }
+      const result = collectDependentsMultiLevel(
+        workbook.getSnapshot(),
+        worksheet.getSheetName(),
+        { row, column },
+        depth,
+      )
+      const loadedNote =
+        lazyWorkbookRef.current && !lazyWorkbookRef.current.flags.preloadComplete
+          ? t('appLoadedRegionOnly')
+          : ''
+      if (
+        result.arrows.length === 0 &&
+        result.crossSheetRefs.length === 0 &&
+        result.offSheet === 0
+      ) {
+        setMessage(t('appTraceNoDependents', { note: loadedNote }))
+        return
+      }
+      if (sameTarget) {
+        for (const disposable of traceArrowsRef.current.disposables) {
+          try {
+            disposable.dispose()
+          } catch {
+            // Ignore layers already removed with a closed workbook.
+          }
+        }
+        traceArrowsRef.current.disposables = []
+      }
+      traceDepthRef.current = { sheetId, row, column, kind, depth }
+      traceArrowsRef.current.disposables.push(
+        ...installTraceArrows(
+          runtime,
+          worksheet,
+          result.arrows,
+          [],
+          idPrefix,
+          result.crossSheetRefs.length > 0
+            ? {
+                refs: result.crossSheetRefs,
+                onOpenPicker: (refs) => setCrossSheetTraceRefs(refs),
+              }
+            : undefined,
+        ),
+      )
+      setMessage(
+        t('appTracedDependents', { count: result.arrows.length, note: loadedNote }) +
+          (result.offSheet > 0 ? ` ${t('appTraceOffSheetDeps', { count: result.offSheet })}` : ''),
+      )
+      return
+    }
+    if (command === 'remove-arrows') {
+      traceDepthRef.current = null
+      setCrossSheetTraceRefs(null)
+    }
     handleRibbonCommandImpl(ribbonContext(), command)
+    if (command === 'pivot-refresh-all') {
+      const state = lazyWorkbookRef.current
+      if (state) {
+        const ctx = pivotContext()
+        for (const sheet of state.file.sheets) {
+          if (sheet.pivotTables.length > 0) syncPivotRegistryForSheetImpl(ctx, sheet.id)
+        }
+      }
+    }
   }
 
   /// Adds every cell of the active selection (capped — a whole-column
@@ -4203,10 +4510,33 @@ export function App({
       setTimeout(load, AUTO_FULL_LOAD_DELAY_MS)
     }
     setWorkbookFile(selected)
-    // Calculation mode is workbook state: the next file starts automatic,
-    // in the engine and in the menu alike.
-    resetCalculationMode(univerRef.current)
-    setCalcManual(false)
+    // Calculation mode and iterative settings are workbook state: restore from
+    // `<calcPr>` metadata (falling back to Excel defaults).
+    const activeRuntime = univerRef.current
+    if (activeRuntime) {
+      applyWorkbookCalcOptions(activeRuntime, selected.calcOptions ?? null)
+      setCalcMode(getCalculationMode(activeRuntime))
+      setIterativeCalc(getIterativeCalcSettings(activeRuntime))
+    } else {
+      setCalcMode(selected.calcOptions?.calcMode ?? 'auto')
+      setIterativeCalc(
+        normalizeIterativeCalcSettings({
+          enabled: selected.calcOptions?.iterate ?? false,
+          ...(selected.calcOptions?.iterateCount !== undefined
+            ? { maxIterations: selected.calcOptions.iterateCount }
+            : {}),
+          ...(selected.calcOptions?.iterateDelta !== undefined
+            ? { maxChange: selected.calcOptions.iterateDelta }
+            : {}),
+        }),
+      )
+    }
+    setCalcOptionsDirty(false)
+    window.desktopApi?.setPendingCalcOptions?.(null)
+    clearRegisteredPivotTables()
+    traceDepthRef.current = null
+    setCrossSheetTraceRefs(null)
+    groupedSheetIdsRef.current = []
     // Values verified against the previous workbook mean nothing for this one.
     clearVerifiedFormulaValues()
     const previous = lazyWorkbookRef.current
@@ -4409,7 +4739,16 @@ export function App({
       }
     }
     void Promise.all(pivotDefinitionLoads)
-      .then(() => window.desktopApi.readSlicerState({ sessionId: selected.sessionId }))
+      .then(() => {
+        if (lazyWorkbookRef.current !== state) return []
+        const ctx = pivotContextRef.current()
+        for (const sheet of selected.sheets) {
+          if (sheet.pivotTables.length > 0) {
+            syncPivotRegistryForSheetImpl(ctx, sheet.id)
+          }
+        }
+        return window.desktopApi.readSlicerState({ sessionId: selected.sessionId })
+      })
       .then((entries) => {
         if (lazyWorkbookRef.current !== state || entries.length === 0) return
         const restored = restoreSlicerPanels(state, entries)
@@ -4777,8 +5116,225 @@ export function App({
     if (mode === 'recovery' && gate.busy) return { ok: false }
     return gate.run(async () => {
       if (!(await commitActiveEditor())) return { ok: false }
-      return handleSaveImpl(saveContext(), mode, quiet, explicitTarget, defaultName, session)
+      const calcOptions = getWorkbookCalcOptionsForSave(univerRef.current)
+      window.desktopApi?.setPendingCalcOptions?.(calcOptions)
+      const outcome = await handleSaveImpl(
+        saveContext(),
+        mode,
+        quiet,
+        explicitTarget,
+        defaultName,
+        session,
+      )
+      if (outcome.ok) {
+        if (mode !== 'recovery') setCalcOptionsDirty(false)
+        return outcome
+      }
+      // If only `<calcPr>` options changed (no cell/sheet edits in the journal),
+      // persist `<calcPr>` directly so Calculation Options / Iterative Calc save cleanly.
+      const state = lazyWorkbookRef.current
+      if (
+        outcome.reason === 'no-edits' &&
+        calcOptionsDirtyRef.current &&
+        mode === 'save' &&
+        state !== null
+      ) {
+        try {
+          const saved = await window.desktopApi.saveWorkbookEdits({
+            sessionId: state.file.sessionId,
+            mode: 'save',
+            ...(quiet ? { quiet: true } : {}),
+            ...(explicitTarget
+              ? { targetPath: explicitTarget.path, overwrite: explicitTarget.overwrite }
+              : {}),
+            edits: [],
+            bulkConstantFills: [],
+            structuralOps: [],
+            chartEdits: [],
+            visualEdits: [],
+            visualAdditions: [],
+            cellImageAdditions: [],
+            cellImageRemovals: [],
+            tableAdditions: [],
+            tableEdits: [],
+            pivotAdditions: [],
+            sheetOps: [],
+            sheetOrder: [],
+            filterStates: [],
+            hyperlinkEdits: [],
+            cfStates: [],
+            dvStates: [],
+            pageSetupStates: [],
+            noteStates: [],
+            pivotCacheRefreshPaths: [],
+            pivotRefreshUpdates: [],
+            sheetProtections: [],
+            sparklineAdditions: [],
+            formulaValues: [],
+            definedNamesState: null,
+            themeState: null,
+            workbookProtectionState: null,
+            protectedRangeStates: [],
+            redactionStates: null,
+            slicerState: null,
+            externalLinkOps: null,
+            calcOptions,
+          })
+          if (saved.canceled) {
+            setMessage(t('appSaveCanceled'))
+            return { ok: false }
+          }
+          setCalcOptionsDirty(false)
+          if ('file' in saved) {
+            await openLazyWorkbook(saved.file)
+          }
+          const savedMsg = t('appSaved')
+          setMessage(savedMsg)
+          if (!quiet) showToast(savedMsg)
+          return {
+            ok: true,
+            ...('file' in saved && saved.file.path !== undefined ? { path: saved.file.path } : {}),
+          }
+        } catch (error: unknown) {
+          const reason = error instanceof Error ? error.message : t('appSaveFailed')
+          setMessage(reason)
+          if (!quiet) showToast(reason, 'error')
+          return { ok: false, error: reason }
+        }
+      }
+      return outcome
     })
+  }
+
+  function handleApplyIterativeCalc(next: IterativeCalcSettings): void {
+    const runtime = univerRef.current
+    if (!runtime) return
+    const applied = setIterativeCalcSettings(runtime, next)
+    setIterativeCalc(applied)
+    setCalcOptionsDirty(true)
+    window.desktopApi?.setPendingCalcOptions?.(getWorkbookCalcOptionsForSave(runtime))
+    setMessage(
+      applied.enabled
+        ? `Iterative calculation enabled (${applied.maxIterations} iterations, max change ${applied.maxChange})`
+        : 'Iterative calculation disabled',
+    )
+  }
+
+  function getEvaluateFormulaSeed(): {
+    readonly formula: string
+    readonly cellRef: string
+    readonly resolver: EvaluateFormulaResolver
+  } | null {
+    const runtime = univerRef.current
+    const workbook = runtime?.univerAPI.getActiveWorkbook()
+    const worksheet = workbook?.getActiveSheet()
+    const active = workbook?.getActiveRange()
+    if (!workbook || !worksheet || !active) {
+      setMessage(t('appSelectCellFirst'))
+      return null
+    }
+    const row = active.getRow()
+    const column = active.getColumn()
+    const formula = worksheet.getRange(row, column, 1, 1).getFormula()
+    if (!formula || !formula.startsWith('=')) {
+      setMessage(t('appTraceNoFormula'))
+      return null
+    }
+    const activeSheetName = worksheet.getSheetName()
+    const quotedSheet = /[^A-Za-z0-9_]/.test(activeSheetName)
+      ? `'${activeSheetName.replace(/'/g, "''")}'`
+      : activeSheetName
+    const cellRef = `${quotedSheet}!$${columnLabel(column)}$${row + 1}`
+
+    const toFormulaValue = (raw: unknown): FormulaValue => {
+      if (raw === null || raw === undefined) return null
+      if (typeof raw === 'number' || typeof raw === 'boolean') return raw
+      const str = String(raw)
+      if (/^#(DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!)$/i.test(str.trim())) {
+        return makeFormulaError(str.trim().toUpperCase())
+      }
+      return str
+    }
+
+    const findSheet = (name: string) =>
+      workbook
+        .getSheets()
+        .find((sheet) => sheet.getSheetName().toLowerCase() === name.toLowerCase())
+
+    const resolver: EvaluateFormulaResolver = {
+      activeSheetName,
+      getCell: (sheetName, r, c) => {
+        const sheet = findSheet(sheetName)
+        if (!sheet) return { value: makeFormulaError('#REF!') }
+        const cell = sheet.getRange(r, c, 1, 1)
+        const cellFormula = cell.getFormula()
+        return {
+          value: toFormulaValue(cell.getValue()),
+          ...(cellFormula && cellFormula.startsWith('=') ? { formula: cellFormula } : {}),
+        }
+      },
+      getRange: (sheetName, sr, sc, er, ec) => {
+        const sheet = findSheet(sheetName)
+        if (!sheet) return [[makeFormulaError('#REF!')]]
+        const rows = Math.max(1, Math.min(er - sr + 1, 1000))
+        const cols = Math.max(1, Math.min(ec - sc + 1, 100))
+        const values = sheet.getRange(sr, sc, rows, cols).getValues()
+        return values.map((line) => line.map(toFormulaValue))
+      },
+      getDefinedName: (name) => {
+        const match = lazyWorkbookRef.current?.file.definedNames.find(
+          (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+        )
+        if (!match) return undefined
+        const expr = match.formula.startsWith('=') ? match.formula : `=${match.formula}`
+        return { value: null, formula: expr }
+      },
+    }
+    return { formula, cellRef, resolver }
+  }
+
+  async function handleCreateFromTemplate(templateId: string): Promise<void> {
+    if (workbookOpeningRef.current) return
+    workbookOpeningRef.current = true
+    setOpeningWorkbook(true)
+    const finishOpening = (): void => {
+      workbookOpeningRef.current = false
+      setOpeningWorkbook(false)
+      focusSheetGrid()
+    }
+    try {
+      if (!window.desktopApi) throw new Error(t('appBridgeUnavailable'))
+      const created = await window.desktopApi.createFromTemplate(templateId)
+      if (!(await openLazyWorkbook(created, { onInitialRangeLoaded: finishOpening }))) {
+        finishOpening()
+        setMessage(t('appOpenFailed'))
+        return
+      }
+      setEmptyCsvNotice(false)
+      setMessage(t('appOpened', { name: created.name }))
+    } catch (error: unknown) {
+      setMessage(error instanceof Error ? error.message : t('appOpenFailed'))
+      finishOpening()
+    }
+  }
+
+  async function handleSaveAsTemplate(): Promise<void> {
+    const state = lazyWorkbookRef.current
+    if (!state || !window.desktopApi) return
+    try {
+      const result = await window.desktopApi.saveAsTemplate({ sessionId: state.file.sessionId })
+      if (result.canceled) {
+        setMessage(t('appSaveCanceled'))
+        return
+      }
+      const msg = `Saved template: ${result.path}`
+      setMessage(msg)
+      showToast(msg)
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : t('appSaveFailed')
+      setMessage(reason)
+      showToast(reason, 'error')
+    }
   }
   async function updateWorkbookPassword(newPassword: string): Promise<string | null> {
     try {
@@ -5545,6 +6101,15 @@ export function App({
       )
   })
 
+  const pageLayoutHeaderFooter: PageLayoutHeaderFooter = {
+    leftHeader: activePageLayout.header?.left,
+    centerHeader: activePageLayout.header?.center,
+    rightHeader: activePageLayout.header?.right,
+    leftFooter: activePageLayout.footer?.left,
+    centerFooter: activePageLayout.footer?.center,
+    rightFooter: activePageLayout.footer?.right,
+  }
+
   openLazyWorkbookRef.current = openLazyWorkbook
 
   return (
@@ -5647,6 +6212,7 @@ export function App({
       {chartDialog && chartDialogTarget && chartDialog.kind === 'format' && (
         <ChartFormatPane
           chart={chartDialogTarget.chart}
+          visualId={chartDialogTarget.visualId}
           element={
             chartElement?.visualId === chartDialogTarget.visualId ? chartElement.element : null
           }
@@ -5669,6 +6235,13 @@ export function App({
         printHost={printHost}
         onClosePrint={() => setPrintHost(null)}
         calcManual={calcManual}
+        calcMode={calcMode}
+        iterativeCalc={iterativeCalc}
+        onApplyIterativeCalc={handleApplyIterativeCalc}
+        onGetEvaluateFormulaSeed={getEvaluateFormulaSeed}
+        onListTemplates={() => window.desktopApi.listTemplates()}
+        onCreateFromTemplate={handleCreateFromTemplate}
+        onSaveAsTemplate={handleSaveAsTemplate}
         queryConnections={queryConnections}
         showFormulas={activeShowFormulas}
         onGoalSeek={(setCell, toValue, byCell) => {
@@ -5717,7 +6290,7 @@ export function App({
         zoomPercent={zoomPercent}
         statusBarFuncs={statusBarFuncs}
         onToggleStatusBarFunc={toggleStatusBarStat}
-        canSave={pendingEdits > 0 || workbookFile?.unsavedNew === true}
+        canSave={pendingEdits > 0 || calcOptionsDirty || workbookFile?.unsavedNew === true}
         onSave={() => void handleSave('save')}
         canSaveAs={workbookFile !== null}
         onSaveAs={() => void handleSave('save-as')}
@@ -5764,6 +6337,13 @@ export function App({
         onGetGridCanvas={gridCanvas}
         onPageLayoutSelectCell={(row, column) => selectPageLayoutCell(row, column, false)}
         onPageLayoutOpenCell={(row, column) => selectPageLayoutCell(row, column, true)}
+        onPageLayoutCommitCell={commitPageLayoutCell}
+        onPageLayoutGetCellEditValue={getPageLayoutCellEditValue}
+        pageLayoutHeaderFooter={pageLayoutHeaderFooter}
+        onPageLayoutCommitHeaderFooter={commitPageLayoutHeaderFooter}
+        onSheetGroupChange={(ids) => {
+          groupedSheetIdsRef.current = ids
+        }}
         onGetProtectedRanges={protectedRangesSnapshot}
         onApplyProtectedRanges={applyProtectedRanges}
         onGetDefinedNames={definedNameRows}
@@ -5772,10 +6352,28 @@ export function App({
         onGetSourceRange={() => getSourceRangeImpl(pivotContext())}
         onCreatePivot={(request) => handleCreatePivotImpl(pivotContext(), request)}
         onGetPivotEditSeed={() => pivotEditInitialImpl(pivotContext())}
-        onEditPivot={(config) => handleEditPivotApplyImpl(pivotContext(), config)}
+        onEditPivot={(config) => {
+          const ctx = pivotContext()
+          const err = handleEditPivotApplyImpl(ctx, config)
+          const sheetId = univerRef.current?.univerAPI
+            .getActiveWorkbook()
+            ?.getActiveSheet()
+            ?.getSheetId()
+          if (err === null && sheetId) syncPivotRegistryForSheetImpl(ctx, sheetId)
+          return err
+        }}
         onGetPivotFieldMembers={(fieldIndex) => pivotFieldMembersImpl(pivotContext(), fieldIndex)}
         pivotSelectionKey={pivotSelectionKey}
-        onRefreshPivot={() => handleRefreshPivotImpl(pivotContext())}
+        onRefreshPivot={() => {
+          const ctx = pivotContext()
+          const err = handleRefreshPivotImpl(ctx)
+          const sheetId = univerRef.current?.univerAPI
+            .getActiveWorkbook()
+            ?.getActiveSheet()
+            ?.getSheetId()
+          if (err === null && sheetId) syncPivotRegistryForSheetImpl(ctx, sheetId)
+          return err
+        }}
         onIsSelectionInPivot={() => isSelectionInPivotImpl(pivotContext())}
         onGetActiveCell={() => activeCellLabelImpl(dataToolsContext())}
         onGetAnchorValue={anchorCellValue}
@@ -5967,10 +6565,44 @@ export function App({
       )}
       <SlicerPanels
         slicers={slicers}
-        onToggle={(slicerId, member) => handleSlicerToggleImpl(pivotContext(), slicerId, member)}
-        onSelectAll={(slicerId) => handleSlicerSelectAllImpl(pivotContext(), slicerId)}
-        onRemove={(slicerId) => handleRemoveSlicerImpl(pivotContext(), slicerId)}
+        onToggle={(slicerId, member) => {
+          const ctx = pivotContext()
+          handleSlicerToggleImpl(ctx, slicerId, member)
+          const target = slicers.find((entry) => entry.id === slicerId)
+          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
+        }}
+        onSelectAll={(slicerId) => {
+          const ctx = pivotContext()
+          handleSlicerSelectAllImpl(ctx, slicerId)
+          const target = slicers.find((entry) => entry.id === slicerId)
+          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
+        }}
+        onRemove={(slicerId) => {
+          const ctx = pivotContext()
+          const target = slicers.find((entry) => entry.id === slicerId)
+          handleRemoveSlicerImpl(ctx, slicerId)
+          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
+        }}
       />
+      {crossSheetTraceRefs && crossSheetTraceRefs.length > 0 && (
+        <CrossSheetTracePicker
+          refs={crossSheetTraceRefs}
+          onGoTo={(ref) => {
+            const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+            if (!workbook) return
+            const targetSheet = workbook
+              .getSheets()
+              .find((sheet) => sheet.getSheetName().toLowerCase() === ref.sheetName.toLowerCase())
+            if (!targetSheet) return
+            targetSheet.activate()
+            const rows = Math.max(1, ref.area.endRow - ref.area.startRow + 1)
+            const cols = Math.max(1, ref.area.endColumn - ref.area.startColumn + 1)
+            targetSheet.getRange(ref.area.startRow, ref.area.startColumn, rows, cols).activate()
+            targetSheet.scrollToCell(ref.area.startRow, ref.area.startColumn)
+          }}
+          onClose={() => setCrossSheetTraceRefs(null)}
+        />
+      )}
       {timelinePicker !== null && (
         <TimelineFieldPicker
           fields={timelinePicker.fields}
@@ -6163,6 +6795,73 @@ export function App({
     } catch (error) {
       console.error('Page Layout cell selection failed', error)
     }
+  }
+
+  function getPageLayoutCellEditValue(row: number, column: number): string {
+    const sheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    if (!sheet) return ''
+    try {
+      const cell = sheet.getRange(row, column, 1, 1)
+      const formula = cell.getFormula()
+      if (formula && formula.startsWith('=')) return formula
+      const value = cell.getValue()
+      return value === null || value === undefined ? '' : String(value)
+    } catch {
+      return ''
+    }
+  }
+
+  function commitPageLayoutCell(row: number, column: number, value: string): void {
+    const sheet = univerRef.current?.univerAPI.getActiveWorkbook()?.getActiveSheet()
+    if (!sheet) return
+    try {
+      const cell = sheet.getRange(row, column, 1, 1)
+      if (value === '') {
+        cell.clearContent()
+      } else if (value.startsWith('=')) {
+        cell.setValue({ f: value })
+      } else {
+        const trimmed = value.trim()
+        const numeric = trimmed !== '' ? Number(trimmed) : Number.NaN
+        if (Number.isFinite(numeric)) cell.setValue(numeric)
+        else if (trimmed.toUpperCase() === 'TRUE') cell.setValue(true)
+        else if (trimmed.toUpperCase() === 'FALSE') cell.setValue(false)
+        else cell.setValue(value)
+      }
+    } catch (error) {
+      console.error('Page Layout cell commit failed', error)
+    }
+  }
+
+  function commitPageLayoutHeaderFooter(
+    zone: HeaderFooterZone,
+    section: HeaderFooterSection,
+    text: string,
+  ): void {
+    const normalizeHalf = (
+      base: { left?: string; center?: string; right?: string } | null | undefined,
+      patch?: { section: HeaderFooterSection; text: string },
+    ) => {
+      const next = {
+        left: base?.left ?? '',
+        center: base?.center ?? '',
+        right: base?.right ?? '',
+      }
+      if (patch) next[patch.section] = patch.text
+      return next.left || next.center || next.right ? next : null
+    }
+    const nextHeader = normalizeHalf(
+      activePageLayout.header,
+      zone === 'header' ? { section, text } : undefined,
+    )
+    const nextFooter = normalizeHalf(
+      activePageLayout.footer,
+      zone === 'footer' ? { section, text } : undefined,
+    )
+    handleApplyHeaderFooterImpl(pageLayoutContext(), {
+      header: nextHeader,
+      footer: nextFooter,
+    })
   }
 
   function definedNameRows(): {

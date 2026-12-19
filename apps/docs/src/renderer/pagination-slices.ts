@@ -17,11 +17,225 @@ import type {
 /**
  * Page owning a page-pinned float: the page its anchor lands on (anchorTop and
  * slices share gapless virtual coordinates); out-of-range anchors clamp.
+ * When `section` is supplied, lookup is scoped to that section's pages so a
+ * float from a preceding section never bleeds across a section break onto the
+ * next section's page.
  */
-export function pinnedFloatPage(slices: PageSlice[], anchorTop: number): number {
+export function pinnedFloatPage(slices: PageSlice[], anchorTop: number, section?: number): number {
+  if (section !== undefined) {
+    const match = slices.findIndex(
+      (s) => s.section === section && anchorTop >= s.start && anchorTop < s.end,
+    )
+    if (match >= 0) return match
+    let firstInSec = -1
+    let lastInSec = -1
+    for (let i = 0; i < slices.length; i++) {
+      if (slices[i].section === section) {
+        if (firstInSec < 0) firstInSec = i
+        lastInSec = i
+      }
+    }
+    if (firstInSec >= 0) {
+      return anchorTop < slices[firstInSec].start ? firstInSec : lastInSec
+    }
+  }
   const idx = slices.findIndex((s) => anchorTop >= s.start && anchorTop < s.end)
   if (idx >= 0) return idx
   return anchorTop < (slices[0]?.start ?? 0) ? 0 : Math.max(0, slices.length - 1)
+}
+
+export type ResolvedFloatHAlign = 'left' | 'center' | 'right'
+export type ResolvedFloatHOrigin = 'page' | 'margin' | 'column' | 'leftMargin' | 'rightMargin'
+
+/**
+ * Resolve Word horizontal alignment keyword (w:tblpXSpec / wp:align) with page
+ * parity (word-truths L853):
+ * - Odd page (1, 3, ...): inside -> left, outside -> right
+ * - Even page (2, 4, ...): inside -> right, outside -> left
+ */
+export function resolveFloatHSpec(
+  spec: string | null | undefined,
+  pageNo: number,
+): ResolvedFloatHAlign | null {
+  if (!spec) return null
+  const even = pageNo % 2 === 0
+  switch (spec) {
+    case 'left':
+    case 'center':
+    case 'right':
+      return spec
+    case 'inside':
+      return even ? 'right' : 'left'
+    case 'outside':
+      return even ? 'left' : 'right'
+    default:
+      return null
+  }
+}
+
+/**
+ * Resolve horizontal anchor origin band with page parity:
+ * - Odd page: insideMargin -> leftMargin, outsideMargin -> rightMargin
+ * - Even page: insideMargin -> rightMargin, outsideMargin -> leftMargin
+ */
+export function resolveFloatHOrigin(
+  relH: string | null | undefined,
+  pageNo: number,
+): ResolvedFloatHOrigin {
+  const even = pageNo % 2 === 0
+  switch (relH) {
+    case 'page':
+    case 'margin':
+    case 'leftMargin':
+    case 'rightMargin':
+      return relH
+    case 'insideMargin':
+      return even ? 'rightMargin' : 'leftMargin'
+    case 'outsideMargin':
+      return even ? 'leftMargin' : 'rightMargin'
+    default:
+      return 'column'
+  }
+}
+
+export interface FloatTableHorizontalInput {
+  /** w:tblpXSpec / wp:align keyword (left, center, right, inside, outside) */
+  xSpec?: string | null
+  /** Explicit numeric offset from origin band left edge (px); ignored when xSpec is set */
+  xPx?: number | null
+  /** w:horzAnchor / wp:positionH relativeFrom (page, margin, text, column, insideMargin, ...) */
+  horzAnchor?: string | null
+  /** Floating table or object width (px) */
+  widthPx: number
+  /** 1-based page number driving odd/even mirroring */
+  pageNo: number
+  /** Paper width (px) */
+  pageWidthPx: number
+  /** Left page margin (px) */
+  marginLeftPx: number
+  /** Right page margin (px) */
+  marginRightPx: number
+  /** Text column left edge from paper left (px); defaults to marginLeftPx */
+  columnLeftPx?: number
+  /** Text column width (px); defaults to pageWidthPx - marginLeftPx - marginRightPx */
+  columnWidthPx?: number
+}
+
+export interface ResolvedFloatTableHorizontal {
+  origin: ResolvedFloatHOrigin
+  align: ResolvedFloatHAlign | null
+  /** Band [left, right] in paper coordinates (px) */
+  band: [number, number]
+  /** Resolved X coordinate from the paper left edge (px) */
+  pageX: number
+  /** Whether even-page parity mirrored inside/outside */
+  evenPage: boolean
+}
+
+/**
+ * Resolve a floating table's horizontal position in paper coordinates, honoring
+ * Word's even-page mirroring of `inside`/`outside` and `insideMargin`/`outsideMargin`.
+ */
+export function resolveFloatTablePageX(
+  input: FloatTableHorizontalInput,
+): ResolvedFloatTableHorizontal {
+  const evenPage = input.pageNo % 2 === 0
+  const origin = resolveFloatHOrigin(input.horzAnchor, input.pageNo)
+  const align = input.xSpec ? resolveFloatHSpec(input.xSpec, input.pageNo) : null
+  const colLeft = input.columnLeftPx ?? input.marginLeftPx
+  const colWidth =
+    input.columnWidthPx ?? Math.max(0, input.pageWidthPx - input.marginLeftPx - input.marginRightPx)
+
+  let band: [number, number]
+  switch (origin) {
+    case 'page':
+      band = [0, input.pageWidthPx]
+      break
+    case 'margin':
+      band = [input.marginLeftPx, input.pageWidthPx - input.marginRightPx]
+      break
+    case 'leftMargin':
+      band = [0, input.marginLeftPx]
+      break
+    case 'rightMargin':
+      band = [input.pageWidthPx - input.marginRightPx, input.pageWidthPx]
+      break
+    default:
+      band = [colLeft, colLeft + colWidth]
+      break
+  }
+
+  const offset =
+    align !== null ? alignedOffset(align, band[1] - band[0], input.widthPx) : (input.xPx ?? 0)
+  return {
+    origin,
+    align,
+    band,
+    pageX: band[0] + offset,
+    evenPage,
+  }
+}
+
+export interface CharacterAnchorXInput {
+  /** Measured horizontal offset (px) of the anchor run from the text column left edge.
+   *  When null/undefined, falls back to `fallbackIndentPx` (or 0 = column edge). */
+  anchorRunOffsetPx?: number | null
+  /** Text column left edge from the paper left edge (px); defaults to 0. */
+  columnLeftPx?: number
+  /** wp:posOffset in px (positive = right of anchor character, negative = left). */
+  posOffsetPx?: number | null
+  /** Optional alignment keyword when posOffsetPx is omitted. */
+  xSpec?: string | null
+  /** Width of the anchored object (px), used when aligning by xSpec. */
+  widthPx?: number
+  /** Fallback indent offset (px) used only when anchorRunOffsetPx is unavailable. */
+  fallbackIndentPx?: number
+  /** 1-based page number for inside/outside parity when xSpec is inside/outside. */
+  pageNo?: number
+}
+
+export interface ResolvedCharacterAnchorX {
+  /** X coordinate from paper left edge (px) */
+  pageX: number
+  /** X coordinate from text column left edge (px) */
+  columnX: number
+  /** Origin X of the anchor character from text column left edge (px) */
+  originColumnX: number
+  /** True when the anchor run's measured X offset was used instead of column fallback */
+  usedAnchorRun: boolean
+}
+
+/**
+ * Resolve horizontal position for `wp:positionH relativeFrom="character"`
+ * (word-truths L839): measures from the anchor run's X offset when available
+ * instead of falling back blindly to the column edge.
+ */
+export function resolveCharacterAnchorX(input: CharacterAnchorXInput): ResolvedCharacterAnchorX {
+  const columnLeft = input.columnLeftPx ?? 0
+  const hasAnchorRun =
+    input.anchorRunOffsetPx !== null &&
+    input.anchorRunOffsetPx !== undefined &&
+    Number.isFinite(input.anchorRunOffsetPx)
+  const originColumnX = hasAnchorRun ? input.anchorRunOffsetPx! : (input.fallbackIndentPx ?? 0)
+  const width = Math.max(0, input.widthPx ?? 0)
+  let columnX = originColumnX
+  if (
+    input.posOffsetPx !== null &&
+    input.posOffsetPx !== undefined &&
+    Number.isFinite(input.posOffsetPx)
+  ) {
+    columnX = originColumnX + input.posOffsetPx
+  } else if (input.xSpec) {
+    const align = resolveFloatHSpec(input.xSpec, input.pageNo ?? 1)
+    if (align === 'right') columnX = originColumnX - width
+    else if (align === 'center') columnX = originColumnX - width / 2
+  }
+  return {
+    pageX: columnLeft + columnX,
+    columnX,
+    originColumnX,
+    usedAnchorRun: hasAnchorRun,
+  }
 }
 
 /**
@@ -991,8 +1205,8 @@ export function computeSectionedSlicesF2(
     pageFirstBi < curBi &&
     blocks.slice(pageFirstBi, curBi).every((b) => b.emptyPara)
   // a forced section break turns the page when anything sits above it, including
-  // a carrier whose collapsed top the section's first block shares
-  const pageOccupied = () => blocks[curBi].top > pageStart || pagePlaced
+  // a carrier whose collapsed top the section's first block shares or a float-only page
+  const pageOccupied = () => blocks[curBi].top > pageStart || pagePlaced || pageFloatBottom > 0
   // place height h (unconditional accumulation)
   let anyContent = false
   const place = (h: number) => {
@@ -1027,7 +1241,10 @@ export function computeSectionedSlicesF2(
     curBlockNotes = (block.footnoteExtraPx ?? 0) > 0
     if (curBlockNotes) pageNoteSepPx = noteSeparatorPx('footnote')
     const hung = blocks[bi - 1]
-    if (hung?.sideFloatBottom !== undefined) {
+    if (
+      hung?.sideFloatBottom !== undefined &&
+      (hung.section ?? curSection) === (block.section ?? curSection)
+    ) {
       // the hung block's height swallows an applied spacer: measure from the natural top
       const carried = block.carryAppliedPx ?? 0
       const hang = hung.sideFloatBottom - (block.top - carried)
@@ -1058,6 +1275,12 @@ export function computeSectionedSlicesF2(
     // section change
     const bSection = block.section ?? curSection
     if (bSection !== curSection) {
+      // Section-start float clearing (word-truths L770): floating obstacles and
+      // overflow carries from the preceding section must never bleed across a
+      // section break onto the next section's pages.
+      sideHangBottom = 0
+      pendingBandBottom = 0
+      pendingBandCarry = false
       // sections crossed without any measured block (a lone sectPr paragraph
       // renders as a zero-height chip) still claim their own page in Word:
       // break once per crossed next-page boundary
@@ -1088,6 +1311,7 @@ export function computeSectionedSlicesF2(
         contentH = Math.max(pageCapacityPx(g, true, curPageNo), 1)
         openRegion(block.top, bSection)
       } else if (newCols !== colCount || (colCount > 1 && !g.colBreakStart && !g.forceBreak)) {
+        pageFloatBottom = 0
         // continuous section closing a multi-column region (a column-count change,
         // or the same columns again — the "balance columns" idiom): balance the
         // closed region (Word), then open a new region in the remaining page
@@ -1137,6 +1361,7 @@ export function computeSectionedSlicesF2(
       } else {
         // single column kept, or nextColumn into a same-count section: the flow
         // continues in the current region, advancing one column at the boundary (no-op at a column top)
+        pageFloatBottom = 0
         if (!g.forceBreak) midPageStart.set(bSection, block.top)
         if (g.colBreakStart && !colEmpty()) {
           regionBroke = true

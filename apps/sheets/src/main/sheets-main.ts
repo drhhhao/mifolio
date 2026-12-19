@@ -103,7 +103,11 @@ import {
   sheetCsvToXlsxBuffer,
 } from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx'
 import { parseFileToText } from '@genoffice/file-parse'
-import type { CellEdit, SheetStructuralOps } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import {
+  readWorkbookCalcOptions,
+  type CellEdit,
+  type SheetStructuralOps,
+} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
 import {
   readArchiveEntriesText,
   readArchiveEntryText,
@@ -195,6 +199,14 @@ import {
 } from './temp-files'
 import { XlsxSidecarClient } from './xlsx-sidecar-client'
 import { sessionAfterRename } from './session-rename'
+import {
+  acquireOfficeLockfile,
+  buildBuiltinTemplateXlsx,
+  convertXlsxBufferToXltx,
+  isBuiltinTemplateId,
+  listWorkbookTemplates,
+  releaseOfficeLockfile,
+} from './builtin-templates'
 
 /**
  * Sheets main-process logic as an embeddable module: no top-level lifecycle.
@@ -1873,6 +1885,9 @@ interface SessionInfo {
   /// recovery copy, this session still needs its own crash-recovery copy,
   /// keyed by the original.
   readonly emptySource?: boolean
+  /// App-owned sibling MS Office `~$` lockfile created when this session opened
+  /// a real workbook on disk; unlinked on session close or save swap.
+  readonly ownLockfilePath?: string
 }
 
 // ---- runtime configuration (paths differ when bundled into the shell) ----
@@ -2174,8 +2189,19 @@ async function saveFileDialog(event: IpcMainInvokeEvent, options: SaveDialogOpti
 
 /** Workbook file extensions the open pipeline accepts. Single source for the
  *  picker filters, the merge-source check, and the crash re-open check.
- *  .ods opens through the same import conversion as .xls. */
-const WORKBOOK_EXTS = new Set(['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'ods', 'ots'])
+ *  .ods, .xlsb, .xltx and .xltm open through the sidecar converter. */
+const WORKBOOK_EXTS = new Set([
+  'xlsx',
+  'xlsm',
+  'xlsb',
+  'xltx',
+  'xltm',
+  'xls',
+  'csv',
+  'tsv',
+  'ods',
+  'ots',
+])
 const WORKBOOK_FILTER_EXTENSIONS = [...WORKBOOK_EXTS]
 
 /** register a tab's webContents/client pair and wire up cleanup on teardown */
@@ -4472,6 +4498,7 @@ export function registerSheetsIpc(): void {
     // The sidecar session still streams the pre-save bytes; swap it for a
     // fresh session over the saved file so future reads match the disk state.
     entry.sessions.delete(request.sessionId)
+    await releaseOfficeLockfile(session.ownLockfilePath)
     await cleanupSessionResources({
       tempRoot: app.getPath('temp'),
       snapshotPath: session.snapshotPath,
@@ -4618,12 +4645,94 @@ export function registerSheetsIpc(): void {
     if (session === undefined) return
     if (session.unsavedNew && session.suggestSaveAs !== undefined)
       forgetUnsavedNewRecovery(session.suggestSaveAs)
+    await releaseOfficeLockfile(session.ownLockfilePath)
     await cleanupSessionResources({
       tempRoot: app.getPath('temp'),
       snapshotPath: session.snapshotPath,
       importTempDir: session.importTempDir,
       closeSidecar: () => entry.client.close(validatedSessionId),
     })
+  })
+
+  // Built-in starter templates + user `.xltx`/`.xltm` templates IPC.
+  const userTemplatesDir = (): string => join(app.getPath('userData'), 'templates')
+
+  ipcMain.handle('sheets:list-templates', async () => {
+    return listWorkbookTemplates(userTemplatesDir())
+  })
+
+  ipcMain.handle('sheets:create-from-template', async (event, input: unknown) => {
+    const { templateId } = z.object({ templateId: z.string().min(1) }).parse(input)
+    const entry = sessionFor(event)
+    const directory = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+    await mkdir(directory, { recursive: true })
+    let openPath: string
+    let suggestName: string
+    try {
+      if (isBuiltinTemplateId(templateId)) {
+        suggestName = `${templateId}.xlsx`
+        openPath = join(directory, suggestName)
+        const buffer = await buildBuiltinTemplateXlsx(templateId)
+        await writeFile(openPath, buffer)
+      } else {
+        const templates = await listWorkbookTemplates(userTemplatesDir())
+        const match = templates.find((item) => item.id === templateId && item.filePath)
+        if (!match?.filePath) throw new Error(`Unknown spreadsheet template: ${templateId}`)
+        suggestName = `${match.name}.xlsx`
+        openPath = join(directory, suggestName)
+        await entry.client.convertWorkbook({ path: match.filePath, targetPath: openPath })
+      }
+      const suggestSaveAs = join(configuredDefaultSaveDir(app), suggestName)
+      return await openWorkbookSession(entry.client, openPath, entry.sessions, {
+        suggestSaveAs,
+        importTempDir: directory,
+        unsavedNew: true,
+      })
+    } catch (error) {
+      await cleanupImportTempDirectory(app.getPath('temp'), directory)
+      throw error
+    }
+  })
+
+  ipcMain.handle('sheets:save-as-template', async (event, input: unknown) => {
+    const { sessionId, name, targetPath } = z
+      .object({
+        sessionId: z.string().uuid(),
+        name: z.string().min(1).max(120).optional(),
+        targetPath: z.string().min(1).optional(),
+      })
+      .parse(input)
+    const entry = sessionFor(event)
+    const session = entry.sessions.get(sessionId)
+    if (!session) throw new Error('Unknown workbook session.')
+
+    let destination = targetPath
+    if (destination === undefined) {
+      if (name !== undefined) {
+        const safeName = name.replace(/[\\/:*?"<>|]/g, '_').replace(/\.xltx$/i, '')
+        if (!safeName) throw new Error('Template name must not be empty.')
+        await mkdir(userTemplatesDir(), { recursive: true })
+        destination = join(userTemplatesDir(), `${safeName}.xltx`)
+      } else {
+        const defaultName = basename(session.restoreTarget ?? session.path).replace(
+          /\.[^.]+$/,
+          '.xltx',
+        )
+        const picked = await saveFileDialog(event, {
+          defaultPath: join(userTemplatesDir(), defaultName),
+          filters: [{ name: 'Excel Template (*.xltx)', extensions: ['xltx'] }],
+        })
+        if (picked.canceled || !picked.filePath) return { canceled: true as const }
+        destination = picked.filePath.toLowerCase().endsWith('.xltx')
+          ? picked.filePath
+          : `${picked.filePath}.xltx`
+      }
+    }
+    const sourceBytes = await readFile(session.snapshotPath)
+    const xltxBytes = await convertXlsxBufferToXltx(sourceBytes)
+    await mkdir(dirname(destination), { recursive: true })
+    await atomicWriteFile(destination, xltxBytes)
+    return { canceled: false as const, path: destination }
   })
 
   // Content-derived naming for AI-generated workbooks (sheets' analog of slides'
@@ -5152,6 +5261,7 @@ async function writeWorkbookTo(
       })),
       redactionStates,
       externalLinkOps: request.externalLinkOps,
+      calcOptions: request.calcOptions ?? null,
     })
     if (session.password) {
       const encryptedBytes = encryptOoxml(await readFile(plainTargetPath), session.password)
@@ -5296,25 +5406,44 @@ async function openWorkbookSession(
   // from the same bytes, even if the file on disk changes right after the
   // copy. The digest also describes exactly those bytes.
   const snapshotPath = await snapshotWorkbook(path, snapshotBytes)
+  const lockTargetPath = importTempDir === undefined && !unsavedNew ? (restoreTarget ?? path) : null
+  const lockResult = lockTargetPath
+    ? await acquireOfficeLockfile(lockTargetPath, configuredAuthorName(app) || 'GenOffice')
+    : { lockPath: null, externallyLocked: false, externalOwner: null }
+  if (lockResult.externallyLocked && lockTargetPath) {
+    console.warn(
+      `[sheets] Detected external MS Office lockfile for ${lockTargetPath} (owner: ${lockResult.externalOwner ?? 'unknown'}).`,
+    )
+  }
   try {
-    const [rawOpened, digest, fileBytes, restoreTargetSha, csvSourceSha, calcSettings] =
-      await Promise.all([
-        client.open(snapshotPath, getUiLang(), systemShortDate(), progressive),
-        sourceBytes
-          ? createHash('sha256').update(sourceBytes).digest('hex')
-          : sha256File(snapshotPath),
-        sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
-        // Missing original (deleted since the crash) is fine: the write-back recreates it.
-        restoreTarget === undefined
-          ? Promise.resolve(undefined)
-          : sha256File(restoreTarget).catch(() => undefined),
-        csvSourcePath === undefined
-          ? Promise.resolve(undefined)
-          : sha256File(csvSourcePath).catch(() => undefined),
-        // Read out of the snapshot, not the sidecar: the flag lives in the
-        // package's workbook part and the sidecar does not surface it.
-        readWorkbookCalcSettings(snapshotPath),
-      ])
+    const [
+      rawOpened,
+      digest,
+      fileBytes,
+      restoreTargetSha,
+      csvSourceSha,
+      calcSettings,
+      calcOptions,
+    ] = await Promise.all([
+      client.open(snapshotPath, getUiLang(), systemShortDate(), progressive),
+      sourceBytes
+        ? createHash('sha256').update(sourceBytes).digest('hex')
+        : sha256File(snapshotPath),
+      sourceBytes ? sourceBytes.byteLength : stat(snapshotPath).then((s) => s.size),
+      // Missing original (deleted since the crash) is fine: the write-back recreates it.
+      restoreTarget === undefined
+        ? Promise.resolve(undefined)
+        : sha256File(restoreTarget).catch(() => undefined),
+      csvSourcePath === undefined
+        ? Promise.resolve(undefined)
+        : sha256File(csvSourcePath).catch(() => undefined),
+      // Read out of the snapshot, not the sidecar: the flag lives in the
+      // package's workbook part and the sidecar does not surface it.
+      readWorkbookCalcSettings(snapshotPath),
+      readArchiveEntryText(client, snapshotPath, 'xl/workbook.xml')
+        .then(readWorkbookCalcOptions)
+        .catch(() => undefined),
+    ])
     const opened = sidecarOpenResultSchema.parse(rawOpened)
     sessions.set(opened.sessionId, {
       path,
@@ -5332,6 +5461,7 @@ async function openWorkbookSession(
       ...(restoreTargetSha === undefined ? {} : { restoreTargetSha }),
       ...(emptySource ? { emptySource } : {}),
       ...(unsavedNew ? { unsavedNew } : {}),
+      ...(lockResult.lockPath ? { ownLockfilePath: lockResult.lockPath } : {}),
     })
     unsavedNewWorkbooks.delete(path)
     return workbookFileSchema.parse({
@@ -5346,7 +5476,8 @@ async function openWorkbookSession(
       sha256: digest,
       fileBytes,
       ...(calcSettings?.fullCalcOnLoad ? { fullCalcOnLoad: true } : {}),
-      readOnly: false,
+      ...(calcOptions ? { calcOptions } : {}),
+      readOnly: lockResult.externallyLocked,
       needsSaveAs: suggestSaveAs !== undefined,
       passwordProtected: encrypted,
       ...(unsavedNew ? { unsavedNew: true } : {}),
@@ -5356,6 +5487,7 @@ async function openWorkbookSession(
       automaticRecoveryDisabled: !allowsAutomaticWorkbookRecovery(opened.sheets),
     })
   } catch (error) {
+    await releaseOfficeLockfile(lockResult.lockPath)
     await rm(snapshotPath, { force: true }).catch(() => undefined)
     unsavedNewWorkbooks.delete(path)
     if (importTempDir !== undefined) {
@@ -5503,10 +5635,18 @@ async function prepareWorkbookForOpen(
   // with a -template mimetype): the user confirms the lossy .xlsx copy first,
   // and declining leaves the file unopened and unwritten.
   const odfImport = extension === 'ods' || extension === 'ots'
+  const convertedImport =
+    odfImport ||
+    extension === 'csv' ||
+    extension === 'tsv' ||
+    extension === 'xls' ||
+    extension === 'xlsb' ||
+    extension === 'xltx' ||
+    extension === 'xltm'
   if (odfImport && !options?.skipRecoveryPrompt && !(await promptOdsImport(parent, extension))) {
     return null
   }
-  if (!odfImport && extension !== 'csv' && extension !== 'tsv' && extension !== 'xls') {
+  if (!convertedImport) {
     // Unsaved work from a lost session: offer the recovery copy. Restoring
     // opens it with restoreTarget pointing back at the original, so a plain
     // Save writes straight back over the file the user opened — the restore
@@ -5833,6 +5973,7 @@ async function closeAllSessions(entry: {
   entry.sessions.clear()
   await Promise.allSettled(
     sessions.map(async ([sessionId, session]) => {
+      await releaseOfficeLockfile(session.ownLockfilePath)
       await cleanupSessionResources({
         tempRoot: app.getPath('temp'),
         snapshotPath: session.snapshotPath,

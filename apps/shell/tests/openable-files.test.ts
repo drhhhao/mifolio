@@ -39,4 +39,11 @@ describe('the one table of openable extensions', () => {
     for (const ext of KNOWN_UNSUPPORTED_EXTENSIONS)
       expect(appForPath(`/x/file.${ext}`)).toBeUndefined()
   })
+
+  it('routes expanded Office formats (.rtf, .docm, .dotm, .xlsb, .xltx, .xltm, .pptm, .ppsx, .ppsm, .potx)', () => {
+    for (const ext of ['rtf', 'docm', 'dotm']) expect(appForPath(`/x/file.${ext}`)).toBe('docs')
+    for (const ext of ['xlsb', 'xltx', 'xltm']) expect(appForPath(`/x/file.${ext}`)).toBe('sheets')
+    for (const ext of ['pptm', 'ppsx', 'ppsm', 'potx'])
+      expect(appForPath(`/x/file.${ext}`)).toBe('slides')
+  })
 })

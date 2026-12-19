@@ -20,7 +20,9 @@ import {
   StringValueObject,
 } from '@univerjs/engine-formula'
 import type { BaseValueObject, IFunctionInfo } from '@univerjs/engine-formula'
+import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 
+import { queryGetPivotData, type PivotSourceCell } from './pivot-engine'
 import type { UniverRuntime } from './univer-state'
 
 const LEADING_CASE_FLAG = /^\(\?i\)/
@@ -287,6 +289,110 @@ function total(value: BaseValueObject): BaseValueObject {
   return variant
 }
 
+interface ReferenceLike {
+  isReferenceObject?(): boolean
+  toArrayValueObject?(): BaseValueObject
+  getForcedSheetId?(): string | undefined
+  getDefaultSheetId?(): string | undefined
+  getRangeData?(): { startRow: number; startColumn: number } | undefined
+}
+
+function derefScalar(raw: BaseValueObject | undefined): BaseValueObject | undefined {
+  if (!raw) return undefined
+  const ref = raw as unknown as ReferenceLike
+  const value = ref.isReferenceObject?.() ? (ref.toArrayValueObject?.() ?? raw) : raw
+  return scalar(value)
+}
+
+function rawScalarOf(cell: BaseValueObject): PivotSourceCell {
+  if (cell.isNull()) return null
+  if (cell.isBoolean()) return Boolean(cell.getValue())
+  if (cell.isNumber()) return Number(cell.getValue())
+  return String(cell.getValue() ?? '')
+}
+
+/// GETPIVOTDATA(data_field, pivot_table, [field1, item1], ...): queries a
+/// registered PivotTable covering the `pivot_table` cell reference.
+export class GetPivotData extends BaseFunction {
+  override needsReferenceObject = true
+  override needsSheetsInfo = true
+  override minParams = 2
+  override maxParams = 255
+
+  override calculate(
+    rawDataField: BaseValueObject,
+    rawPivotTable: BaseValueObject,
+    ...rawPairs: BaseValueObject[]
+  ): Result {
+    const dataFieldCell = derefScalar(rawDataField)
+    if (!dataFieldCell) return ErrorValueObject.create(ErrorType.VALUE)
+    if (dataFieldCell.isError()) return dataFieldCell
+    if (rawPivotTable.isError()) return rawPivotTable
+    if (rawPairs.length % 2 !== 0) return ErrorValueObject.create(ErrorType.VALUE)
+
+    const dataFieldName = textOf(dataFieldCell)
+    const ref = rawPivotTable as unknown as ReferenceLike
+    let sheetId: string | undefined = this.subUnitId ?? undefined
+    let sheetName: string | undefined
+    let row: number
+    let column: number
+
+    if (ref.isReferenceObject?.()) {
+      sheetId = ref.getForcedSheetId?.() ?? ref.getDefaultSheetId?.() ?? this.subUnitId ?? undefined
+      const rangeData = ref.getRangeData?.()
+      if (!rangeData) return ErrorValueObject.create(ErrorType.REF)
+      row = rangeData.startRow
+      column = rangeData.startColumn
+    } else if (rawPivotTable.isString()) {
+      // Allow literal `"Sheet1!A1"` or `"A1"` cell reference strings in direct calls.
+      const rawRef = String(rawPivotTable.getValue() ?? '').trim()
+      const bang = rawRef.lastIndexOf('!')
+      const cellPart = (bang >= 0 ? rawRef.slice(bang + 1) : rawRef).replace(/\$/g, '')
+      if (bang >= 0) {
+        const rawSheet = rawRef.slice(0, bang).trim()
+        sheetName =
+          rawSheet.startsWith("'") && rawSheet.endsWith("'")
+            ? rawSheet.slice(1, -1).replace(/''/g, "'")
+            : rawSheet
+      }
+      try {
+        const parsed = parseAddress(cellPart.toUpperCase())
+        row = parsed.row
+        column = parsed.column
+      } catch {
+        return ErrorValueObject.create(ErrorType.REF)
+      }
+    } else {
+      return ErrorValueObject.create(ErrorType.REF)
+    }
+
+    if (!sheetName) {
+      const sheetsInfo = this.getSheetsInfo?.() as
+        { sheetNameMap?: Record<string, string> } | undefined
+      sheetName = (sheetId && sheetsInfo?.sheetNameMap?.[sheetId]) || undefined
+    }
+
+    const criteria: { field: string; item: PivotSourceCell }[] = []
+    for (let i = 0; i < rawPairs.length; i += 2) {
+      const fieldCell = derefScalar(rawPairs[i])
+      const itemCell = derefScalar(rawPairs[i + 1])
+      if (!fieldCell || !itemCell) return ErrorValueObject.create(ErrorType.VALUE)
+      if (fieldCell.isError()) return fieldCell
+      if (itemCell.isError()) return itemCell
+      criteria.push({
+        field: textOf(fieldCell),
+        item: rawScalarOf(itemCell),
+      })
+    }
+
+    const result = queryGetPivotData(dataFieldName, { sheetId, sheetName, row, column }, criteria)
+    if (!result.ok) {
+      return ErrorValueObject.create(result.error === '#VALUE!' ? ErrorType.VALUE : ErrorType.REF)
+    }
+    return NumberValueObject.create(result.value)
+  }
+}
+
 function param(name: string, detail: string, require = true) {
   return { name, detail, example: '', require: require ? 1 : 0, repeat: 0 } as const
 }
@@ -353,6 +459,18 @@ export const EXCEL_365_DESCRIPTIONS: IFunctionInfo[] = [
       param('data_all', 'All the values.'),
     ],
   },
+  {
+    functionName: 'GETPIVOTDATA',
+    functionType: FunctionType.Lookup,
+    description: 'Returns data stored in a PivotTable report.',
+    abstract: 'Extracts an aggregate value from a PivotTable',
+    functionParameter: [
+      param('data_field', 'The name of the data field containing the data to retrieve.'),
+      param('pivot_table', 'A reference to any cell or range inside the PivotTable.'),
+      param('field1', 'Optional field name to filter by.', false),
+      param('item1', 'Optional item value to match for field1.', false),
+    ],
+  },
 ]
 
 export function createExcel365Executors(): BaseFunction[] {
@@ -361,6 +479,7 @@ export function createExcel365Executors(): BaseFunction[] {
     new RegexExtract('REGEXEXTRACT'),
     new RegexReplace('REGEXREPLACE'),
     new PercentOf('PERCENTOF'),
+    new GetPivotData('GETPIVOTDATA'),
   ]
 }
 

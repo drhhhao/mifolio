@@ -40,6 +40,15 @@ import {
 import type { SlicerMember, SlicerUiState } from './SlicerPanel'
 import type { TimelineUiState } from './TimelinePanel'
 import { resolvePivotSource } from './pivot-source'
+import {
+  applyPivotCollapse,
+  drillDownPivotCell,
+  registerPivotTable,
+  togglePivotCollapseKey,
+  unregisterPivotTable,
+  type PivotCollapsedView,
+  type PivotDrillDownResult,
+} from './pivot-engine'
 import type { LazyWorkbookState, UniverRuntime, UniverWorksheet } from './univer-state'
 import {
   applyAiPivotAdd,
@@ -1196,4 +1205,152 @@ export function restoreSlicerPanels(
     })
   }
   return slicers
+}
+
+// ─── Drill-Down, +/- Collapse & GETPIVOTDATA Registry Sync ─────────────────
+
+export { drillDownPivotCell, type PivotDrillDownResult, type PivotCollapsedView }
+
+/// Syncs every file pivot table on `sheetId` into the in-memory registry so
+/// `GETPIVOTDATA(data_field, pivot_table, ...)` formulas evaluate against live
+/// PivotTable source grids.
+export function syncPivotRegistryForSheet(ctx: PivotActionContext, sheetId: string): number {
+  const state = ctx.lazyWorkbookRef.current
+  const runtime = ctx.univerRef.current
+  if (!state || !runtime) return 0
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const sheetMeta = state.file.sheets.find((sheet) => sheet.id === sheetId)
+  if (!workbook || !sheetMeta) return 0
+  unregisterPivotTable(sheetId)
+  let count = 0
+  for (const pivot of sheetMeta.pivotTables) {
+    const definition = state.pivotDefinitions.get(pivot.path)
+    if (!definition) continue
+    const sourceSheet = workbook
+      .getSheets()
+      .find((sheet) => sheet.getSheetName() === definition.sourceSheet)
+    if (!sourceSheet) continue
+    const sourceRows = readPivotSourceGrid(
+      sourceSheet.getRange(definition.sourceRef),
+      state.file.date1904 === true,
+      pivotSourceValueFields(definition),
+    )
+    registerPivotTable({
+      sheetId,
+      sheetName: sheetMeta.name,
+      outputBounds: parseRange(pivot.outputRef),
+      definition,
+      sourceRows,
+    })
+    count += 1
+  }
+  return count
+}
+
+/// Double-clicking a PivotTable value cell creates a new worksheet populated
+/// with the exact underlying source records contributing to that cell.
+export function handlePivotDrillDown(
+  ctx: PivotActionContext,
+  row: number,
+  column: number,
+): PivotDrillDownResult | null {
+  const state = ctx.lazyWorkbookRef.current
+  const runtime = ctx.univerRef.current
+  if (!state || !runtime) return null
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const activeSheet = workbook?.getActiveSheet()
+  if (!workbook || !activeSheet) return null
+  const sheetId = activeSheet.getSheetId()
+  const sheetMeta = state.file.sheets.find((sheet) => sheet.id === sheetId)
+  if (!sheetMeta) return null
+
+  for (const pivot of sheetMeta.pivotTables) {
+    const definition = state.pivotDefinitions.get(pivot.path)
+    if (!definition) continue
+    const bounds = parseRange(pivot.outputRef)
+    const dataStartRow = bounds.startRow + definition.firstDataRow
+    const dataStartCol = bounds.startColumn + definition.firstDataCol
+    if (
+      row < dataStartRow ||
+      row > bounds.endRow ||
+      column < dataStartCol ||
+      column > bounds.endColumn
+    ) {
+      continue
+    }
+    const sourceSheet = workbook
+      .getSheets()
+      .find((sheet) => sheet.getSheetName() === definition.sourceSheet)
+    if (!sourceSheet) return null
+    const sourceRows = readPivotSourceGrid(
+      sourceSheet.getRange(definition.sourceRef),
+      state.file.date1904 === true,
+      pivotSourceValueFields(definition),
+    )
+    const result = drillDownPivotCell(
+      definition,
+      row - dataStartRow,
+      column - dataStartCol,
+      sourceRows,
+    )
+    const existingNames = new Set(workbook.getSheets().map((sheet) => sheet.getSheetName()))
+    let sheetName = result.suggestedSheetName
+    for (let suffix = 2; existingNames.has(sheetName); suffix += 1) {
+      sheetName = `${result.suggestedSheetName.slice(0, 28)}_${suffix}`
+    }
+    const rowsTotal = Math.max(20, result.rows.length + 5)
+    const colsTotal = Math.max(10, result.headers.length + 2)
+    const detailSheet = workbook.insertSheet(sheetName, {
+      sheet: { rowCount: rowsTotal, columnCount: colsTotal },
+    })
+    if (detailSheet && result.headers.length > 0) {
+      const grid = [result.headers, ...result.rows]
+      detailSheet.getRange(0, 0, grid.length, result.headers.length).setValues(grid as never)
+      detailSheet.getRange(0, 0, 1, result.headers.length).setFontWeight('bold')
+      detailSheet.activate()
+    }
+    return result
+  }
+  return null
+}
+
+/// Toggles a `+/-` row/column group key on a file PivotTable and re-renders
+/// the collapsed data & summary rows on the worksheet.
+export function handleTogglePivotCollapse(
+  ctx: PivotActionContext,
+  pivotPath: string,
+  collapseKey: string,
+  currentCollapsed: ReadonlySet<string>,
+): { nextCollapsed: Set<string>; view: PivotCollapsedView } | null {
+  const state = ctx.lazyWorkbookRef.current
+  const runtime = ctx.univerRef.current
+  if (!state || !runtime) return null
+  const workbook = runtime.univerAPI.getActiveWorkbook()
+  const definition = state.pivotDefinitions.get(pivotPath)
+  if (!workbook || !definition) return null
+  const hostSheetMeta = state.file.sheets.find((sheet) =>
+    sheet.pivotTables.some((entry) => entry.path === pivotPath),
+  )
+  if (!hostSheetMeta) return null
+  const targetSheet = workbook.getSheetBySheetId(hostSheetMeta.id)
+  const sourceSheet = workbook
+    .getSheets()
+    .find((sheet) => sheet.getSheetName() === definition.sourceSheet)
+  if (!targetSheet || !sourceSheet) return null
+
+  const sourceRows = readPivotSourceGrid(
+    sourceSheet.getRange(definition.sourceRef),
+    state.file.date1904 === true,
+    pivotSourceValueFields(definition),
+  )
+  const nextCollapsed = togglePivotCollapseKey(currentCollapsed, collapseKey)
+  const view = applyPivotCollapse(definition, sourceRows, nextCollapsed)
+  const bounds = parseRange(definition.outputRef)
+  applyGrownPivotOutput(
+    targetSheet,
+    { ...definition, rowLines: view.rowLines, colLines: view.colLines },
+    view.data,
+    bounds,
+  )
+  return { nextCollapsed, view }
 }

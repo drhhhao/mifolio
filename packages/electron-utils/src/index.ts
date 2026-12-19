@@ -195,7 +195,28 @@ export {
   type PrintDocumentOptions,
 } from './print-window'
 export { abortOnDestroyed, type DestroyableSender } from './abort-on-destroyed'
-export { recoveryCopyDiskNewer } from './recovery-copy'
+export {
+  RECOVERY_DOCUMENT_KINDS,
+  parseRecoveryManifest,
+  recoveryCopyDiskNewer,
+  serializeRecoveryManifest,
+  type RecoveryDocumentKind,
+  type RecoveryManifest,
+  type RecoveryManifestEntry,
+} from './recovery-copy'
+export {
+  acquireOfficeLock,
+  officeLockCandidates,
+  officeLockPathFor,
+  parseOfficeLockBuffer,
+  readOfficeLock,
+  releaseOfficeLock,
+  type AcquireOfficeLockOptions,
+  type AcquireOfficeLockResult,
+  type OfficeLockInfo,
+  type OfficeLockSource,
+  type ReleaseOfficeLockOptions,
+} from './office-lockfile'
 export {
   LEGACY_IMPORT_KINDS,
   LEGACY_IMPORT_SKIP_KEY,

@@ -14,6 +14,7 @@ import {
   RemoveRowCommand,
   SheetInterceptorService,
 } from '@univerjs/sheets'
+import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
 
 import { SET_FROZEN_MUTATION } from './app-constants'
 import type { UniverRuntime } from './univer-state'
@@ -50,6 +51,139 @@ export interface FreezeSpec {
   readonly startColumn: number
   readonly ySplit: number
   readonly xSplit: number
+}
+
+export type SplitQuadrant = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'
+
+export interface QuadrantScrollOffsets {
+  readonly topLeft: { readonly row: number; readonly column: number }
+  readonly topRight: { readonly row: number; readonly column: number }
+  readonly bottomLeft: { readonly row: number; readonly column: number }
+  readonly bottomRight: { readonly row: number; readonly column: number }
+}
+
+/// Persistent OOXML `<pane ... state="split"/>` representation for a worksheet.
+export interface SplitPaneState {
+  readonly xSplit: number
+  readonly ySplit: number
+  readonly topLeftCell?: string | undefined
+  readonly activePane: SplitQuadrant
+  readonly state: 'split'
+  readonly scrollOffsets: QuadrantScrollOffsets
+}
+
+export function defaultQuadrantScrollOffsets(split: FreezeSpec): QuadrantScrollOffsets {
+  const topRow = split.ySplit > 0 ? Math.max(0, split.startRow - split.ySplit) : 0
+  const leftCol = split.xSplit > 0 ? Math.max(0, split.startColumn - split.xSplit) : 0
+  const bottomRow = split.ySplit > 0 ? Math.max(0, split.startRow) : 0
+  const rightCol = split.xSplit > 0 ? Math.max(0, split.startColumn) : 0
+  return {
+    topLeft: { row: topRow, column: leftCol },
+    topRight: { row: topRow, column: rightCol },
+    bottomLeft: { row: bottomRow, column: leftCol },
+    bottomRight: { row: bottomRow, column: rightCol },
+  }
+}
+
+/// Converts an active runtime split + quadrant scroll offsets into OOXML `<pane state="split"/>` metadata.
+export function freezeSpecToSplitPane(
+  split: FreezeSpec,
+  scrollOffsets?: QuadrantScrollOffsets,
+  activePane: SplitQuadrant = 'bottomRight',
+): SplitPaneState {
+  const offsets = scrollOffsets ?? defaultQuadrantScrollOffsets(split)
+  const topLeftRow = Math.max(0, offsets.bottomRight.row)
+  const topLeftCol = Math.max(0, offsets.bottomRight.column)
+  const topLeftCell = `${columnLabel(topLeftCol)}${topLeftRow + 1}`
+  return {
+    xSplit: Math.max(0, split.xSplit),
+    ySplit: Math.max(0, split.ySplit),
+    topLeftCell,
+    activePane,
+    state: 'split',
+    scrollOffsets: offsets,
+  }
+}
+
+/// Serializes persistent 4-quadrant split pane metadata to an OOXML `<pane .../>` tag.
+export function serializeSplitPaneXml(pane: SplitPaneState): string {
+  const attrs: string[] = []
+  if (pane.xSplit > 0) attrs.push(`xSplit="${pane.xSplit}"`)
+  if (pane.ySplit > 0) attrs.push(`ySplit="${pane.ySplit}"`)
+  if (pane.topLeftCell) attrs.push(`topLeftCell="${pane.topLeftCell}"`)
+  if (pane.activePane) attrs.push(`activePane="${pane.activePane}"`)
+  attrs.push('state="split"')
+  return `<pane ${attrs.join(' ')}/>`
+}
+
+/// Parses an OOXML `<pane ... state="split"/>` element into persistent split state.
+/// Returns null if the element is absent or not in `state="split"`.
+export function parseSplitPaneXml(xml: string): SplitPaneState | null {
+  const match = /<pane\b[^>]*>/i.exec(xml)
+  if (!match) return null
+  const tag = match[0]
+  const readAttr = (name: string): string | undefined =>
+    new RegExp(`(?:^|\\s)${name}="([^"]*)"`, 'i').exec(tag)?.[1]
+  if (readAttr('state') !== 'split') return null
+  const rawX = Number(readAttr('xSplit') ?? '0')
+  const rawY = Number(readAttr('ySplit') ?? '0')
+  const xSplit = Number.isFinite(rawX) && rawX > 0 ? Math.round(rawX) : 0
+  const ySplit = Number.isFinite(rawY) && rawY > 0 ? Math.round(rawY) : 0
+  if (xSplit === 0 && ySplit === 0) return null
+  const topLeftCell = readAttr('topLeftCell')
+  const rawActive = readAttr('activePane')
+  const activePane: SplitQuadrant =
+    rawActive === 'topLeft' ||
+    rawActive === 'topRight' ||
+    rawActive === 'bottomLeft' ||
+    rawActive === 'bottomRight'
+      ? rawActive
+      : 'bottomRight'
+  let brRow = ySplit
+  let brCol = xSplit
+  if (topLeftCell) {
+    try {
+      const addr = parseAddress(topLeftCell.replace(/\$/g, '').toUpperCase())
+      brRow = addr.row
+      brCol = addr.column
+    } catch {
+      // Keep default bottom-right anchor when topLeftCell is malformed.
+    }
+  }
+  return {
+    xSplit,
+    ySplit,
+    ...(topLeftCell ? { topLeftCell } : {}),
+    activePane,
+    state: 'split',
+    scrollOffsets: {
+      topLeft: { row: 0, column: 0 },
+      topRight: { row: 0, column: brCol },
+      bottomLeft: { row: brRow, column: 0 },
+      bottomRight: { row: brRow, column: brCol },
+    },
+  }
+}
+
+/// Computes the next split geometry after dragging a horizontal (rows) or
+/// vertical (columns) split divider bar by `deltaLines`. Dragging to <= 0
+/// collapses that axis's split cleanly.
+export function computeDraggedSplit(
+  current: FreezeSpec,
+  axis: 'rows' | 'columns',
+  deltaLines: number,
+  maxLimit: number,
+): FreezeSpec {
+  if (axis === 'rows') {
+    const nextY = Math.min(Math.max(0, current.ySplit + deltaLines), Math.max(1, maxLimit - 1))
+    if (nextY === 0) return { ...current, ySplit: 0, startRow: -1 }
+    const topStart = current.ySplit > 0 ? Math.max(0, current.startRow - current.ySplit) : 0
+    return { ...current, ySplit: nextY, startRow: topStart + nextY }
+  }
+  const nextX = Math.min(Math.max(0, current.xSplit + deltaLines), Math.max(1, maxLimit - 1))
+  if (nextX === 0) return { ...current, xSplit: 0, startColumn: -1 }
+  const leftStart = current.xSplit > 0 ? Math.max(0, current.startColumn - current.xSplit) : 0
+  return { ...current, xSplit: nextX, startColumn: leftStart + nextX }
 }
 
 /** Univer's "nothing frozen" */
@@ -236,6 +370,20 @@ export interface SplitController {
   sheetId(): string | null
   /** the split's freeze, or null */
   split(): FreezeSpec | null
+  /** persists and returns `<pane state="split"/>` metadata for all split sheets */
+  persistedPanes(): ReadonlyMap<string, SplitPaneState>
+  /** restores a persisted `<pane state="split"/>` onto a sheet (e.g. on file open) */
+  restorePane(sheetId: string, pane: SplitPaneState): boolean
+  /** moves the horizontal or vertical split divider bar by `deltaLines` */
+  dragDivider(axis: 'rows' | 'columns', deltaLines: number): FreezeSpec | null
+  /** returns the 4-quadrant scroll offsets for the active split sheet */
+  quadrantScrolls(): QuadrantScrollOffsets | null
+  /** adjusts scroll offsets independently for one of the four split quadrants */
+  scrollQuadrant(
+    quadrant: SplitQuadrant,
+    deltaRows: number,
+    deltaColumns: number,
+  ): QuadrantScrollOffsets | null
   dispose(): void
 }
 
@@ -247,8 +395,20 @@ export function installSplit(
   runtime: UniverRuntime,
   onChange: (active: boolean) => void,
 ): SplitController {
-  let state: { sheetId: string; unitId: string; split: FreezeSpec; before: FreezeSpec } | null =
-    null
+  let state: {
+    sheetId: string
+    unitId: string
+    split: FreezeSpec
+    before: FreezeSpec
+    scrollOffsets: QuadrantScrollOffsets
+    activePane: SplitQuadrant
+  } | null = null
+  /// Per-sheet persistent split states so switching tabs does not discard a
+  /// sheet's split pane (and save pipelines can serialize `<pane state="split"/>`).
+  const persistedBySheet = new Map<
+    string,
+    { split: FreezeSpec; before: FreezeSpec; pane: SplitPaneState }
+  >()
   let wheelRows = 0
   let wheelColumns = 0
   /// set while the split sets the freeze itself
@@ -257,6 +417,16 @@ export function installSplit(
   const unmarkedSteps = new Set<object>()
   /// sheets an undo or redo gave split values after their split ended, with the freeze to put back
   const restores = new Map<string, { unitId: string; before: FreezeSpec }>()
+
+  const syncPersistedCurrent = (): void => {
+    if (!state) return
+    const pane = freezeSpecToSplitPane(state.split, state.scrollOffsets, state.activePane)
+    persistedBySheet.set(state.sheetId, {
+      split: state.split,
+      before: state.before,
+      pane,
+    })
+  }
 
   const activeSheet = (): SplitWorksheet | null =>
     (runtime.univerAPI.getActiveWorkbook()?.getActiveSheet() as unknown as SplitWorksheet) ?? null
@@ -386,9 +556,14 @@ export function installSplit(
     })
   }
 
-  const end = (): void => {
+  const end = (options?: { keepPersisted?: boolean }): void => {
     if (!state) return
     const { unitId, sheetId, before } = state
+    if (options?.keepPersisted) {
+      syncPersistedCurrent()
+    } else {
+      persistedBySheet.delete(sheetId)
+    }
     state = null
     // the sheet's own freeze goes back as a view change too: it is what the
     // journal already holds, so recording it again would only dirty the file
@@ -431,10 +606,132 @@ export function installSplit(
         ySplit: freeze.ySplit,
         xSplit: freeze.xSplit,
       },
+      scrollOffsets: defaultQuadrantScrollOffsets(split),
+      activePane: 'bottomRight',
     }
+    syncPersistedCurrent()
     apply(state.unitId, state.sheetId, split)
     onChange(true)
     return true
+  }
+
+  const activateSavedSplit = (sheetId: string): boolean => {
+    const saved = persistedBySheet.get(sheetId)
+    if (!saved) return false
+    const workbook = runtime.univerAPI.getActiveWorkbook()
+    const sheet = workbook?.getSheetBySheetId(sheetId) as unknown as SplitWorksheet | null
+    if (!workbook || !sheet) return false
+    const unitId = sheet.getSheet().getUnitId()
+    const current = sheet.getSheet().getFreeze()
+    const before = {
+      startRow: current.startRow,
+      startColumn: current.startColumn,
+      ySplit: current.ySplit,
+      xSplit: current.xSplit,
+    }
+    state = {
+      sheetId,
+      unitId,
+      split: saved.split,
+      before,
+      scrollOffsets: saved.pane.scrollOffsets,
+      activePane: saved.pane.activePane,
+    }
+    apply(unitId, sheetId, saved.split)
+    onChange(true)
+    return true
+  }
+
+  const restorePane = (sheetId: string, pane: SplitPaneState): boolean => {
+    const split: FreezeSpec = {
+      startRow: pane.ySplit > 0 ? pane.scrollOffsets.topLeft.row + pane.ySplit : -1,
+      startColumn: pane.xSplit > 0 ? pane.scrollOffsets.topLeft.column + pane.xSplit : -1,
+      ySplit: pane.ySplit,
+      xSplit: pane.xSplit,
+    }
+    persistedBySheet.set(sheetId, { split, before: NO_FREEZE, pane })
+    const active = activeSheet()
+    if (active && active.getSheetId() === sheetId) {
+      return activateSavedSplit(sheetId)
+    }
+    return true
+  }
+
+  const dragDivider = (axis: 'rows' | 'columns', deltaLines: number): FreezeSpec | null => {
+    if (!state) return null
+    const sheet = activeSheet()
+    if (!sheet || sheet.getSheetId() !== state.sheetId) return null
+    const limit = axis === 'rows' ? sheet.getMaxRows() : sheet.getMaxColumns()
+    const next = computeDraggedSplit(state.split, axis, deltaLines, limit)
+    if (next.xSplit === 0 && next.ySplit === 0) {
+      end()
+      return null
+    }
+    state = {
+      ...state,
+      split: next,
+      scrollOffsets: defaultQuadrantScrollOffsets(next),
+    }
+    syncPersistedCurrent()
+    moveSplit(state.unitId, state.sheetId, next)
+    return next
+  }
+
+  const scrollQuadrant = (
+    quadrant: SplitQuadrant,
+    deltaRows: number,
+    deltaColumns: number,
+  ): QuadrantScrollOffsets | null => {
+    if (!state) return null
+    const sheet = activeSheet()
+    if (!sheet || sheet.getSheetId() !== state.sheetId) return null
+    const maxRow = Math.max(0, sheet.getMaxRows() - 1)
+    const maxCol = Math.max(0, sheet.getMaxColumns() - 1)
+    const clampRow = (r: number) => Math.min(Math.max(0, r), maxRow)
+    const clampCol = (c: number) => Math.min(Math.max(0, c), maxCol)
+    const prev = state.scrollOffsets
+    const next: QuadrantScrollOffsets = {
+      topLeft:
+        quadrant === 'topLeft'
+          ? {
+              row: clampRow(prev.topLeft.row + deltaRows),
+              column: clampCol(prev.topLeft.column + deltaColumns),
+            }
+          : prev.topLeft,
+      topRight:
+        quadrant === 'topRight'
+          ? {
+              row: clampRow(prev.topRight.row + deltaRows),
+              column: clampCol(prev.topRight.column + deltaColumns),
+            }
+          : prev.topRight,
+      bottomLeft:
+        quadrant === 'bottomLeft'
+          ? {
+              row: clampRow(prev.bottomLeft.row + deltaRows),
+              column: clampCol(prev.bottomLeft.column + deltaColumns),
+            }
+          : prev.bottomLeft,
+      bottomRight:
+        quadrant === 'bottomRight'
+          ? {
+              row: clampRow(prev.bottomRight.row + deltaRows),
+              column: clampCol(prev.bottomRight.column + deltaColumns),
+            }
+          : prev.bottomRight,
+    }
+    let nextSplit = state.split
+    if (quadrant === 'topLeft' || quadrant === 'topRight') {
+      if (deltaRows !== 0) nextSplit = scrollSplitPane(nextSplit, 'rows', deltaRows, maxRow)
+    }
+    if (quadrant === 'topLeft' || quadrant === 'bottomLeft') {
+      if (deltaColumns !== 0)
+        nextSplit = scrollSplitPane(nextSplit, 'columns', deltaColumns, maxCol)
+    }
+    state = { ...state, split: nextSplit, scrollOffsets: next, activePane: quadrant }
+    syncPersistedCurrent()
+    if (nextSplit !== state.split) moveSplit(state.unitId, state.sheetId, nextSplit)
+    return next
   }
 
   /** moves the held freeze with the rows or columns a command inserts or removes */
@@ -468,6 +765,7 @@ export function installSplit(
     for (const [sheetId, restore] of [...restores]) {
       if (restore.unitId === unitId) restores.delete(sheetId)
     }
+    persistedBySheet.clear()
     if (state?.unitId !== unitId) return
     state = null
     wheelRows = 0
@@ -577,11 +875,64 @@ export function installSplit(
     event.preventDefault()
     event.stopPropagation()
     if (split !== state.split) {
-      state = { ...state, split }
+      state = {
+        ...state,
+        split,
+        scrollOffsets: defaultQuadrantScrollOffsets(split),
+      }
+      syncPersistedCurrent()
       moveSplit(state.unitId, state.sheetId, split)
     }
   }
   window.addEventListener('wheel', onWheel, { capture: true, passive: false })
+
+  // Draggable split divider bars on the canvas seam (6px hit tolerance around
+  // the horizontal or vertical split line).
+  const SEAM_TOLERANCE_PX = 6
+  const LINE_STEP_PX = 22
+  let dividerDrag: { axis: 'rows' | 'columns'; lastPos: number; accum: number } | null = null
+
+  const onPointerDown = (event: PointerEvent): void => {
+    if (!state || event.button !== 0) return
+    const sheet = activeSheet()
+    if (!sheet || sheet.getSheetId() !== state.sheetId) return
+    const geometry = paneGeometry()
+    if (!geometry || event.target !== geometry.canvas) return
+    const bounds = geometry.canvas.getBoundingClientRect()
+    const x = event.clientX - bounds.left
+    const y = event.clientY - bounds.top
+    const hSeam = geometry.top ? geometry.top.top + geometry.top.height : null
+    const vSeam = geometry.left ? geometry.left.left + geometry.left.width : null
+    if (hSeam !== null && Math.abs(y - hSeam) <= SEAM_TOLERANCE_PX) {
+      dividerDrag = { axis: 'rows', lastPos: event.clientY, accum: 0 }
+      event.preventDefault()
+      event.stopPropagation()
+    } else if (vSeam !== null && Math.abs(x - vSeam) <= SEAM_TOLERANCE_PX) {
+      dividerDrag = { axis: 'columns', lastPos: event.clientX, accum: 0 }
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  const onPointerMove = (event: PointerEvent): void => {
+    if (!dividerDrag || !state) return
+    const pos = dividerDrag.axis === 'rows' ? event.clientY : event.clientX
+    dividerDrag.accum += pos - dividerDrag.lastPos
+    dividerDrag.lastPos = pos
+    const steps = Math.trunc(dividerDrag.accum / LINE_STEP_PX)
+    if (steps !== 0) {
+      dividerDrag.accum -= steps * LINE_STEP_PX
+      dragDivider(dividerDrag.axis, steps)
+    }
+  }
+
+  const onPointerUp = (): void => {
+    dividerDrag = null
+  }
+
+  window.addEventListener('pointerdown', onPointerDown, true)
+  window.addEventListener('pointermove', onPointerMove, true)
+  window.addEventListener('pointerup', onPointerUp, true)
 
   const onBefore = runtime.univerAPI.onBeforeCommandExecute(
     (command: { id?: string; params?: unknown }) => {
@@ -602,10 +953,17 @@ export function installSplit(
   const onCommand = runtime.univerAPI.onCommandExecuted(
     (command: { id?: string; type?: CommandType }) => {
       const id = command?.id ?? ''
-      // a split belongs to the sheet it was made on, as Excel keeps it per window
-      if (id === 'sheet.operation.set-worksheet-active' && state) {
+      // Persist split across sheet switches: park the departing sheet's split
+      // and automatically restore the newly activated sheet's saved split.
+      if (id === 'sheet.operation.set-worksheet-active') {
         const sheet = activeSheet()
-        if (sheet && sheet.getSheetId() !== state.sheetId) end()
+        const nextSheetId = sheet?.getSheetId() ?? null
+        if (state && nextSheetId !== state.sheetId) {
+          end({ keepPersisted: true })
+        }
+        if (nextSheetId && persistedBySheet.has(nextSheetId) && state?.sheetId !== nextSheetId) {
+          activateSavedSplit(nextSheetId)
+        }
       }
       if (unmarkedSteps.size && command?.type === CommandType.COMMAND) markUndoStep()
       if (restores.size && UNDO_REDO.has(id)) {
@@ -626,11 +984,26 @@ export function installSplit(
       }
       return start()
     },
-    end,
+    end: () => end(),
     sheetId: () => state?.sheetId ?? null,
     split: () => state?.split ?? null,
+    persistedPanes: () => {
+      syncPersistedCurrent()
+      const out = new Map<string, SplitPaneState>()
+      for (const [sheetId, entry] of persistedBySheet) {
+        out.set(sheetId, entry.pane)
+      }
+      return out
+    },
+    restorePane,
+    dragDivider,
+    quadrantScrolls: () => state?.scrollOffsets ?? null,
+    scrollQuadrant,
     dispose: () => {
       window.removeEventListener('wheel', onWheel, { capture: true })
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('pointermove', onPointerMove, true)
+      window.removeEventListener('pointerup', onPointerUp, true)
       onBefore?.dispose?.()
       onCommand?.dispose?.()
       unitDisposed.unsubscribe()

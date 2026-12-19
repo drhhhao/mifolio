@@ -24,6 +24,18 @@ export type PageLayoutResult =
   | { readonly ok: true; readonly build: PageLayoutBuild }
   | { readonly ok: false; readonly message: string }
 
+export type HeaderFooterZone = 'header' | 'footer'
+export type HeaderFooterSection = 'left' | 'center' | 'right'
+
+export interface PageLayoutHeaderFooter {
+  readonly leftHeader?: string | undefined
+  readonly centerHeader?: string | undefined
+  readonly rightHeader?: string | undefined
+  readonly leftFooter?: string | undefined
+  readonly centerFooter?: string | undefined
+  readonly rightFooter?: string | undefined
+}
+
 /// The page desk's colours come from the app's theme tokens; the pages
 /// themselves stay white paper, as printed.
 const TOKENS = [
@@ -43,10 +55,28 @@ function tokenValues(): Record<(typeof TOKENS)[number], string> {
   ) as Record<(typeof TOKENS)[number], string>
 }
 
+function hfTextFor(
+  hf: PageLayoutHeaderFooter | undefined,
+  zone: HeaderFooterZone,
+  section: HeaderFooterSection,
+): string {
+  if (!hf) return ''
+  if (zone === 'header') {
+    if (section === 'left') return hf.leftHeader ?? ''
+    if (section === 'center') return hf.centerHeader ?? ''
+    return hf.rightHeader ?? ''
+  }
+  if (section === 'left') return hf.leftFooter ?? ''
+  if (section === 'center') return hf.centerFooter ?? ''
+  return hf.rightFooter ?? ''
+}
+
 /**
- * View ▸ Page Layout: the active sheet as printed pages, over the grid. A
- * click selects a cell (edit it in the formula bar), a double-click goes back
- * to Normal on it, and the header or footer band opens Header & Footer.
+ * View ▸ Page Layout: the active sheet as printed pages, over the grid.
+ * Supports direct inline cell editing right on the paper (committing via
+ * `onCommitCell`) and inline 3-zone Header/Footer editing directly on the
+ * page margin bands (committing via `onCommitHeaderFooter`), while keeping
+ * backwards compatibility with `onOpenCell` / `onEditHeaderFooter`.
  */
 export function PageLayoutView({
   result,
@@ -58,6 +88,10 @@ export function PageLayoutView({
   onSelectCell,
   onOpenCell,
   onEditHeaderFooter,
+  onCommitCell,
+  getCellEditValue,
+  headerFooter,
+  onCommitHeaderFooter,
 }: {
   /// null while the first layout is being made
   readonly result: PageLayoutResult | null
@@ -71,6 +105,18 @@ export function PageLayoutView({
   readonly onSelectCell: (row: number, column: number) => void
   readonly onOpenCell: (row: number, column: number) => void
   readonly onEditHeaderFooter: () => void
+  /// Commits direct inline cell edits right from the Page Layout paper.
+  readonly onCommitCell?: (row: number, column: number, value: string) => void
+  /// Supplies raw cell text/formula when opening the inline cell editor.
+  readonly getCellEditValue?: (row: number, column: number) => string
+  /// Current header/footer texts displayed & edited in the 3 margin slots.
+  readonly headerFooter?: PageLayoutHeaderFooter | undefined
+  /// Commits direct inline Header/Footer margin edits.
+  readonly onCommitHeaderFooter?: (
+    zone: HeaderFooterZone,
+    section: HeaderFooterSection,
+    text: string,
+  ) => void
 }): ReactElement {
   const { t } = useI18n()
   // the ruler reads in the app-wide unit (Settings ▸ General)
@@ -83,8 +129,26 @@ export function PageLayoutView({
     height: 0,
   })
   const scrollRef = useRef<{ left: number; top: number }>({ left: 0, top: 0 })
-  const handlers = useRef({ onSelectCell, onOpenCell, onEditHeaderFooter })
-  handlers.current = { onSelectCell, onOpenCell, onEditHeaderFooter }
+  const activeCellRef = useRef(activeCell)
+  activeCellRef.current = activeCell
+  const handlers = useRef({
+    onSelectCell,
+    onOpenCell,
+    onEditHeaderFooter,
+    onCommitCell,
+    getCellEditValue,
+    headerFooter,
+    onCommitHeaderFooter,
+  })
+  handlers.current = {
+    onSelectCell,
+    onOpenCell,
+    onEditHeaderFooter,
+    onCommitCell,
+    getCellEditValue,
+    headerFooter,
+    onCommitHeaderFooter,
+  }
   const labels = { header: t('appPageLayoutAddHeader'), footer: t('appPageLayoutAddFooter') }
 
   // follow the grid canvas: the ribbon, the AI panel and the window move it
@@ -121,6 +185,141 @@ export function PageLayoutView({
   useEffect(() => {
     const frame = frameRef.current
     if (!frame || !build) return
+
+    let activeEditorCleanup: (() => void) | null = null
+
+    const closeInlineEditor = () => {
+      activeEditorCleanup?.()
+      activeEditorCleanup = null
+    }
+
+    const openInlineCellEditor = (
+      doc: Document,
+      cellEl: HTMLElement,
+      row: number,
+      column: number,
+    ) => {
+      const commitFn = handlers.current.onCommitCell
+      if (!commitFn) return
+      closeInlineEditor()
+      const page = cellEl.closest<HTMLElement>('.page')
+      if (!page) return
+      const pageRect = page.getBoundingClientRect()
+      const cellRect = cellEl.getBoundingClientRect()
+      const scale = Math.max(0.1, zoomPercent / 100)
+      const initial = handlers.current.getCellEditValue?.(row, column) ?? cellEl.textContent ?? ''
+
+      const input = doc.createElement('input')
+      input.type = 'text'
+      input.className = 'pl-inline-editor'
+      input.value = initial
+      input.setAttribute('data-testid', 'page-layout-cell-editor')
+      input.style.left = `${(cellRect.left - pageRect.left) / scale}px`
+      input.style.top = `${(cellRect.top - pageRect.top) / scale}px`
+      input.style.width = `${Math.max(60, cellRect.width / scale)}px`
+      input.style.height = `${Math.max(18, cellRect.height / scale)}px`
+
+      let finished = false
+      const finish = (save: boolean, move?: 'down' | 'right') => {
+        if (finished) return
+        finished = true
+        const nextValue = input.value
+        input.remove()
+        activeEditorCleanup = null
+        if (save) {
+          cellEl.textContent = nextValue
+          commitFn(row, column, nextValue)
+          if (move === 'down') handlers.current.onSelectCell(row + 1, column)
+          else if (move === 'right') handlers.current.onSelectCell(row, column + 1)
+        }
+      }
+
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          finish(true, 'down')
+        } else if (event.key === 'Tab') {
+          event.preventDefault()
+          finish(true, 'right')
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          finish(false)
+        }
+      })
+      input.addEventListener('blur', () => finish(true))
+
+      page.appendChild(input)
+      input.focus()
+      input.select()
+      activeEditorCleanup = () => {
+        if (!finished) {
+          finished = true
+          input.remove()
+        }
+      }
+    }
+
+    const openInlineHfEditor = (
+      doc: Document,
+      slotEl: HTMLElement,
+      zone: HeaderFooterZone,
+      section: HeaderFooterSection,
+    ) => {
+      const commitHf = handlers.current.onCommitHeaderFooter
+      if (!commitHf) {
+        handlers.current.onEditHeaderFooter()
+        return
+      }
+      closeInlineEditor()
+      const existing =
+        hfTextFor(handlers.current.headerFooter, zone, section) || slotEl.dataset.hfValue || ''
+      const input = doc.createElement('input')
+      input.type = 'text'
+      input.className = 'pl-hf-editor'
+      input.value = existing
+      input.setAttribute('data-testid', `page-layout-hf-editor-${zone}-${section}`)
+      input.placeholder = zone === 'header' ? labels.header : labels.footer
+
+      let finished = false
+      const finish = (save: boolean) => {
+        if (finished) return
+        finished = true
+        const nextText = input.value
+        input.remove()
+        slotEl.classList.remove('editing')
+        activeEditorCleanup = null
+        if (save) {
+          slotEl.dataset.hfValue = nextText
+          slotEl.textContent = nextText
+          commitHf(zone, section, nextText)
+        }
+      }
+
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          finish(true)
+        } else if (event.key === 'Escape') {
+          event.preventDefault()
+          finish(false)
+        }
+      })
+      input.addEventListener('blur', () => finish(true))
+
+      slotEl.textContent = ''
+      slotEl.classList.add('editing')
+      slotEl.appendChild(input)
+      input.focus()
+      input.select()
+      activeEditorCleanup = () => {
+        if (!finished) {
+          finished = true
+          input.remove()
+          slotEl.classList.remove('editing')
+        }
+      }
+    }
+
     const dress = () => {
       const doc = frame.contentDocument
       if (!doc?.body) return
@@ -150,6 +349,7 @@ export function PageLayoutView({
             build.margins.top,
             !printed.some((hf) => hf.style.top !== ''),
             labels.header,
+            handlers.current.headerFooter,
           ),
           hfZone(
             doc,
@@ -157,6 +357,7 @@ export function PageLayoutView({
             build.margins.bottom,
             !printed.some((hf) => hf.style.bottom !== ''),
             labels.footer,
+            handlers.current.headerFooter,
           ),
         )
       })
@@ -167,20 +368,51 @@ export function PageLayoutView({
       const scroller = frame.contentDocument?.scrollingElement
       if (scroller) scrollRef.current = { left: scroller.scrollLeft, top: scroller.scrollTop }
     }
+    const cellElAt = (target: EventTarget | null): HTMLElement | null =>
+      (target as Element | null)?.closest?.<HTMLElement>('[data-rc]') ?? null
     const cellAt = (target: EventTarget | null) =>
-      parseCellRef((target as Element | null)?.closest?.('[data-rc]')?.getAttribute('data-rc'))
+      parseCellRef(cellElAt(target)?.getAttribute('data-rc') ?? null)
     const onClick = (event: MouseEvent) => {
       const target = event.target as Element | null
+      if (target?.closest?.('.pl-inline-editor, .pl-hf-editor')) return
+      const hfSlot = target?.closest?.<HTMLElement>('.pl-hf-slot')
+      if (hfSlot) {
+        const doc = frame.contentDocument
+        const zone = hfSlot.dataset.hfZone as HeaderFooterZone | undefined
+        const section = hfSlot.dataset.hfSection as HeaderFooterSection | undefined
+        if (doc && zone && section) {
+          openInlineHfEditor(doc, hfSlot, zone, section)
+        } else {
+          handlers.current.onEditHeaderFooter()
+        }
+        return
+      }
       if (target?.closest?.('.pl-hf')) {
         handlers.current.onEditHeaderFooter()
         return
       }
+      const el = cellElAt(target)
       const cell = cellAt(target)
-      if (cell) handlers.current.onSelectCell(cell.row, cell.column)
+      if (cell) {
+        const wasSelected =
+          activeCellRef.current?.row === cell.row && activeCellRef.current?.column === cell.column
+        handlers.current.onSelectCell(cell.row, cell.column)
+        if (wasSelected && el && frame.contentDocument && handlers.current.onCommitCell) {
+          openInlineCellEditor(frame.contentDocument, el, cell.row, cell.column)
+        }
+      }
     }
     const onDoubleClick = (event: MouseEvent) => {
-      const cell = cellAt(event.target)
-      if (cell) handlers.current.onOpenCell(cell.row, cell.column)
+      const target = event.target as Element | null
+      if (target?.closest?.('.pl-inline-editor, .pl-hf-editor')) return
+      const el = cellElAt(target)
+      const cell = cellAt(target)
+      if (!cell) return
+      if (el && frame.contentDocument && handlers.current.onCommitCell) {
+        openInlineCellEditor(frame.contentDocument, el, cell.row, cell.column)
+      } else {
+        handlers.current.onOpenCell(cell.row, cell.column)
+      }
     }
     const wire = () => {
       dress()
@@ -196,6 +428,7 @@ export function PageLayoutView({
       wire()
     frame.addEventListener('load', wire)
     return () => {
+      closeInlineEditor()
       frame.removeEventListener('load', wire)
       const doc = frame.contentDocument
       doc?.removeEventListener('scroll', onScroll)
@@ -256,12 +489,24 @@ function screenCss(
 html, body { background: ${tokens['--sheets-page-layout-bg']} !important; }
 body { display: grid; gap: ${gap}px; padding: ${gap + 6}px; justify-content: start;
   align-items: start; zoom: ${zoomPercent / 100}; }
-.page { box-shadow: ${tokens['--sheets-page-shadow']}; overflow: visible !important; }
+.page { position: relative; box-shadow: ${tokens['--sheets-page-shadow']}; overflow: visible !important; }
 .pl-hf { position: absolute; left: 0; right: 0; z-index: 2; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  font: 11px -apple-system, 'Segoe UI', sans-serif; color: transparent; }
-.pl-hf:hover { background: ${tokens['--accent-soft']}; }
-.pl-hf.empty:hover { color: ${tokens['--sheets-ruler-ink']}; }
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 2px 12px;
+  box-sizing: border-box; align-items: center;
+  font: 11px -apple-system, 'Segoe UI', sans-serif; }
+.pl-hf-slot { min-height: 18px; display: flex; align-items: center; padding: 1px 4px;
+  border: 1px dashed transparent; border-radius: 2px; color: transparent; overflow: hidden; }
+.pl-hf-slot[data-hf-section="left"] { justify-content: flex-start; text-align: left; }
+.pl-hf-slot[data-hf-section="center"] { justify-content: center; text-align: center; }
+.pl-hf-slot[data-hf-section="right"] { justify-content: flex-end; text-align: right; }
+.pl-hf:hover .pl-hf-slot { border-color: ${tokens['--sheets-ruler-margin']}; }
+.pl-hf-slot:hover, .pl-hf-slot.editing { background: ${tokens['--accent-soft']};
+  border-color: ${tokens['--accent']}; color: ${tokens['--sheets-ruler-ink']}; }
+.pl-hf-editor { width: 100%; border: none; outline: none; background: transparent;
+  font: inherit; color: #111; text-align: inherit; padding: 0; }
+.pl-inline-editor { position: absolute; z-index: 5; box-sizing: border-box;
+  border: 2px solid ${tokens['--accent']}; background: #ffffff; color: #111111;
+  font: 11px -apple-system, 'Segoe UI', sans-serif; padding: 1px 3px; outline: none; }
 .pl-ruler { position: absolute; display: ${showRuler ? 'block' : 'none'};
   background: ${tokens['--sheets-ruler-bg']}; overflow: hidden; z-index: 1; }
 .pl-ruler-h { left: 0; top: -20px; width: 100%; height: 16px; }
@@ -278,16 +523,27 @@ ${showGridlines ? `td:not([style*="box-shadow"]) > [data-rc] { box-shadow: inset
 
 function hfZone(
   doc: Document,
-  kind: 'header' | 'footer',
+  kind: HeaderFooterZone,
   heightIn: number,
   empty: boolean,
   label: string,
+  headerFooter: PageLayoutHeaderFooter | undefined,
 ): HTMLElement {
   const zone = doc.createElement('div')
   zone.className = `pl-hf pl-hf-${kind}${empty ? ' empty' : ''}`
   zone.style[kind === 'header' ? 'top' : 'bottom'] = '0'
   zone.style.height = `${Math.max(heightIn, 0.2)}in`
-  zone.textContent = empty ? label : ''
+  const sections: readonly HeaderFooterSection[] = ['left', 'center', 'right']
+  for (const section of sections) {
+    const slot = doc.createElement('div')
+    slot.className = 'pl-hf-slot'
+    slot.dataset.hfZone = kind
+    slot.dataset.hfSection = section
+    const current = hfTextFor(headerFooter, kind, section)
+    slot.dataset.hfValue = current
+    slot.textContent = current || (empty && section === 'center' ? label : '')
+    zone.appendChild(slot)
+  }
   return zone
 }
 

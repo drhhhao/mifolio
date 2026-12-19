@@ -16,7 +16,9 @@ const {
   UI_SCALE_STEPS,
   changeUiScale,
   clampUiScale,
+  computeScaledContentBounds,
   readUiScale,
+  scaledTabStripHeight,
   stepUiScale,
 } = await import('../src/main/ui-scale')
 
@@ -42,11 +44,9 @@ describe('clampUiScale', () => {
     expect(clampUiScale(8)).toBe(UI_SCALE_MAX)
   })
 
-  it('caps the presets where every surface still holds', () => {
-    // 175/200% clip the ribbon, the AI panel and Univer's formula bar — the
-    // higher steps wait for the chrome reflow, not ship broken.
-    expect(UI_SCALE_MAX).toBe(1.5)
-    expect(UI_SCALE_STEPS).toEqual([0.8, 0.9, 1, 1.1, 1.25, 1.5])
+  it('supports HiDPI presets up to 200%', () => {
+    expect(UI_SCALE_MAX).toBe(2)
+    expect(UI_SCALE_STEPS).toEqual([0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2])
   })
 
   it('offers steps below 100% without making them the default', () => {
@@ -67,6 +67,14 @@ describe('stepUiScale', () => {
     expect(stepUiScale(0.9, -1)).toBe(0.8)
     expect(stepUiScale(0.8, 1)).toBe(0.9)
     expect(stepUiScale(0.9, 1)).toBe(1)
+  })
+
+  it('walks up through 175% and 200% presets for 4K/HiDPI screens', () => {
+    expect(stepUiScale(1.5, 1)).toBe(1.75)
+    expect(stepUiScale(1.75, 1)).toBe(2)
+    expect(stepUiScale(2, 1)).toBe(2)
+    expect(stepUiScale(2, -1)).toBe(1.75)
+    expect(stepUiScale(1.75, -1)).toBe(1.5)
   })
 
   it('stops at both ends instead of running off', () => {
@@ -139,5 +147,67 @@ describe('changeUiScale', () => {
     expect(changeUiScale(path, -1)).toBe(0.8)
     expect(changeUiScale(path, -1)).toBe(0.8)
     expect(readUiScale(path)).toBe(0.8)
+  })
+})
+
+describe('scaledTabStripHeight & computeScaledContentBounds at 175%/200%', () => {
+  it('computes tab strip heights at 175% and 200% and clamps out-of-range scales', () => {
+    expect(scaledTabStripHeight(1.75)).toBe(70)
+    expect(scaledTabStripHeight(2)).toBe(80)
+    expect(scaledTabStripHeight(5)).toBe(80)
+    expect(scaledTabStripHeight(0.1)).toBe(32)
+  })
+
+  it('computes non-clipping content bounds at 175% and 200% in both LTR and RTL', () => {
+    // 4K/HiDPI window at 200% scale, LTR sidebar
+    expect(
+      computeScaledContentBounds({
+        windowWidth: 1600,
+        windowHeight: 1000,
+        uiScale: 2,
+        sidebarInsetPx: 608,
+        topBannerPx: 72,
+        sidebarSide: 'left',
+      }),
+    ).toEqual({
+      x: 608,
+      y: 152,
+      width: 992,
+      height: 848,
+    })
+
+    // Same window in RTL: sidebar docks on physical right, content starts at x = 0
+    expect(
+      computeScaledContentBounds({
+        windowWidth: 1600,
+        windowHeight: 1000,
+        uiScale: 2,
+        sidebarInsetPx: 608,
+        topBannerPx: 72,
+        sidebarSide: 'right',
+      }),
+    ).toEqual({
+      x: 0,
+      y: 152,
+      width: 992,
+      height: 848,
+    })
+
+    // Compact window at 200%: preserves at least 240px width and 120px height
+    expect(
+      computeScaledContentBounds({
+        windowWidth: 800,
+        windowHeight: 300,
+        uiScale: 2,
+        sidebarInsetPx: 700,
+        topBannerPx: 72,
+        sidebarSide: 'left',
+      }),
+    ).toEqual({
+      x: 560,
+      y: 152,
+      width: 240,
+      height: 148,
+    })
   })
 })

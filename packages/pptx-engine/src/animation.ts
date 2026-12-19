@@ -31,6 +31,7 @@ import {
 } from './anim-paths'
 import type { MotionPathPreset } from './anim-paths'
 import { outOfGroup } from './connection-sites'
+import { escapeXmlAttr } from './xml-utils'
 import type { GroupElement, Slide, SlideElement } from './types'
 
 /** The effects written by hand here; the rest of PowerPoint's galleries are AnimPresetKind. */
@@ -94,6 +95,9 @@ export function animDirectionFits(effect: AnimEffectKind, direction: AnimDirecti
 
 export const ANIM_TRIGGERS: readonly AnimTrigger[] = ['onClick', 'withPrev', 'afterPrev']
 export type AnimClass = 'entrance' | 'emphasis' | 'exit' | 'path' | 'media'
+export type AnimRepeatCount = number | 'untilNextClick' | 'untilEndOfSlide'
+export type AnimAfterEffect = 'none' | 'hideOnNextClick' | 'hideAfter' | { dimColor: string }
+export type AnimTextAnimateBy = 'all' | 'byWord' | 'byLetter'
 
 export interface SlideAnimation {
   /** Target shape's cNvPr id (<p:spTgt spid>) */
@@ -118,6 +122,24 @@ export interface SlideAnimation {
   direction?: AnimDirection
   /** Effect Options off their default, as anim-presets names them ('vertical', 'out+box'); unset = all default */
   variant?: string
+  /** Timing > Repeat count: numeric passes (>1), until next click, or until end of slide */
+  repeatCount?: AnimRepeatCount
+  /** Timing > Rewind when done playing (writes fill="remove" on the effect cTn) */
+  rewind?: boolean
+  /** Effect > Smooth start (seconds; written as OOXML accel 0..100000) */
+  smoothStartSec?: number
+  /** Effect > Smooth end (seconds; written as OOXML decel 0..100000) */
+  smoothEndSec?: number
+  /** Effect > Auto-reverse (writes autoRev="1" on the effect cTn) */
+  autoReverse?: boolean
+  /** Effect > After animation: none, hide on next click, hide after animation, or dim to color */
+  afterAnimation?: AnimAfterEffect
+  /** Effect > Sound name (written in <p:sndTgt name="..."/>) */
+  soundName?: string
+  /** Effect > Animate text: all at once, by word, or by letter */
+  textAnimateBy?: AnimTextAnimateBy
+  /** Effect > Delay between words/letters in percent (0..100, default 10) */
+  textAnimateDelayPct?: number
   /**
    * Verbatim effect <p:par> for presets the model has no writer for: read-back keeps
    * the original bytes here (effect holds the closest modeled approximation) and the
@@ -367,6 +389,18 @@ function origBuildsOf(bodySuffix: string): OrigBuilds {
   return { entries, effects }
 }
 
+function afterAnimEq(x: AnimAfterEffect | undefined, y: AnimAfterEffect | undefined): boolean {
+  const nx = x === 'none' ? undefined : x
+  const ny = y === 'none' ? undefined : y
+  if (nx === ny) return true
+  if (typeof nx === 'object' && typeof ny === 'object' && nx && ny) {
+    return (
+      nx.dimColor.replace(/^#/, '').toUpperCase() === ny.dimColor.replace(/^#/, '').toUpperCase()
+    )
+  }
+  return false
+}
+
 const sameEffect = (x: SlideAnimation, y: SlideAnimation): boolean =>
   x.spid === y.spid &&
   x.effect === y.effect &&
@@ -376,6 +410,15 @@ const sameEffect = (x: SlideAnimation, y: SlideAnimation): boolean =>
   (x.motionPath ?? null) === (y.motionPath ?? null) &&
   (x.pathPreset ?? null) === (y.pathPreset ?? null) &&
   !x.pathLocked === !y.pathLocked &&
+  (x.repeatCount ?? null) === (y.repeatCount ?? null) &&
+  !x.rewind === !y.rewind &&
+  (x.smoothStartSec ?? null) === (y.smoothStartSec ?? null) &&
+  (x.smoothEndSec ?? null) === (y.smoothEndSec ?? null) &&
+  !x.autoReverse === !y.autoReverse &&
+  afterAnimEq(x.afterAnimation, y.afterAnimation) &&
+  (x.soundName ?? null) === (y.soundName ?? null) &&
+  (x.textAnimateBy ?? 'all') === (y.textAnimateBy ?? 'all') &&
+  (x.textAnimateDelayPct ?? null) === (y.textAnimateDelayPct ?? null) &&
   (x.presetXml ?? null) === (y.presetXml ?? null)
 
 /** The length a new effect of this kind gets: PowerPoint's own for its presets. */
@@ -800,9 +843,91 @@ function placeAnims(
     const grpId = builds.take(a)
     groups[groups.length - 1]!.items.push({ a, startMs: start, grpId })
     prevStart = start
-    prevEnd = start + Math.round(Math.max(1, Math.round(a.durationMs)) * passesOf(a.presetXml))
+    prevEnd = start + Math.round(Math.max(1, Math.round(a.durationMs)) * passesOfAnim(a))
   }
   return groups
+}
+
+/** Build OOXML repeatCount attribute + optional endCondLst for untilNextClick. */
+function repeatAttrsAndEnd(a: SlideAnimation): { attr: string; endCond: string } {
+  const rc = a.repeatCount
+  if (rc === 'untilNextClick') {
+    return {
+      attr: 'repeatCount="indefinite"',
+      endCond: '<p:endCondLst><p:cond evt="onNext" delay="0"/></p:endCondLst>',
+    }
+  }
+  if (rc === 'untilEndOfSlide') {
+    return { attr: 'repeatCount="indefinite"', endCond: '' }
+  }
+  if (typeof rc === 'number' && Number.isFinite(rc) && rc > 1) {
+    return { attr: `repeatCount="${Math.round(rc * 1000)}"`, endCond: '' }
+  }
+  return { attr: '', endCond: '' }
+}
+
+/** Build OOXML accel/decel attributes from smoothStartSec / smoothEndSec. */
+function smoothAttrs(a: SlideAnimation): { accel?: number; decel?: number } {
+  const durSec = Math.max(0.001, a.durationMs / 1000)
+  const accel =
+    a.smoothStartSec != null && a.smoothStartSec > 0
+      ? Math.max(0, Math.min(100000, Math.round((a.smoothStartSec / durSec) * 100000)))
+      : undefined
+  let decel =
+    a.smoothEndSec != null && a.smoothEndSec > 0
+      ? Math.max(0, Math.min(100000, Math.round((a.smoothEndSec / durSec) * 100000)))
+      : undefined
+  if (accel != null && decel != null && accel + decel > 100000) {
+    decel = Math.max(0, 100000 - accel)
+  }
+  return { accel, decel }
+}
+
+/** Build <p:iterate> override for textAnimateBy ('byWord' | 'byLetter'). */
+function textAnimateIterateXml(a: SlideAnimation): string {
+  if (!a.textAnimateBy || a.textAnimateBy === 'all') return ''
+  const type = a.textAnimateBy === 'byWord' ? 'wd' : 'lt'
+  const pct = Math.max(0, Math.min(100, a.textAnimateDelayPct ?? 10))
+  return `<p:iterate type="${type}"><p:tmPct val="${Math.round(pct * 1000)}"/></p:iterate>`
+}
+
+/** Build optional after-animation and sound behaviors appended inside <p:childTnLst>. */
+function extraBehaviorsXml(gen: IdGen, a: SlideAnimation): string {
+  let out = ''
+  const dur = Math.max(1, Math.round(a.durationMs))
+  const target = tgtElXml(a)
+  if (a.soundName && a.soundName.trim()) {
+    out +=
+      '<p:audio><p:cMediaNode>' +
+      `<p:cTn id="${gen.next()}" display="0"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>` +
+      `<p:tgtEl><p:sndTgt name="${escapeXmlAttr(a.soundName.trim())}"/></p:tgtEl>` +
+      '</p:cMediaNode></p:audio>'
+  }
+  const after = a.afterAnimation
+  if (after === 'hideAfter') {
+    out +=
+      '<p:set><p:cBhvr>' +
+      `<p:cTn id="${gen.next()}" dur="1" fill="hold" afterEffect="1"><p:stCondLst><p:cond delay="${dur}"/></p:stCondLst></p:cTn>` +
+      target +
+      '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>' +
+      '</p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set>'
+  } else if (after === 'hideOnNextClick') {
+    out +=
+      '<p:set><p:cBhvr>' +
+      `<p:cTn id="${gen.next()}" dur="1" fill="hold" afterEffect="1"><p:stCondLst><p:cond evt="onNext" delay="0"/></p:stCondLst></p:cTn>` +
+      target +
+      '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>' +
+      '</p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set>'
+  } else if (after && typeof after === 'object' && after.dimColor) {
+    const hex = after.dimColor.replace(/^#/, '').slice(0, 6).toUpperCase()
+    out +=
+      '<p:animClr clrSpc="rgb"><p:cBhvr>' +
+      `<p:cTn id="${gen.next()}" dur="1" fill="hold" afterEffect="1"><p:stCondLst><p:cond delay="${dur}"/></p:stCondLst></p:cTn>` +
+      target +
+      '<p:attrNameLst><p:attrName>fillcolor</p:attrName></p:attrNameLst>' +
+      `</p:cBhvr><p:to><a:srgbClr val="${hex}"/></p:to></p:animClr>`
+  }
+  return out
 }
 
 /** One effect's <p:par> (cTn with presetID/presetClass + start + behaviors). */
@@ -812,35 +937,91 @@ function effectParXml(gen: IdGen, p: Placed): string {
   if (def) return presetParXml(gen, p, def)
   const preset = PRESET[p.a.effect as HandEffectKind]
   const path = motionPathPresetFor(p.a)
+  const { attr: repeatAttr, endCond } = repeatAttrsAndEnd(p.a)
+  const { accel, decel } = smoothAttrs(p.a)
+  const hasCustomSmooth = p.a.smoothStartSec !== undefined || p.a.smoothEndSec !== undefined
+  const easeAttr = hasCustomSmooth
+    ? [accel != null ? `accel="${accel}"` : '', decel != null ? `decel="${decel}"` : '']
+        .filter(Boolean)
+        .join(' ')
+    : p.a.effect === 'motionPath'
+      ? MOTION_PATH_EASE
+      : ''
+  const autoRevAttr = p.a.autoReverse ? 'autoRev="1"' : ''
+  const fillAttr = p.a.rewind ? 'fill="remove"' : 'fill="hold"'
+  const ctnAttrs = [
+    `id="${gen.next()}"`,
+    repeatAttr,
+    `presetID="${path?.id ?? preset.id}"`,
+    `presetClass="${preset.cls}"`,
+    `presetSubtype="${presetSubtypeOf(p.a)}"`,
+    easeAttr,
+    autoRevAttr,
+    fillAttr,
+    grpAttr(p).trim(),
+    `nodeType="${NODE_TYPE[p.a.trigger]}"`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const iterate =
+    textAnimateIterateXml(p.a) ||
+    (path ? '<p:iterate type="lt"><p:tmPct val="0"/></p:iterate>' : '')
   return (
     '<p:par>' +
-    `<p:cTn id="${gen.next()}" presetID="${path?.id ?? preset.id}" presetClass="${preset.cls}" presetSubtype="${presetSubtypeOf(p.a)}"${p.a.effect === 'motionPath' ? ` ${MOTION_PATH_EASE}` : ''} fill="hold"${grpAttr(p)} nodeType="${NODE_TYPE[p.a.trigger]}">` +
+    `<p:cTn ${ctnAttrs}>` +
     `<p:stCondLst><p:cond delay="${p.startMs}"/></p:stCondLst>` +
-    (path ? '<p:iterate type="lt"><p:tmPct val="0"/></p:iterate>' : '') +
-    `<p:childTnLst>${effectBehaviorsXml(gen, p.a)}</p:childTnLst>` +
+    endCond +
+    iterate +
+    `<p:childTnLst>${effectBehaviorsXml(gen, p.a)}${extraBehaviorsXml(gen, p.a)}</p:childTnLst>` +
     '</p:cTn></p:par>'
   )
 }
 
 /** The effect node of a PowerPoint preset, attribute for attribute as PowerPoint writes it. */
 function presetParXml(gen: IdGen, p: Placed, def: AnimPresetDef): string {
+  const { attr: repeatAttr, endCond } = repeatAttrsAndEnd(p.a)
+  const { accel, decel } = smoothAttrs(p.a)
+  let head = def.head
+  if (p.a.rewind) {
+    head = /\bfill="[^"]*"/.test(head)
+      ? head.replace(/\bfill="[^"]*"/, 'fill="remove"')
+      : `${head} fill="remove"`.trim()
+  }
+  if (p.a.autoReverse) {
+    head = /\bautoRev="[^"]*"/.test(head)
+      ? head.replace(/\bautoRev="[^"]*"/, 'autoRev="1"')
+      : `${head} autoRev="1"`.trim()
+  }
+  if (accel != null) {
+    head = /\baccel="[^"]*"/.test(head)
+      ? head.replace(/\baccel="[^"]*"/, `accel="${accel}"`)
+      : `accel="${accel}" ${head}`.trim()
+  }
+  if (decel != null) {
+    head = /\bdecel="[^"]*"/.test(head)
+      ? head.replace(/\bdecel="[^"]*"/, `decel="${decel}"`)
+      : `decel="${decel}" ${head}`.trim()
+  }
   const attrs = [
     `id="${gen.next()}"`,
+    repeatAttr,
     `presetID="${def.id}"`,
     `presetClass="${def.cls}"`,
     `presetSubtype="${def.sub}"`,
-    def.head,
+    head,
     def.iter && !unbuilt(p.a) ? `grpId="${p.grpId}"` : '',
     `nodeType="${NODE_TYPE[p.a.trigger]}"`,
   ]
+  const customIterate = textAnimateIterateXml(p.a)
   const iterate =
-    def.iter === 'pct' || def.iter === 'abs'
+    customIterate ||
+    (def.iter === 'pct' || def.iter === 'abs'
       ? `<p:iterate type="lt"><p:tm${def.iter === 'pct' ? 'Pct' : 'Abs'} val="${def.step}"/></p:iterate>`
-      : ''
+      : '')
   return (
     `<p:par><p:cTn ${attrs.filter(Boolean).join(' ')}>` +
-    `<p:stCondLst><p:cond delay="${p.startMs}"/></p:stCondLst>${iterate}` +
-    `<p:childTnLst>${effectBehaviorsXml(gen, p.a)}</p:childTnLst>` +
+    `<p:stCondLst><p:cond delay="${p.startMs}"/></p:stCondLst>${endCond}${iterate}` +
+    `<p:childTnLst>${effectBehaviorsXml(gen, p.a)}${extraBehaviorsXml(gen, p.a)}</p:childTnLst>` +
     '</p:cTn></p:par>'
   )
 }
@@ -1493,6 +1674,22 @@ function passesOf(par: string | null | undefined): number {
   return typeof repeat === 'number' ? repeat : 1
 }
 
+function passesOfAnim(a: SlideAnimation): number {
+  if (typeof a.repeatCount === 'number' && Number.isFinite(a.repeatCount) && a.repeatCount > 1) {
+    return a.repeatCount
+  }
+  return passesOf(a.presetXml)
+}
+
+function unescapeAttrValue(v: string): string {
+  return v
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}
+
 function readEffectsIn(timing: string, seq: { start: number; end: number }): SlideAnimation[] {
   const out: SlideAnimation[] = []
   const re = /<p:cTn\b([^>]*\bpresetClass="[^"]*"[^>]*)>/g
@@ -1602,6 +1799,76 @@ function readEffectsIn(timing: string, seq: { start: number; end: number }): Sli
     if (/<p:sndTgt\b/.test(body)) modeled = false
     // nor a repeat
     if (/\brepeatCount=/.test(attrs)) modeled = false
+
+    // Read extended effect options back into structured SlideAnimation fields
+    const repeatRaw = /\brepeatCount="([^"]*)"/.exec(attrs)?.[1]
+    if (repeatRaw === 'indefinite') {
+      anim.repeatCount = /<p:endCondLst>[\s\S]*?\bevt="onNext"/.test(head)
+        ? 'untilNextClick'
+        : 'untilEndOfSlide'
+    } else if (repeatRaw != null) {
+      const n = Number(repeatRaw) / 1000
+      if (Number.isFinite(n) && n > 1) anim.repeatCount = n
+    }
+    if (!ownBuild) {
+      if (/\bfill="remove"/.test(attrs)) anim.rewind = true
+      if (/\bautoRev="1"/.test(attrs)) anim.autoReverse = true
+    }
+
+    if (!ownBuild && durationMs > 0) {
+      const accelRaw = /\baccel="(\d+)"/.exec(attrs)?.[1]
+      const decelRaw = /\bdecel="(\d+)"/.exec(attrs)?.[1]
+      const isDefaultMotionEase =
+        effect === 'motionPath' && accelRaw === '50000' && decelRaw === '50000'
+      if (!isDefaultMotionEase) {
+        if (accelRaw != null && Number(accelRaw) > 0) {
+          anim.smoothStartSec =
+            Math.round((Number(accelRaw) / 100000) * (durationMs / 1000) * 1000) / 1000
+        }
+        if (decelRaw != null && Number(decelRaw) > 0) {
+          anim.smoothEndSec =
+            Math.round((Number(decelRaw) / 100000) * (durationMs / 1000) * 1000) / 1000
+        }
+      }
+    }
+
+    const soundM = /<p:sndTgt\b[^>]*\bname="([^"]+)"/.exec(body)
+    if (soundM?.[1]) anim.soundName = unescapeAttrValue(soundM[1])
+
+    const afterDimM =
+      /<p:animClr\b[^>]*>[\s\S]*?\bafterEffect="1"[\s\S]*?<a:srgbClr\b[^>]*\bval="([0-9A-Fa-f]{6})"/.exec(
+        body,
+      )
+    if (afterDimM?.[1]) {
+      anim.afterAnimation = { dimColor: `#${afterDimM[1].toUpperCase()}` }
+    } else {
+      const afterHideM =
+        /<p:set\b[^>]*>[\s\S]*?<p:cTn\b[^>]*\bafterEffect="1"[^>]*>([\s\S]*?)<\/p:cTn>[\s\S]*?<p:strVal\b[^>]*\bval="hidden"/.exec(
+          body,
+        )
+      if (afterHideM) {
+        anim.afterAnimation = /\bevt="onNext"/.test(afterHideM[1]!)
+          ? 'hideOnNextClick'
+          : 'hideAfter'
+      }
+    }
+
+    if (!ownBuild) {
+      const iterM = /<p:iterate\b([^>]*)>([\s\S]*?)<\/p:iterate>/.exec(head)
+      if (iterM) {
+        const iterType = /\btype="([^"]*)"/.exec(iterM[1]!)?.[1]
+        const pctM = /<p:tmPct\b[^>]*\bval="(\d+)"/.exec(iterM[2]!)
+        const pctVal = pctM ? Number(pctM[1]) : 0
+        if (iterType === 'wd') {
+          anim.textAnimateBy = 'byWord'
+          if (pctM) anim.textAnimateDelayPct = Math.round((pctVal / 1000) * 100) / 100
+        } else if (iterType === 'lt' && pctVal > 0) {
+          anim.textAnimateBy = 'byLetter'
+          anim.textAnimateDelayPct = Math.round((pctVal / 1000) * 100) / 100
+        }
+      }
+    }
+
     const direction = directionFromPreset(effect, psub)
     if (direction && psub !== presetIdsOf(effect).sub) anim.direction = direction
     if (!modeled && parStart >= 0 && parClose >= 0) {
@@ -1629,6 +1896,15 @@ function animEq(x: SlideAnimation, y: SlideAnimation): boolean {
     (x.paragraph ?? null) === (y.paragraph ?? null) &&
     (x.direction ?? null) === (y.direction ?? null) &&
     (x.variant ?? null) === (y.variant ?? null) &&
+    (x.repeatCount ?? null) === (y.repeatCount ?? null) &&
+    !x.rewind === !y.rewind &&
+    (x.smoothStartSec ?? null) === (y.smoothStartSec ?? null) &&
+    (x.smoothEndSec ?? null) === (y.smoothEndSec ?? null) &&
+    !x.autoReverse === !y.autoReverse &&
+    afterAnimEq(x.afterAnimation, y.afterAnimation) &&
+    (x.soundName ?? null) === (y.soundName ?? null) &&
+    (x.textAnimateBy ?? 'all') === (y.textAnimateBy ?? 'all') &&
+    (x.textAnimateDelayPct ?? null) === (y.textAnimateDelayPct ?? null) &&
     (x.presetXml ?? null) === (y.presetXml ?? null) &&
     (x.triggerSpid ?? null) === (y.triggerSpid ?? null)
   )
@@ -1687,7 +1963,7 @@ function absStarts(anims: SlideAnimation[]): number[] {
     const start = base + Math.max(0, Math.round(a.delayMs))
     out.push(start)
     prevStart = start
-    prevEnd = start + Math.round(Math.max(1, Math.round(a.durationMs)) * passesOf(a.presetXml))
+    prevEnd = start + Math.round(Math.max(1, Math.round(a.durationMs)) * passesOfAnim(a))
   }
   return out
 }

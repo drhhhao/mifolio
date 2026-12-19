@@ -285,4 +285,94 @@ describe('installExternalSync controller', () => {
     h.controller.dispose()
     expect(ipcHandlers.size).toBe(0)
   })
+
+  it('propagates external conflicts, reloads, and IPC resolution to detached editor windows', async () => {
+    const h = setupHarness()
+    h.controller.dispose()
+    ipcHandlers.clear()
+
+    const detachedWc = { id: 505, isDestroyed: () => false, send: vi.fn() }
+    const notifyBanner = vi.fn()
+    const reloadFromDisk = vi.fn(async () => true)
+    const keepMine = vi.fn(async () => {})
+    const unregister = registerExternalSyncHandlers(505, { reloadFromDisk, keepMine })
+
+    const tabManager = {
+      getActiveTab: () => ({ id: 't1', kind: 'markdown' as const, filePath: '/vault/notes.md' }),
+      findTabByWebContentsId: () => undefined,
+      webContentsForTab: () => undefined,
+      list: () => [{ id: 'home' }, { id: 't1' }],
+      layout: vi.fn(),
+    }
+    const shellWindow = {
+      isDestroyed: vi.fn(() => false),
+      webContents: { send: vi.fn() },
+    }
+    const controller = installExternalSync({
+      shellWindow: shellWindow as never,
+      tabManager,
+      detached: {
+        findByWebContentsId: (wcId) =>
+          wcId === 505
+            ? {
+                id: 'detached:505',
+                kind: 'docs',
+                filePath: '/vault/detached.docx',
+                webContents: detachedWc as never,
+              }
+            : undefined,
+        webContentsFor: (id) => (id === 'detached:505' ? (detachedWc as never) : undefined),
+        listIds: () => ['detached:505'],
+        notifyBanner,
+      },
+      uiScale: () => 1.5,
+      republishOpenDocuments: vi.fn(),
+      now: () => 2_000_000,
+    })
+
+    try {
+      emitExternalSyncEvent({
+        wcId: 505,
+        filePath: '/vault/detached.docx',
+        kind: 'conflict',
+        timestamp: 2_000_010,
+      })
+      expect(controller.getSnapshot().conflictTabIds).toContain('detached:505')
+      expect(notifyBanner).toHaveBeenLastCalledWith(
+        505,
+        {
+          tabId: 'detached:505',
+          filePath: '/vault/detached.docx',
+          status: 'conflict',
+          updatedAt: 2_000_010,
+        },
+        Math.round(CONFLICT_BANNER_HEIGHT_PX * 1.5),
+      )
+
+      // Switching tabs in the shell window must not prune the detached window's conflict
+      controller.onTabActivated()
+      expect(controller.getSnapshot().conflictTabIds).toContain('detached:505')
+
+      // Reloading via IPC resolves the detached window's webContents and clears its banner
+      const ok = await ipcHandlers.get(EXTERNAL_SYNC_CHANNELS.reloadTab)!({}, 'detached:505')
+      expect(ok).toBe(true)
+      expect(reloadFromDisk).toHaveBeenCalledWith({ force: true })
+      expect(notifyBanner).toHaveBeenLastCalledWith(505, null, 0)
+      expect(controller.getSnapshot().conflictTabIds).toEqual([])
+
+      // Keep Mine also resolves detached windows
+      emitExternalSyncEvent({
+        wcId: 505,
+        filePath: '/vault/detached.docx',
+        kind: 'deleted',
+        timestamp: 2_000_020,
+      })
+      await ipcHandlers.get(EXTERNAL_SYNC_CHANNELS.keepMine)!({}, 'detached:505')
+      expect(keepMine).toHaveBeenCalledTimes(1)
+      expect(notifyBanner).toHaveBeenLastCalledWith(505, null, 0)
+    } finally {
+      unregister()
+      controller.dispose()
+    }
+  })
 })

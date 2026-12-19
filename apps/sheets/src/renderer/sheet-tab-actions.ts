@@ -155,3 +155,105 @@ export function createSheetTabActions(deps: {
     notify: deps.notify,
   }
 }
+
+// ─── Ctrl+Drag / Option+Drag Tab Duplication & Sheet Group Editing ─────────
+
+export interface TabRectItem {
+  readonly id: string
+  readonly left: number
+  readonly width: number
+}
+
+export interface TabDragDuplicateTarget {
+  readonly sourceId: string
+  readonly beforeId: string | null
+}
+
+/// Returns true when the platform's tab-duplicate drag modifier is held:
+/// Ctrl on Windows/Linux, Option (Alt) on macOS.
+export function isTabDuplicateModifier(
+  event: { readonly ctrlKey: boolean; readonly altKey: boolean },
+  isMac: boolean,
+): boolean {
+  return isMac ? event.altKey : event.ctrlKey
+}
+
+/// Resolves which sheet tab a dragged copy should be inserted before (`null` =
+/// append to the end of the tab strip) based on horizontal pointer position.
+export function resolveTabDragTarget(
+  tabs: readonly TabRectItem[],
+  clientX: number,
+  sourceId: string,
+): TabDragDuplicateTarget {
+  for (const tab of tabs) {
+    const midpoint = tab.left + tab.width / 2
+    if (clientX < midpoint) {
+      return { sourceId, beforeId: tab.id }
+    }
+  }
+  return { sourceId, beforeId: null }
+}
+
+/// Formats Excel's `[Group]` indicator banner/title helper when 2+ sheets are
+/// grouped together for synchronized editing.
+export function formatGroupBannerText(
+  baseTitle: string,
+  groupedSheetIds: readonly string[],
+): string {
+  if (groupedSheetIds.length <= 1) return baseTitle
+  return `${baseTitle} [Group]`
+}
+
+const MIRRORED_SHEET_MUTATIONS = new Set([
+  'sheet.mutation.set-range-values',
+  'sheet.mutation.set-range-formatted-value',
+])
+
+interface SheetMutationParams {
+  readonly unitId?: string
+  readonly subUnitId?: string
+  readonly cellValue?: unknown
+  readonly [key: string]: unknown
+}
+
+/// Mirrors cell value, formula, and inline style mutations from the active
+/// sheet onto every other sheet in `getGroupedSheetIds()` whenever 2+ sheets
+/// are grouped (Excel Sheet Group Editing). Guarded against re-entrancy.
+export function installSheetGroupEditing(
+  univerAPI: UniverRuntime['univerAPI'],
+  getGroupedSheetIds: () => readonly string[],
+): { dispose(): void } {
+  let mirroring = false
+  const disposable = univerAPI.onCommandExecuted((command: { id?: string; params?: unknown }) => {
+    if (mirroring || !command?.id || !MIRRORED_SHEET_MUTATIONS.has(command.id)) return
+    const params = command.params as SheetMutationParams | undefined
+    const sourceSheetId = params?.subUnitId
+    if (!params || !sourceSheetId) return
+    const grouped = getGroupedSheetIds()
+    if (grouped.length < 2 || !grouped.includes(sourceSheetId)) return
+    const workbook = univerAPI.getActiveWorkbook()
+    if (!workbook) return
+
+    mirroring = true
+    try {
+      for (const peerSheetId of grouped) {
+        if (peerSheetId === sourceSheetId) continue
+        if (!workbook.getSheetBySheetId(peerSheetId)) continue
+        const clonedCellValue =
+          params.cellValue !== undefined ? structuredClone(params.cellValue) : undefined
+        univerAPI.syncExecuteCommand(command.id, {
+          ...params,
+          ...(clonedCellValue !== undefined ? { cellValue: clonedCellValue } : {}),
+          subUnitId: peerSheetId,
+        })
+      }
+    } finally {
+      mirroring = false
+    }
+  })
+  return {
+    dispose() {
+      disposable?.dispose?.()
+    },
+  }
+}

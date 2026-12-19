@@ -1,0 +1,136 @@
+/* Token-only chrome styling for the expanded Word-parity StyleDialog */
+
+.modal.style-dialog {
+  width: 640px;
+  max-width: 94vw;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.style-dialog-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.style-dialog-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.style-dialog-format-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.style-dialog-format-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.style-dialog-format-btn:hover {
+  background: var(--hover);
+  border-color: var(--border-hover);
+}
+
+.style-dialog-format-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.style-dialog-format-tab {
+  padding: 4px 9px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.style-dialog-format-tab:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.style-dialog-format-tab.is-active {
+  color: var(--text-primary);
+  background: var(--active-bg);
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+
+.style-dialog-subpanel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+}
+
+.style-dialog-subpanel-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.style-dialog-tabs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.style-dialog-tab-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+}
+
+.style-dialog-tab-remove {
+  padding: 2px 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  cursor: pointer;
+}
+
+.style-dialog-tab-remove:hover {
+  color: var(--danger);
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.style-dialog-empty-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}

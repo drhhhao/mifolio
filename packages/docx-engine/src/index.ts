@@ -605,3 +605,16 @@ export {
   pictureParagraphRevision,
   type PictureParagraphRevision,
 } from './picture-paragraph-revision'
+export {
+  parseRtf,
+  rtfToDocxBuffer,
+  type ParsedRtfDocument,
+  type RtfAlign,
+  type RtfBlock,
+  type RtfParagraph,
+  type RtfRun,
+  type RtfRunFormat,
+  type RtfTable,
+  type RtfTableCell,
+  type RtfTableRow,
+} from './rtf-import'

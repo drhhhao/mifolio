@@ -1,6 +1,12 @@
 import { FloatWatch } from './editor/float-watch'
 import { attachCommentUndoSync, resetCommentUndoStore } from './editor/comment-undo-sync'
-import { scriptFontHtml } from './editor/script-fonts'
+import { EditableSplitPane } from './components/EditableSplitPane'
+import { AccessibilityCheckerPane } from './components/AccessibilityCheckerPane'
+import {
+  applyA11yQuickFix,
+  checkDocumentAccessibility,
+  type A11yIssue,
+} from './editor/a11y-checker'
 import { storyEscLeavesView } from './editor/story-view'
 import { loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
 import { StoryFontPicker } from './components/StoryFontPicker'
@@ -1856,7 +1862,6 @@ export function App() {
   const styleAreaPx =
     (viewMode === 'draft' || viewMode === 'outline') && !readMode ? twipsToPx(styleAreaTwips) : 0
   const [showPagePreview, setShowPagePreview] = useState(false)
-  const [splitHtml, setSplitHtml] = useState('')
   const [showFind, setShowFind] = useState(false)
   const [imageDragOver, setImageDragOver] = useState(false)
   const [findFocusInput, setFindFocusInput] = useState(0)
@@ -1917,6 +1922,9 @@ export function App() {
   const [showStylesPane, setShowStylesPane] = useState(false)
   const [showSelectionPane, setShowSelectionPane] = useState(false)
   const [showCitationsPane, setShowCitationsPane] = useState(false)
+  const [showAccessibilityPane, setShowAccessibilityPane] = useState(false)
+  const [a11yIssues, setA11yIssues] = useState<A11yIssue[]>([])
+  const [activeA11yIssueId, setActiveA11yIssueId] = useState<string | null>(null)
   const [thesaurusQuery, setThesaurusQuery] = useState<{ word: string; nonce: number } | null>(null)
   const [commentFocus, setCommentFocus] = useState<{
     id: string
@@ -3384,22 +3392,85 @@ export function App() {
     }
   }, [editor])
 
-  // Split pane: keep the read-only bottom copy in sync with the editor (debounced)
+  // Offline Accessibility Checker: audit document when pane is open (debounced on edits)
+  const refreshA11yIssues = useCallback(() => {
+    if (!editor || editor.isDestroyed) {
+      setA11yIssues([])
+      return
+    }
+    setA11yIssues(
+      checkDocumentAccessibility(editor.state.doc, {
+        pageBackgroundHex: pageColor ?? undefined,
+      }),
+    )
+  }, [editor, pageColor])
+
   useEffect(() => {
-    if (!splitView || !editor) return
-    const sync = () => setSplitHtml(scriptFontHtml(editor.getHTML()))
-    sync()
+    if (!showAccessibilityPane || !editor) return
+    refreshA11yIssues()
     let timer = 0
     const onUpdate = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(sync, 300)
+      timer = window.setTimeout(refreshA11yIssues, 250)
     }
     editor.on('update', onUpdate)
     return () => {
       window.clearTimeout(timer)
       editor.off('update', onUpdate)
     }
-  }, [splitView, editor])
+  }, [showAccessibilityPane, editor, refreshA11yIssues])
+
+  const handleSelectA11yPos = useCallback(
+    (pos: number, issue: A11yIssue) => {
+      setActiveA11yIssueId(issue.id)
+      if (!editor || editor.isDestroyed) return
+      const { doc: pmDoc } = editor.state
+      const maxPos = pmDoc.content.size
+      const safeFrom = Math.max(0, Math.min(pos, maxPos))
+      const safeTo = Math.max(safeFrom, Math.min(issue.endPos, maxPos))
+      const targetNode = pmDoc.nodeAt(safeFrom)
+      try {
+        if (targetNode && NodeSelection.isSelectable(targetNode) && !targetNode.isText) {
+          const tr = editor.state.tr
+            .setSelection(NodeSelection.create(pmDoc, safeFrom))
+            .scrollIntoView()
+          editor.view.dispatch(tr)
+        } else if (issue.nodeType === 'text' || issue.nodeType === 'link') {
+          const tr = editor.state.tr
+            .setSelection(TextSelection.between(pmDoc.resolve(safeFrom), pmDoc.resolve(safeTo)))
+            .scrollIntoView()
+          editor.view.dispatch(tr)
+        } else {
+          const tr = editor.state.tr
+            .setSelection(TextSelection.near(pmDoc.resolve(safeFrom), 1))
+            .scrollIntoView()
+          editor.view.dispatch(tr)
+        }
+        editor.view.focus()
+        const dom = editor.view.domAtPos(Math.min(safeFrom + 1, maxPos)).node
+        ;(dom instanceof Element ? dom : dom.parentElement)?.scrollIntoView({
+          block: 'center',
+          behavior: 'smooth',
+        })
+      } catch {
+        const tr = editor.state.tr
+          .setSelection(TextSelection.near(pmDoc.resolve(safeFrom), 1))
+          .scrollIntoView()
+        editor.view.dispatch(tr)
+        editor.view.focus()
+      }
+    },
+    [editor],
+  )
+
+  const handleA11yQuickFix = useCallback(
+    (issue: A11yIssue, customValue?: string) => {
+      if (applyA11yQuickFix(editor, issue, customValue)) {
+        refreshA11yIssues()
+      }
+    },
+    [editor, refreshA11yIssues],
+  )
 
   // Mixed-paper menu export: after the preview mounts and renders, the merge export resumes automatically
   const pendingMixedExportRef = useRef<PendingPdfExport | false>(false)
@@ -9139,6 +9210,7 @@ export function App() {
     toggleStylesPane: () => setShowStylesPane((v) => !v),
     toggleSelectionPane: () => setShowSelectionPane((v) => !v),
     toggleCitationsPane: () => setShowCitationsPane((v) => !v),
+    toggleAccessibilityPane: () => setShowAccessibilityPane((v) => !v),
     openZoteroQuickCite: () => setShowZoteroQuickCite(true),
     toggleZoteroLibrary: () => setShowZoteroLibrary((v) => !v),
     toggleZoteroAutoRefresh,
@@ -12755,6 +12827,7 @@ export function App() {
         revisionFilter={revisionFilter}
         revisionAuthors={reviewAuthors}
         showReviewPane={showReviewPane}
+        showAccessibilityPane={showAccessibilityPane}
         isProtected={bodyLocked}
         commentsAllowed={commentsAllowed}
         trackChangesForced={trackChangesForced}
@@ -13091,6 +13164,7 @@ export function App() {
                             annotations={inkAnnotations}
                             onAdd={addInk}
                             onRemove={removeInks}
+                            palmRejection={true}
                           />
                         )}
                       </div>
@@ -13113,29 +13187,15 @@ export function App() {
                 )}
               </main>
               {doc && splitView && (
-                <div className="split-pane">
-                  <div className="split-pane-bar">
-                    <span>{t('appSplitPaneLabel')}</span>
-                    <button
-                      className="split-pane-close"
-                      data-tip={t('appRemoveSplit')}
-                      aria-label={t('appRemoveSplit')}
-                      onClick={() => setSplitView(false)}
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="split-pane-scroll">
-                    <div className={docZoomClass.replace(' multipage', '')} style={docZoomStyle}>
-                      <div className="page-wrap">
-                        <div
-                          className="doc-page ProseMirror split-doc"
-                          dangerouslySetInnerHTML={{ __html: splitHtml }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <EditableSplitPane
+                  primaryEditor={editor}
+                  onClose={() => setSplitView(false)}
+                  label={t('appSplitPaneLabel')}
+                  closeLabel={t('appRemoveSplit')}
+                  docZoomClass={docZoomClass}
+                  docZoomStyle={docZoomStyle}
+                  editable={!isProtected && !readMode}
+                />
               )}
             </div>
             {readMode && (
@@ -13275,6 +13335,17 @@ export function App() {
             )}
             {doc && showZoteroQuickCite && (
               <ZoteroQuickCite onCite={citeZoteroItems} onClose={closeZoteroQuickCite} />
+            )}
+            {doc && editor && showAccessibilityPane && (
+              <AccessibilityCheckerPane
+                issues={a11yIssues}
+                activeIssueId={activeA11yIssueId}
+                canEdit={formatState.editable}
+                onSelectPos={handleSelectA11yPos}
+                onQuickFix={handleA11yQuickFix}
+                onRefresh={refreshA11yIssues}
+                onClose={() => setShowAccessibilityPane(false)}
+              />
             )}
             {doc && showReviewPane && (
               <ReviewingPane
@@ -14047,6 +14118,42 @@ export function App() {
             formatState.paraStyleId ?? defaultParagraphStyleId(ribbonStyles) ?? 'Normal',
             ribbonStyles,
           )}
+          styles={ribbonStyles}
+          charStyleName={
+            formatState.charStyleId
+              ? revealedStyleName(formatState.charStyleId, ribbonStyles)
+              : null
+          }
+          onClearDirectParagraph={
+            formatState.editable ? () => runCommand('clear-para-formatting') : undefined
+          }
+          onClearDirectCharacter={
+            formatState.editable ? () => runCommand('clear-char-formatting') : undefined
+          }
+          onEditFont={
+            formatState.editable
+              ? () => {
+                  setShowRevealFormatting(false)
+                  runCommand('font-dialog')
+                }
+              : undefined
+          }
+          onEditParagraph={
+            formatState.editable
+              ? () => {
+                  setShowRevealFormatting(false)
+                  runCommand('paragraph-dialog')
+                }
+              : undefined
+          }
+          onModifyStyle={
+            formatState.editable
+              ? () => {
+                  setShowRevealFormatting(false)
+                  setShowStylesPane(true)
+                }
+              : undefined
+          }
           onClose={() => setShowRevealFormatting(false)}
         />
       )}

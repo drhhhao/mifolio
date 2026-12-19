@@ -1,0 +1,78 @@
+/* Component-local styles for IterativeCalcDialog.
+ * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+
+.iterative-calc-dialog {
+  width: 380px;
+  max-width: calc(100vw - 32px);
+}
+
+.iterative-calc-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.iterative-calc-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.iterative-calc-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-medium);
+  background: var(--surface-subtle);
+}
+
+.iterative-calc-fields.disabled {
+  opacity: 0.5;
+}
+
+.iterative-calc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.iterative-calc-field input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  text-align: right;
+}
+
+.iterative-calc-field input:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus);
+}
+
+.iterative-calc-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.iterative-calc-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+  padding: 6px 8px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+}

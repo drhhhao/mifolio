@@ -36,6 +36,8 @@ import type {
   SheetCellImageAddition,
   SheetCellImageRemoval,
   ExternalLinkOps,
+  StreamPatchProgram,
+  WorkbookCalcOptions,
 } from './xlsx-gateway'
 import { planCellEditsToXlsx, syncFileBestEffort } from './xlsx-gateway'
 import { normalizeOoxmlPartPrefix } from './xlsx-namespace'
@@ -81,6 +83,7 @@ export interface ArchiveClient {
     readonly replacements: readonly { name: string; contentPath: string }[]
     readonly removals: readonly string[]
     readonly additions: readonly { name: string; contentPath: string }[]
+    readonly streamPatches?: readonly { name: string; patchPath: string }[] | undefined
   }): Promise<unknown>
 }
 
@@ -125,6 +128,10 @@ export interface StreamingSaveRequest {
   readonly tabColorStates?: readonly SheetTabColorState[] | undefined
   /** null/undefined = the caller does not know the marks; the part is left as it is */
   readonly redactionStates?: readonly SheetRedactionState[] | null | undefined
+  /** Optional `<calcPr>` calculation mode and iterative calculation settings to persist. */
+  readonly calcOptions?: WorkbookCalcOptions | null | undefined
+  /** Optional override for the entry-size cap above which cell edits route via stream_patches. */
+  readonly maxPatchEntryBytes?: number | undefined
 }
 
 export interface StreamingSaveResult {
@@ -194,7 +201,14 @@ export async function saveWorkbookViaSidecar(
     const manifest = manifestResultSchema.parse(
       await request.client.archiveManifest(request.sourcePath),
     ).entries
-    const source = createSidecarEntrySource(request.client, request.sourcePath, manifest, workDir)
+    const maxPatchEntryBytes = request.maxPatchEntryBytes ?? MAX_PATCH_ENTRY_BYTES
+    const source = createSidecarEntrySource(
+      request.client,
+      request.sourcePath,
+      manifest,
+      workDir,
+      maxPatchEntryBytes,
+    )
     const plan = await planCellEditsToXlsx(
       source,
       request.edits,
@@ -228,6 +242,7 @@ export async function saveWorkbookViaSidecar(
       request.redactionStates ?? null,
       request.slicerState ?? null,
       request.cellImageRemovals ?? [],
+      request.calcOptions ?? null,
     )
 
     const replacements = await writePlanContents(workDir, 'replace', plan.replaced)
@@ -235,6 +250,7 @@ export async function saveWorkbookViaSidecar(
       ...(await writePlanContents(workDir, 'add', plan.added)),
       ...(await writePlanContents(workDir, 'add-bin', plan.addedBinary)),
     ]
+    const streamPatches = writeStreamPatchPrograms(workDir, plan.streamPatches)
     const result = saveArchiveResultSchema.parse(
       await request.client.saveArchive({
         sourcePath: request.sourcePath,
@@ -242,6 +258,7 @@ export async function saveWorkbookViaSidecar(
         replacements,
         removals: plan.removedEntries,
         additions,
+        ...(streamPatches.length > 0 ? { streamPatches } : {}),
       }),
     )
 
@@ -271,6 +288,7 @@ function createSidecarEntrySource(
   sourcePath: string,
   manifest: readonly ArchiveEntry[],
   workDir: string,
+  maxPatchEntryBytes: number = MAX_PATCH_ENTRY_BYTES,
 ): EntrySource {
   const entryByName = new Map(manifest.map((entry) => [entry.name, entry]))
   const cache = new Map<string, string>()
@@ -278,8 +296,7 @@ function createSidecarEntrySource(
   return {
     paths: async () => manifest.map((entry) => entry.name),
     has: async (path) => entryByName.has(path),
-    canPatch: async (path) =>
-      (entryByName.get(path)?.uncompressedSize ?? 0) <= MAX_PATCH_ENTRY_BYTES,
+    canPatch: async (path) => (entryByName.get(path)?.uncompressedSize ?? 0) <= maxPatchEntryBytes,
     containsText: async (path, needle) => {
       const scanned = scanEntriesResultSchema.parse(
         await client.scanEntries({ path: sourcePath, entries: [path], needle }),
@@ -294,7 +311,7 @@ function createSidecarEntrySource(
       if (cached !== undefined) return cached
       const entry = entryByName.get(path)
       if (!entry) throw new Error(`Workbook is missing ${path}.`)
-      if (entry.uncompressedSize > MAX_PATCH_ENTRY_BYTES) {
+      if (entry.uncompressedSize > maxPatchEntryBytes) {
         throw new Error(
           `${path} is ${entry.uncompressedSize} bytes uncompressed — too large to edit. ` +
             'Entries above 500MB can be preserved but not patched.',
@@ -313,6 +330,22 @@ function createSidecarEntrySource(
       return content
     },
   }
+}
+
+function writeStreamPatchPrograms(
+  workDir: string,
+  programs?: ReadonlyMap<string, StreamPatchProgram>,
+): { name: string; patchPath: string }[] {
+  if (!programs || programs.size === 0) return []
+  const written: { name: string; patchPath: string }[] = []
+  let index = 0
+  for (const [name, program] of programs) {
+    const patchPath = join(workDir, `stream-patch-${index}.json`)
+    index += 1
+    writeFileSync(patchPath, JSON.stringify(program), 'utf8')
+    written.push({ name, patchPath })
+  }
+  return written
 }
 
 async function writePlanContents(
@@ -375,12 +408,12 @@ function manifestsEqual(left: readonly ArchiveEntry[], right: readonly ArchiveEn
 /// appear, and nothing else may exist.
 export function assertManifestPreserved(
   plan: Pick<MutationPlan, 'replaced' | 'added' | 'removedEntries'> &
-    Partial<Pick<MutationPlan, 'addedBinary'>>,
+    Partial<Pick<MutationPlan, 'addedBinary' | 'streamPatches'>>,
   before: readonly ArchiveEntry[],
   after: readonly ArchiveEntry[],
 ): void {
   const removed = new Set(plan.removedEntries)
-  const replaced = new Set(plan.replaced.keys())
+  const replaced = new Set([...plan.replaced.keys(), ...(plan.streamPatches?.keys() ?? [])])
   const added = new Set([...plan.added.keys(), ...(plan.addedBinary?.keys() ?? [])])
   const beforeByName = new Map(before.map((entry) => [entry.name, entry]))
   const afterByName = new Map(after.map((entry) => [entry.name, entry]))

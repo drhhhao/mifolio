@@ -882,6 +882,38 @@ const visualObjectSchema = z
   })
   .strict()
 
+export const workbookCalcOptionsSchema = z
+  .object({
+    calcMode: z.enum(['auto', 'autoNoTable', 'manual']).optional(),
+    iterate: z.boolean().optional(),
+    iterateCount: z.number().int().min(1).max(32767).optional(),
+    iterateDelta: z.number().positive().finite().optional(),
+    fullCalcOnLoad: z.boolean().optional(),
+  })
+  .strict()
+export type WorkbookCalcOptions = z.infer<typeof workbookCalcOptionsSchema>
+
+export const workbookTemplateInfoSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    description: z.string(),
+    category: z.enum(['general', 'finance', 'project', 'business', 'analytics', 'custom']),
+    isBuiltin: z.boolean(),
+    filePath: z.string().min(1).optional(),
+  })
+  .strict()
+export type WorkbookTemplateInfo = z.infer<typeof workbookTemplateInfoSchema>
+
+export interface SaveAsTemplateRequest {
+  readonly sessionId: string
+  readonly name?: string | undefined
+  readonly targetPath?: string | undefined
+}
+
+export type SaveAsTemplateResult =
+  { readonly canceled: true } | { readonly canceled: false; readonly path: string }
+
 export const workbookFileSchema = z
   .object({
     sessionId: z.string().uuid(),
@@ -902,6 +934,9 @@ export const workbookFileSchema = z
     /// The main process reads it out of the package; absent means "caches are
     /// the file's own results", which is what an older build reports.
     fullCalcOnLoad: z.boolean().optional(),
+    /// `<calcPr>` calculation mode and iterative calculation settings read from
+    /// `xl/workbook.xml` so the renderer restores them on workbook open.
+    calcOptions: workbookCalcOptionsSchema.optional(),
     styles: z.array(cellStyleSchema),
     dxfStyles: z.array(cellStyleSchema),
     visuals: z.array(visualObjectSchema),
@@ -2635,6 +2670,9 @@ export const workbookSaveRequestSchema = z
      */
     redactionStates: redactionStatesSchema.nullable().default(null),
     externalLinkOps: externalLinkOpsSchema.nullable().default(null),
+    /// Optional `<calcPr>` calculation mode and iterative calculation settings
+    /// persisted into `xl/workbook.xml` on save.
+    calcOptions: workbookCalcOptionsSchema.nullable().optional(),
   })
   .strict()
   .refine(
@@ -2643,6 +2681,7 @@ export const workbookSaveRequestSchema = z
       // with nothing to apply: they write the unchanged workbook to a path.
       request.mode === 'save-as' ||
       request.restoreWriteBack === true ||
+      request.calcOptions != null ||
       request.editsTransferId !== undefined ||
       request.edits.length > 0 ||
       (request.bulkConstantFills?.length ?? 0) > 0 ||
@@ -3891,6 +3930,15 @@ export interface DesktopApi {
   readAttachmentImage(path: string): Promise<AttachmentImageResult>
   /// Absolute path of a File dropped onto the window (Electron webUtils)
   getPathForFile(file: File): string
+  /// Stages the active workbook's `<calcPr>` calculation options in the preload
+  /// bridge so save requests include them automatically.
+  setPendingCalcOptions?(options: WorkbookCalcOptions | null): void
+  /// Lists built-in starter templates and user `.xltx`/`.xltm` templates.
+  listTemplates(): Promise<WorkbookTemplateInfo[]>
+  /// Creates and opens an unsaved workbook session from a template id.
+  createFromTemplate(templateId: string): Promise<WorkbookFile>
+  /// Saves the open workbook session as an Excel template (`.xltx`).
+  saveAsTemplate(request: SaveAsTemplateRequest): Promise<SaveAsTemplateResult>
 }
 
 export type MenuAction =

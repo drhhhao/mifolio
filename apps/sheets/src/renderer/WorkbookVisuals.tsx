@@ -2013,6 +2013,9 @@ function ChartVisual({
   const selectedEl = useSyncExternalStore(subscribeChartElementSelection, () =>
     selectedChartElement?.visualId === visualId ? selectedChartElement.element : null,
   )
+  const analyticsOverrides = useSyncExternalStore(subscribeChartAnalyticsOverrides, () =>
+    getChartAnalyticsOverrides(visualId),
+  )
   // In-memory charts (session adds, demo) bake edits into the visual itself,
   // so only file charts carry a pending overlay.
   const editKey = chartPath ?? visualId
@@ -2122,7 +2125,19 @@ function ChartVisual({
         }),
       }
     : sourceChart
-  const chart = withChartEdit(hydratedSource, pendingEdit)
+  const baseChart = withChartEdit(hydratedSource, pendingEdit)
+  const chart =
+    analyticsOverrides && analyticsOverrides.size > 0
+      ? {
+          ...baseChart,
+          series: baseChart.series.map((series, index) => {
+            const override = analyticsOverrides.get(index)
+            if (!override) return series
+            const merged = { ...parseSeriesAnalytics(series.trendline), ...override }
+            return { ...series, trendline: serializeSeriesAnalytics(merged) }
+          }),
+        }
+      : baseChart
   const populated = chart.series.filter((series) => series.values.length > 0)
   const primarySeries = populated[0]
   // The SVG is re-created on a chart-type edit and when hydration delivers
@@ -2153,6 +2168,15 @@ function ChartVisual({
     return <figure className="xlsx-chart" style={areaStyle} />
   }
   const types = chart.chartTypes
+  const isWaterfall = types.includes('waterfall') || types.includes('waterfallChart')
+  const isTreemap = types.includes('treemap') || types.includes('treemapChart')
+  const isSunburst = types.includes('sunburst') || types.includes('sunburstChart')
+  const isHistogram = types.includes('histogram') || types.includes('histogramChart')
+  const isBoxWhisker = types.includes('boxWhisker') || types.includes('boxWhiskerChart')
+  const isFunnel = types.includes('funnel') || types.includes('funnelChart')
+  const isBubble = types.includes('bubbleChart')
+  const isStock = types.includes('stockChart')
+  const isSurface = types.includes('surfaceChart')
   const isDoughnut = types.includes('doughnutChart')
   const isPie = types.includes('pieChart') || isDoughnut
   const isScatter = types.includes('scatterChart')
@@ -2282,7 +2306,75 @@ function ChartVisual({
         </figcaption>
       )}
       <div className={`chart-body chart-legend-${chart.legend ?? 'default'}`} ref={bodyRef}>
-        {isPie ? (
+        {isWaterfall ? (
+          <WaterfallChart
+            series={primarySeries}
+            axisTitles={effectiveAxisTitles}
+            dataLabels={chart.dataLabels}
+            gridlines={chart.gridlines}
+            valueAxis={valueScaleInput}
+            categoryFormat={categoryFormat}
+            plotAreaFill={plotAreaFill}
+          />
+        ) : isTreemap ? (
+          <TreemapChart
+            series={primarySeries}
+            dataLabels={chart.dataLabels}
+            categoryFormat={categoryFormat}
+          />
+        ) : isSunburst ? (
+          <SunburstChart
+            series={primarySeries}
+            dataLabels={chart.dataLabels}
+            categoryFormat={categoryFormat}
+          />
+        ) : isHistogram ? (
+          <HistogramChart
+            series={primarySeries}
+            axisTitles={effectiveAxisTitles}
+            dataLabels={chart.dataLabels}
+            gridlines={chart.gridlines}
+            plotAreaFill={plotAreaFill}
+          />
+        ) : isBoxWhisker ? (
+          <BoxWhiskerChart
+            seriesList={populated}
+            axisTitles={effectiveAxisTitles}
+            gridlines={chart.gridlines}
+            plotAreaFill={plotAreaFill}
+          />
+        ) : isFunnel ? (
+          <FunnelChart
+            series={primarySeries}
+            dataLabels={chart.dataLabels}
+            categoryFormat={categoryFormat}
+          />
+        ) : isBubble ? (
+          <BubbleChart
+            seriesList={populated}
+            axisTitles={effectiveAxisTitles}
+            dataLabels={chart.dataLabels}
+            gridlines={chart.gridlines}
+            valueAxis={valueScaleInput}
+            xAxis={chart.xAxis}
+            plotAreaFill={plotAreaFill}
+          />
+        ) : isStock ? (
+          <StockChart
+            seriesList={populated}
+            axisTitles={effectiveAxisTitles}
+            gridlines={chart.gridlines}
+            valueAxis={valueScaleInput}
+            categoryFormat={categoryFormat}
+            plotAreaFill={plotAreaFill}
+          />
+        ) : isSurface ? (
+          <SurfaceChart
+            seriesList={populated}
+            axisTitles={effectiveAxisTitles}
+            categoryFormat={categoryFormat}
+          />
+        ) : isPie ? (
           <PieChart
             series={primarySeries}
             isDoughnut={isDoughnut}
@@ -3611,18 +3703,35 @@ export function BarChart({
         )
       })}
       {!isStacked &&
-        seriesList.map((series, seriesIndex) =>
-          series.trendline === 'linear' ? (
-            <TrendLine
-              key={`trend-${seriesIndex}`}
-              values={series.values.slice(0, visibleCount)}
-              minimum={bounds.min}
-              maximum={bounds.max}
-              color={seriesColor(series, seriesIndex)}
-              xFor={(index) => groupLeft(index) + groupWidth / 2}
-            />
-          ) : null,
-        )}
+        seriesList.map((series, seriesIndex) => {
+          const analytics = parseSeriesAnalytics(series.trendline)
+          const xAt = (index: number) =>
+            groupLeft(index) + barWidth * seriesSlot(seriesIndex) + barWidth / 2
+          return (
+            <Fragment key={`analytics-${seriesIndex}`}>
+              {analytics.errBars?.map((errBar, errIndex) => (
+                <ErrorBarsOverlay
+                  key={`err-${seriesIndex}-${errIndex}`}
+                  values={series.values.slice(0, visibleCount)}
+                  config={errBar}
+                  minimum={bounds.min}
+                  maximum={bounds.max}
+                  xFor={xAt}
+                />
+              ))}
+              {analytics.trendline && (
+                <TrendLine
+                  values={series.values.slice(0, visibleCount)}
+                  spec={analytics.trendline}
+                  minimum={bounds.min}
+                  maximum={bounds.max}
+                  color={seriesColor(series, seriesIndex)}
+                  xFor={(index) => groupLeft(index) + groupWidth / 2}
+                />
+              )}
+            </Fragment>
+          )
+        })}
       {comboLines.map(({ stroke, symbol, ...line }, lineIndex) => (
         <g key={`combo-${lineIndex}`}>
           {stroke !== null &&
@@ -3693,46 +3802,180 @@ export function BarChart({
   )
 }
 
-/// Least-squares regression over (index, value), rendered as a dashed line.
+/// Renders any of Excel's 6 trendline types (Linear, Exponential, Logarithmic,
+/// Polynomial, Power, Moving Average) with optional Equation & R^2 badge.
 function TrendLine({
   values,
+  xValues,
+  spec,
   minimum = 0,
   maximum,
   color,
   xFor,
+  xForNumeric,
 }: {
   readonly values: readonly number[]
+  readonly xValues?: readonly number[] | undefined
+  readonly spec: TrendlineConfig
   readonly minimum?: number
   readonly maximum: number
   readonly color: string
   readonly xFor: (index: number) => number
+  readonly xForNumeric?: ((x: number) => number) | undefined
 }): React.JSX.Element | null {
   const count = values.length
   if (count < 2) return null
-  const meanX = (count - 1) / 2
-  const meanY = values.reduce((sum, value) => sum + value, 0) / count
-  let numerator = 0
-  let denominator = 0
-  for (let index = 0; index < count; index += 1) {
-    numerator += (index - meanX) * ((values[index] ?? 0) - meanY)
-    denominator += (index - meanX) ** 2
-  }
-  const slope = denominator === 0 ? 0 : numerator / denominator
-  const intercept = meanY - slope * meanX
+  const points: TrendlinePoint[] = values.map((y, index) => ({
+    x: xValues ? (xValues[index] ?? index + 1) : index + 1,
+    y: y ?? 0,
+  }))
+  const result = computeTrendlineRegression(spec.type, points, {
+    order: spec.order,
+    period: spec.period,
+  })
+  if (!result || result.samples.length < 2) return null
   const span = maximum - minimum || 1
-  const yFor = (index: number): number =>
-    280 - Math.max(0, Math.min(1, (intercept + slope * index - minimum) / span)) * 240
+  const yFor = (val: number): number => 280 - Math.max(0, Math.min(1, (val - minimum) / span)) * 240
+  const mapX = (xVal: number): number => {
+    if (xForNumeric) return xForNumeric(xVal)
+    const idx = xVal - 1
+    const lo = Math.max(0, Math.min(count - 1, Math.floor(idx)))
+    const hi = Math.max(0, Math.min(count - 1, Math.ceil(idx)))
+    const frac = idx - lo
+    return xFor(lo) + (xFor(hi) - xFor(lo)) * frac
+  }
+  const polyPoints = result.samples
+    .filter((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y))
+    .map((pt) => `${mapX(pt.x).toFixed(2)},${yFor(pt.y).toFixed(2)}`)
+    .join(' ')
+  if (!polyPoints) return null
+
+  const labelLines: string[] = []
+  if (spec.dispEq && result.equation) labelLines.push(result.equation)
+  if (spec.dispRSqr && result.rSquared !== null && Number.isFinite(result.rSquared)) {
+    labelLines.push(`R² = ${result.rSquared.toFixed(4)}`)
+  }
+  const lastSample = result.samples[result.samples.length - 1]!
+  const badgeX = Math.min(440, Math.max(70, mapX(lastSample.x) - 110))
+  const badgeY = Math.min(250, Math.max(54, yFor(lastSample.y) - 16))
+
   return (
-    <line
-      x1={xFor(0)}
-      y1={yFor(0)}
-      x2={xFor(count - 1)}
-      y2={yFor(count - 1)}
-      stroke={color}
-      strokeWidth="2"
-      strokeDasharray="6 4"
-      opacity="0.85"
-    />
+    <g className="chart-trendline-group">
+      <polyline
+        points={polyPoints}
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeDasharray="6 4"
+        opacity="0.88"
+      />
+      {labelLines.length > 0 && (
+        <g transform={`translate(${badgeX}, ${badgeY})`}>
+          <rect
+            x="-4"
+            y="-11"
+            width={Math.max(...labelLines.map((l) => l.length)) * 6.2 + 12}
+            height={labelLines.length * 13 + 6}
+            rx="3"
+            fill="#ffffff"
+            fillOpacity="0.88"
+            stroke={color}
+            strokeWidth="0.8"
+          />
+          {labelLines.map((line, lineIdx) => (
+            <text
+              key={lineIdx}
+              x="2"
+              y={lineIdx * 13}
+              fontSize="9.5"
+              fill="#222222"
+              className="trendline-label"
+            >
+              {line}
+            </text>
+          ))}
+        </g>
+      )}
+    </g>
+  )
+}
+
+/// Renders vertical (Y) or horizontal (X) error bars with optional end caps.
+function ErrorBarsOverlay({
+  values,
+  xValues,
+  config,
+  minimum = 0,
+  maximum,
+  xMin,
+  xMax,
+  xFor,
+  xForNumeric,
+  yForNumeric,
+}: {
+  readonly values: readonly number[]
+  readonly xValues?: readonly number[] | undefined
+  readonly config: ErrorBarsConfig
+  readonly minimum?: number
+  readonly maximum: number
+  readonly xMin?: number | undefined
+  readonly xMax?: number | undefined
+  readonly xFor: (index: number) => number
+  readonly xForNumeric?: ((x: number) => number) | undefined
+  readonly yForNumeric?: ((y: number) => number) | undefined
+}): React.JSX.Element | null {
+  if (values.length === 0) return null
+  const isHorizontal = config.dir === 'x' && xValues !== undefined && xForNumeric !== undefined
+  const baseSeries = isHorizontal ? xValues! : values
+  const deltas = computeErrorBarDeltas(baseSeries, config)
+  const ySpan = maximum - minimum || 1
+  const toY =
+    yForNumeric ??
+    ((val: number): number => 280 - Math.max(0, Math.min(1, (val - minimum) / ySpan)) * 240)
+  const cap = config.noEndCap ? 0 : 4
+
+  return (
+    <g className="chart-error-bars" stroke="#333333" strokeWidth="1.2" opacity="0.85">
+      {values.map((val, index) => {
+        const delta = deltas[index]
+        if (!delta || (delta.plus === 0 && delta.minus === 0)) return null
+        if (isHorizontal) {
+          const xVal = xValues![index] ?? 0
+          const cy = toY(val)
+          const loX = xForNumeric!(
+            Math.max(xMin ?? -Infinity, xVal - (config.barType === 'plus' ? 0 : delta.minus)),
+          )
+          const hiX = xForNumeric!(
+            Math.min(xMax ?? Infinity, xVal + (config.barType === 'minus' ? 0 : delta.plus)),
+          )
+          return (
+            <g key={index}>
+              <line x1={loX} y1={cy} x2={hiX} y2={cy} />
+              {cap > 0 && config.barType !== 'plus' && (
+                <line x1={loX} y1={cy - cap} x2={loX} y2={cy + cap} />
+              )}
+              {cap > 0 && config.barType !== 'minus' && (
+                <line x1={hiX} y1={cy - cap} x2={hiX} y2={cy + cap} />
+              )}
+            </g>
+          )
+        }
+        const cx = xFor(index)
+        const yTop = toY(val + (config.barType === 'minus' ? 0 : delta.plus))
+        const yBot = toY(val - (config.barType === 'plus' ? 0 : delta.minus))
+        return (
+          <g key={index}>
+            <line x1={cx} y1={yTop} x2={cx} y2={yBot} />
+            {cap > 0 && config.barType !== 'minus' && (
+              <line x1={cx - cap} y1={yTop} x2={cx + cap} y2={yTop} />
+            )}
+            {cap > 0 && config.barType !== 'plus' && (
+              <line x1={cx - cap} y1={yBot} x2={cx + cap} y2={yBot} />
+            )}
+          </g>
+        )
+      })}
+    </g>
   )
 }
 
@@ -4416,18 +4659,35 @@ export function LineChart({
           </g>
         )
       })}
-      {seriesList.map((series, seriesIndex) =>
-        series.trendline === 'linear' ? (
-          <TrendLine
-            key={`trend-${seriesIndex}`}
-            values={displayValues(seriesIndex)}
-            minimum={bounds.min}
-            maximum={bounds.max}
-            color={seriesColor(series, seriesIndex)}
-            xFor={(index) => 60 + (index / Math.max(1, series.values.length - 1)) * 500}
-          />
-        ) : null,
-      )}
+      {seriesList.map((series, seriesIndex) => {
+        const analytics = parseSeriesAnalytics(series.trendline)
+        const vals = displayValues(seriesIndex)
+        const xAt = (index: number) => 60 + (index / Math.max(1, series.values.length - 1)) * 500
+        return (
+          <Fragment key={`line-analytics-${seriesIndex}`}>
+            {analytics.errBars?.map((errBar, errIndex) => (
+              <ErrorBarsOverlay
+                key={`line-err-${seriesIndex}-${errIndex}`}
+                values={vals}
+                config={errBar}
+                minimum={bounds.min}
+                maximum={bounds.max}
+                xFor={xAt}
+              />
+            ))}
+            {analytics.trendline && (
+              <TrendLine
+                values={vals}
+                spec={analytics.trendline}
+                minimum={bounds.min}
+                maximum={bounds.max}
+                color={seriesColor(series, seriesIndex)}
+                xFor={xAt}
+              />
+            )}
+          </Fragment>
+        )
+      })}
       {!categoryHidden &&
         primary.values.map((_, index) => (
           <CategoryTick
@@ -5034,6 +5294,48 @@ export function ScatterChart({
                 </text>
               ),
             )}
+          {(() => {
+            const analytics = parseSeriesAnalytics(series.trendline)
+            const validX: number[] = []
+            const validY: number[] = []
+            series.values.forEach((v, idx) => {
+              if (!blankSet.has(idx)) {
+                validX.push(xValues[idx] ?? idx + 1)
+                validY.push(v)
+              }
+            })
+            return (
+              <>
+                {analytics.errBars?.map((errBar, errIdx) => (
+                  <ErrorBarsOverlay
+                    key={`sc-err-${seriesIndex}-${errIdx}`}
+                    values={validY}
+                    xValues={validX}
+                    config={errBar}
+                    minimum={boundsY.min}
+                    maximum={boundsY.max}
+                    xMin={boundsX.min}
+                    xMax={boundsX.max}
+                    xFor={(idx) => plotX(validX[idx] ?? 0)}
+                    xForNumeric={plotX}
+                    yForNumeric={plotY}
+                  />
+                ))}
+                {analytics.trendline && (
+                  <TrendLine
+                    values={validY}
+                    xValues={validX}
+                    spec={analytics.trendline}
+                    minimum={boundsY.min}
+                    maximum={boundsY.max}
+                    color={seriesColor(series, seriesIndex)}
+                    xFor={(idx) => plotX(validX[idx] ?? 0)}
+                    xForNumeric={plotX}
+                  />
+                )}
+              </>
+            )
+          })()}
         </g>
       ))}
       <AxisTitleTexts
@@ -5314,4 +5616,1251 @@ function PieChart({
 
 function truncateLabel(value: string, maximumLength = 14): string {
   return value.length > maximumLength ? `${value.slice(0, maximumLength)}…` : value
+}
+
+// ─── Trendline Regression Math & Error Bars Engine ─────────────────────────
+
+export type TrendlineType = 'linear' | 'exp' | 'log' | 'poly' | 'power' | 'movingAvg'
+
+export interface TrendlineConfig {
+  readonly type: TrendlineType
+  readonly order?: number | undefined
+  readonly period?: number | undefined
+  readonly dispRSqr?: boolean | undefined
+  readonly dispEq?: boolean | undefined
+  readonly forward?: number | undefined
+  readonly backward?: number | undefined
+  readonly intercept?: number | undefined
+}
+
+export interface ErrorBarsConfig {
+  readonly dir: 'x' | 'y'
+  readonly barType: 'both' | 'plus' | 'minus'
+  readonly valType: 'fixedVal' | 'percentage' | 'stdDev' | 'stdErr' | 'cust'
+  readonly val?: number | undefined
+  readonly noEndCap?: boolean | undefined
+  readonly plusValues?: readonly number[] | undefined
+  readonly minusValues?: readonly number[] | undefined
+}
+
+export interface SeriesAnalytics {
+  readonly trendline?: TrendlineConfig | undefined
+  readonly errBars?: readonly ErrorBarsConfig[] | undefined
+  readonly bubbleSizes?: readonly number[] | undefined
+  readonly subtotals?: readonly number[] | undefined
+}
+
+const VALID_TRENDLINE_TYPES = new Set<string>([
+  'linear',
+  'exp',
+  'log',
+  'poly',
+  'power',
+  'movingAvg',
+])
+
+export function parseSeriesAnalytics(raw: string | undefined): SeriesAnalytics {
+  if (!raw) return {}
+  const trimmed = raw.trim()
+  if (VALID_TRENDLINE_TYPES.has(trimmed)) {
+    return { trendline: { type: trimmed as TrendlineType } }
+  }
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>
+      const rawTrend = parsed.trendline as Record<string, unknown> | undefined
+      const trendline: TrendlineConfig | undefined =
+        rawTrend && typeof rawTrend.type === 'string' && VALID_TRENDLINE_TYPES.has(rawTrend.type)
+          ? {
+              type: rawTrend.type as TrendlineType,
+              order: typeof rawTrend.order === 'number' ? rawTrend.order : undefined,
+              period: typeof rawTrend.period === 'number' ? rawTrend.period : undefined,
+              dispRSqr: rawTrend.dispRSqr === true,
+              dispEq: rawTrend.dispEq === true,
+              forward: typeof rawTrend.forward === 'number' ? rawTrend.forward : undefined,
+              backward: typeof rawTrend.backward === 'number' ? rawTrend.backward : undefined,
+              intercept: typeof rawTrend.intercept === 'number' ? rawTrend.intercept : undefined,
+            }
+          : undefined
+      const errBars = Array.isArray(parsed.errBars)
+        ? (parsed.errBars as ErrorBarsConfig[])
+        : undefined
+      const bubbleSizes = Array.isArray(parsed.bubbleSizes)
+        ? (parsed.bubbleSizes as number[])
+        : undefined
+      const subtotals = Array.isArray(parsed.subtotals) ? (parsed.subtotals as number[]) : undefined
+      return { trendline, errBars, bubbleSizes, subtotals }
+    } catch {
+      return {}
+    }
+  }
+  return {}
+}
+
+export function serializeSeriesAnalytics(analytics: SeriesAnalytics): string | undefined {
+  const hasErr = Boolean(analytics.errBars && analytics.errBars.length > 0)
+  const hasBubbles = Boolean(analytics.bubbleSizes && analytics.bubbleSizes.length > 0)
+  const hasSubtotals = Boolean(analytics.subtotals && analytics.subtotals.length > 0)
+  if (!analytics.trendline && !hasErr && !hasBubbles && !hasSubtotals) return undefined
+  if (
+    analytics.trendline &&
+    !hasErr &&
+    !hasBubbles &&
+    !hasSubtotals &&
+    analytics.trendline.order === undefined &&
+    analytics.trendline.period === undefined &&
+    !analytics.trendline.dispRSqr &&
+    !analytics.trendline.dispEq
+  ) {
+    return analytics.trendline.type
+  }
+  return JSON.stringify(analytics)
+}
+
+/// Runtime analytics override store so ChartPanels.tsx Trendline & Error Bars
+/// controls immediately re-render the chart without modifying unowned schemas.
+const chartAnalyticsOverrides = new Map<string, Map<number, Partial<SeriesAnalytics>>>()
+const analyticsSubscribers = new Set<() => void>()
+
+export function setChartAnalyticsOverride(
+  visualId: string,
+  seriesIndex: number,
+  patch: Partial<SeriesAnalytics>,
+): void {
+  const prev = chartAnalyticsOverrides.get(visualId)
+  const next = new Map(prev ?? [])
+  next.set(seriesIndex, { ...(next.get(seriesIndex) ?? {}), ...patch })
+  chartAnalyticsOverrides.set(visualId, next)
+  for (const notify of analyticsSubscribers) notify()
+}
+
+export function getChartAnalyticsOverrides(
+  visualId: string,
+): ReadonlyMap<number, Partial<SeriesAnalytics>> | undefined {
+  return chartAnalyticsOverrides.get(visualId)
+}
+
+export function subscribeChartAnalyticsOverrides(listener: () => void): () => void {
+  analyticsSubscribers.add(listener)
+  return () => analyticsSubscribers.delete(listener)
+}
+
+export interface TrendlinePoint {
+  readonly x: number
+  readonly y: number
+}
+
+export interface TrendlineRegressionResult {
+  readonly type: TrendlineType
+  readonly evaluate: (x: number) => number
+  readonly samples: readonly TrendlinePoint[]
+  readonly rSquared: number | null
+  readonly equation: string
+  readonly coefficients: readonly number[]
+}
+
+function fmtCoef(value: number): string {
+  if (!Number.isFinite(value)) return '0'
+  if (Math.abs(value) >= 1e4 || (Math.abs(value) > 0 && Math.abs(value) < 1e-3)) {
+    return value.toExponential(3)
+  }
+  return Number(value.toFixed(4)).toString()
+}
+
+function computeRSquared(
+  points: readonly TrendlinePoint[],
+  evaluate: (x: number) => number,
+): number | null {
+  if (points.length < 2) return null
+  const meanY = points.reduce((sum, p) => sum + p.y, 0) / points.length
+  let ssRes = 0
+  let ssTot = 0
+  for (const pt of points) {
+    const pred = evaluate(pt.x)
+    if (!Number.isFinite(pred)) return null
+    ssRes += (pt.y - pred) ** 2
+    ssTot += (pt.y - meanY) ** 2
+  }
+  if (ssTot === 0) return ssRes === 0 ? 1 : 0
+  return Math.max(0, Math.min(1, 1 - ssRes / ssTot))
+}
+
+function solveLinearSystem(matrix: number[][], rhs: number[]): number[] | null {
+  const n = rhs.length
+  const a = matrix.map((row, i) => [...row, rhs[i]!])
+  for (let col = 0; col < n; col += 1) {
+    let pivot = col
+    for (let row = col + 1; row < n; row += 1) {
+      if (Math.abs(a[row]![col]!) > Math.abs(a[pivot]![col]!)) pivot = row
+    }
+    if (Math.abs(a[pivot]![col]!) < 1e-12) return null
+    ;[a[col], a[pivot]] = [a[pivot]!, a[col]!]
+    const div = a[col]![col]!
+    for (let j = col; j <= n; j += 1) a[col]![j] = a[col]![j]! / div
+    for (let row = 0; row < n; row += 1) {
+      if (row === col) continue
+      const factor = a[row]![col]!
+      for (let j = col; j <= n; j += 1) {
+        a[row]![j] = a[row]![j]! - factor * a[col]![j]!
+      }
+    }
+  }
+  return a.map((row) => row[n]!)
+}
+
+function linearOLS(
+  xs: readonly number[],
+  ys: readonly number[],
+): { slope: number; intercept: number } {
+  const n = xs.length
+  const meanX = xs.reduce((a, b) => a + b, 0) / n
+  const meanY = ys.reduce((a, b) => a + b, 0) / n
+  let num = 0
+  let den = 0
+  for (let i = 0; i < n; i += 1) {
+    num += (xs[i]! - meanX) * (ys[i]! - meanY)
+    den += (xs[i]! - meanX) ** 2
+  }
+  const slope = den === 0 ? 0 : num / den
+  return { slope, intercept: meanY - slope * meanX }
+}
+
+function sampleCurve(
+  minX: number,
+  maxX: number,
+  evaluate: (x: number) => number,
+  steps = 40,
+): TrendlinePoint[] {
+  const out: TrendlinePoint[] = []
+  for (let i = 0; i <= steps; i += 1) {
+    const x = minX + ((maxX - minX) * i) / steps
+    const y = evaluate(x)
+    if (Number.isFinite(y)) out.push({ x, y })
+  }
+  return out
+}
+
+/// Computes mathematical regression and curve samples for all 6 Excel trendline
+/// types (`linear`, `exp`, `log`, `poly`, `power`, `movingAvg`), plus exact R^2
+/// and formatted equation string.
+export function computeTrendlineRegression(
+  type: TrendlineType,
+  points: readonly TrendlinePoint[],
+  options: { readonly order?: number | undefined; readonly period?: number | undefined } = {},
+): TrendlineRegressionResult | null {
+  const finite = points.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+  if (finite.length < 2) return null
+  const minX = Math.min(...finite.map((p) => p.x))
+  const maxX = Math.max(...finite.map((p) => p.x))
+
+  if (type === 'linear') {
+    const { slope, intercept } = linearOLS(
+      finite.map((p) => p.x),
+      finite.map((p) => p.y),
+    )
+    const evaluate = (x: number) => slope * x + intercept
+    const sign = intercept >= 0 ? '+' : '-'
+    return {
+      type,
+      evaluate,
+      samples: [
+        { x: minX, y: evaluate(minX) },
+        { x: maxX, y: evaluate(maxX) },
+      ],
+      rSquared: computeRSquared(finite, evaluate),
+      equation: `y = ${fmtCoef(slope)}x ${sign} ${fmtCoef(Math.abs(intercept))}`,
+      coefficients: [intercept, slope],
+    }
+  }
+
+  if (type === 'exp') {
+    const valid = finite.filter((p) => p.y > 0)
+    if (valid.length < 2) return null
+    const { slope: b, intercept: lnA } = linearOLS(
+      valid.map((p) => p.x),
+      valid.map((p) => Math.log(p.y)),
+    )
+    const a = Math.exp(lnA)
+    const evaluate = (x: number) => a * Math.exp(b * x)
+    return {
+      type,
+      evaluate,
+      samples: sampleCurve(minX, maxX, evaluate),
+      rSquared: computeRSquared(valid, evaluate),
+      equation: `y = ${fmtCoef(a)}e^(${fmtCoef(b)}x)`,
+      coefficients: [a, b],
+    }
+  }
+
+  if (type === 'log') {
+    const valid = finite.filter((p) => p.x > 0)
+    if (valid.length < 2) return null
+    const { slope: a, intercept: b } = linearOLS(
+      valid.map((p) => Math.log(p.x)),
+      valid.map((p) => p.y),
+    )
+    const evaluate = (x: number) => (x > 0 ? a * Math.log(x) + b : Number.NaN)
+    const sign = b >= 0 ? '+' : '-'
+    const startX = Math.max(1e-6, Math.min(...valid.map((p) => p.x)))
+    return {
+      type,
+      evaluate,
+      samples: sampleCurve(startX, maxX, evaluate),
+      rSquared: computeRSquared(valid, evaluate),
+      equation: `y = ${fmtCoef(a)}ln(x) ${sign} ${fmtCoef(Math.abs(b))}`,
+      coefficients: [b, a],
+    }
+  }
+
+  if (type === 'power') {
+    const valid = finite.filter((p) => p.x > 0 && p.y > 0)
+    if (valid.length < 2) return null
+    const { slope: b, intercept: lnA } = linearOLS(
+      valid.map((p) => Math.log(p.x)),
+      valid.map((p) => Math.log(p.y)),
+    )
+    const a = Math.exp(lnA)
+    const evaluate = (x: number) => (x > 0 ? a * x ** b : Number.NaN)
+    const startX = Math.max(1e-6, Math.min(...valid.map((p) => p.x)))
+    return {
+      type,
+      evaluate,
+      samples: sampleCurve(startX, maxX, evaluate),
+      rSquared: computeRSquared(valid, evaluate),
+      equation: `y = ${fmtCoef(a)}x^${fmtCoef(b)}`,
+      coefficients: [a, b],
+    }
+  }
+
+  if (type === 'poly') {
+    const degree = Math.max(2, Math.min(6, Math.trunc(options.order ?? 2), finite.length - 1))
+    const m = degree + 1
+    const normal: number[][] = Array.from({ length: m }, () => new Array(m).fill(0))
+    const rhs: number[] = new Array(m).fill(0)
+    for (const pt of finite) {
+      const powers: number[] = [1]
+      for (let p = 1; p <= 2 * degree; p += 1) powers.push(powers[p - 1]! * pt.x)
+      for (let r = 0; r < m; r += 1) {
+        rhs[r] = rhs[r]! + pt.y * powers[r]!
+        for (let c = 0; c < m; c += 1) {
+          normal[r]![c] = normal[r]![c]! + powers[r + c]!
+        }
+      }
+    }
+    const coeffs = solveLinearSystem(normal, rhs)
+    if (!coeffs) return null
+    const evaluate = (x: number) => coeffs.reduce((sum, coef, power) => sum + coef * x ** power, 0)
+    const terms: string[] = []
+    for (let power = degree; power >= 0; power -= 1) {
+      const c = coeffs[power]!
+      const absText = fmtCoef(Math.abs(c))
+      const varPart = power === 0 ? '' : power === 1 ? 'x' : `x^${power}`
+      if (terms.length === 0) {
+        terms.push(`${c < 0 ? '-' : ''}${absText}${varPart}`)
+      } else {
+        terms.push(`${c < 0 ? '- ' : '+ '}${absText}${varPart}`)
+      }
+    }
+    return {
+      type,
+      evaluate,
+      samples: sampleCurve(minX, maxX, evaluate),
+      rSquared: computeRSquared(finite, evaluate),
+      equation: `y = ${terms.join(' ')}`,
+      coefficients: coeffs,
+    }
+  }
+
+  // Moving Average
+  const period = Math.max(2, Math.min(finite.length, Math.trunc(options.period ?? 2)))
+  const samples: TrendlinePoint[] = []
+  for (let i = period - 1; i < finite.length; i += 1) {
+    let sum = 0
+    for (let k = i - period + 1; k <= i; k += 1) sum += finite[k]!.y
+    samples.push({ x: finite[i]!.x, y: sum / period })
+  }
+  const evaluate = (x: number) => {
+    const nearest = samples.reduce(
+      (best, pt) => (Math.abs(pt.x - x) < Math.abs(best.x - x) ? pt : best),
+      samples[0]!,
+    )
+    return nearest.y
+  }
+  return {
+    type,
+    evaluate,
+    samples,
+    rSquared: null,
+    equation: `${period}-per. Mov. Avg.`,
+    coefficients: [],
+  }
+}
+
+/// Computes per-point `{ plus, minus }` error bar magnitudes for all 5 OOXML
+/// `c:errValType` modes (`fixedVal`, `percentage`, `stdDev`, `stdErr`, `cust`).
+export function computeErrorBarDeltas(
+  values: readonly number[],
+  config: ErrorBarsConfig,
+): { readonly plus: number; readonly minus: number }[] {
+  const n = values.length
+  if (n === 0) return []
+  const sampleStdDev = (): number => {
+    if (n < 2) return 0
+    const mean = values.reduce((a, b) => a + b, 0) / n
+    const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1)
+    return Math.sqrt(variance)
+  }
+  const sd = config.valType === 'stdDev' || config.valType === 'stdErr' ? sampleStdDev() : 0
+  return values.map((val, index) => {
+    let plus = 0
+    let minus = 0
+    switch (config.valType) {
+      case 'fixedVal': {
+        const v = Math.abs(config.val ?? 1)
+        plus = v
+        minus = v
+        break
+      }
+      case 'percentage': {
+        const v = Math.abs(val) * (Math.abs(config.val ?? 5) / 100)
+        plus = v
+        minus = v
+        break
+      }
+      case 'stdDev': {
+        const v = sd * Math.abs(config.val ?? 1)
+        plus = v
+        minus = v
+        break
+      }
+      case 'stdErr': {
+        const v = n > 0 ? sd / Math.sqrt(n) : 0
+        plus = v
+        minus = v
+        break
+      }
+      case 'cust': {
+        plus = Math.abs(config.plusValues?.[index] ?? 0)
+        minus = Math.abs(config.minusValues?.[index] ?? 0)
+        break
+      }
+    }
+    return {
+      plus: config.barType === 'minus' ? 0 : plus,
+      minus: config.barType === 'plus' ? 0 : minus,
+    }
+  })
+}
+
+// ─── Modern chartEx & Classic Specialized SVG Charts (P2-05) ───────────────
+
+function WaterfallChart({
+  series,
+  axisTitles,
+  dataLabels,
+  gridlines,
+  valueAxis,
+  categoryFormat,
+  plotAreaFill,
+}: {
+  readonly series: ChartSeries
+  readonly axisTitles?: ChartAxisTitles
+  readonly dataLabels?: ChartDataLabels
+  readonly gridlines?: boolean | undefined
+  readonly valueAxis?: ChartValueAxis
+  readonly categoryFormat?: string | undefined
+  readonly plotAreaFill?: string | undefined
+}): React.JSX.Element {
+  const analytics = parseSeriesAnalytics(series.trendline)
+  const subtotalSet = new Set(analytics.subtotals ?? [])
+  const categories = series.categories.map((v) => formatCategoryLabel(v, categoryFormat))
+  const count = Math.min(series.values.length, 32)
+  if (count === 0) return <></>
+
+  let running = 0
+  const bars = Array.from({ length: count }, (_, idx) => {
+    const val = series.values[idx] ?? 0
+    const isTotal = subtotalSet.has(idx)
+    const start = isTotal ? 0 : running
+    const end = isTotal ? (val !== 0 ? val : running) : running + val
+    running = end
+    return { idx, val, start, end, isTotal }
+  })
+  const allVals = bars.flatMap((b) => [b.start, b.end, 0])
+  const bounds = valueAxisScale(Math.max(...allVals), valueAxis, Math.min(...allVals))
+  const span = bounds.max - bounds.min || 1
+  const yOf = (v: number): number => 280 - ((v - bounds.min) / span) * 240
+  const slotW = 520 / count
+  const barW = Math.max(8, slotW * 0.62)
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="waterfall">
+      {plotAreaFill && <rect x="58" y="40" width="522" height="240" fill={plotAreaFill} />}
+      <VerticalAxis
+        minimum={bounds.min}
+        maximum={bounds.max}
+        ticks={bounds.ticks}
+        numberFormat={valueAxis?.numFmt ?? series.numberFormat}
+        showGridlines={gridlines !== false}
+      />
+      {bars.map((bar, i) => {
+        const x = 62 + i * slotW + (slotW - barW) / 2
+        const y1 = yOf(Math.max(bar.start, bar.end))
+        const y2 = yOf(Math.min(bar.start, bar.end))
+        const h = Math.max(1.5, y2 - y1)
+        const fill = bar.isTotal ? '#a5a5a5' : bar.val >= 0 ? '#4472c4' : '#ed7d31'
+        const nextBar = bars[i + 1]
+        const connY = yOf(bar.end)
+        return (
+          <g key={i}>
+            <rect x={x} y={y1} width={barW} height={h} fill={fill} />
+            {nextBar && (
+              <line
+                x1={x + barW}
+                y1={connY}
+                x2={62 + (i + 1) * slotW + (slotW - barW) / 2}
+                y2={connY}
+                stroke="#888888"
+                strokeWidth="1"
+                strokeDasharray="3 2"
+              />
+            )}
+            {dataLabels !== 'none' && (
+              <text x={x + barW / 2} y={y1 - 4} textAnchor="middle" className="data-label">
+                {formatAxisValue(bar.isTotal ? bar.end : bar.val, series.numberFormat)}
+              </text>
+            )}
+            <text x={x + barW / 2} y="296" textAnchor="middle" className="axis-label">
+              {truncateLabel(categories[i] ?? String(i + 1), 10)}
+            </text>
+          </g>
+        )
+      })}
+      <AxisTitleTexts bottom={axisTitles?.category} left={axisTitles?.value} />
+    </svg>
+  )
+}
+
+interface TreemapTile {
+  readonly label: string
+  readonly value: number
+  readonly color: string
+  readonly x: number
+  readonly y: number
+  readonly w: number
+  readonly h: number
+}
+
+function layoutTreemap(
+  items: readonly { label: string; value: number; color: string }[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): TreemapTile[] {
+  const positive = items.filter((item) => item.value > 0).sort((a, b) => b.value - a.value)
+  if (positive.length === 0 || w <= 0 || h <= 0) return []
+  const tiles: TreemapTile[] = []
+
+  const split = (
+    slice: readonly { label: string; value: number; color: string }[],
+    rx: number,
+    ry: number,
+    rw: number,
+    rh: number,
+  ): void => {
+    if (slice.length === 0) return
+    if (slice.length === 1) {
+      tiles.push({ ...slice[0]!, x: rx, y: ry, w: rw, h: rh })
+      return
+    }
+    const total = slice.reduce((sum, s) => sum + s.value, 0)
+    let acc = 0
+    let cut = 1
+    for (let i = 0; i < slice.length - 1; i += 1) {
+      acc += slice[i]!.value
+      cut = i + 1
+      if (acc >= total / 2) break
+    }
+    const leftSum = slice.slice(0, cut).reduce((sum, s) => sum + s.value, 0)
+    const ratio = total > 0 ? leftSum / total : 0.5
+    if (rw >= rh) {
+      const lw = rw * ratio
+      split(slice.slice(0, cut), rx, ry, lw, rh)
+      split(slice.slice(cut), rx + lw, ry, rw - lw, rh)
+    } else {
+      const lh = rh * ratio
+      split(slice.slice(0, cut), rx, ry, rw, lh)
+      split(slice.slice(cut), rx, ry + lh, rw, rh - lh)
+    }
+  }
+
+  split(positive, x, y, w, h)
+  return tiles
+}
+
+function TreemapChart({
+  series,
+  dataLabels,
+  categoryFormat,
+}: {
+  readonly series: ChartSeries
+  readonly dataLabels?: ChartDataLabels
+  readonly categoryFormat?: string | undefined
+}): React.JSX.Element {
+  const categories = series.categories.map((v) => formatCategoryLabel(v, categoryFormat))
+  const groupColorFor = (index: number): string => {
+    const groups = series.categoryGroups
+    if (groups && groups.length > 0) {
+      const gIdx = groups.findIndex((g) => index >= g.start && index < g.end)
+      if (gIdx >= 0) return chartColors[gIdx % chartColors.length] ?? '#4472c4'
+    }
+    return pieSliceColor(series, index)
+  }
+  const items = series.values.map((val, idx) => ({
+    label: categories[idx] ?? `Item ${idx + 1}`,
+    value: Math.max(0, val),
+    color: groupColorFor(idx),
+  }))
+  const tiles = layoutTreemap(items, 16, 16, 568, 288)
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="treemap">
+      {tiles.map((tile, idx) => (
+        <g key={idx}>
+          <rect
+            x={tile.x}
+            y={tile.y}
+            width={Math.max(1, tile.w)}
+            height={Math.max(1, tile.h)}
+            fill={tile.color}
+            stroke="#ffffff"
+            strokeWidth="1.5"
+          />
+          {tile.w > 44 && tile.h > 22 && (
+            <text x={tile.x + 5} y={tile.y + 15} fill="#ffffff" fontSize="10" fontWeight="600">
+              {truncateLabel(tile.label, Math.max(4, Math.floor(tile.w / 7)))}
+            </text>
+          )}
+          {dataLabels !== 'none' && tile.w > 44 && tile.h > 36 && (
+            <text x={tile.x + 5} y={tile.y + 29} fill="#ffffff" fontSize="9" opacity="0.9">
+              {formatAxisValue(tile.value, series.numberFormat)}
+            </text>
+          )}
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+function SunburstChart({
+  series,
+  dataLabels,
+  categoryFormat,
+}: {
+  readonly series: ChartSeries
+  readonly dataLabels?: ChartDataLabels
+  readonly categoryFormat?: string | undefined
+}): React.JSX.Element {
+  const categories = series.categories.map((v) => formatCategoryLabel(v, categoryFormat))
+  const total = series.values.reduce((sum, v) => sum + Math.max(0, v), 0) || 1
+  const cx = 300
+  const cy = 160
+  const groups = series.categoryGroups
+  const hasInnerRing = Boolean(groups && groups.length > 0)
+  const rInner0 = 28
+  const rInner1 = hasInnerRing ? 76 : 28
+  const rOuter0 = hasInnerRing ? 78 : 34
+  const rOuter1 = 132
+
+  const arcPath = (r0: number, r1: number, start: number, end: number): string => {
+    const safeEnd = end - start >= 2 * Math.PI - 0.001 ? start + 2 * Math.PI - 0.002 : end
+    const large = safeEnd - start > Math.PI ? 1 : 0
+    const pt = (rad: number, a: number): [number, number] => [
+      cx + Math.sin(a) * rad,
+      cy - Math.cos(a) * rad,
+    ]
+    const [x1, y1] = pt(r1, start)
+    const [x2, y2] = pt(r1, safeEnd)
+    const [ix1, iy1] = pt(r0, start)
+    const [ix2, iy2] = pt(r0, safeEnd)
+    return `M ${x1} ${y1} A ${r1} ${r1} 0 ${large} 1 ${x2} ${y2} L ${ix2} ${iy2} A ${r0} ${r0} 0 ${large} 0 ${ix1} ${iy1} Z`
+  }
+
+  let angle = 0
+  const leafAngles = series.values.map((v, idx) => {
+    const share = Math.max(0, v) / total
+    const start = angle
+    angle += share * 2 * Math.PI
+    return { idx, start, end: angle, share, label: categories[idx] ?? String(idx + 1) }
+  })
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="sunburst">
+      {hasInnerRing &&
+        groups!.map((group, gIdx) => {
+          const first = leafAngles[group.start]
+          const last = leafAngles[Math.min(group.end - 1, leafAngles.length - 1)]
+          if (!first || !last || last.end <= first.start) return null
+          const mid = (first.start + last.end) / 2
+          const color = chartColors[gIdx % chartColors.length] ?? '#4472c4'
+          return (
+            <g key={`grp-${gIdx}`}>
+              <path
+                d={arcPath(rInner0, rInner1, first.start, last.end)}
+                fill={color}
+                stroke="#ffffff"
+                strokeWidth="1.5"
+              />
+              {last.end - first.start > 0.35 && (
+                <text
+                  x={cx + Math.sin(mid) * ((rInner0 + rInner1) / 2)}
+                  y={cy - Math.cos(mid) * ((rInner0 + rInner1) / 2) + 3}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize="9"
+                  fontWeight="600"
+                >
+                  {truncateLabel(group.label, 10)}
+                </text>
+              )}
+            </g>
+          )
+        })}
+      {leafAngles.map((leaf) => {
+        if (leaf.share <= 0.001) return null
+        const gIdx = hasInnerRing
+          ? groups!.findIndex((g) => leaf.idx >= g.start && leaf.idx < g.end)
+          : leaf.idx
+        const color = chartColors[(gIdx >= 0 ? gIdx : leaf.idx) % chartColors.length] ?? '#4472c4'
+        const mid = (leaf.start + leaf.end) / 2
+        return (
+          <g key={`leaf-${leaf.idx}`}>
+            <path
+              d={arcPath(rOuter0, rOuter1, leaf.start, leaf.end)}
+              fill={color}
+              fillOpacity={hasInnerRing ? '0.78' : '0.95'}
+              stroke="#ffffff"
+              strokeWidth="1.2"
+            />
+            {dataLabels !== 'none' && leaf.share > 0.05 && (
+              <text
+                x={cx + Math.sin(mid) * ((rOuter0 + rOuter1) / 2)}
+                y={cy - Math.cos(mid) * ((rOuter0 + rOuter1) / 2) + 3}
+                textAnchor="middle"
+                fill="#ffffff"
+                fontSize="8.5"
+              >
+                {truncateLabel(leaf.label, 8)}
+              </text>
+            )}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+function HistogramChart({
+  series,
+  axisTitles,
+  dataLabels,
+  gridlines,
+  plotAreaFill,
+}: {
+  readonly series: ChartSeries
+  readonly axisTitles?: ChartAxisTitles
+  readonly dataLabels?: ChartDataLabels
+  readonly gridlines?: boolean | undefined
+  readonly plotAreaFill?: string | undefined
+}): React.JSX.Element {
+  const finite = series.values.filter((v) => Number.isFinite(v))
+  if (finite.length === 0) return <></>
+  const minVal = Math.min(...finite)
+  const maxVal = Math.max(...finite)
+  const binCount = Math.max(1, Math.min(12, Math.ceil(Math.log2(finite.length) + 1)))
+  const span = maxVal - minVal || 1
+  const binWidth = span / binCount
+  const counts = new Array<number>(binCount).fill(0)
+  for (const v of finite) {
+    const idx = Math.min(binCount - 1, Math.floor((v - minVal) / binWidth))
+    counts[idx] = (counts[idx] ?? 0) + 1
+  }
+  const bounds = valueAxisScale(Math.max(...counts, 1))
+  const barW = 520 / binCount
+  const fill = seriesColor(series, 0)
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="histogram">
+      {plotAreaFill && <rect x="58" y="40" width="522" height="240" fill={plotAreaFill} />}
+      <VerticalAxis
+        minimum={bounds.min}
+        maximum={bounds.max}
+        ticks={bounds.ticks}
+        numberFormat={undefined}
+        showGridlines={gridlines !== false}
+      />
+      {counts.map((cnt, i) => {
+        const x = 60 + i * barW
+        const h = ((cnt - bounds.min) / (bounds.max - bounds.min || 1)) * 240
+        const y = 280 - h
+        const lo = minVal + i * binWidth
+        const hi = lo + binWidth
+        const label = `[${Number(lo.toFixed(1))}, ${Number(hi.toFixed(1))}]`
+        return (
+          <g key={i}>
+            <rect
+              x={x}
+              y={y}
+              width={barW}
+              height={Math.max(1, h)}
+              fill={fill}
+              stroke="#ffffff"
+              strokeWidth="1"
+            />
+            {dataLabels !== 'none' && cnt > 0 && (
+              <text x={x + barW / 2} y={y - 4} textAnchor="middle" className="data-label">
+                {cnt}
+              </text>
+            )}
+            <text x={x + barW / 2} y="296" textAnchor="middle" className="axis-label">
+              {truncateLabel(label, 12)}
+            </text>
+          </g>
+        )
+      })}
+      <AxisTitleTexts bottom={axisTitles?.category} left={axisTitles?.value} />
+    </svg>
+  )
+}
+
+function quantile(sorted: readonly number[], p: number): number {
+  if (sorted.length === 0) return 0
+  const pos = (sorted.length - 1) * p
+  const lo = Math.floor(pos)
+  const hi = Math.ceil(pos)
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo)
+}
+
+function BoxWhiskerChart({
+  seriesList,
+  axisTitles,
+  gridlines,
+  plotAreaFill,
+}: {
+  readonly seriesList: readonly ChartSeries[]
+  readonly axisTitles?: ChartAxisTitles
+  readonly gridlines?: boolean | undefined
+  readonly plotAreaFill?: string | undefined
+}): React.JSX.Element {
+  const allVals = seriesList.flatMap((s) => s.values.filter((v) => Number.isFinite(v)))
+  if (allVals.length === 0) return <></>
+  const bounds = valueAxisScale(Math.max(...allVals), undefined, Math.min(...allVals))
+  const span = bounds.max - bounds.min || 1
+  const yOf = (v: number): number => 280 - ((v - bounds.min) / span) * 240
+  const slotW = 520 / Math.max(1, seriesList.length)
+  const boxW = Math.min(64, Math.max(18, slotW * 0.45))
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="boxWhisker">
+      {plotAreaFill && <rect x="58" y="40" width="522" height="240" fill={plotAreaFill} />}
+      <VerticalAxis
+        minimum={bounds.min}
+        maximum={bounds.max}
+        ticks={bounds.ticks}
+        numberFormat={undefined}
+        showGridlines={gridlines !== false}
+      />
+      {seriesList.map((series, idx) => {
+        const sorted = series.values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b)
+        if (sorted.length === 0) return null
+        const q1 = quantile(sorted, 0.25)
+        const median = quantile(sorted, 0.5)
+        const q3 = quantile(sorted, 0.75)
+        const iqr = q3 - q1
+        const lowFence = q1 - 1.5 * iqr
+        const highFence = q3 + 1.5 * iqr
+        const inliers = sorted.filter((v) => v >= lowFence && v <= highFence)
+        const whiskerLow = inliers[0] ?? sorted[0]!
+        const whiskerHigh = inliers[inliers.length - 1] ?? sorted[sorted.length - 1]!
+        const outliers = sorted.filter((v) => v < lowFence || v > highFence)
+        const mean = sorted.reduce((a, b) => a + b, 0) / sorted.length
+        const cx = 60 + idx * slotW + slotW / 2
+        const color = seriesColor(series, idx)
+        const yQ3 = yOf(q3)
+        const yQ1 = yOf(q1)
+        const yMed = yOf(median)
+        const yMean = yOf(mean)
+        return (
+          <g key={idx}>
+            <line x1={cx} y1={yOf(whiskerHigh)} x2={cx} y2={yQ3} stroke={color} strokeWidth="1.5" />
+            <line x1={cx} y1={yQ1} x2={cx} y2={yOf(whiskerLow)} stroke={color} strokeWidth="1.5" />
+            <line
+              x1={cx - boxW * 0.35}
+              y1={yOf(whiskerHigh)}
+              x2={cx + boxW * 0.35}
+              y2={yOf(whiskerHigh)}
+              stroke={color}
+              strokeWidth="1.5"
+            />
+            <line
+              x1={cx - boxW * 0.35}
+              y1={yOf(whiskerLow)}
+              x2={cx + boxW * 0.35}
+              y2={yOf(whiskerLow)}
+              stroke={color}
+              strokeWidth="1.5"
+            />
+            <rect
+              x={cx - boxW / 2}
+              y={yQ3}
+              width={boxW}
+              height={Math.max(2, yQ1 - yQ3)}
+              fill={color}
+              fillOpacity="0.45"
+              stroke={color}
+              strokeWidth="1.8"
+            />
+            <line
+              x1={cx - boxW / 2}
+              y1={yMed}
+              x2={cx + boxW / 2}
+              y2={yMed}
+              stroke={color}
+              strokeWidth="2.2"
+            />
+            {/* Mean cross marker */}
+            <line
+              x1={cx - 4}
+              y1={yMean - 4}
+              x2={cx + 4}
+              y2={yMean + 4}
+              stroke="#222222"
+              strokeWidth="1.5"
+            />
+            <line
+              x1={cx - 4}
+              y1={yMean + 4}
+              x2={cx + 4}
+              y2={yMean - 4}
+              stroke="#222222"
+              strokeWidth="1.5"
+            />
+            {outliers.map((val, oIdx) => (
+              <circle key={oIdx} cx={cx} cy={yOf(val)} r="3" fill={color} />
+            ))}
+            <text x={cx} y="296" textAnchor="middle" className="axis-label">
+              {truncateLabel(series.name, 12)}
+            </text>
+          </g>
+        )
+      })}
+      <AxisTitleTexts bottom={axisTitles?.category} left={axisTitles?.value} />
+    </svg>
+  )
+}
+
+function FunnelChart({
+  series,
+  dataLabels,
+  categoryFormat,
+}: {
+  readonly series: ChartSeries
+  readonly dataLabels?: ChartDataLabels
+  readonly categoryFormat?: string | undefined
+}): React.JSX.Element {
+  const categories = series.categories.map((v) => formatCategoryLabel(v, categoryFormat))
+  const count = Math.min(series.values.length, 16)
+  if (count === 0) return <></>
+  const maxVal = Math.max(...series.values.slice(0, count).map((v) => Math.abs(v)), 1)
+  const plotLeft = 140
+  const plotWidth = 420
+  const centerX = plotLeft + plotWidth / 2
+  const rowH = 260 / count
+  const barH = Math.max(10, rowH * 0.72)
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="funnel">
+      {Array.from({ length: count }, (_, idx) => {
+        const val = Math.max(0, series.values[idx] ?? 0)
+        const w = Math.max(8, (val / maxVal) * plotWidth)
+        const y = 26 + idx * rowH + (rowH - barH) / 2
+        const fill = seriesColor(series, 0)
+        return (
+          <g key={idx}>
+            <text x={plotLeft - 10} y={y + barH / 2 + 4} textAnchor="end" className="axis-label">
+              {truncateLabel(categories[idx] ?? `Stage ${idx + 1}`, 16)}
+            </text>
+            <rect
+              x={centerX - w / 2}
+              y={y}
+              width={w}
+              height={barH}
+              rx="2"
+              fill={fill}
+              fillOpacity={1 - idx * (0.45 / Math.max(1, count))}
+            />
+            {dataLabels !== 'none' && (
+              <text
+                x={centerX}
+                y={y + barH / 2 + 4}
+                textAnchor="middle"
+                fill="#ffffff"
+                fontSize="10"
+                fontWeight="600"
+              >
+                {formatAxisValue(val, series.numberFormat)}
+              </text>
+            )}
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+function BubbleChart({
+  seriesList,
+  axisTitles,
+  dataLabels,
+  gridlines,
+  valueAxis,
+  xAxis,
+  plotAreaFill,
+}: {
+  readonly seriesList: readonly ChartSeries[]
+  readonly axisTitles?: ChartAxisTitles
+  readonly dataLabels?: ChartDataLabels
+  readonly gridlines?: boolean | undefined
+  readonly valueAxis?: ChartValueAxis
+  readonly xAxis?: ChartMetadata['xAxis']
+  readonly plotAreaFill?: string | undefined
+}): React.JSX.Element {
+  const parsed = seriesList.map((series) => {
+    const analytics = parseSeriesAnalytics(series.trendline)
+    const xs = series.categories.map((c, idx) => {
+      const n = Number.parseFloat(c)
+      return Number.isFinite(n) ? n : idx + 1
+    })
+    const sizes = analytics.bubbleSizes ?? series.values.map((v) => Math.max(1, Math.abs(v)))
+    return { series, xs, sizes }
+  })
+  const allX = parsed.flatMap((p) => p.xs)
+  const allY = parsed.flatMap((p) => p.series.values)
+  const allS = parsed.flatMap((p) => p.sizes)
+  if (allY.length === 0) return <></>
+  const boundsX = scatterAxisBounds(allX, xAxis)
+  const boundsY = scatterAxisBounds(allY, valueAxis)
+  const maxS = Math.max(...allS, 1)
+  const plotX = (v: number) => 60 + ((v - boundsX.min) / (boundsX.max - boundsX.min || 1)) * 520
+  const plotY = (v: number) => 280 - ((v - boundsY.min) / (boundsY.max - boundsY.min || 1)) * 240
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="bubble">
+      {plotAreaFill && <rect x="58" y="40" width="522" height="240" fill={plotAreaFill} />}
+      <VerticalAxis
+        minimum={boundsY.min}
+        maximum={boundsY.max}
+        ticks={boundsY.ticks}
+        numberFormat={valueAxis?.numFmt}
+        showGridlines={gridlines !== false}
+      />
+      {boundsX.ticks.map((tick, idx) => (
+        <text key={idx} x={plotX(tick)} y="296" textAnchor="middle" className="axis-label">
+          {formatScatterTick(tick, xAxis?.numFmt)}
+        </text>
+      ))}
+      {parsed.map(({ series, xs, sizes }, sIdx) => {
+        const color = seriesColor(series, sIdx)
+        return (
+          <g key={sIdx}>
+            {series.values.map((yVal, i) => {
+              const cx = plotX(xs[i] ?? i + 1)
+              const cy = plotY(yVal)
+              const r = 6 + Math.sqrt(Math.max(0, sizes[i] ?? 1) / maxS) * 22
+              return (
+                <g key={i}>
+                  <circle
+                    cx={cx}
+                    cy={cy}
+                    r={r}
+                    fill={color}
+                    fillOpacity="0.55"
+                    stroke={color}
+                    strokeWidth="1.5"
+                  />
+                  {dataLabels === 'value' && (
+                    <text x={cx} y={cy + 3} textAnchor="middle" className="data-label">
+                      {formatAxisValue(sizes[i] ?? yVal, series.numberFormat)}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </g>
+        )
+      })}
+      <AxisTitleTexts bottom={axisTitles?.category} left={axisTitles?.value} />
+    </svg>
+  )
+}
+
+function StockChart({
+  seriesList,
+  axisTitles,
+  gridlines,
+  valueAxis,
+  categoryFormat,
+  plotAreaFill,
+}: {
+  readonly seriesList: readonly ChartSeries[]
+  readonly axisTitles?: ChartAxisTitles
+  readonly gridlines?: boolean | undefined
+  readonly valueAxis?: ChartValueAxis
+  readonly categoryFormat?: string | undefined
+  readonly plotAreaFill?: string | undefined
+}): React.JSX.Element {
+  // Excel Stock chart series order: HLC (High, Low, Close) or OHLC (Open, High, Low, Close).
+  const isOhlc = seriesList.length >= 4
+  const openSeries = isOhlc ? seriesList[0] : undefined
+  const highSeries = isOhlc ? seriesList[1] : seriesList[0]
+  const lowSeries = isOhlc ? seriesList[2] : (seriesList[1] ?? seriesList[0])
+  const closeSeries = isOhlc ? seriesList[3] : (seriesList[2] ?? seriesList[0])
+  if (!highSeries || !lowSeries || !closeSeries) return <></>
+
+  const count = Math.min(highSeries.values.length, 40)
+  const categories = highSeries.categories.map((v) => formatCategoryLabel(v, categoryFormat))
+  const allVals = seriesList.flatMap((s) => s.values.slice(0, count))
+  if (allVals.length === 0) return <></>
+  const bounds = valueAxisScale(Math.max(...allVals), valueAxis, Math.min(...allVals))
+  const span = bounds.max - bounds.min || 1
+  const yOf = (v: number) => 280 - ((v - bounds.min) / span) * 240
+  const slotW = 520 / Math.max(1, count)
+  const bodyW = Math.min(18, Math.max(6, slotW * 0.45))
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="stock">
+      {plotAreaFill && <rect x="58" y="40" width="522" height="240" fill={plotAreaFill} />}
+      <VerticalAxis
+        minimum={bounds.min}
+        maximum={bounds.max}
+        ticks={bounds.ticks}
+        numberFormat={valueAxis?.numFmt ?? highSeries.numberFormat}
+        showGridlines={gridlines !== false}
+      />
+      {Array.from({ length: count }, (_, idx) => {
+        const cx = 60 + idx * slotW + slotW / 2
+        const high = highSeries.values[idx] ?? 0
+        const low = lowSeries.values[idx] ?? 0
+        const close = closeSeries.values[idx] ?? 0
+        const open = openSeries?.values[idx]
+        const yHigh = yOf(Math.max(high, low))
+        const yLow = yOf(Math.min(high, low))
+        const yClose = yOf(close)
+        return (
+          <g key={idx}>
+            <line x1={cx} y1={yHigh} x2={cx} y2={yLow} stroke="#333333" strokeWidth="1.6" />
+            {open !== undefined ? (
+              <rect
+                x={cx - bodyW / 2}
+                y={Math.min(yOf(open), yClose)}
+                width={bodyW}
+                height={Math.max(2, Math.abs(yClose - yOf(open)))}
+                fill={close >= open ? '#ffffff' : '#333333'}
+                stroke="#333333"
+                strokeWidth="1.2"
+              />
+            ) : (
+              <line
+                x1={cx}
+                y1={yClose}
+                x2={cx + bodyW / 2}
+                y2={yClose}
+                stroke="#333333"
+                strokeWidth="2"
+              />
+            )}
+            <text x={cx} y="296" textAnchor="middle" className="axis-label">
+              {truncateLabel(categories[idx] ?? String(idx + 1), 8)}
+            </text>
+          </g>
+        )
+      })}
+      <AxisTitleTexts bottom={axisTitles?.category} left={axisTitles?.value} />
+    </svg>
+  )
+}
+
+function SurfaceChart({
+  seriesList,
+  axisTitles,
+  categoryFormat,
+}: {
+  readonly seriesList: readonly ChartSeries[]
+  readonly axisTitles?: ChartAxisTitles
+  readonly categoryFormat?: string | undefined
+}): React.JSX.Element {
+  const rows = seriesList.length
+  const cols = Math.max(...seriesList.map((s) => s.values.length), 0)
+  if (rows === 0 || cols === 0) return <></>
+  const allVals = seriesList.flatMap((s) => s.values)
+  const minVal = Math.min(...allVals)
+  const maxVal = Math.max(...allVals)
+  const span = maxVal - minVal || 1
+  const palette = ['#264478', '#4472c4', '#5b9bd5', '#70ad47', '#ffc000', '#ed7d31']
+  const colorFor = (v: number): string => {
+    const t = Math.max(0, Math.min(0.999, (v - minVal) / span))
+    return palette[Math.floor(t * palette.length)] ?? palette[0]!
+  }
+  const categories = (seriesList[0]?.categories ?? []).map((v) =>
+    formatCategoryLabel(v, categoryFormat),
+  )
+  const plotLeft = 90
+  const plotTop = 30
+  const plotW = 470
+  const plotH = 230
+  const cellW = plotW / cols
+  const cellH = plotH / rows
+
+  return (
+    <svg className="chart-svg" viewBox="0 0 600 320" role="img" data-chart-kind="surface">
+      {seriesList.map((series, r) => (
+        <g key={r}>
+          <text
+            x={plotLeft - 6}
+            y={plotTop + r * cellH + cellH / 2 + 4}
+            textAnchor="end"
+            className="axis-label"
+          >
+            {truncateLabel(series.name, 10)}
+          </text>
+          {Array.from({ length: cols }, (_, c) => {
+            const val = series.values[c] ?? minVal
+            return (
+              <rect
+                key={c}
+                x={plotLeft + c * cellW}
+                y={plotTop + r * cellH}
+                width={cellW}
+                height={cellH}
+                fill={colorFor(val)}
+                stroke="#ffffff"
+                strokeWidth="0.75"
+              />
+            )
+          })}
+        </g>
+      ))}
+      {Array.from({ length: cols }, (_, c) => (
+        <text
+          key={c}
+          x={plotLeft + c * cellW + cellW / 2}
+          y={plotTop + plotH + 16}
+          textAnchor="middle"
+          className="axis-label"
+        >
+          {truncateLabel(categories[c] ?? String(c + 1), 8)}
+        </text>
+      ))}
+      <AxisTitleTexts bottom={axisTitles?.category} left={axisTitles?.value} />
+    </svg>
+  )
 }

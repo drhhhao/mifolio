@@ -6,7 +6,7 @@ describe('collectLaunchPaths', () => {
   it('collects supported argv files in order and removes duplicates', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'first.docx', 'notes.rtf', 'second.xlsx', 'first.docx'],
+        ['GenOffice.exe', 'first.docx', 'notes.pages', 'second.xlsx', 'first.docx'],
         undefined,
         () => true,
       ),
@@ -100,26 +100,26 @@ describe('collectLaunchPaths', () => {
   it('falls back to the first existing unsupported argv file', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'missing.doc', 'legacy.rtf'],
+        ['GenOffice.exe', 'missing.doc', 'legacy.pages'],
         undefined,
-        (path) => path === 'legacy.rtf',
+        (path) => path === 'legacy.pages',
       ),
-    ).toEqual(['legacy.rtf'])
+    ).toEqual(['legacy.pages'])
     // .doc is no longer unsupported: an existing one is collected through the
     // docs route instead of the fallback
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'legacy.doc', 'unsupported.rtf'],
+        ['GenOffice.exe', 'legacy.doc', 'unsupported.pages'],
         undefined,
-        (path) => path === 'legacy.doc' || path === 'unsupported.rtf',
+        (path) => path === 'legacy.doc' || path === 'unsupported.pages',
       ),
     ).toEqual(['legacy.doc'])
     // .ppt converts through the slides route since the legacy importer landed
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'legacy.ppt', 'unsupported.rtf'],
+        ['GenOffice.exe', 'legacy.ppt', 'unsupported.pages'],
         undefined,
-        (path) => path === 'legacy.ppt' || path === 'unsupported.rtf',
+        (path) => path === 'legacy.ppt' || path === 'unsupported.pages',
       ),
     ).toEqual(['legacy.ppt'])
   })

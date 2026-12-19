@@ -67,6 +67,7 @@ import {
 import { splitSheetRef, type CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
 import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
 import { normalizeStyleColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
+import { spillsDynamicArray } from '@genoffice/xlsx-gateway/gateway/future-functions'
 import { WORST_FIRST_ICON_SETS } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
 import type {
   CellFormatState,
@@ -5035,21 +5036,103 @@ export function formulaKeepsCache(formula: string, hasCachedValue = true): boole
   return hasCachedValue && verdict
 }
 
+export interface DynamicArrayLiveRecalcOptions {
+  /**
+   * When true, single-cell dynamic array formulas (e.g. `arrayRef: "A1"` or
+   * `"A1:A1"` using a spilling function) whose spill targets are unblocked
+   * recalculate live instead of staying frozen on cached values.
+   */
+  readonly enableLiveDynamicArrays?: boolean | undefined
+  /**
+   * Returns true when the target cell (0-based row, column) already holds
+   * non-empty content that would cause a false `#SPILL!`.
+   */
+  readonly isCellOccupied?: ((row: number, column: number) => boolean) | undefined
+}
+
+let liveDynamicArrayRecalcEnabled = true
+
+export function isLiveDynamicArrayRecalcEnabled(): boolean {
+  return liveDynamicArrayRecalcEnabled
+}
+
+export function setLiveDynamicArrayRecalc(enabled: boolean): void {
+  liveDynamicArrayRecalcEnabled = enabled
+}
+
+/// True when `arrayRef` describes a single cell (`"C1"` or `"C1:C1"`), as
+/// opposed to a multi-cell CSE extent (`"A1:B5"`).
+export function isSingleCellArrayRef(arrayRef: string): boolean {
+  const parts = arrayRef.split(':')
+  if (parts.length === 1) return parts[0] !== undefined && parts[0].length > 0
+  if (parts.length !== 2) return false
+  try {
+    const start = parseAddress(parts[0]!)
+    const end = parseAddress(parts[1]!)
+    return start.row === end.row && start.column === end.column
+  } catch {
+    return false
+  }
+}
+
+/// Checks whether the immediate spill neighbors (below and right) of a
+/// single-cell dynamic array anchor are unblocked so live recalculation will
+/// not trigger a false `#SPILL!` against stale cached followers.
+export function isSpillTargetUnblocked(
+  anchor: { readonly row: number; readonly column: number },
+  isCellOccupied: (row: number, column: number) => boolean,
+): boolean {
+  return (
+    !isCellOccupied(anchor.row + 1, anchor.column) && !isCellOccupied(anchor.row, anchor.column + 1)
+  )
+}
+
+/// Determines whether a single-cell dynamic array formula can safely run live
+/// recalculation in Univer without risking a false `#SPILL!` or breaking
+/// legacy CSE array formulas.
+export function canLiveRecalcDynamicArray(
+  cell: {
+    readonly row?: number | undefined
+    readonly column?: number | undefined
+    readonly formula?: string | undefined
+    readonly arrayRef?: string | undefined
+    readonly value?: string | number | boolean | null | undefined
+  },
+  options?: DynamicArrayLiveRecalcOptions,
+): boolean {
+  const enabled = options?.enableLiveDynamicArrays ?? liveDynamicArrayRecalcEnabled
+  if (!enabled || !cell.formula || !cell.arrayRef) return false
+  if (!isSingleCellArrayRef(cell.arrayRef)) return false
+  if (!spillsDynamicArray(cell.formula)) return false
+  const usable = hasUsableCachedValue(cell.value)
+  if (formulaKeepsCache(cell.formula, usable)) return false
+  if (options?.isCellOccupied && cell.row !== undefined && cell.column !== undefined) {
+    return isSpillTargetUnblocked({ row: cell.row, column: cell.column }, options.isCellOccupied)
+  }
+  return true
+}
+
 /// Per-cell verdict shared by the cell installer and collectArrayFollowers,
-/// so a master and its followers never disagree. An array master (legacy CSE
-/// or dynamic array) with a usable cache always keeps it, like Excel showing
-/// the cached spill on open: the engine's array-context evaluation is
-/// unreliable (AGGREGATE/ROW-division idioms collapse to the IFERROR
-/// fallback), and a master re-spilling while a viewport install left its
-/// followers holding cached values reports #SPILL!.
-export function formulaCellKeepsCache(cell: {
-  readonly formula?: string | undefined
-  readonly arrayRef?: string | undefined
-  readonly value?: string | number | boolean | null | undefined
-}): boolean {
+/// so a master and its followers never disagree. Legacy multi-cell CSE masters
+/// and blocked dynamic arrays keep their usable cache on open to avoid broken
+/// array-context evaluation or false `#SPILL!`, while single-cell dynamic array
+/// formulas whose spill targets are verified empty/unblocked recalculate live.
+export function formulaCellKeepsCache(
+  cell: {
+    readonly row?: number | undefined
+    readonly column?: number | undefined
+    readonly formula?: string | undefined
+    readonly arrayRef?: string | undefined
+    readonly value?: string | number | boolean | null | undefined
+  },
+  options?: DynamicArrayLiveRecalcOptions,
+): boolean {
   if (!cell.formula) return false
   const usable = hasUsableCachedValue(cell.value)
-  if (cell.arrayRef && usable) return true
+  if (cell.arrayRef && usable) {
+    if (canLiveRecalcDynamicArray(cell, options)) return false
+    return true
+  }
   return formulaKeepsCache(cell.formula, usable)
 }
 
@@ -5648,6 +5731,26 @@ export function patchWorksheetRangeInner(
   )
   const overrideCells: Array<[number, number]> = []
   const centerAcrossEnds = centerContinuousRunEnds(cells, range, styles)
+  const occupiedKeys = useFormulas
+    ? new Set(
+        cells
+          .filter(
+            (candidate) =>
+              !arrayFollowers?.has(`${candidate.row}:${candidate.column}`) &&
+              (candidate.formula !== undefined ||
+                (candidate.value !== null &&
+                  candidate.value !== undefined &&
+                  candidate.value !== '')),
+          )
+          .map((candidate) => `${candidate.row}:${candidate.column}`),
+      )
+    : undefined
+  const dynamicArrayOptions: DynamicArrayLiveRecalcOptions | undefined = useFormulas
+    ? {
+        enableLiveDynamicArrays: liveDynamicArrayRecalcEnabled,
+        isCellOccupied: (row, column) => occupiedKeys?.has(`${row}:${column}`) ?? false,
+      }
+    : undefined
   for (const cell of cells) {
     if (
       cell.row < range.startRow ||
@@ -5660,7 +5763,7 @@ export function patchWorksheetRangeInner(
     // Engine-owned closure cell: leave the {} merge no-op in the matrix —
     // rewriting the formula would re-dirty its dependency web (r141).
     if (pinnedKeys?.has(`${cell.row}:${cell.column}`)) continue
-    const keepsCache = useFormulas && formulaCellKeepsCache(cell)
+    const keepsCache = useFormulas && formulaCellKeepsCache(cell, dynamicArrayOptions)
     // A formula cell with no cached value must show blank — falling back to
     // the formula string would print it as literal text (r141 reopen: cache
     // mode painted "=A750+1" walls). The formula-string fallback survives

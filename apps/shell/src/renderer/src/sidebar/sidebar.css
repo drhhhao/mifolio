@@ -939,3 +939,216 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* ---- Startup crash recovery banner (token-only CSS) ---- */
+
+.crash-recovery-banner {
+  margin: 12px 24px 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-8);
+  background: var(--conflict-bg);
+  border: 1px solid var(--conflict-border);
+  color: var(--conflict-text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.crash-recovery-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.crash-recovery-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crash-recovery-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--conflict-badge-text);
+}
+
+.crash-recovery-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--conflict-text);
+}
+
+.crash-recovery-discard-all {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-6);
+  border: 1px solid var(--conflict-border);
+  background: var(--conflict-secondary-bg);
+  color: var(--conflict-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.crash-recovery-discard-all:hover:not(:disabled) {
+  background: var(--conflict-secondary-hover);
+}
+
+.crash-recovery-discard-all:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.crash-recovery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.crash-recovery-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-6);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.crash-recovery-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.crash-recovery-doc-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crash-recovery-kind,
+.crash-recovery-untitled {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--conflict-badge-bg);
+  color: var(--conflict-badge-text);
+}
+
+.crash-recovery-time {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.crash-recovery-restore-btn {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-6);
+  border: 1px solid transparent;
+  background: var(--conflict-primary-bg);
+  color: var(--conflict-primary-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.crash-recovery-restore-btn:hover:not(:disabled) {
+  background: var(--conflict-primary-hover);
+}
+
+.crash-recovery-restore-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---- RTL sidebar mirroring (ar / he) ---- */
+
+[dir='rtl'] .ws-sidebar {
+  left: auto;
+  right: 0;
+}
+
+[dir='rtl'] .ws-ribbon {
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+[dir='rtl'] .ws-ribbon-btn.is-active::before {
+  left: auto;
+  right: -6px;
+  border-radius: 2px 0 0 2px;
+}
+
+[dir='rtl'] .ws-ribbon-dot {
+  right: auto;
+  left: 5px;
+}
+
+[dir='rtl'] .ws-panel {
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+[dir='rtl'] .ws-resizer {
+  right: auto;
+  left: -4px;
+}
+
+[dir='rtl'] .ws-tree-row {
+  padding-right: 0;
+  padding-left: 8px;
+}
+
+[dir='rtl'] .ws-tree-row.is-active::before {
+  left: auto;
+  right: -6px;
+  border-radius: 2px 0 0 2px;
+}
+
+[dir='rtl'] .ws-chevron {
+  transform: rotate(180deg);
+}
+
+[dir='rtl'] .ws-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+[dir='rtl'] .ws-search-summary {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[dir='rtl'] .ws-quiet-dot {
+  margin-left: 0;
+  margin-right: 4px;
+}
+
+[dir='rtl'] .ws-section-head {
+  text-align: right;
+}
+
+[dir='rtl'] .ext-sync-banner {
+  left: 0;
+  right: var(--ws-sidebar-inset, 0px);
+}

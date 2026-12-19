@@ -369,6 +369,7 @@ interface RibbonProps {
   revisionFilter: RevisionFilter
   revisionAuthors: string[]
   showReviewPane: boolean
+  showAccessibilityPane?: boolean
   isProtected: boolean
   /** comments restriction: adding comments stays allowed although the body is read-only */
   commentsAllowed: boolean
@@ -968,6 +969,7 @@ function RibbonInner({
   revisionFilter,
   revisionAuthors,
   showReviewPane,
+  showAccessibilityPane = false,
   isProtected,
   commentsAllowed,
   trackChangesForced,
@@ -4826,6 +4828,7 @@ function RibbonInner({
             revisionFilter={revisionFilter}
             revisionAuthors={revisionAuthors}
             showReviewPane={showReviewPane}
+            showAccessibilityPane={showAccessibilityPane}
             isProtected={isProtected}
             commentsAllowed={commentsAllowed}
             trackChangesForced={trackChangesForced}

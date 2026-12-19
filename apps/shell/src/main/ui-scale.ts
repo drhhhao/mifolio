@@ -18,38 +18,80 @@
  *
  * ## What this costs, honestly
  *
- * `zoom` on a container is not the same as re-sizing the chrome in `rem`. It
- * scales the pixels, so a scaled-up surface needs proportionally more room and
- * shows fewer items inside a window that stays the same size. Surfaces that do
- * not reflow clip instead of shrinking: at 175/200% the ribbon fits fewer items
- * and scrolls, the AI panel scrolls vertically, and Univer's formula bar and
- * sheet tabs keep rendering at 100%. Until those reflow, the presets stop at
- * 150% — the largest step every surface holds without clipping — and the higher
- * steps (plus Docs/Slides/PDF/Markdown/HTML chrome, which follow in a part 2)
- * wait for that work rather than shipping a setting that breaks the layout.
+ * `zoom` on a container scales the pixels, so a scaled-up surface needs
+ * proportionally more room and shows fewer items inside a window that stays
+ * the same size. Presets reach 200% to support 4K/HiDPI screens while clamping
+ * tab-strip overlays and editor content bounds so chrome never clips.
  */
 import { webContents } from 'electron'
 
+import { TAB_STRIP_HEIGHT, tabStripHeight } from '../shared/tab-drag-geometry'
 import { readAppSettings, writeAppSetting } from './app-settings'
 
 /** `app-settings.json` key; absent or 1 means "no scaling" */
 export const UI_SCALE_KEY = 'uiScale'
 
 /**
- * Presets offered by the View menu.
- *
- * Capped at 150% on purpose: `zoom` scales pixels without giving the layout
- * more room, and past 150% surfaces that do not reflow (the ribbon, the AI
- * panel, Univer's formula bar and sheet tabs) clip instead of shrinking. The
- * higher steps land with the chrome reflow, not before it.
- *
- * The 80% and 90% steps go the other way: a smaller chrome fits more of a wide
- * ribbon into the same window, so fewer commands spill into horizontal scroll.
+ * Presets offered by the View menu, spanning 80% through 200% so both dense
+ * laptops (80%/90%) and 4K/HiDPI displays (175%/200%) are well served.
  */
-export const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.5] as const
+export const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
 
 export const UI_SCALE_MIN = UI_SCALE_STEPS[0]
 export const UI_SCALE_MAX = UI_SCALE_STEPS[UI_SCALE_STEPS.length - 1]
+
+/**
+ * Minimum document content dimensions (px) preserved when calculating bounds at
+ * high UI scales (175%/200%) so chrome never clips or collapses the editor view.
+ */
+export const MIN_CONTENT_WIDTH_PX = 240
+export const MIN_CONTENT_HEIGHT_PX = 120
+
+/**
+ * Effective tab-strip / titleBarOverlay height for a UI scale, clamped to the
+ * supported scale range so native caption buttons align cleanly at 175%/200%.
+ */
+export function scaledTabStripHeight(scale: number): number {
+  const safe = Number.isFinite(scale) ? clampUiScale(scale) : UI_SCALE_DEFAULT
+  return Math.max(Math.round(TAB_STRIP_HEIGHT * UI_SCALE_MIN), tabStripHeight(safe))
+}
+
+/**
+ * Compute non-clipping editor content bounds given a window size, UI scale,
+ * sidebar inset + docking side, and optional top banner height.
+ */
+export function computeScaledContentBounds(options: {
+  windowWidth: number
+  windowHeight: number
+  uiScale: number
+  sidebarInsetPx: number
+  topBannerPx: number
+  sidebarSide?: 'left' | 'right'
+}): { x: number; y: number; width: number; height: number } {
+  const {
+    windowWidth,
+    windowHeight,
+    uiScale,
+    sidebarInsetPx,
+    topBannerPx,
+    sidebarSide = 'left',
+  } = options
+  const strip = scaledTabStripHeight(uiScale)
+  const safeBanner = Number.isFinite(topBannerPx) ? Math.max(0, Math.round(topBannerPx)) : 0
+  // Keep top chrome from consuming the entire window height on compact viewports.
+  const maxTop = Math.max(strip, windowHeight - MIN_CONTENT_HEIGHT_PX)
+  const top = Math.min(strip + safeBanner, Math.max(0, maxTop))
+  const safeSidebar = Number.isFinite(sidebarInsetPx) ? Math.max(0, Math.round(sidebarInsetPx)) : 0
+  const clampedSidebar = Math.min(safeSidebar, Math.max(0, windowWidth - MIN_CONTENT_WIDTH_PX))
+  const width = Math.max(0, windowWidth - clampedSidebar)
+  const height = Math.max(0, windowHeight - top)
+  return {
+    x: sidebarSide === 'right' ? 0 : clampedSidebar,
+    y: top,
+    width,
+    height,
+  }
+}
 
 /**
  * "No scaling": what an unset or unreadable setting means, and what Reset

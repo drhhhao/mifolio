@@ -42,6 +42,7 @@ import {
   simsunGapLineFactor,
 } from './font-rules'
 import { middleDotGlue, type MiddleDotGlue } from '../table-layout/tokenize'
+import { charScaleTokenSegments } from './char-scale'
 
 export interface InlineRunAttrs {
   font?: string | null
@@ -55,6 +56,8 @@ export interface InlineRunAttrs {
   eaLang?: string | null
   /** right-to-left run: w:rtl of its own or from its style chain (runIsRtl) */
   rtl?: boolean | null
+  /** horizontal character scaling percentage (w:rPr/w:w, e.g. 50 condensed or 150 expanded) */
+  charScalePct?: number | null
 }
 
 export interface InlineRun {
@@ -489,6 +492,25 @@ export function rtlNumberSeparators(
 
 export const RTL_SEPARATOR_CLASS = 'doc-rtl-sep'
 export const RTL_SEPARATOR_STYLE = 'unicode-bidi:isolate'
+export const CHAR_SCALE_CLASS = 'doc-char-scale'
+
+/** True horizontal glyph scaling segments for runs carrying w:w (charScalePct !== 100) */
+function charScaleSegments(p: InlineParagraph): Segment[] {
+  const out: Segment[] = []
+  for (const run of p.runs) {
+    const pct = run.attrs?.charScalePct
+    if (!run.text || !pct || pct === 100) continue
+    for (const seg of charScaleTokenSegments(run.text, pct)) {
+      out.push({
+        from: run.offset + seg.from,
+        to: run.offset + seg.to,
+        cls: CHAR_SCALE_CLASS,
+        style: seg.spec.cssDecls.join(';'),
+      })
+    }
+  }
+  return out
+}
 
 function rtlSeparatorSegments(p: InlineParagraph): Segment[] {
   const before = p.lineBefore?.length ?? 0
@@ -560,6 +582,7 @@ export function inlineSegments(p: InlineParagraph): InlineSegments {
     for (const at of slash.joiners) if (!joiners.includes(at)) joiners.push(at)
     joiners.sort((x, y) => x - y)
   }
+  segments.push(...subtractOverlaps(charScaleSegments(p), segments))
   segments.push(
     ...whitespaceRuns(p).filter((w) => !segments.some((s) => s.from < w.to && w.from < s.to)),
   )
@@ -591,6 +614,7 @@ export interface RunLike {
   rtl?: boolean | null
   effRtl?: boolean | null
   eastAsiaLang?: string | null
+  charScalePct?: number | null
 }
 
 /** InlineRun list of parsed runs: a run's text precedes its picture, and the picture
@@ -603,8 +627,16 @@ export function inlineRunsOf(runs: readonly RunLike[]): { runs: InlineRun[]; byR
     // same gate as the static run span: the cs face applies to rtl runs and complex-script text
     const csFont = r.csFont && (r.cs || textHasComplexScript(r.text)) ? r.csFont : null
     const rtl = runIsRtl(r)
+    const charScalePct = r.charScalePct && r.charScalePct !== 100 ? r.charScalePct : null
     const attrs =
-      r.font || r.fontAscii || r.eastAsiaFont || r.rawRPr || csFont || r.eastAsiaLang || rtl
+      r.font ||
+      r.fontAscii ||
+      r.eastAsiaFont ||
+      r.rawRPr ||
+      csFont ||
+      r.eastAsiaLang ||
+      rtl ||
+      charScalePct
         ? {
             font: r.font,
             fontAscii: r.fontAscii,
@@ -614,6 +646,7 @@ export function inlineRunsOf(runs: readonly RunLike[]): { runs: InlineRun[]; byR
             csFont,
             eaLang: r.eastAsiaLang,
             rtl,
+            charScalePct,
           }
         : null
     const run: InlineRun = { text: r.text, offset, size: r.text.length, attrs }

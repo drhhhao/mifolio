@@ -1,6 +1,7 @@
 /** Insert tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import { Fragment } from 'react'
 import type { InsertKind } from '../../shared/ipc'
+import { FREEFORM_SCRIBBLE_KIND, FREEFORM_SHAPE_KIND } from '../draw-shape'
 import { platformShortcuts } from '@genoffice/i18n'
 import { WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
 import {
@@ -82,11 +83,58 @@ export function InsertShapeGallery({ onPick }: { onPick: (kind: InsertKind) => v
           </div>
         </div>
       ))}
+      <div>
+        <div className="rb-drop-title">Freeform</div>
+        <div className="rb-shape-grid">
+          <button
+            className="rb-shape-cell"
+            data-testid="shape-freeform-shape"
+            data-tip="Freeform: Shape"
+            aria-label="Freeform: Shape"
+            onClick={() => onPick(FREEFORM_SHAPE_KIND as InsertKind)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width={18}
+              height={18}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+            >
+              <path d="M4 18 L9 6 L16 11 L20 6 L18 18 Z" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <button
+            className="rb-shape-cell"
+            data-testid="shape-freeform-scribble"
+            data-tip="Freeform: Scribble"
+            aria-label="Freeform: Scribble"
+            onClick={() => onPick(FREEFORM_SCRIBBLE_KIND as InsertKind)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width={18}
+              height={18}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+            >
+              <path d="M3 16 C6 6, 10 20, 14 10 C16 5, 19 14, 21 9" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
 
-export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
+export function RibbonInsertTab({
+  rb,
+  onOpenIconsDialog,
+}: {
+  rb: RibbonTabCtx
+  onOpenIconsDialog?: () => void
+}) {
   const {
     closePanels,
     editing,
@@ -286,51 +334,70 @@ export function RibbonInsertTab({ rb }: { rb: RibbonTabCtx }) {
             }}
           />,
         )}
-        {dropBig(
-          'icons',
-          <IconIconLib size={BIG} />,
-          t('ribbonIcons'),
-          t('ribbonIconsTip'),
-          <div className="rb-icon-gallery">
-            <div className="rb-icon-colors">
-              {ICON_COLORS.map((c) => (
-                <button
-                  key={c}
-                  className={`rb-swatch ${iconColor === c ? 'on' : ''}`}
-                  style={{ background: c }}
-                  data-tip={c}
-                  aria-label={c}
-                  onClick={() => setIconColor(c)}
-                />
-              ))}
-            </div>
-            <div className="rb-icon-grid">
-              {ICON_GALLERY.map((def) => (
-                <button
-                  key={def.name}
-                  className="rb-icon-cell"
-                  data-tip={def.name}
-                  aria-label={def.name}
-                  onClick={() => {
-                    setInsertDrop(null)
-                    onInsertIcon(def, iconColor)
-                  }}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width={22}
-                    height={22}
-                    fill="none"
-                    stroke={iconColor}
-                    strokeWidth={1.5}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    dangerouslySetInnerHTML={{ __html: def.body }}
+        {onOpenIconsDialog ? (
+          <button
+            className="rb-big"
+            data-testid="ribbon-insert-icons-btn"
+            disabled={!hasDoc}
+            onClick={() => {
+              setInsertDrop(null)
+              onOpenIconsDialog()
+            }}
+            data-tip={t('ribbonIconsTip')}
+            data-fit-row
+          >
+            <span className="rb-big-icon">
+              <IconIconLib size={BIG} />
+            </span>
+            <span>{t('ribbonIcons')}</span>
+          </button>
+        ) : (
+          dropBig(
+            'icons',
+            <IconIconLib size={BIG} />,
+            t('ribbonIcons'),
+            t('ribbonIconsTip'),
+            <div className="rb-icon-gallery">
+              <div className="rb-icon-colors">
+                {ICON_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    className={`rb-swatch ${iconColor === c ? 'on' : ''}`}
+                    style={{ background: c }}
+                    data-tip={c}
+                    aria-label={c}
+                    onClick={() => setIconColor(c)}
                   />
-                </button>
-              ))}
-            </div>
-          </div>,
+                ))}
+              </div>
+              <div className="rb-icon-grid">
+                {ICON_GALLERY.map((def) => (
+                  <button
+                    key={def.name}
+                    className="rb-icon-cell"
+                    data-tip={def.name}
+                    aria-label={def.name}
+                    onClick={() => {
+                      setInsertDrop(null)
+                      onInsertIcon(def, iconColor)
+                    }}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      width={22}
+                      height={22}
+                      fill="none"
+                      stroke={iconColor}
+                      strokeWidth={1.5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      dangerouslySetInnerHTML={{ __html: def.body }}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>,
+          )
         )}
         <button
           className="rb-big"

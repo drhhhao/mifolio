@@ -42,9 +42,25 @@ export interface ExternalSyncTabHost {
   layout(): void
 }
 
+export interface ExternalSyncDetachedHost {
+  findByWebContentsId(wcId: number):
+    | {
+        id: string
+        kind: TabKind
+        filePath?: string
+        webContents: WebContents
+        window?: BrowserWindow
+      }
+    | undefined
+  webContentsFor?(id: string): WebContents | undefined
+  listIds?(): ReadonlyArray<string>
+  notifyBanner?(wcId: number, banner: ActiveExternalSyncBanner | null, heightPx: number): void
+}
+
 export interface ExternalSyncDeps {
   shellWindow: BrowserWindow
   tabManager: ExternalSyncTabHost
+  detached?: ExternalSyncDetachedHost
   uiScale: () => number
   republishOpenDocuments: () => void
   now?: () => number
@@ -89,6 +105,7 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
   const {
     shellWindow,
     tabManager,
+    detached,
     uiScale,
     republishOpenDocuments,
     now = () => Date.now(),
@@ -215,17 +232,28 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
   const handleExternalSyncEvent = (event: ExternalSyncEvent): void => {
     if (disposed) return
     const tab = tabManager.findTabByWebContentsId(event.wcId)
+    const detachedTab = tab ? undefined : detached?.findByWebContentsId(event.wcId)
+    const target = tab ?? detachedTab
     const timestamp = Number.isFinite(event.timestamp) ? event.timestamp : now()
     const pathKey = normalizeSyncPath(event.filePath)
 
     if (event.kind === 'conflict' || event.kind === 'deleted') {
-      if (tab) {
-        conflictsByTabId.set(tab.id, {
+      if (target) {
+        conflictsByTabId.set(target.id, {
           filePath: event.filePath,
           status: event.kind,
           updatedAt: timestamp,
         })
-        recentlyReloadedByTabId.delete(tab.id)
+        recentlyReloadedByTabId.delete(target.id)
+        if (detachedTab) {
+          const banner: ActiveExternalSyncBanner = {
+            tabId: detachedTab.id,
+            filePath: event.filePath,
+            status: event.kind,
+            updatedAt: timestamp,
+          }
+          detached?.notifyBanner?.(event.wcId, banner, computeTopBannerHeightPx(banner, uiScale()))
+        }
       }
       pulsesByPath.set(pathKey, {
         filePath: event.filePath,
@@ -237,10 +265,13 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
     }
 
     if (event.kind === 'reloaded') {
-      if (tab) {
-        conflictsByTabId.delete(tab.id)
-        recentlyReloadedByTabId.set(tab.id, timestamp)
+      if (target) {
+        conflictsByTabId.delete(target.id)
+        recentlyReloadedByTabId.set(target.id, timestamp)
         scheduleReloadDecay()
+        if (detachedTab) {
+          detached?.notifyBanner?.(event.wcId, null, 0)
+        }
       }
       pulsesByPath.set(pathKey, {
         filePath: event.filePath,
@@ -252,8 +283,11 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
     }
 
     if (event.kind === 'resolved') {
-      if (tab) {
-        clearConflictForTab(tab.id, true)
+      if (target) {
+        clearConflictForTab(target.id, true)
+        if (detachedTab) {
+          detached?.notifyBanner?.(event.wcId, null, 0)
+        }
       } else {
         const existingPulse = pulsesByPath.get(pathKey)
         if (existingPulse?.state === 'conflict' && !hasOtherConflictOnPath(pathKey)) {
@@ -317,7 +351,10 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
 
   const onTabActivated = (): void => {
     if (disposed) return
-    const liveIds = new Set(tabManager.list().map((t) => t.id))
+    const liveIds = new Set([
+      ...tabManager.list().map((t) => t.id),
+      ...(detached?.listIds?.() ?? []),
+    ])
     let pruned = false
 
     for (const tabId of [...conflictsByTabId.keys()]) {
@@ -368,7 +405,8 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
 
   ipcMain.handle(EXTERNAL_SYNC_CHANNELS.reloadTab, async (_event, tabId: unknown) => {
     if (typeof tabId !== 'string' || !tabId) return false
-    const wc = tabManager.webContentsForTab(tabId)
+    const tabWc = tabManager.webContentsForTab(tabId)
+    const wc = tabWc ?? detached?.webContentsFor?.(tabId)
     if (!wc || wc.isDestroyed()) return false
     const conflict = conflictsByTabId.get(tabId)
     const ok = await invokeExternalSyncReload(wc.id, { force: true })
@@ -377,6 +415,9 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
       conflictsByTabId.delete(tabId)
       recentlyReloadedByTabId.set(tabId, ts)
       scheduleReloadDecay()
+      if (!tabWc) {
+        detached?.notifyBanner?.(wc.id, null, 0)
+      }
       if (conflict?.filePath) {
         const key = normalizeSyncPath(conflict.filePath)
         pulsesByPath.set(key, {
@@ -393,9 +434,13 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
 
   ipcMain.handle(EXTERNAL_SYNC_CHANNELS.keepMine, async (_event, tabId: unknown) => {
     if (typeof tabId !== 'string' || !tabId) return
-    const wc = tabManager.webContentsForTab(tabId)
+    const tabWc = tabManager.webContentsForTab(tabId)
+    const wc = tabWc ?? detached?.webContentsFor?.(tabId)
     if (wc && !wc.isDestroyed()) {
       await invokeExternalSyncKeepMine(wc.id)
+      if (!tabWc) {
+        detached?.notifyBanner?.(wc.id, null, 0)
+      }
     }
     clearConflictForTab(tabId, true)
     tabManager.layout()

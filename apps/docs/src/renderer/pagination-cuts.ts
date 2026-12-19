@@ -15,7 +15,14 @@ import {
   pageNoAfterOf,
   pageOfY,
   pinnedFloatPage,
+  resolveFloatHOrigin,
+  resolveFloatHSpec,
+  resolveFloatTablePageX,
   sectionFirstPages,
+  type FloatTableHorizontalInput,
+  type ResolvedFloatHAlign,
+  type ResolvedFloatHOrigin,
+  type ResolvedFloatTableHorizontal,
 } from './pagination-slices'
 import type {
   BlockBox,
@@ -284,7 +291,8 @@ export function pageAtCanvasY(
 /** The blocks that open a page behind a block-kind gap widget, with the page
  *  index: the wrap-obstacle pass clears its rectangles in front of them (a
  *  page turn inside a table or a paragraph has no top-level widget and resets
- *  nothing, as before). */
+ *  nothing, as before). A section-start block behind a non-float gap also clears
+ *  any floating obstacles from the preceding section. */
 export function pageLeadsOf(
   cuts: readonly PageCut[],
   blocks: readonly BlockBox[],
@@ -293,9 +301,10 @@ export function pageLeadsOf(
   cuts.forEach((c, i) => {
     const gap = c.gap
     if (!gap) return
+    const sectionStart = i > 0 && c.section !== cuts[i - 1].section
     let el: HTMLElement | undefined
     if (c.lead.kind === 'block') {
-      if (gap.kind === 'block') el = blocks[c.lead.block]?.el
+      if (gap.kind === 'block' || (sectionStart && !gap.floatGap)) el = blocks[c.lead.block]?.el
     } else if (c.lead.kind !== 'tail' && !gap.floatGap) {
       // the turn sits inside a table or paragraph: Word scopes wrap obstacles
       // to the page, so the first block after the straddling one opens the
@@ -306,6 +315,21 @@ export function pageLeadsOf(
   })
   return out
 }
+
+/**
+ * Resolve horizontal alignment and paper-relative X for a floating table on a
+ * given PageCut, applying Word's odd/even page parity (`inside`/`outside` and
+ * `insideMargin`/`outsideMargin`).
+ */
+export function resolveCutFloatHorizontal(
+  cut: Pick<PageCut, 'pageNo'>,
+  opts: Omit<FloatTableHorizontalInput, 'pageNo'>,
+): ResolvedFloatTableHorizontal {
+  return resolveFloatTablePageX({ ...opts, pageNo: cut.pageNo })
+}
+
+export { resolveFloatHOrigin, resolveFloatHSpec }
+export type { ResolvedFloatHAlign, ResolvedFloatHOrigin, ResolvedFloatTableHorizontal }
 
 /** page a floated block was pinned to (`floats`), or undefined */
 export function floatPageOf(cuts: readonly PageCut[], block: number): number | undefined {
@@ -548,8 +572,8 @@ export function buildPageCuts(
   const anchored: number[][] = slices.map(() => [])
   blocks.forEach((b, i) => {
     if (slices.length === 0 || !b.el) return
-    if (b.floated || b.floatTable) floats[pinnedFloatPage(slices, b.top)].push(i)
-    if (b.anchorShifted) anchored[pinnedFloatPage(slices, b.top)].push(i)
+    if (b.floated || b.floatTable) floats[pinnedFloatPage(slices, b.top, b.section)].push(i)
+    if (b.anchorShifted) anchored[pinnedFloatPage(slices, b.top, b.section)].push(i)
   })
   const boxes: number[][] = slices.map(() => [])
   if (slices.length > 0)

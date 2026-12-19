@@ -5,7 +5,16 @@
  * instead of drifting apart.
  */
 
-export const OPENABLE_DECK_EXTENSIONS = ['pptx', 'ppt', 'odp', 'otp'] as const
+export const OPENABLE_DECK_EXTENSIONS = [
+  'pptx',
+  'ppt',
+  'potx',
+  'ppsx',
+  'pptm',
+  'ppsm',
+  'odp',
+  'otp',
+] as const
 
 const OPENABLE_DECK_PATTERN = new RegExp(`\\.(${OPENABLE_DECK_EXTENSIONS.join('|')})$`, 'i')
 

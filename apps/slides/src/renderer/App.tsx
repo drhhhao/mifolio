@@ -54,7 +54,20 @@ import {
 import { tableCellOverlayBox } from './table-hit'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
 import { ZOOM_MAX, ZOOM_MIN, clampZoom, nextPreset, notchStep, prevPreset } from './zoom-steps'
-import type { DrawRect } from './draw-shape'
+import {
+  addFreeformDragCurve,
+  addFreeformVertex,
+  finalizeFreeformScribble,
+  finishFreeformShape,
+  isFreeformDrawKind,
+  isFreeformScribbleKind,
+  startFreeformShape,
+  type DrawRect,
+  type FreeformPoint,
+  type FreeformResult,
+  type FreeformShapeDraft,
+} from './draw-shape'
+import { defaultShapeStyle } from './default-shape'
 import { paragraphsBlank } from './textbox-insert'
 import { SlideThumb } from './SlideThumb'
 import { GUIDE_STEP_EMU, NO_INHERITED_GUIDES, gridDrawStep, useGridGuides } from './use-grid-guides'
@@ -160,6 +173,12 @@ import { FormatPane } from './components/FormatPane'
 import { CommentsPane } from './components/CommentsPane'
 import { SelectionPane } from './components/SelectionPane'
 import { AnimationPane } from './components/AnimationPane'
+import type { AnimationEffectOptionsPatch } from './components/AnimationEffectOptionsDialog'
+import {
+  IconsDialog,
+  SLIDE_ICON_INSERT_PX,
+  type SelectedSlideIconPayload,
+} from './components/IconsDialog'
 import { AnimPreviewOverlay } from './components/AnimatedSlide'
 import {
   EquationDialog,
@@ -191,6 +210,11 @@ import type { LinkedShow } from './linked-show'
 import { fitViewport } from './view-zoom'
 import { ViewZoomDialog } from './components/ViewZoomDialog'
 import { ThemeColorsDialog } from './components/ThemeColorsDialog'
+import {
+  OFFICE_THEME_FONT_PAIRS,
+  ThemeFontsDialog,
+  type ThemeFontPair,
+} from './components/ThemeFontsDialog'
 import { variantsFor, type ThemeScheme } from './theme-variants'
 import { SymbolDialog } from './components/SymbolDialog'
 import { ReplaceFontsDialog } from './components/ReplaceFontsDialog'
@@ -1308,6 +1332,9 @@ export function App() {
   const [symbolOpen, setSymbolOpen] = useState(false)
   const [replaceFontsOpen, setReplaceFontsOpen] = useState(false)
   const [themeColorsOpen, setThemeColorsOpen] = useState(false)
+  const [themeFontsOpen, setThemeFontsOpen] = useState(false)
+  const [themeFonts, setThemeFonts] = useState<ThemeFontPair | null>(null)
+  const [iconsDialogOpen, setIconsDialogOpen] = useState(false)
   const [themeScheme, setThemeScheme] = useState<ThemeScheme | null>(null)
   const [reuseSource, setReuseSource] = useState<ReuseSource | null>(null)
   const [tableDialogOpen, setTableDialogOpen] = useState(false)
@@ -2308,6 +2335,123 @@ export function App() {
     if (kind === 'textbox') void insertActions.insertTextBoxAt(ctxRef.current, rect)
     else if (kind) void insertActions.insertShapeAt(ctxRef.current, kind, rect)
   }, [])
+
+  const commitFreeform = useCallback(async (result: FreeformResult) => {
+    drawKindRef.current = null
+    setDrawKind(null)
+    const ctx = ctxRef.current
+    if (!ctx.slide) return
+    const slideIndex = ctx.current
+    const openedBatch = await window.slidesApi.beginHistoryBatch()
+    try {
+      const added = await window.slidesApi.addElement({
+        slideIndex,
+        kind: 'rect',
+        xPx: Math.round(result.box.x),
+        yPx: Math.round(result.box.y),
+        wPx: Math.max(1, Math.round(result.box.w)),
+        hPx: Math.max(1, Math.round(result.box.h)),
+        fitWidthPx: FIT_WIDTH,
+        ...(result.closed ? defaultShapeStyle() : { stroke: { color: '#000000', widthPt: 1.5 } }),
+      })
+      if (!added) return
+      const sx = result.box.w / Math.max(1, result.custGeom.w)
+      const sy = result.box.h / Math.max(1, result.custGeom.h)
+      const shaped = await window.slidesApi.setShapeGeometry({
+        slideIndex,
+        sourceId: added.sourceId,
+        pathPx: {
+          w: Math.max(1, result.box.w),
+          h: Math.max(1, result.box.h),
+          cmds: result.custGeom.cmds.map((c) => ({
+            op: c.op,
+            pts: c.pts.map((v, idx) => (idx % 2 === 0 ? v * sx : v * sy)),
+          })),
+        },
+        fitWidthPx: FIT_WIDTH,
+      })
+      ctx.applySlide(slideIndex, shaped ?? added.slide)
+      ctx.setSelectedIds([added.sourceId])
+    } finally {
+      if (openedBatch) await window.slidesApi.endHistoryBatch()
+    }
+  }, [])
+
+  const openThemeFonts = useCallback(async () => {
+    if (!ctxRef.current.slide) return
+    const cur = await window.slidesApi.getThemeFonts().catch(() => null)
+    setThemeFonts(cur ?? OFFICE_THEME_FONT_PAIRS[0]!)
+    setThemeFontsOpen(true)
+  }, [])
+
+  const applyThemeFonts = useCallback(async (fonts: ThemeFontPair) => {
+    if (!ctxRef.current.slide) return
+    const updated = await window.slidesApi.applyThemeFonts({
+      ...fonts,
+      fitWidthPx: FIT_WIDTH,
+    })
+    if (!updated) return
+    setSlides(updated)
+    setSelectedIds([])
+    setEditing(null)
+    setDirty(true)
+    setThemeFonts(fonts)
+    setStatus(`Theme fonts applied: ${fonts.name}`)
+  }, [])
+
+  const insertSvgIcons = useCallback(async (icons: SelectedSlideIconPayload[]) => {
+    const ctx = ctxRef.current
+    if (!ctx.slide || icons.length === 0) return
+    const slideIndex = ctx.current
+    const slideW = ctx.slide.widthPx
+    const slideH = ctx.slide.heightPx
+    const insertedIds: string[] = []
+    let latestSlide = ctx.slide
+    for (let i = 0; i < icons.length; i++) {
+      const icon = icons[i]!
+      try {
+        const svgBytes = btoa(unescape(encodeURIComponent(icon.svg)))
+        const img = new Image()
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve()
+          img.onerror = () => reject(new Error('svg decode failed'))
+          img.src = `data:image/svg+xml;base64,${svgBytes}`
+        })
+        const canvas = document.createElement('canvas')
+        canvas.width = 512
+        canvas.height = 512
+        canvas.getContext('2d')!.drawImage(img, 0, 0, 512, 512)
+        const base64 = canvas.toDataURL('image/png').split(',')[1]!
+        const offset = i * 20
+        const r = await window.slidesApi.addImageBytes({
+          slideIndex,
+          base64,
+          ext: 'png',
+          xPx: Math.round((slideW - SLIDE_ICON_INSERT_PX) / 2) + offset,
+          yPx: Math.round((slideH - SLIDE_ICON_INSERT_PX) / 2) + offset,
+          wPx: SLIDE_ICON_INSERT_PX,
+          hPx: SLIDE_ICON_INSERT_PX,
+          fitWidthPx: FIT_WIDTH,
+          name: `Icon ${icon.label}`,
+        })
+        if (r && !('error' in r)) {
+          latestSlide = r.slide
+          insertedIds.push(r.sourceId)
+        }
+      } catch {
+        setStatus(`Failed to insert icon: ${icon.label}`)
+      }
+    }
+    if (insertedIds.length > 0) {
+      ctx.applySlide(slideIndex, latestSlide)
+      ctx.setSelectedIds(insertedIds)
+      setStatus(
+        insertedIds.length === 1
+          ? `Inserted icon: ${icons[0]!.label}`
+          : `Inserted ${insertedIds.length} icons`,
+      )
+    }
+  }, [])
   const insertImage = useCallback(() => insertActions.insertImage(ctxRef.current), [])
 
   const onBackground = useCallback((op: BgPaneOp, allSlides?: boolean) => {
@@ -2825,6 +2969,52 @@ export function App() {
   const deleteAnimation = useCallback(
     (idx: number, lineOf?: animationActions.AnimLineOf) =>
       animationActions.deleteAnimation(ctxRef.current, idx, lineOf),
+    [],
+  )
+  const reorderAnimation = useCallback(async (fromIdx: number, toIdx: number) => {
+    const slideIndex = ctxRef.current.current
+    const updated = await window.slidesApi.reorderAnimation({
+      slideIndex,
+      fromIndex: fromIdx,
+      toIndex: toIdx,
+    })
+    if (!updated) return
+    setAnimations(updated)
+    setSelAnims([toIdx])
+    setDirty(true)
+  }, [])
+  const changeAnimationTiming = useCallback(
+    async (idx: number, patch: { delayMs?: number; durationMs?: number }) => {
+      const slideIndex = ctxRef.current.current
+      const updated = await window.slidesApi.setAnimationOptions({
+        slideIndex,
+        animIndex: idx,
+        patch,
+      })
+      if (!updated) return
+      setAnimations(updated)
+      setDirty(true)
+    },
+    [],
+  )
+  const saveAnimationEffectOptions = useCallback(
+    async (idx: number, patch: AnimationEffectOptionsPatch) => {
+      const slideIndex = ctxRef.current.current
+      const { textSequence, ...ipcPatch } = patch
+      const updated = await window.slidesApi.setAnimationOptions({
+        slideIndex,
+        animIndex: idx,
+        patch: ipcPatch,
+      })
+      if (updated) {
+        setAnimations(updated)
+        setDirty(true)
+      }
+      if (textSequence) {
+        setSelAnims([idx])
+        await animationActions.setAnimSequence(ctxRef.current, textSequence)
+      }
+    },
     [],
   )
 
@@ -5502,6 +5692,8 @@ export function App() {
         onApplyTheme={(preset) => void applyThemePreset(preset)}
         themeScheme={themeScheme}
         onApplyVariant={(scheme) => void applyThemeVariant(scheme)}
+        onOpenThemeColors={() => setThemeColorsOpen(true)}
+        onOpenThemeFonts={() => void openThemeFonts()}
         onAddSlide={() => void addSlide()}
         onAddSection={() => void addSectionAt(current)}
         onAddSlideWithLayout={(lp) => void addSlideWithLayout(lp)}
@@ -5649,6 +5841,7 @@ export function App() {
         onNewComment={() => openComments(true)}
         commentCount={comments.length}
         onInsertIcon={(def, color) => void insertIcon(def, color)}
+        onOpenIconsDialog={() => setIconsDialogOpen(true)}
         onInsertChart={(kind) => void insertChart(kind)}
         onInsertSmartArt={(def) => void insertSmartArt(def)}
         onInsertWordArt={(preset) => void insertWordArt(preset)}
@@ -6395,7 +6588,11 @@ export function App() {
                               snap={canvasSnap}
                               onEnterGroup={handleEnterGroup}
                               onEditConnectorEndpoints={onEditConnectorEndpoints}
-                              drawMode={drawKind ? { kind: drawKind } : null}
+                              drawMode={
+                                drawKind && !isFreeformDrawKind(drawKind)
+                                  ? { kind: drawKind }
+                                  : null
+                              }
                               onDrawCommit={commitDraw}
                               onDrawCancel={() => {
                                 drawKindRef.current = null
@@ -6696,12 +6893,25 @@ export function App() {
                                 onCancel={cancelCrop}
                               />
                             )}
+                            {drawKind && isFreeformDrawKind(drawKind) && !editing && (
+                              <FreeformDrawOverlay
+                                widthPx={slide.widthPx}
+                                heightPx={slide.heightPx}
+                                mode={isFreeformScribbleKind(drawKind) ? 'scribble' : 'shape'}
+                                onCommit={(res) => void commitFreeform(res)}
+                                onCancel={() => {
+                                  drawKindRef.current = null
+                                  setDrawKind(null)
+                                }}
+                              />
+                            )}
                             {inkTool !== 'select' && !editing && (
                               <InkOverlay
                                 slide={slide}
                                 tool={inkTool}
                                 color={inkActive.color}
                                 width={inkActive.width}
+                                palmRejection={true}
                                 onCommit={(stroke) => void commitInk(stroke)}
                                 onErase={(ids, keep) => void eraseInk(ids, keep)}
                                 eraser={inkEraser}
@@ -6884,6 +7094,9 @@ export function App() {
                     onSelect={selectAnimRows}
                     onMove={moveAnimation}
                     onDelete={deleteAnimation}
+                    onReorder={(from, to) => void reorderAnimation(from, to)}
+                    onTimingChange={(idx, patch) => void changeAnimationTiming(idx, patch)}
+                    onEffectOptions={(idx, patch) => void saveAnimationEffectOptions(idx, patch)}
                     onPreview={() => setAnimPreview((n) => n + 1)}
                     onCollapse={() => setShowAnimPane(false)}
                   />
@@ -6995,6 +7208,27 @@ export function App() {
           }
           onClose={() => void closeMasterView()}
           onSwitch={isMac ? undefined : (view) => void enterMasterView(view)}
+          onInsertLayout={(masterPartPath, name) =>
+            window.slidesApi.masterInsertLayout({
+              masterPartPath,
+              ...(name ? { name } : {}),
+            })
+          }
+          onDuplicateLayout={(layoutPartPath) =>
+            window.slidesApi.masterDuplicateLayout({ layoutPartPath })
+          }
+          onRenameLayout={(layoutPartPath, newName) =>
+            window.slidesApi.masterRenameLayout({ layoutPartPath, newName })
+          }
+          onDeleteLayout={(layoutPartPath) =>
+            window.slidesApi.masterDeleteLayout({ layoutPartPath })
+          }
+          onInsertPlaceholder={(layoutPartPath, kind) =>
+            window.slidesApi.masterInsertPlaceholder({ layoutPartPath, kind })
+          }
+          onEditMasterTextStyle={(masterPartPath, role, level, patch) =>
+            window.slidesApi.masterEditTextStyle({ masterPartPath, role, level, patch })
+          }
         />
       )}
 
@@ -7198,6 +7432,25 @@ export function App() {
             void applyThemeVariant(scheme)
           }}
           onClose={() => setThemeColorsOpen(false)}
+        />
+      )}
+      {themeFontsOpen && (
+        <ThemeFontsDialog
+          current={themeFonts ?? OFFICE_THEME_FONT_PAIRS[0]!}
+          onApply={(fonts) => {
+            setThemeFontsOpen(false)
+            void applyThemeFonts(fonts)
+          }}
+          onClose={() => setThemeFontsOpen(false)}
+        />
+      )}
+      {iconsDialogOpen && (
+        <IconsDialog
+          onInsert={async (icons) => {
+            await insertSvgIcons(icons)
+            setIconsDialogOpen(false)
+          }}
+          onClose={() => setIconsDialogOpen(false)}
         />
       )}
       {replaceFontsOpen && (
@@ -7762,5 +8015,197 @@ function ZoomControls({
         {live}%
       </button>
     </>
+  )
+}
+
+/**
+ * Interactive overlay for Freeform: Shape (click vertices + drag curves) and
+ * Freeform: Scribble (continuous RDP-smoothed stroke) mounted inside `.stage-rel`.
+ */
+export function FreeformDrawOverlay({
+  widthPx,
+  heightPx,
+  mode,
+  onCommit,
+  onCancel,
+}: {
+  widthPx: number
+  heightPx: number
+  mode: 'shape' | 'scribble'
+  onCommit: (result: FreeformResult) => void
+  onCancel: () => void
+}) {
+  const [draft, setDraft] = useState<FreeformShapeDraft | null>(null)
+  const [hoverPt, setHoverPt] = useState<FreeformPoint | null>(null)
+  const [scribblePts, setScribblePts] = useState<FreeformPoint[]>([])
+  const draftRef = useRef<FreeformShapeDraft | null>(null)
+  const draggingRef = useRef<FreeformPoint[] | null>(null)
+  const overlayRef = useRef<HTMLDivElement>(null)
+
+  const toSlidePoint = useCallback(
+    (clientX: number, clientY: number): FreeformPoint => {
+      const rect = overlayRef.current?.getBoundingClientRect()
+      if (!rect || rect.width <= 0 || rect.height <= 0) return { x: 0, y: 0 }
+      return {
+        x: ((clientX - rect.left) / rect.width) * widthPx,
+        y: ((clientY - rect.top) / rect.height) * heightPx,
+      }
+    },
+    [widthPx, heightPx],
+  )
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCancel()
+      } else if (e.key === 'Enter' && mode === 'shape' && draftRef.current) {
+        e.preventDefault()
+        const res = finishFreeformShape(draftRef.current)
+        if (res) onCommit(res)
+        else onCancel()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, onCommit, onCancel])
+
+  const previewPath = useMemo(() => {
+    if (mode === 'scribble') {
+      if (scribblePts.length < 2) return ''
+      return scribblePts
+        .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ')
+    }
+    if (!draft) return ''
+    const parts: string[] = [`M ${draft.start.x.toFixed(1)} ${draft.start.y.toFixed(1)}`]
+    for (const seg of draft.segments) {
+      if (seg.kind === 'line') {
+        parts.push(`L ${seg.to.x.toFixed(1)} ${seg.to.y.toFixed(1)}`)
+      } else {
+        for (const p of seg.points) parts.push(`L ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      }
+    }
+    if (hoverPt && !draft.closed) {
+      parts.push(`L ${hoverPt.x.toFixed(1)} ${hoverPt.y.toFixed(1)}`)
+    }
+    if (draft.closed) parts.push('Z')
+    return parts.join(' ')
+  }, [mode, draft, hoverPt, scribblePts])
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    const pt = toSlidePoint(e.clientX, e.clientY)
+    if (mode === 'scribble') {
+      draggingRef.current = [pt]
+      setScribblePts([pt])
+      return
+    }
+    if (!draftRef.current) {
+      const next = startFreeformShape(pt)
+      draftRef.current = next
+      setDraft(next)
+      draggingRef.current = [pt]
+    } else {
+      draggingRef.current = [pt]
+    }
+  }
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pt = toSlidePoint(e.clientX, e.clientY)
+    if (mode === 'scribble') {
+      if (!draggingRef.current) return
+      draggingRef.current.push(pt)
+      setScribblePts([...draggingRef.current])
+      return
+    }
+    setHoverPt(pt)
+    if (draggingRef.current) {
+      draggingRef.current.push(pt)
+    }
+  }
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return
+    e.stopPropagation()
+    const pts = draggingRef.current
+    draggingRef.current = null
+    if (mode === 'scribble') {
+      setScribblePts([])
+      const res = finalizeFreeformScribble(pts)
+      if (res) onCommit(res)
+      else onCancel()
+      return
+    }
+    const cur = draftRef.current
+    if (!cur) return
+    const endPt = toSlidePoint(e.clientX, e.clientY)
+    const moved = Math.hypot(endPt.x - pts[0]!.x, endPt.y - pts[0]!.y)
+    // First point down/up without drag only starts the draft.
+    if (
+      cur.segments.length === 0 &&
+      moved <= 4 &&
+      Math.hypot(endPt.x - cur.start.x, endPt.y - cur.start.y) <= 4
+    ) {
+      return
+    }
+    const next =
+      pts.length >= 4 && moved > 8 ? addFreeformDragCurve(cur, pts) : addFreeformVertex(cur, endPt)
+    draftRef.current = next
+    setDraft(next)
+    if (next.closed) {
+      const res = finishFreeformShape(next, true)
+      if (res) onCommit(res)
+      else onCancel()
+    }
+  }
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (mode !== 'shape' || !draftRef.current) return
+    e.stopPropagation()
+    const res = finishFreeformShape(draftRef.current)
+    if (res) onCommit(res)
+    else onCancel()
+  }
+
+  return (
+    <div
+      ref={overlayRef}
+      data-testid="freeform-draw-overlay"
+      data-mode={mode}
+      style={{
+        position: 'absolute',
+        inset: 0,
+        zIndex: 25,
+        cursor: 'crosshair',
+        touchAction: 'none',
+      }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onDoubleClick={handleDoubleClick}
+    >
+      <svg
+        viewBox={`0 0 ${widthPx} ${heightPx}`}
+        width="100%"
+        height="100%"
+        style={{ display: 'block', pointerEvents: 'none' }}
+      >
+        {previewPath && (
+          <path
+            d={previewPath}
+            fill="none"
+            stroke="var(--accent, currentColor)"
+            strokeWidth={2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )}
+        {mode === 'shape' && draft && (
+          <circle cx={draft.start.x} cy={draft.start.y} r={4} fill="var(--accent, currentColor)" />
+        )}
+      </svg>
+    </div>
   )
 }

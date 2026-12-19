@@ -14,7 +14,13 @@ import type { PictureAlternates } from './picture-alternates'
 import type { NotesMath } from './notes-math'
 import type { CommandId, CommandMenuState } from './commands'
 import type {
+  AnimAfterEffect,
+  AnimRepeatCount,
+  AnimTextAnimateBy,
   CustGeomPathCmd,
+  LayoutPlaceholderKind,
+  MasterTextStylePatch,
+  MasterTextStyleRole,
   NotesEquation,
   PictureFormatPatch,
   SlideComment,
@@ -65,6 +71,12 @@ export type {
 }
 
 export type {
+  AnimAfterEffect,
+  AnimRepeatCount,
+  AnimTextAnimateBy,
+  LayoutPlaceholderKind,
+  MasterTextStylePatch,
+  MasterTextStyleRole,
   SlideComment,
   SectionInfo,
   HandoutSetup,
@@ -211,6 +223,8 @@ export interface OpenResult {
   errorCode?: 'ENCRYPTED'
   /** File basename shown in the password prompt when `errorCode === 'ENCRYPTED'`. */
   fileName?: string
+  /** Set when another MS Office / GenOffice process currently holds the `~$` lockfile. */
+  lockedBy?: { owner: string; source: 'ms-office' | 'genoffice' }
 }
 
 export interface OpenWithPasswordOp {
@@ -253,11 +267,17 @@ export interface SetDeckPasswordResult {
   error?: string
 }
 
-/** a file of the templates folder, as the New from Template gallery shows it */
+/** a file of the templates folder or a built-in starter deck, as the New from Template gallery shows it */
 export interface TemplateEntry {
   name: string
   /** the preview picture the template carries, as a data URL */
   thumbnail?: string
+  /** Built-in starter template ID when this entry is shipped with Slides */
+  builtinId?: string
+  /** Short template description for built-in starter decks */
+  description?: string
+  /** Category tag for built-in starter decks */
+  category?: string
 }
 
 export interface DeckFileInfo {
@@ -612,6 +632,36 @@ export interface MasterAddElementOp {
   bodyPr?: { wrap?: 'square' | 'none'; autoFit?: 'shrink' | 'resize' }
 }
 
+export interface MasterInsertLayoutOp {
+  masterPartPath: string
+  name?: string
+}
+
+export interface MasterDuplicateLayoutOp {
+  layoutPartPath: string
+}
+
+export interface MasterRenameLayoutOp {
+  layoutPartPath: string
+  newName: string
+}
+
+export interface MasterDeleteLayoutOp {
+  layoutPartPath: string
+}
+
+export interface MasterInsertPlaceholderOp {
+  layoutPartPath: string
+  kind: LayoutPlaceholderKind
+}
+
+export interface MasterEditTextStyleOp {
+  masterPartPath: string
+  role: MasterTextStyleRole
+  level: number
+  patch: MasterTextStylePatch
+}
+
 /** Find/replace: matches within runs across pages; firstOnly+elementId used by "Replace" for the current hit. */
 export interface FindReplaceOp {
   find: string
@@ -872,6 +922,22 @@ export interface SetThemeColorsOp {
   fitWidthPx: number
 }
 
+/** Theme font scheme (Latin, East Asian, and Complex Script heading/body fonts) */
+export interface ThemeFontsInfo {
+  name: string
+  majorLatin: string
+  minorLatin: string
+  majorEa?: string
+  minorEa?: string
+  majorCs?: string
+  minorCs?: string
+}
+
+/** Design > Variants > Fonts: update the deck's theme font scheme */
+export interface ApplyThemeFontsOp extends ThemeFontsInfo {
+  fitWidthPx: number
+}
+
 export interface ReplaceFontOp {
   from: string
   to: string
@@ -996,6 +1062,24 @@ export interface AnimationItem {
   variant?: string
   /** Per-paragraph animation: 0-based paragraph number; default = the whole shape */
   paragraph?: number
+  /** Timing > Repeat count: numeric passes (>1), until next click, or until end of slide */
+  repeatCount?: AnimRepeatCount
+  /** Timing > Rewind when done playing */
+  rewind?: boolean
+  /** Effect > Smooth start (seconds) */
+  smoothStartSec?: number
+  /** Effect > Smooth end (seconds) */
+  smoothEndSec?: number
+  /** Effect > Auto-reverse */
+  autoReverse?: boolean
+  /** Effect > After animation: none, hide on next click, hide after animation, or dim to color */
+  afterAnimation?: AnimAfterEffect
+  /** Effect > Built-in sound name */
+  soundName?: string
+  /** Effect > Animate text: all at once, by word, or by letter */
+  textAnimateBy?: AnimTextAnimateBy
+  /** Effect > Delay between words/letters in percent (0..100) */
+  textAnimateDelayPct?: number
   /** Trigger > On Click of: the object whose click plays the effect, outside the slide's own order */
   triggerId?: string
   /** the top-level group that object is a member of */
@@ -1050,6 +1134,33 @@ export interface ClipboardContents {
 export interface SetAnimationsOp {
   slideIndex: number
   items: Array<Omit<AnimationItem, 'targetName' | 'triggerName'>>
+}
+
+/** Patch Effect Options / Timing fields on a single animation entry by index. */
+export interface SetAnimationOptionsOp {
+  slideIndex: number
+  animIndex: number
+  patch: {
+    trigger?: AnimTrigger
+    durationMs?: number
+    delayMs?: number
+    repeatCount?: AnimRepeatCount
+    rewind?: boolean
+    smoothStartSec?: number
+    smoothEndSec?: number
+    autoReverse?: boolean
+    afterAnimation?: AnimAfterEffect
+    soundName?: string
+    textAnimateBy?: AnimTextAnimateBy
+    textAnimateDelayPct?: number
+  }
+}
+
+/** Reorder an animation entry from `fromIndex` to `toIndex` on a slide. */
+export interface ReorderAnimationOp {
+  slideIndex: number
+  fromIndex: number
+  toIndex: number
 }
 
 /** Set the transition effect; slideIndex=-1 applies to all pages. */
@@ -2924,6 +3035,10 @@ export interface SlidesApi {
   getThemePalette: (slideIndex: number) => Promise<ThemePaletteCell[][] | null>
   /** One undo step; null when nothing changed */
   setThemeColors: (op: SetThemeColorsOp) => Promise<RenderSlide[] | null>
+  /** Read the deck's current theme font scheme (Latin, East Asian, Complex Script) */
+  getThemeFonts: () => Promise<ThemeFontsInfo | null>
+  /** Apply a preset or custom theme font scheme; one undo step */
+  applyThemeFonts: (op: ApplyThemeFontsOp) => Promise<RenderSlide[] | null>
   /** Writes a copy of the deck as a .potx; the deck keeps its own file */
   saveAsTemplate: (
     defaultName: string,
@@ -2931,6 +3046,8 @@ export interface SlidesApi {
   ) => Promise<{ ok: boolean; path?: string; error?: string }>
   /** Opens a .potx as a new untitled deck in this window: one of the templates folder by name, else one the reader picks */
   newFromTemplate: (fitWidthPx: number, fromGallery?: string) => Promise<OpenResult | null>
+  /** Opens a built-in starter template by ID (or user template by filename) as a new untitled deck */
+  openTemplate: (templateId: string, fitWidthPx: number) => Promise<OpenResult | null>
   listTemplates: () => Promise<TemplateEntry[]>
   getProperties: () => Promise<DeckPropertiesInfo | null>
   /** One undo step; false when nothing changed */
@@ -3014,6 +3131,10 @@ export interface SlidesApi {
   getShapeKeys: (slideIndex: number, show?: true) => Promise<ShapeKey[]>
   /** Overwrite-set the whole page's animation list (takes effect in PowerPoint shows of the saved pptx); returns success */
   setAnimations: (op: SetAnimationsOp) => Promise<boolean>
+  /** Patch Effect Options / Timing properties on a single animation entry and return the refreshed list */
+  setAnimationOptions: (op: SetAnimationOptionsOp) => Promise<AnimationItem[] | null>
+  /** Reorder a slide's animation entry from `fromIndex` to `toIndex` and return the refreshed list */
+  reorderAnimation: (op: ReorderAnimationOp) => Promise<AnimationItem[] | null>
   /** Hide/unhide a slide; returns the updated page's RenderSlide (hidden flag), null on failure */
   setSlideHidden: (op: SetSlideHiddenOp) => Promise<RenderSlide | null>
   /** Hide/unhide a thumbnail selection in one undo step; returns a partial update */
@@ -3312,6 +3433,18 @@ export interface SlidesApi {
   masterAddElement: (
     op: MasterAddElementOp,
   ) => Promise<{ slide: RenderSlide; sourceId: string } | null>
+  /** Insert a new custom slide layout under a slide master */
+  masterInsertLayout: (op: MasterInsertLayoutOp) => Promise<MasterPartItem[] | null>
+  /** Duplicate an existing slide layout */
+  masterDuplicateLayout: (op: MasterDuplicateLayoutOp) => Promise<MasterPartItem[] | null>
+  /** Rename an existing slide layout */
+  masterRenameLayout: (op: MasterRenameLayoutOp) => Promise<MasterPartItem[] | null>
+  /** Delete an unused slide layout */
+  masterDeleteLayout: (op: MasterDeleteLayoutOp) => Promise<MasterPartItem[] | null>
+  /** Insert a typed placeholder onto a slide layout */
+  masterInsertPlaceholder: (op: MasterInsertPlaceholderOp) => Promise<RenderSlide | null>
+  /** Patch a slide master's text style (title/body/other) at a given level */
+  masterEditTextStyle: (op: MasterEditTextStyleOp) => Promise<MasterPartItem[] | null>
   // ── Presenter-view multi-screen show ────────────────────────────────
   /** Enter presenter view: detects multiple displays and opens a fullscreen audience show window on the external screen (sharing this session's document) */
   presenterStart: () => Promise<{ audience: boolean }>

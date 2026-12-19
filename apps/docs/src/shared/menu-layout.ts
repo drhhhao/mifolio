@@ -377,7 +377,7 @@ const WORD_MENU = [
       '---',
       'word-count',
       'autocorrect-options',
-      // Word's Check Accessibility is not offered
+      'tools-accessibility',
       '---',
       {
         submenu: 'menuTrackChanges',

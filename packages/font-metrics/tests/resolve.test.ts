@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 
 import {
   faceKey,
+  faceMetricsFromVertical,
   lineFactorOf,
   panoseSerif,
   resolveFace,
+  resolveWindowsVerticalMetrics,
   storeContext,
   SUBSTITUTION_RULES,
   SUBSTITUTION_STEPS,
@@ -502,5 +504,137 @@ describe('resolveFace', () => {
     expect(panoseSerif('020b0604020202020204')).toBe('sans')
     expect(panoseSerif('02040503050406030204')).toBe('serif')
     expect(panoseSerif('00000000000000000000')).toBeUndefined()
+  })
+})
+
+describe('Windows OS/2 font metrics profile', () => {
+  it('resolveWindowsVerticalMetrics uses sTypo* when fsSelection bit 7 (USE_TYPO_METRICS) is set', () => {
+    const res = resolveWindowsVerticalMetrics({
+      unitsPerEm: 2048,
+      hheaAscender: 1900,
+      hheaDescender: -500,
+      hheaLineGap: 0,
+      typoAscender: 1536,
+      typoDescender: -512,
+      typoLineGap: 410,
+      winAscent: 2000,
+      winDescent: 600,
+      fsSelection: 0x00c0, // REGULAR (0x40) | USE_TYPO_METRICS (0x80)
+    })
+    // (1536 - (-512) + 410) / 2048 = 2458 / 2048 = 1.2002
+    expect(res).toEqual({
+      lineFactor: 1.2002,
+      ascent: 0.75,
+      descent: 0.25,
+      lineGap: 0.2002,
+      source: 'typo',
+    })
+  })
+
+  it('resolveWindowsVerticalMetrics uses usWinAscent + usWinDescent when USE_TYPO_METRICS is clear', () => {
+    const res = resolveWindowsVerticalMetrics({
+      unitsPerEm: 2048,
+      hheaAscender: 1825,
+      hheaDescender: -443,
+      hheaLineGap: 87,
+      typoAscender: 1536,
+      typoDescender: -512,
+      typoLineGap: 200,
+      winAscent: 1950,
+      winDescent: 550,
+      fsSelection: 0x0040, // bit 7 clear
+    })
+    // (1950 + 550) / 2048 = 2500 / 2048 = 1.2207
+    expect(res).toEqual({
+      lineFactor: 1.2207,
+      ascent: 0.9521,
+      descent: 0.2686,
+      lineGap: 0,
+      source: 'win',
+    })
+  })
+
+  it('resolveWindowsVerticalMetrics falls back to hhea when OS/2 metrics are absent', () => {
+    const res = resolveWindowsVerticalMetrics({
+      unitsPerEm: 1000,
+      hheaAscender: 800,
+      hheaDescender: -200,
+      hheaLineGap: 150,
+      fsSelection: 0,
+    })
+    expect(res).toEqual({
+      lineFactor: 1.15,
+      ascent: 0.8,
+      descent: 0.2,
+      lineGap: 0.15,
+      source: 'hhea',
+    })
+  })
+
+  it('keeps Word-for-Mac hhea default while computing OS/2 line factors under platform="win"', () => {
+    const typoFace = faceMetricsFromVertical({
+      unitsPerEm: 2048,
+      hheaAscender: 1800,
+      hheaDescender: -400,
+      hheaLineGap: 0, // hheaTotal = 2200/2048 = 1.0742
+      typoAscender: 1600,
+      typoDescender: -448,
+      typoLineGap: 512, // typoTotal = 2560/2048 = 1.25
+      winAscent: 2100,
+      winDescent: 600, // winTotal = 2700/2048 = 1.3184
+      useTypoMetrics: true,
+    })
+    const winFace = faceMetricsFromVertical({
+      unitsPerEm: 2048,
+      hheaAscender: 1800,
+      hheaDescender: -400,
+      hheaLineGap: 0,
+      typoAscender: 1600,
+      typoDescender: -448,
+      typoLineGap: 512,
+      winAscent: 2100,
+      winDescent: 600,
+      useTypoMetrics: false,
+    })
+
+    // Default ('mac') ignores OS/2 and uses hheaTotal
+    expect(lineFactorOf(typoFace)).toBe(1.0742)
+    expect(lineFactorOf(typoFace, 'mac')).toBe(1.0742)
+    expect(lineFactorOf(winFace, 'mac')).toBe(1.0742)
+
+    // Windows mode selects typo when USE_TYPO_METRICS is set, else usWin
+    expect(lineFactorOf(typoFace, 'win')).toBe(1.25)
+    expect(lineFactorOf(winFace, 'win')).toBe(1.3184)
+
+    // storeContext with platform='win' enables localized name matching and OS/2 line factors
+    const localized = '\u65b9\u6b63\u5c0f\u6807\u5b8b\u7b80\u4f53'
+    const winCtx = storeContext(data, {
+      platform: 'win',
+      installed: (key) => {
+        if (key === 'win typo sans')
+          return { family: 'Win Typo Sans', source: 'installed', ...typoFace }
+        if (key === 'win legacy sans')
+          return { family: 'Win Legacy Sans', source: 'installed', ...winFace }
+        if (key === localized)
+          return {
+            family: localized,
+            source: 'installed',
+            hheaTotal: 1.3,
+            ascent: 0.86,
+            descent: 0.14,
+            xAvg: null,
+            eastAsian: true,
+          }
+        return null
+      },
+    })
+    expect(winCtx.matchesLocalizedNames).toBe(true)
+    expect(resolveFace('Win Typo Sans', winCtx)?.lineFactor).toBe(1.25)
+    expect(resolveFace('Win Legacy Sans', winCtx)?.lineFactor).toBe(1.3184)
+    expect(resolveFace(localized, winCtx)).toMatchObject({
+      family: localized,
+      substituted: false,
+      source: 'installed',
+    })
   })
 })
