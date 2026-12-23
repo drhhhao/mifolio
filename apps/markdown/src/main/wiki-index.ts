@@ -376,7 +376,23 @@ export async function wikiGraph(root: string, fs: VaultFs): Promise<WikiGraph> {
   const nodes: WikiGraphNode[] = []
   const state = indexFor(root)
   const totalNotes = state.files.size
-  for (const path of state.files.keys()) {
+  // over the cap, notes that link or are linked to go first: a cut that drops
+  // orphans keeps every line of the picture, a walk-order cut loses some
+  const linked = new Set<string>()
+  if (totalNotes > MAX_GRAPH_NODES) {
+    for (const [from, list] of edges) {
+      for (const edge of list) {
+        if (edge.path === from || !state.files.has(edge.path)) continue
+        linked.add(from)
+        linked.add(edge.path)
+      }
+    }
+  }
+  const order = linked.size
+    ? [...linked, ...[...state.files.keys()].filter((p) => !linked.has(p))]
+    : state.files.keys()
+  for (const path of order) {
+    if (!state.files.has(path)) continue
     nodes.push({
       path,
       name: basename(path, extname(path)),

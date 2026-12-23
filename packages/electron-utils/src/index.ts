@@ -65,6 +65,12 @@ export {
   type PathProvider,
 } from './default-save-dir'
 export {
+  FOLDER_ROOTS_KEY,
+  configuredVaultRoot,
+  pickVaultRoot,
+  readFolderRootsSetting,
+} from './vault-root'
+export {
   EXCLUDED_FOLDERS_KEY,
   isUnderExcludedFolder,
   normalizeExcludedFolders,

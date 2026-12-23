@@ -16,6 +16,7 @@ import type { WebContents } from 'electron'
 import {
   MAX_REMOTE_IMAGE_BYTES,
   configuredDefaultSaveDir,
+  configuredVaultRoot,
   fetchRemoteImage,
   readBodyCapped,
   saveImageFromUrl,
@@ -460,6 +461,12 @@ const pendingConsumedByWc = new Set<number>()
 const allowedByWc = new Map<number, Set<string>>()
 /** Current save target per view; absent = untitled document */
 const savePathByWc = new Map<number, string>()
+
+/** the note a view holds: the saved path (Save As moved it), else the opened one */
+function docPathOf(wcId: number): string | undefined {
+  return savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+}
+
 const diskWatcherByWc = new Map<number, DocumentDiskWatcher>()
 /** Unsaved-changes flags mirrored from the renderer; drives the save prompt before closing a tab/window */
 const dirtyByWc = new Set<number>()
@@ -527,7 +534,7 @@ export function openPathInMarkdownView(wc: WebContents, openPath: string): void 
   allowed.add(openPath)
   allowedByWc.set(wcId, allowed)
   void diskWatcherByWc.get(wcId)?.watch(openPath)
-  warmWikiIndex(configuredDefaultSaveDir(app))
+  warmWikiIndex(configuredVaultRoot(app, openPath))
   const readPromise = startPrefetch(wcId, openPath)
   if (!alreadyMounted) return
   void readPromise.then((text) => {
@@ -860,7 +867,12 @@ function registerImageProtocol(): void {
       // walks, so the picture next to the note (vault attachments/ from a
       // nested note, the Obsidian layout) renders too: the same root decides,
       // realpath-resolved so a symlink escape is refused
-      served = await resolveSafeVaultImagePath(configuredDefaultSaveDir(app), target)
+      const docs = new Set([...openPathByWc.values(), ...savePathByWc.values()])
+      const roots = new Set([...docs].map((doc) => configuredVaultRoot(app, doc)))
+      for (const root of roots) {
+        served = await resolveSafeVaultImagePath(root, target)
+        if (served) break
+      }
     }
     if (!served) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(served).toString())
@@ -892,7 +904,7 @@ function registerMarkdownIpc(): void {
     const pending = openPathByWc.get(e.sender.id) ?? null
     // the vault root is known from here on: start the index so the backlinks
     // panel and the graph usually find it already built
-    if (pending) warmWikiIndex(configuredDefaultSaveDir(app))
+    if (pending) warmWikiIndex(configuredVaultRoot(app, pending))
     return pending
   })
 
@@ -901,7 +913,7 @@ function registerMarkdownIpc(): void {
     pendingConsumedByWc.add(wcId)
     const pending = openPathByWc.get(wcId) ?? null
     if (!pending) return null
-    warmWikiIndex(configuredDefaultSaveDir(app))
+    warmWikiIndex(configuredVaultRoot(app, pending))
     const prefetched = prefetchedTextByWc.get(wcId)
     if (prefetched && prefetched.path === pending) {
       prefetchedTextByWc.delete(wcId)
@@ -979,14 +991,14 @@ function registerMarkdownIpc(): void {
 
   ipcMain.handle(
     MARKDOWN_CHANNELS.resolveWikiLinks,
-    async (_e, request: WikiLinkResolveRequest): Promise<Record<string, WikiLinkResolved>> => {
+    async (e, request: WikiLinkResolveRequest): Promise<Record<string, WikiLinkResolved>> => {
       const fromPath = typeof request?.fromPath === 'string' ? request.fromPath : ''
       const targets = Array.isArray(request?.targets)
         ? request.targets.filter((t): t is string => typeof t === 'string')
         : []
       const resolved = await resolveWikiLinks(
         targets,
-        { fromPath, root: configuredDefaultSaveDir(app) },
+        { fromPath, root: configuredVaultRoot(app, fromPath || docPathOf(e.sender.id)) },
         vaultFs,
       )
       // a Map is structured-cloneable but arrives as an empty object; ship the
@@ -1004,8 +1016,8 @@ function registerMarkdownIpc(): void {
     typeof path === 'string' ? takeWikiFragment(path) : '',
   )
 
-  ipcMain.handle(MARKDOWN_CHANNELS.listWikiNotes, async (): Promise<WikiNoteEntry[]> =>
-    listWikiNotes(configuredDefaultSaveDir(app), nodeFs()),
+  ipcMain.handle(MARKDOWN_CHANNELS.listWikiNotes, async (e): Promise<WikiNoteEntry[]> =>
+    listWikiNotes(configuredVaultRoot(app, docPathOf(e.sender.id)), nodeFs()),
   )
 
   ipcMain.handle(
@@ -1013,7 +1025,7 @@ function registerMarkdownIpc(): void {
     async (_e, request: WikiHeadsRequest): Promise<WikiHeadEntry[]> => {
       const target = typeof request?.target === 'string' ? request.target : ''
       const fromPath = typeof request?.fromPath === 'string' ? request.fromPath : ''
-      return wikiHeads(target, fromPath, configuredDefaultSaveDir(app))
+      return wikiHeads(target, fromPath, configuredVaultRoot(app, fromPath))
     },
   )
 
@@ -1026,7 +1038,7 @@ function registerMarkdownIpc(): void {
       // saved path wins (Save As moved it), the opened path is the fallback
       const fromPath = savePathByWc.get(e.sender.id) ?? openPathByWc.get(e.sender.id) ?? ''
       const made = await createWikiNote(target, {
-        root: configuredDefaultSaveDir(app),
+        root: configuredVaultRoot(app, fromPath),
         fromDir: fromPath ? dirname(fromPath) : '',
       }).catch(() => null)
       return made ? { ok: true, ...made } : { ok: false }
@@ -1035,16 +1047,16 @@ function registerMarkdownIpc(): void {
 
   ipcMain.handle(MARKDOWN_CHANNELS.wikiBacklinks, (_e, path: unknown): Promise<WikiBacklink[]> =>
     typeof path === 'string'
-      ? wikiBacklinks(configuredDefaultSaveDir(app), path, nodeVaultFs())
+      ? wikiBacklinks(configuredVaultRoot(app, path), path, nodeVaultFs())
       : Promise.resolve([]),
   )
 
-  ipcMain.handle(MARKDOWN_CHANNELS.wikiGraph, (): Promise<WikiGraph> =>
-    wikiGraph(configuredDefaultSaveDir(app), nodeVaultFs()),
+  ipcMain.handle(MARKDOWN_CHANNELS.wikiGraph, (e): Promise<WikiGraph> =>
+    wikiGraph(configuredVaultRoot(app, docPathOf(e.sender.id)), nodeVaultFs()),
   )
 
-  ipcMain.handle(MARKDOWN_CHANNELS.wikiTags, (): Promise<{ tag: string; files: string[] }[]> =>
-    wikiTags(configuredDefaultSaveDir(app), nodeVaultFs()),
+  ipcMain.handle(MARKDOWN_CHANNELS.wikiTags, (e): Promise<{ tag: string; files: string[] }[]> =>
+    wikiTags(configuredVaultRoot(app, docPathOf(e.sender.id)), nodeVaultFs()),
   )
 
   ipcMain.handle(
@@ -1516,8 +1528,7 @@ function registerMarkdownIpc(): void {
 function dispatchExternalSyncCommand(
   wc: WebContents,
   command:
-    | { action: 'reload'; force?: boolean; path?: string; text?: string }
-    | { action: 'keepMine' },
+    { action: 'reload'; force?: boolean; path?: string; text?: string } | { action: 'keepMine' },
 ): Promise<boolean> {
   if (wc.isDestroyed()) return Promise.resolve(false)
   const wcId = wc.id

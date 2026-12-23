@@ -157,6 +157,21 @@ describe('wikiGraph', () => {
     expect(graph.totalNotes).toBe(2)
   })
 
+  it('over the cap, drops orphans before any linked note', async () => {
+    const files: Record<string, string> = {}
+    // orphans sort first in the walk; the two linked notes sort last
+    for (let i = 0; i < MAX_GRAPH_NODES; i += 1) files[`A${String(i).padStart(4, '0')}.md`] = 'x'
+    files['Z1.md'] = '[[Z2]]'
+    files['Z2.md'] = 'y'
+    const graph = await wikiGraph(vault(files), nodeVaultFs())
+    expect(graph.nodes).toHaveLength(MAX_GRAPH_NODES)
+    expect(graph.truncated).toBe(true)
+    const names = graph.nodes.map((n) => n.name)
+    expect(names).toContain('Z1')
+    expect(names).toContain('Z2')
+    expect(graph.edges).toHaveLength(1)
+  })
+
   it('says so when the node cap cut the vault, and reports the real count', async () => {
     // walk order, not a neighbourhood: the cap takes the first N and the edges
     // only those among them, so a 400-of-3000 draw must not read as the vault

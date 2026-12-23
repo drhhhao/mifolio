@@ -183,8 +183,9 @@ export interface WikiGraph {
   edges: WikiGraphEdge[]
   /**
    * the vault held more notes than the node cap, so this is a slice: the nodes
-   * are the first `MAX_GRAPH_NODES` in walk order and the edges only those among
-   * them. Callers say so rather than presenting a cut graph as the whole vault.
+   * are `MAX_GRAPH_NODES` notes, linked ones before orphans, and the edges only
+   * those among them. Callers say so rather than presenting a cut graph as the
+   * whole vault.
    */
   truncated: boolean
   /** how many notes the walk found in total (never below nodes.length) */
