@@ -75,6 +75,9 @@ import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
 import menuWhiteboardIcon2x from './assets/menu-whiteboard@2x.png?asset'
+import trayAppIconIco from '../../build/icon.ico?asset'
+import trayAppIcon16 from '../../build/icons/16x16.png?asset'
+import trayAppIcon32 from '../../build/icons/32x32.png?asset'
 import { createI18n, isLang, isRtlLang, normalizeLang, setUiLang, type Lang } from '@mifolio/i18n'
 import {
   EXCLUDED_FOLDERS_KEY,
@@ -430,6 +433,18 @@ import {
 } from './window-bounds'
 import { installShellCloseGuard } from './window-close-guard'
 import {
+  AUTOSTART_ARG,
+  CLOSE_TO_TRAY_KEY,
+  LAUNCH_AT_LOGIN_KEY,
+  closeToTrayEnabled,
+  createSystemTray,
+  launchAtLoginEnabled,
+  shouldStartHiddenInTray,
+  supportsLaunchAtLogin,
+  supportsSystemTray,
+  type SystemTrayController,
+} from './system-tray'
+import {
   activateDetached,
   closeDetachedForWebContents,
   closeDetachedWithoutPrompt,
@@ -733,6 +748,91 @@ let cachedSilentInstallUpdate: boolean | null = null
 function silentInstallUpdateEnabled(): boolean {
   cachedSilentInstallUpdate ??= readAppSettings(APP_SETTINGS_PATH()).silentInstallUpdate === true
   return cachedSilentInstallUpdate
+}
+
+let cachedCloseToTray: boolean | null = null
+
+function currentCloseToTray(): boolean {
+  cachedCloseToTray ??= closeToTrayEnabled(readAppSettings(APP_SETTINGS_PATH()))
+  return cachedCloseToTray
+}
+
+let cachedLaunchAtLogin: boolean | null = null
+
+function currentLaunchAtLogin(): boolean {
+  if (!supportsLaunchAtLogin()) return false
+  if (cachedLaunchAtLogin !== null) return cachedLaunchAtLogin
+  const settings = readAppSettings(APP_SETTINGS_PATH())
+  if (typeof settings[LAUNCH_AT_LOGIN_KEY] === 'boolean') {
+    cachedLaunchAtLogin = settings[LAUNCH_AT_LOGIN_KEY] as boolean
+    return cachedLaunchAtLogin
+  }
+  if (app.isPackaged) {
+    try {
+      const osState = app.getLoginItemSettings({ args: [AUTOSTART_ARG] })
+      cachedLaunchAtLogin = osState.openAtLogin === true
+      return cachedLaunchAtLogin
+    } catch {
+      // fall back to settings default
+    }
+  }
+  cachedLaunchAtLogin = launchAtLoginEnabled(settings)
+  return cachedLaunchAtLogin
+}
+
+function applyLaunchAtLoginSetting(enabled: boolean): boolean {
+  if (!supportsLaunchAtLogin()) return false
+  cachedLaunchAtLogin = enabled
+  writeAppSetting(APP_SETTINGS_PATH(), LAUNCH_AT_LOGIN_KEY, enabled)
+  if (app.isPackaged) {
+    try {
+      app.setLoginItemSettings({
+        openAtLogin: enabled,
+        ...(process.platform === 'win32'
+          ? { path: process.execPath, args: [AUTOSTART_ARG] }
+          : {}),
+      })
+    } catch (err) {
+      console.warn('[shell] failed to update OS login item settings:', err)
+    }
+  }
+  systemTray?.refresh()
+  for (const wc of webContents.getAllWebContents()) {
+    if (!wc.isDestroyed()) wc.send(HOME_CHANNELS.launchAtLoginChanged, enabled)
+  }
+  return enabled
+}
+
+let systemTray: SystemTrayController | null = null
+
+function loadSystemTrayIcon(): NativeImage {
+  if (process.platform === 'win32') {
+    const ico = nativeImage.createFromPath(trayAppIconIco)
+    if (!ico.isEmpty()) return ico
+  }
+  return loadMenuIcon(trayAppIcon16, trayAppIcon32)
+}
+
+function loadTrayAppIconDataUrl(): string {
+  try {
+    const img = nativeImage.createFromPath(trayAppIcon32)
+    return img.isEmpty() ? '' : img.toDataURL()
+  } catch {
+    return ''
+  }
+}
+
+function canUseSystemTray(): boolean {
+  return (
+    supportsSystemTray() &&
+    headlessArgv.kind === 'none' &&
+    !isSilentE2e() &&
+    process.env.MIFOLIO_E2E !== '1'
+  )
+}
+
+function shouldHideShellToTray(): boolean {
+  return canUseSystemTray() && currentCloseToTray() && (systemTray?.isActive() ?? false)
 }
 
 let cachedTheme: UiTheme | null = null
@@ -5085,8 +5185,9 @@ function isSilentE2e(): boolean {
   return process.env.MIFOLIO_E2E === '1' && process.env.MIFOLIO_E2E_SILENT === '1'
 }
 
-function createShellWindow(): void {
+function createShellWindow(options?: { startHidden?: boolean }): void {
   const silent = isSilentE2e()
+  const startHidden = options?.startHidden === true
   // Last session's geometry, when a display can still show it (issue #2049).
   // A saved position on an unplugged monitor falls back to the default
   // placement rather than opening where it cannot be grabbed.
@@ -5110,7 +5211,9 @@ function createShellWindow(): void {
           focusable: false,
           paintWhenInitiallyHidden: true,
         }
-      : {}),
+      : startHidden
+        ? { show: false }
+        : {}),
     // Paint the theme's surface before the renderer's first frame so the window
     // does not flash white in dark mode. nativeTheme.themeSource is already set
     // from the saved theme in app.whenReady, before this window is created.
@@ -5139,8 +5242,13 @@ function createShellWindow(): void {
     },
   })
   // the stored rectangle is the normal-state one, so a maximized session
-  // reopens maximized instead of as a screen-sized ordinary window
-  if (restored?.maximized && !silent) win.maximize()
+  // reopens maximized instead of as a screen-sized ordinary window; when
+  // starting hidden in tray at OS login, defer maximize until first show
+  // because win.maximize() forces the window visible on Windows.
+  if (restored?.maximized && !silent) {
+    if (startHidden) win.once('show', () => win.maximize())
+    else win.maximize()
+  }
   shellWindow = win
   nativeTheme.on('updated', refreshTitleBarOverlay)
   win.once('closed', () => nativeTheme.off('updated', refreshTitleBarOverlay))
@@ -5248,6 +5356,9 @@ function createShellWindow(): void {
       if (focusDetachedByPath(filePath) || !openDocumentPath(filePath)) return
       const tab = manager.findTabByPath(filePath)
       if (tab && manager.canDetachTab(tab.id)) detachTabToWindow(tab.id)
+    },
+    onStateChanged: () => {
+      systemTray?.refresh()
     },
   })
   externalSync = installExternalSync({
@@ -5481,7 +5592,17 @@ function createShellWindow(): void {
   // Closing the whole window walks every dirty sheets/pdf/slides/docs tab through
   // the same save/don't-save/cancel prompt; any cancel aborts the close. An
   // all-clean close is left untouched, so ⌘Q keeps quitting the app.
-  installShellCloseGuard(win, manager)
+  // When close-to-tray is active on Windows/Linux, normal window closes hide to
+  // the system tray while explicit quits still run the full unsaved-changes guard.
+  installShellCloseGuard(win, manager, undefined, {
+    shouldHideToTray: () => shouldHideShellToTray(),
+    revealBeforePrompt: () => {
+      if (isSilentE2e() || win.isDestroyed()) return
+      if (win.isMinimized()) win.restore()
+      if (!win.isVisible()) win.show()
+      win.focus()
+    },
+  })
 
   win.on('closed', () => {
     if (shellWindow === win) shellWindow = null
@@ -6297,6 +6418,7 @@ function registerHomeIpc(): void {
     buildHomeMenu()
     installDockMenu()
     installBackToHomeItems()
+    systemTray?.refresh()
     for (const wc of webContents.getAllWebContents()) {
       wc.send('app:language-changed', lang)
       wc.send(MEASUREMENT_UNIT_CHANNELS.changed, measurementUnitState())
@@ -6368,6 +6490,7 @@ function registerHomeIpc(): void {
     writeAppSetting(APP_SETTINGS_PATH(), 'theme', theme)
     nativeTheme.themeSource = theme
     refreshTitleBarOverlay()
+    systemTray?.refresh()
     for (const wc of webContents.getAllWebContents()) wc.send('app:theme-changed', theme)
   })
 
@@ -6463,6 +6586,31 @@ function registerHomeIpc(): void {
     if (mb === currentCsvImportLimitMb()) return
     writeAppSettings(APP_SETTINGS_PATH(), { csvImportLimitMb: mb })
     setDelimitedImportLimit(mb * 1024 * 1024)
+  })
+
+  ipcMain.handle(HOME_CHANNELS.getCloseToTray, () => ({
+    supported: supportsSystemTray(),
+    enabled: currentCloseToTray(),
+  }))
+  ipcMain.handle(HOME_CHANNELS.setCloseToTray, (_event, on: unknown) => {
+    if (typeof on !== 'boolean' || !supportsSystemTray()) {
+      return { supported: supportsSystemTray(), enabled: currentCloseToTray() }
+    }
+    cachedCloseToTray = on
+    writeAppSetting(APP_SETTINGS_PATH(), CLOSE_TO_TRAY_KEY, on)
+    return { supported: true, enabled: on }
+  })
+
+  ipcMain.handle(HOME_CHANNELS.getLaunchAtLogin, () => ({
+    supported: supportsLaunchAtLogin(),
+    enabled: currentLaunchAtLogin(),
+  }))
+  ipcMain.handle(HOME_CHANNELS.setLaunchAtLogin, (_event, on: unknown) => {
+    if (typeof on !== 'boolean' || !supportsLaunchAtLogin()) {
+      return { supported: supportsLaunchAtLogin(), enabled: currentLaunchAtLogin() }
+    }
+    const enabled = applyLaunchAtLoginSetting(on)
+    return { supported: true, enabled }
   })
 
   ipcMain.handle(HOME_CHANNELS.getTabSleepEnabled, () => tabSleepEnabled())
@@ -6611,6 +6759,7 @@ function registerHomeIpc(): void {
     writeAppSetting(APP_SETTINGS_PATH(), FOLDER_ROOTS_KEY, extras)
     ensureFolderWatchers()
     fileIndexer?.refresh()
+    systemTray?.refresh()
     return describeExtraRoot(path)
   }
 
@@ -6649,6 +6798,7 @@ function registerHomeIpc(): void {
     writeAppSetting(APP_SETTINGS_PATH(), FOLDER_ROOTS_KEY, extras)
     ensureFolderWatchers()
     fileIndexer?.refresh()
+    systemTray?.refresh()
   })
 
   ipcMain.handle(HOME_CHANNELS.listFolder, (_event, dir: unknown): FolderListing => {
@@ -6774,6 +6924,7 @@ function registerHomeIpc(): void {
     writeAppSetting(APP_SETTINGS_PATH(), DEFAULT_SAVE_DIR_KEY, picked)
     ensureFolderWatchers()
     fileIndexer?.refresh()
+    systemTray?.refresh()
     for (const wc of webContents.getAllWebContents()) {
       if (!wc.isDestroyed()) wc.send(HOME_CHANNELS.folderChanged, [picked])
     }
@@ -8182,6 +8333,102 @@ function openSettingsView(): void {
   win.webContents.send(HOME_CHANNELS.openSettings, { section: 'general' })
 }
 
+function installSystemTray(): void {
+  if (!canUseSystemTray() || systemTray?.isActive()) return
+  systemTray = createSystemTray({
+    icon: loadSystemTrayIcon(),
+    appIconDataUrl: loadTrayAppIconDataUrl(),
+    getLang: currentLang,
+    getTheme: currentTheme,
+    getFolderRoots: () => [
+      describeRoot(defaultSaveDir()),
+      ...extraFolderRoots().map(describeExtraRoot),
+    ],
+    getActiveRootPath: () => workspaceSidebar?.getState().activeRootPath ?? null,
+    getLaunchAtLogin: currentLaunchAtLogin,
+    launchAtLoginSupported: () => supportsLaunchAtLogin(),
+    getIcons: menuIcons,
+    actions: {
+      showWindow: () => {
+        revealShellWindow()
+      },
+      openHome: () => {
+        revealShellWindow()
+        tabManager?.openHomeTab()
+      },
+      newDocument: (kind) => {
+        revealShellWindow()
+        if (kind === 'docx') newDocTab()
+        else if (kind === 'xlsx') void newSheetTab()
+        else if (kind === 'pptx') newSlideTab()
+        else if (kind === 'md') newMarkdownTab()
+        else if (kind === 'html') newHtmlTab()
+        else if (kind === 'whiteboard') newWhiteboardTab()
+        else if (kind === 'pdf') void newPdfTab()
+      },
+      openLocalFile: () => {
+        revealShellWindow()
+        void openFileViaDialog()
+      },
+      openWorkspace: (rootPath) => {
+        revealShellWindow()
+        workspaceSidebar?.updateState({
+          open: true,
+          activePanel: 'files',
+          activeRootPath: rootPath,
+        })
+      },
+      addWorkspace: () => {
+        revealShellWindow()
+        void (async () => {
+          const result = await showOpenDialogWithMemory(dialog, shellWindow, {
+            title: tm('dlgAddFolderRoot'),
+            properties: ['openDirectory'],
+          })
+          const picked = result.filePaths[0]
+          if (result.canceled || !picked) return
+          if (!describeExtraRoot(picked).readable) {
+            showErrorDialog(shellWindow, tm('errFolderRootUnusable'), picked)
+            return
+          }
+          const extras = withExtraRoot(extraFolderRoots(), defaultSaveDir(), picked)
+          if (extras) {
+            writeAppSetting(APP_SETTINGS_PATH(), FOLDER_ROOTS_KEY, extras)
+            ensureFolderWatchers()
+            fileIndexer?.refresh()
+            systemTray?.refresh()
+            for (const wc of webContents.getAllWebContents()) {
+              if (!wc.isDestroyed()) wc.send(HOME_CHANNELS.folderChanged, [picked])
+            }
+          }
+          workspaceSidebar?.updateState({
+            open: true,
+            activePanel: 'files',
+            activeRootPath: picked,
+          })
+        })()
+      },
+      revealWorkspaceInExplorer: (dirPath) => {
+        void shell.openPath(dirPath)
+      },
+      toggleLaunchAtLogin: (enabled) => {
+        applyLaunchAtLoginSetting(enabled)
+      },
+      openSettings: () => {
+        revealShellWindow()
+        openSettingsView()
+      },
+      checkForUpdates: () => {
+        revealShellWindow()
+        void checkForUpdatesNow()
+      },
+      quit: () => {
+        app.quit()
+      },
+    },
+  })
+}
+
 function installDockMenu(): void {
   if (process.platform !== 'darwin') return
   app.dock?.setMenu(
@@ -8593,10 +8840,18 @@ app.whenReady().then(async () => {
     shellWindow: () => shellWindow,
     restoreEntry: (entry) => openDocumentPath(entry.originalPath ?? entry.recoveryPath),
   })
-  createShellWindow()
+  const startHidden =
+    canUseSystemTray() &&
+    shouldStartHiddenInTray(
+      process.argv,
+      pendingLaunchPaths.length,
+      readAppSettings(APP_SETTINGS_PATH()),
+    )
+  createShellWindow({ startHidden })
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   installBackToHomeItems()
   installDockMenu()
+  installSystemTray()
   setUpdateCheckInvoker(() => void checkForUpdatesNow())
   // every app's Settings entry (⌘, / Ctrl+,) lands on the shell's Settings view
   setSettingsInvoker(() => openSettingsView())
@@ -8788,6 +9043,7 @@ app.on('window-all-closed', () => {
   // A headless export destroys its hidden window between documents; only
   // runHeadlessExportEntry decides when that run is over.
   if (headlessArgv.kind !== 'none') return
+  if (shouldHideShellToTray()) return
   if (process.platform !== 'darwin') app.quit()
 })
 
@@ -8806,6 +9062,8 @@ app.on('before-quit', () => {
 
 // after every window has closed, so the shell window's own 'closed' republish cannot revive the file
 app.on('will-quit', () => {
+  systemTray?.destroy()
+  systemTray = null
   fileIndexer?.stop()
   fileIndexStore?.close()
   for (const watcher of folderWatchers.values()) watcher.close()

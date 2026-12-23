@@ -77,10 +77,21 @@ export function shellQuitTracker(): QuitTracker {
   return (shared ??= electronQuitTracker())
 }
 
+export interface ShellCloseGuardOptions {
+  /**
+   * When true (and no app quit is in progress), closing the shell window hides
+   * it to the system tray instead of closing tabs or prompting for unsaved edits.
+   */
+  shouldHideToTray?: () => boolean
+  /** Reveal a hidden shell window right before showing an unsaved-changes prompt. */
+  revealBeforePrompt?: () => void
+}
+
 export function installShellCloseGuard(
   win: BrowserWindow,
   manager: TabManager,
   quitTracker: QuitTracker = shellQuitTracker(),
+  options?: ShellCloseGuardOptions,
 ): void {
   let closeConfirmed = false
   // a second close event while the save prompts are still open (double ⌘Q, an
@@ -90,6 +101,11 @@ export function installShellCloseGuard(
 
   win.on('close', (event) => {
     if (closeConfirmed) return
+    if (!quitTracker.quitting() && options?.shouldHideToTray?.()) {
+      event.preventDefault()
+      win.hide()
+      return
+    }
     const dirtySheets = manager.dirtySheetsTabs()
     const dirtyPdf = manager.dirtyPdfTabs()
     const dirtyMarkdown = manager.dirtyMarkdownTabs()
@@ -128,32 +144,45 @@ export function installShellCloseGuard(
     void (async () => {
       try {
         const denied = await (async () => {
+          let revealed = false
+          const ensurePromptVisible = (): void => {
+            if (revealed) return
+            revealed = true
+            options?.revealBeforePrompt?.()
+          }
           for (const tab of dirtySheets) {
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestSheetsClose(tab.webContents, win))) return true
           }
           for (const tab of dirtyPdf) {
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestPdfClose(tab.webContents, win))) return true
           }
           for (const tab of dirtyMarkdown) {
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestMarkdownClose(tab.webContents, win))) return true
           }
           for (const tab of dirtyWhiteboard) {
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestWhiteboardClose(tab.webContents, win))) return true
           }
           for (const tab of dirtyHtml) {
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestHtmlClose(tab.webContents, win))) return true
           }
           for (const tab of dirtySlides) {
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestSlidesClose(tab.webContents, win))) return true
           }
           for (const tab of docsTabs) {
             if (!(await docsQueryDirty(tab.webContents))) continue
+            ensurePromptVisible()
             manager.activateTab(tab.id)
             if (!(await requestDocsClose(tab.webContents, win))) return true
           }

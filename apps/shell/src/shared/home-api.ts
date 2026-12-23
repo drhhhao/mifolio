@@ -453,6 +453,13 @@ export interface HomeApi {
   getCsvImportLimit(): Promise<number>
   /** persist that ceiling; the editors take it at once */
   setCsvImportLimit(mb: number): Promise<void>
+  /** whether closing the main window hides it to the system tray (Windows/Linux; default on) */
+  getCloseToTray?(): Promise<{ supported: boolean; enabled: boolean }>
+  setCloseToTray?(on: boolean): Promise<{ supported: boolean; enabled: boolean }>
+  /** whether Mifolio launches automatically at OS login (default off) */
+  getLaunchAtLogin?(): Promise<{ supported: boolean; enabled: boolean }>
+  setLaunchAtLogin?(on: boolean): Promise<{ supported: boolean; enabled: boolean }>
+  onLaunchAtLoginChanged?(handler: (enabled: boolean) => void): () => void
   /** whether long-idle background tabs release their renderer once many are open (default on) */
   getTabSleepEnabled(): Promise<boolean>
   setTabSleepEnabled(on: boolean): Promise<void>
@@ -757,6 +764,11 @@ export const HOME_CHANNELS = {
   setAutoSaveDefault: 'home:set-auto-save-default',
   getCsvImportLimit: 'home:get-csv-import-limit',
   setCsvImportLimit: 'home:set-csv-import-limit',
+  getCloseToTray: 'home:get-close-to-tray',
+  setCloseToTray: 'home:set-close-to-tray',
+  getLaunchAtLogin: 'home:get-launch-at-login',
+  setLaunchAtLogin: 'home:set-launch-at-login',
+  launchAtLoginChanged: 'home:launch-at-login-changed',
   getTabSleepEnabled: 'home:get-tab-sleep-enabled',
   setTabSleepEnabled: 'home:set-tab-sleep-enabled',
   getStayOnHome: 'home:get-stay-on-home',

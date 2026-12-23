@@ -488,6 +488,47 @@ const homeApi: HomeApi = {
       throw new Error('Invalid CSV import limit.')
     await ipcRenderer.invoke(HOME_CHANNELS.setCsvImportLimit, mb)
   },
+  async getCloseToTray() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getCloseToTray)
+    if (result && typeof result === 'object') {
+      const r = result as { supported?: unknown; enabled?: unknown }
+      return { supported: r.supported === true, enabled: r.enabled === true }
+    }
+    return { supported: false, enabled: false }
+  },
+  async setCloseToTray(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid close-to-tray setting.')
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setCloseToTray, on)
+    if (result && typeof result === 'object') {
+      const r = result as { supported?: unknown; enabled?: unknown }
+      return { supported: r.supported === true, enabled: r.enabled === true }
+    }
+    return { supported: false, enabled: false }
+  },
+  async getLaunchAtLogin() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getLaunchAtLogin)
+    if (result && typeof result === 'object') {
+      const r = result as { supported?: unknown; enabled?: unknown }
+      return { supported: r.supported === true, enabled: r.enabled === true }
+    }
+    return { supported: false, enabled: false }
+  },
+  async setLaunchAtLogin(on) {
+    if (typeof on !== 'boolean') throw new Error('Invalid launch-at-login setting.')
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setLaunchAtLogin, on)
+    if (result && typeof result === 'object') {
+      const r = result as { supported?: unknown; enabled?: unknown }
+      return { supported: r.supported === true, enabled: r.enabled === true }
+    }
+    return { supported: false, enabled: false }
+  },
+  onLaunchAtLoginChanged(handler) {
+    const listener = (_event: IpcRendererEvent, enabled: unknown) => {
+      if (typeof enabled === 'boolean') handler(enabled)
+    }
+    ipcRenderer.on(HOME_CHANNELS.launchAtLoginChanged, listener)
+    return () => ipcRenderer.removeListener(HOME_CHANNELS.launchAtLoginChanged, listener)
+  },
   async getTabSleepEnabled() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getTabSleepEnabled)
     return result !== false

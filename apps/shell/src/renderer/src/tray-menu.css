@@ -1,0 +1,349 @@
+/* Scheme-A Mifolio compact custom system tray popup menu (Warm Alabaster / Obsidian Micro-Glow).
+ * Strictly uses semantic tokens from @mifolio/ui/tokens.css — zero raw colors. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tray-menu-shell {
+  width: 100%;
+  height: 100%;
+  padding: 10px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.tray-menu-shell.is-expand-right {
+  flex-direction: row-reverse;
+}
+
+.tray-menu-sub-slot {
+  position: relative;
+  width: 188px;
+  height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.tray-menu-shell.is-expand-right .tray-menu-sub-slot {
+  justify-content: flex-start;
+}
+
+.tray-menu-card {
+  width: 164px;
+  flex-shrink: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  box-shadow: var(--shadow-menu), var(--top-highlight);
+  padding: 4px;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  animation: tray-card-in 105ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tray-menu-sub-card {
+  position: relative;
+  pointer-events: auto;
+  width: 188px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  box-shadow: var(--shadow-menu), var(--top-highlight);
+  padding: 4px;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  animation: tray-sub-in-left 100ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tray-menu-sub-card.is-workspace {
+  width: 178px;
+}
+
+.tray-menu-shell.is-expand-right .tray-menu-sub-card {
+  animation-name: tray-sub-in-right;
+}
+
+@keyframes tray-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tray-sub-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes tray-sub-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.tray-menu-sep {
+  height: 1px;
+  margin: 3px 5px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.tray-menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 7px;
+  border: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background 100ms ease,
+    color 100ms ease;
+}
+
+.tray-menu-row:hover,
+.tray-menu-row:focus-visible,
+.tray-menu-row.is-expanded {
+  background: var(--bg-hover);
+}
+
+.tray-menu-row.is-expanded::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 5px;
+  bottom: 5px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.tray-menu-row.is-primary {
+  font-weight: 600;
+}
+
+.tray-menu-row.is-danger:hover,
+.tray-menu-row.is-danger:focus-visible {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.tray-menu-row.is-danger:hover .tray-menu-icon,
+.tray-menu-row.is-danger:focus-visible .tray-menu-icon {
+  color: var(--danger);
+}
+
+.tray-menu-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tray-menu-row:disabled:hover {
+  background: transparent;
+}
+
+.tray-menu-icon {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.tray-menu-app-icon {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.tray-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tray-menu-live-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--sync-ok);
+  flex-shrink: 0;
+}
+
+.tray-menu-chevron {
+  width: 11px;
+  height: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.tray-menu-row.is-expanded .tray-menu-chevron {
+  color: var(--text-primary);
+}
+
+/* Compact mini switch (22x12px), matching SettingsModal .set-switch */
+.tray-mini-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 22px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: background var(--transition-fast);
+}
+
+.tray-mini-switch::after {
+  content: '';
+  position: absolute;
+  top: 1.5px;
+  left: 1.5px;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow-pill);
+  transition: left var(--transition-fast);
+}
+
+.tray-mini-switch.is-on {
+  background: var(--sync-ok);
+}
+
+.tray-mini-switch.is-on::after {
+  left: 11.5px;
+}
+
+/* New document submenu rows (25px tall, 16px folder icon + name + mono ext) */
+.tray-new-row {
+  height: 25px;
+  gap: 6px;
+  padding: 0 7px 0 6px;
+}
+
+.tray-new-badge {
+  width: 18px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tray-new-ext {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+  margin-inline-start: 6px;
+}
+
+/* Workspace submenu (mirrors vault-menu.css) */
+.tray-ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 156px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.tray-ws-check {
+  width: 13px;
+  height: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.tray-ws-badge {
+  flex-shrink: 0;
+  padding: 0.5px 5px;
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.tray-ws-action {
+  color: var(--text-secondary);
+}
+
+.tray-ws-action:hover,
+.tray-ws-action:focus-visible {
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tray-menu-card,
+  .tray-menu-sub-card {
+    animation: none;
+  }
+  .tray-mini-switch,
+  .tray-mini-switch::after {
+    transition: none;
+  }
+}

@@ -23,6 +23,8 @@ export default defineAppConfig({
           'new-menu': resolve(__dirname, 'src/preload/new-menu.ts'),
           // dedicated preload for the interactive workspace switcher popup
           'vault-menu': resolve(__dirname, 'src/preload/vault-menu.ts'),
+          // dedicated preload for the Scheme-A system tray right-click popup
+          'tray-menu': resolve(__dirname, 'src/preload/tray-menu.ts'),
         },
       },
     },
@@ -41,6 +43,8 @@ export default defineAppConfig({
           'new-menu': resolve(__dirname, 'src/renderer/new-menu.html'),
           // interactive workspace switcher popup (see src/main/vault-menu-popup.ts)
           'vault-menu': resolve(__dirname, 'src/renderer/vault-menu.html'),
+          // Scheme-A system tray right-click popup (see src/main/tray-menu-popup.ts)
+          'tray-menu': resolve(__dirname, 'src/renderer/tray-menu.html'),
         },
       },
     },

@@ -210,6 +210,14 @@ export function SettingsModal({
   const [tabSleepOn, setTabSleepOn] = useState(true)
   const [stayOnHomeOn, setStayOnHomeOn] = useState(false)
   const [restoreSessionOn, setRestoreSessionOn] = useState(true)
+  const [closeToTray, setCloseToTray] = useState<{ supported: boolean; enabled: boolean }>({
+    supported: false,
+    enabled: true,
+  })
+  const [launchAtLogin, setLaunchAtLogin] = useState<{ supported: boolean; enabled: boolean }>({
+    supported: false,
+    enabled: false,
+  })
   const [excludedFolders, setExcludedFoldersList] = useState<string[]>([])
   const [autoUpdateCheckOn, setAutoUpdateCheckOn] = useState(true)
   const [silentInstallOn, setSilentInstallOn] = useState(false)
@@ -261,6 +269,12 @@ export function SettingsModal({
     void window.aiOffice.getRestoreLastSession?.().then((on) => {
       if (alive) setRestoreSessionOn(on)
     })
+    void window.aiOffice.getCloseToTray?.().then((state) => {
+      if (alive) setCloseToTray(state)
+    })
+    void window.aiOffice.getLaunchAtLogin?.().then((state) => {
+      if (alive) setLaunchAtLogin(state)
+    })
     void window.aiOffice.getExcludedFolders?.().then((list) => {
       if (alive) setExcludedFoldersList(list ?? [])
     })
@@ -305,6 +319,14 @@ export function SettingsModal({
   // the tab-strip button, the View menu and the shortcuts change it too
   useEffect(() => {
     const off = window.aiOffice.onUiScaleChanged?.((scale) => setUiScale(scale))
+    return () => off?.()
+  }, [])
+
+  // tray popup toggle stays synced with an open Settings dialog
+  useEffect(() => {
+    const off = window.aiOffice.onLaunchAtLoginChanged?.((enabled) => {
+      setLaunchAtLogin((prev) => ({ ...prev, enabled }))
+    })
     return () => off?.()
   }, [])
 
@@ -696,6 +718,54 @@ export function SettingsModal({
                   </div>
                 )}
                 <h4 className="set-pane-subtitle">{t('setGrpStartup')}</h4>
+                {closeToTray.supported && (
+                  <div className="set-field">
+                    <div className="set-field-text">
+                      <div className="set-field-stack">
+                        <div className="set-field-label">{t('setCloseToTray')}</div>
+                        <div className="set-field-desc">{t('setCloseToTrayDesc')}</div>
+                      </div>
+                    </div>
+                    <button
+                      className="set-switch"
+                      role="switch"
+                      aria-checked={closeToTray.enabled}
+                      aria-label={t('setCloseToTray')}
+                      onClick={() => {
+                        const next = !closeToTray.enabled
+                        setCloseToTray((prev) => ({ ...prev, enabled: next }))
+                        void window.aiOffice
+                          .setCloseToTray?.(next)
+                          .then((state) => setCloseToTray(state))
+                          .catch(() => {})
+                      }}
+                    />
+                  </div>
+                )}
+                {launchAtLogin.supported && (
+                  <div className="set-field">
+                    <div className="set-field-text">
+                      <div className="set-field-stack">
+                        <div className="set-field-label">{t('setLaunchAtLogin')}</div>
+                        <div className="set-field-desc">{t('setLaunchAtLoginDesc')}</div>
+                      </div>
+                    </div>
+                    <button
+                      className="set-switch"
+                      role="switch"
+                      aria-checked={launchAtLogin.enabled}
+                      aria-label={t('setLaunchAtLogin')}
+                      onClick={() => {
+                        const next = !launchAtLogin.enabled
+                        setLaunchAtLogin((prev) => ({ ...prev, enabled: next }))
+                        void window.aiOffice
+                          .setLaunchAtLogin?.(next)
+                          .then((state) => setLaunchAtLogin(state))
+                          .catch(() => {})
+                      }}
+                    />
+                  </div>
+                )}
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-label">{t('setRestoreSession')}</div>

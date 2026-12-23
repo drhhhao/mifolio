@@ -85,6 +85,7 @@ export interface WorkspaceSidebarDeps {
       onActionDispatched: () => void,
     ) => MenuItemConstructorOptions[]
   }) => void
+  onStateChanged?: (state: SidebarState) => void
   platform?: NodeJS.Platform
 }
 
@@ -787,6 +788,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     if (!shellWindow.isDestroyed()) {
       shellWindow.webContents.send(SIDEBAR_CHANNELS.stateChanged, state)
     }
+    deps.onStateChanged?.(state)
     return state
   }
 

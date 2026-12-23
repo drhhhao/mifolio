@@ -60,6 +60,7 @@ interface TabStub {
 class FakeWindow {
   destroyed = false
   closeCalls = 0
+  hideCalls = 0
   handlers = new Map<string, (...args: never[]) => void>()
 
   on = (event: string, fn: (...args: never[]) => void): void => {
@@ -67,6 +68,10 @@ class FakeWindow {
   }
 
   isDestroyed = (): boolean => this.destroyed
+
+  hide = (): void => {
+    this.hideCalls += 1
+  }
 
   close = (): void => {
     this.closeCalls += 1
@@ -358,5 +363,66 @@ describe('failure in the prompt chain', () => {
     expect(win.requestClose()).toBe(true)
     await flush()
     expect(requestSheetsClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('close-to-tray behavior', () => {
+  it('hides the window without prompting or closing when shouldHideToTray is true and not quitting', async () => {
+    const win = new FakeWindow()
+    const manager = fakeManager({
+      sheets: [{ id: 's1', webContents: { id: 1 } }],
+      docs: [{ id: 'd1', webContents: { id: 2 } }],
+    })
+    install(win as never, manager as never, fakeQuit(false), {
+      shouldHideToTray: () => true,
+    })
+
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(win.hideCalls).toBe(1)
+    expect(win.destroyed).toBe(false)
+    expect(requestSheetsClose).not.toHaveBeenCalled()
+    expect(docsQueryDirty).not.toHaveBeenCalled()
+  })
+
+  it('bypasses hide-to-tray when quitting from the tray and reveals the window only for dirty tabs', async () => {
+    const revealBeforePrompt = vi.fn()
+    const win = new FakeWindow()
+    const quit = fakeQuit(true)
+    const manager = fakeManager({
+      sheets: [{ id: 's1', webContents: { id: 1 } }],
+    })
+    install(win as never, manager as never, quit, {
+      shouldHideToTray: () => true,
+      revealBeforePrompt,
+    })
+
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(win.hideCalls).toBe(0)
+    expect(revealBeforePrompt).toHaveBeenCalledTimes(1)
+    expect(requestSheetsClose).toHaveBeenCalledTimes(1)
+    expect(quit.quit).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not flash a hidden window on quit when all Docs tabs are clean', async () => {
+    docsQueryDirty.mockResolvedValueOnce(false)
+    const revealBeforePrompt = vi.fn()
+    const win = new FakeWindow()
+    const quit = fakeQuit(true)
+    const manager = fakeManager({
+      docs: [{ id: 'd1', webContents: { id: 2 } }],
+    })
+    install(win as never, manager as never, quit, {
+      shouldHideToTray: () => true,
+      revealBeforePrompt,
+    })
+
+    expect(win.requestClose()).toBe(true)
+    await flush()
+    expect(docsQueryDirty).toHaveBeenCalledTimes(1)
+    expect(revealBeforePrompt).not.toHaveBeenCalled()
+    expect(requestDocsClose).not.toHaveBeenCalled()
+    expect(quit.quit).toHaveBeenCalledTimes(1)
   })
 })
