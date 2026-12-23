@@ -262,6 +262,7 @@ import {
   MiniToolbar,
   createWheelPager,
   createZoomWheelClassifier,
+  publishViewState,
   useAutoSavePref,
   usePaneCycle,
   type MiniToolbarAction,
@@ -5710,6 +5711,29 @@ export function App() {
         setSelectedIds,
         clearEditing: () => setEditing(null),
       })
+  })
+
+  // reading position kept across tab sleep (shell/src/main/tab-view-state.ts)
+  useEffect(() => {
+    publishViewState<{ index: number; zoom: number | null }>({
+      capture: () => {
+        if (!slides.length) return null
+        const fit = lastFitRef.current
+        // null = fitted to the window, which the reopened deck does by itself
+        return { index: current, zoom: fit !== null && Math.abs(zoom - fit) < 0.001 ? null : zoom }
+      },
+      apply: (state) => {
+        // the fit that follows opening would undo a zoom set before it
+        if (!slides.length || needsFitRef.current) return null
+        const index = Math.min(state.index, slides.length - 1)
+        if (index !== current) {
+          setCurrent(index)
+          setSelectedSlides([index])
+        }
+        if (state.zoom !== null) setZoom(state.zoom)
+        return `${current}:${zoom}`
+      },
+    })
   })
 
   const applySlideSize = (cx: number, cy: number, scaleMode?: SlideSizeScaleMode) =>

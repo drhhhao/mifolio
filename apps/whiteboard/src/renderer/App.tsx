@@ -13,6 +13,7 @@ import {
   IS_MAC_PLATFORM,
   createZoomWheelClassifier,
   officeZoomStep,
+  publishViewState,
   useAutoSavePref,
   useDismissablePopover,
 } from '@mifolio/ui'
@@ -805,6 +806,17 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
     const interval = window.setInterval(tick, 250)
     return () => window.clearInterval(interval)
   }, [timerEnd])
+
+  // reading position kept across tab sleep (shell/src/main/tab-view-state.ts)
+  useEffect(() => {
+    publishViewState<typeof camera>({
+      capture: () => camera,
+      apply: (saved) => {
+        setCamera(saved)
+        return `${camera.x}:${camera.y}:${camera.zoom}`
+      },
+    })
+  })
 
   function stepZoom(dir: 1 | -1) {
     const point = center()

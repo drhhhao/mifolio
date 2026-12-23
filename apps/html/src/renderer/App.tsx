@@ -11,6 +11,7 @@ import {
   type FindTarget,
   IS_MAC_PLATFORM,
   isCommandKey,
+  publishViewState,
 } from '@mifolio/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
@@ -343,6 +344,28 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('htmlapp.viewMode', view)
   }, [view])
+  // reading position kept across tab sleep (shell/src/main/tab-view-state.ts);
+  // the view mode itself is already remembered above
+  useEffect(() => {
+    const source = () => document.querySelector<HTMLElement>('.source-editor .cm-scroller')
+    publishViewState<{ zoom: number; frameY: number; sourceTop: number }>({
+      capture: () =>
+        status === 'ready'
+          ? { zoom, frameY: frameScrollRef.current ?? 0, sourceTop: source()?.scrollTop ?? 0 }
+          : null,
+      apply: (state) => {
+        if (status !== 'ready') return null
+        setZoom(state.zoom)
+        // the frame is cross-origin: what it last reported is all there is to check
+        const reported = frameScrollRef.current
+        frameScrollRef.current = state.frameY
+        previewRef.current?.post({ type: 'gx:scrollTo', y: state.frameY })
+        const code = source()
+        if (code) code.scrollTop = state.sourceTop
+        return `${zoom}:${reported}:${code?.scrollTop}:${code?.scrollHeight}`
+      },
+    })
+  })
   const frameMode = (mode: CanvasMode) => (mode === 'edit' ? 'inspect' : 'browse')
   const prevCanvasModeRef = useRef(canvasMode)
   useEffect(() => {

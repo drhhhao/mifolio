@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { externalizeDepsPlugin } from 'electron-vite'
+import { defineAppConfig } from '../../tools/electron-vite-app-config'
 
 // Resolve workspace packages from this checkout's sources: in a git worktree
 // node_modules is a symlink into the main checkout, so bare specifiers would
@@ -17,7 +18,7 @@ const localAlias = {
   '@mifolio/docx-engine': resolve(__dirname, '../../packages/docx-engine/src/index.ts'),
 }
 
-export default defineConfig({
+export default defineAppConfig({
   // Main and preload use only electron + node builtins; bundle everything so
   // the packaged app doesn't rely on node_modules at runtime.
   // @mifolio/* deps ship as raw TS source with extensionless imports, so they

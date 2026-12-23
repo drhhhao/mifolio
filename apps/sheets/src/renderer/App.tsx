@@ -33,6 +33,7 @@ import {
   installWrapMeasureLifecycle,
   noteSidecarCrash,
 } from './univer-sync'
+import { readViewAnchor, resolveViewAnchor, showViewAnchor, type ViewAnchor } from './view-anchor'
 import { installEditorScrollFollow } from './editor-scroll-follow'
 import { installCellModeWatch, type CellMode } from './cell-mode'
 import { installHeaderEcho } from './header-echo'
@@ -86,7 +87,7 @@ import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry } from './undo-carry'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ExternalReloadToast, useAutoSavePref, ImageViewer } from '@mifolio/ui'
+import { ExternalReloadToast, publishViewState, useAutoSavePref, ImageViewer } from '@mifolio/ui'
 
 import {
   CellValueType,
@@ -1098,14 +1099,7 @@ export function App({
   /// Where the user was when a save started: the post-save session swap
   /// reinstalls the workbook, and the install consumes this instead of
   /// resetting the view to the first sheet's A1.
-  const viewRestoreRef = useRef<{
-    sheetId: string
-    sheetName?: string
-    row: number
-    column: number
-    viewRow: number
-    viewColumn: number
-  } | null>(null)
+  const viewRestoreRef = useRef<ViewAnchor | null>(null)
   const openLazyWorkbookRef = useRef<
     (
       opened: WorkbookFile,
@@ -1430,27 +1424,8 @@ export function App({
         }
         void (async () => {
           const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
-          const sheet = workbook?.getActiveSheet()
-          if (workbook && sheet) {
-            const range = (() => {
-              try {
-                return workbook.getActiveRange()
-              } catch {
-                return null
-              }
-            })()
-            const anchor = getScrollAnchor(workbook, sheet)
-            const row = range?.getRow() ?? 0
-            const column = range?.getColumn() ?? 0
-            viewRestoreRef.current = {
-              sheetId: sheet.getSheetId(),
-              sheetName: sheet.getSheetName(),
-              row,
-              column,
-              viewRow: anchor?.row ?? row,
-              viewColumn: anchor?.column ?? column,
-            }
-          }
+          const anchor = workbook ? readViewAnchor(workbook) : null
+          if (anchor) viewRestoreRef.current = anchor
           try {
             const reopened = await window.desktopApi.reopenWorkbook(path)
             if (!reopened || 'passwordRequired' in reopened) {
@@ -4973,44 +4948,10 @@ export function App({
         // origin when the stashed sheet no longer exists.
         const restore = viewRestoreRef.current
         viewRestoreRef.current = null
-        const restoredSheet = restore
-          ? (workbook.getSheetBySheetId(restore.sheetId) ??
-            (restore.sheetName
-              ? (workbook.getSheets().find((s) => s.getSheetName() === restore.sheetName) ?? null)
-              : null))
-          : null
-        const clampedRestore =
-          restore && restoredSheet
-            ? {
-                row: Math.max(
-                  0,
-                  Math.min(restore.row, Math.max(0, restoredSheet.getMaxRows() - 1)),
-                ),
-                column: Math.max(
-                  0,
-                  Math.min(restore.column, Math.max(0, restoredSheet.getMaxColumns() - 1)),
-                ),
-                viewRow: Math.max(
-                  0,
-                  Math.min(restore.viewRow, Math.max(0, restoredSheet.getMaxRows() - 1)),
-                ),
-                viewColumn: Math.max(
-                  0,
-                  Math.min(restore.viewColumn, Math.max(0, restoredSheet.getMaxColumns() - 1)),
-                ),
-              }
-            : null
+        const restored = restore ? resolveViewAnchor(workbook, restore) : null
         try {
-          if (clampedRestore && restoredSheet) {
-            workbook.setActiveSheet(restoredSheet)
-            restoredSheet.getRange(clampedRestore.row, clampedRestore.column, 1, 1).activate()
-            // scrollToCell puts its target at the viewport's top-left, so
-            // scroll to the captured viewport origin — not the selection —
-            // to reproduce the exact pre-save view.
-            restoredSheet.scrollToCell(clampedRestore.viewRow, clampedRestore.viewColumn)
-          } else {
-            worksheet.scrollToCell(0, 0)
-          }
+          if (restored) showViewAnchor(workbook, restored)
+          else worksheet.scrollToCell(0, 0)
         } catch {
           // A workbook opened during startup (the shell's queued-open nudge)
           // can land before Univer's Rendered lifecycle registers the scroll
@@ -5023,10 +4964,10 @@ export function App({
         const initialRange = loadVisibleRange(
           runtime,
           lazyWorkbookRef,
-          restoredSheet ?? worksheet,
+          restored?.sheet ?? worksheet,
           setMessage,
-          clampedRestore && restoredSheet
-            ? { row: clampedRestore.viewRow, column: clampedRestore.viewColumn }
+          restored
+            ? { row: restored.anchor.viewRow, column: restored.anchor.viewColumn }
             : undefined,
           progressive,
         )
@@ -5035,7 +4976,7 @@ export function App({
           if (progressive) {
             initialViewportReady = true
             scheduleProgressiveFullLoad()
-            loadProgressiveSheetIndexes(runtime, state, (restoredSheet ?? worksheet).getSheetId())
+            loadProgressiveSheetIndexes(runtime, state, (restored?.sheet ?? worksheet).getSheetId())
           }
         }
         void initialRange.then(afterViewport, (error: unknown) => {
@@ -6220,6 +6161,34 @@ export function App({
         univerRef.current?.univerAPI.getActiveWorkbook(),
         lazyWorkbookRef.current !== null,
       )
+  })
+
+  // reading position kept across tab sleep (shell/src/main/tab-view-state.ts);
+  // zoom is journaled as an edit, so a zoomed workbook stays awake
+  useEffect(() => {
+    publishViewState<ViewAnchor>({
+      capture: () => {
+        const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+        return workbook && lazyWorkbookRef.current ? readViewAnchor(workbook) : null
+      },
+      apply: (saved) => {
+        const workbook = univerRef.current?.univerAPI.getActiveWorkbook()
+        if (!workbook || !lazyWorkbookRef.current) {
+          // the file is still coming in: its install lands there by itself
+          viewRestoreRef.current = saved
+          return null
+        }
+        try {
+          // read first: what held since the last call is what settles it
+          const before = readViewAnchor(workbook)
+          const target = resolveViewAnchor(workbook, saved)
+          if (target) showViewAnchor(workbook, target)
+          return JSON.stringify(before)
+        } catch {
+          return null
+        }
+      },
+    })
   })
 
   const pageLayoutHeaderFooter: PageLayoutHeaderFooter = {

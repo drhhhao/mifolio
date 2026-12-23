@@ -1,7 +1,8 @@
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { externalizeDepsPlugin } from 'electron-vite'
+import { defineAppConfig } from '../../tools/electron-vite-app-config'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -91,7 +92,7 @@ const workspaceAlias = {
   '@mifolio/docx-engine/math': resolve(here, '../../packages/docx-engine/src/math.ts'),
 }
 
-export default defineConfig({
+export default defineAppConfig({
   // Main process/preload must bundle @mifolio/* sources (they are pulled in as TS
   // source with extensionless relative imports; externalizing them under Node
   // yields ERR_MODULE_NOT_FOUND).

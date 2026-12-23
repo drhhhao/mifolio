@@ -7,13 +7,12 @@
  * about 250 MB per Docs tab, released only when the webContents is
  * destroyed). So a tab that has not been looked at for a while is destroyed
  * and rebuilt from its file on return — but only once there are more live
- * tabs than the machine comfortably holds, so a handful of tabs never pays
- * the reload.
+ * tabs than the cap, so the few tabs in current use never pay the reload.
  */
 
 export interface SleepCandidate {
   id: string
-  /** when the tab was last the active one (ms epoch) */
+  /** when the tab was last shown, or reached by an agent or the CLI (ms epoch) */
   lastActiveAt: number
 }
 
@@ -24,18 +23,16 @@ export interface SleepPolicy {
   idleMs: number
 }
 
-export const DEFAULT_IDLE_MS = 10 * 60_000
+export const DEFAULT_IDLE_MS = 5 * 60_000
 export const SLEEP_SWEEP_INTERVAL_MS = 60_000
 /** share of physical memory the app's processes may use before idleness stops mattering */
 export const MEMORY_BUDGET_SHARE = 0.3
 
-/** 4 live tabs on an 8 GB machine, 8 on 16 GB, 12 from 32 GB up */
-export function defaultMaxLiveTabs(totalMemoryBytes: number): number {
-  const gb = totalMemoryBytes / 2 ** 30
-  if (gb <= 8) return 4
-  if (gb <= 16) return 8
-  return 12
-}
+/**
+ * The tab on screen and the two used before it. Every further live tab costs
+ * the same 150-300 MB on any machine, so the cap does not grow with memory.
+ */
+export const DEFAULT_MAX_LIVE_TABS = 3
 
 /**
  * Oldest-first ids to sleep: candidates beyond `maxLiveTabs` that have been

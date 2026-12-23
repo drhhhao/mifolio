@@ -1,7 +1,8 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { externalizeDepsPlugin } from 'electron-vite'
+import { defineAppConfig } from '../../tools/electron-vite-app-config'
 
-export default defineConfig({
+export default defineAppConfig({
   main: {
     // @mifolio/* workspace packages ship TS source (no build step, no
     // compiled entry point) — externalizing them makes Node's ESM loader try

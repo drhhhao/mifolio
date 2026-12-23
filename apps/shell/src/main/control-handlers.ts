@@ -8,6 +8,7 @@ import type {
   RendererControlRequest,
 } from '@mifolio/cli/control-protocol'
 import type { TabKind } from '../shared/tabs-api'
+import { dropViewState } from './tab-view-state'
 
 export interface ControlHost {
   reveal(): void
@@ -113,6 +114,8 @@ async function ask(
   request: RendererControlRequest,
   readyTimeoutMs = 20_000,
 ): Promise<ControlReply> {
+  // jumping somewhere on purpose beats putting a woken tab back where it was
+  if (request.cmd === 'goto') dropViewState(wc)
   const deadline = Date.now() + readyTimeoutMs
   for (;;) {
     if (wc.isDestroyed()) {

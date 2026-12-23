@@ -81,7 +81,7 @@ test('Office Ribbon proportions, progressive zoom, workspace management & fast p
     lang: 'zh',
     videoDir: VIDEO_DIR,
     settings: { defaultSaveDir: dir1, theme: 'light' },
-    env: { MIFOLIO_NO_SPARE_VIEW: '' },
+    env: { MIFOLIO_NO_SPARE_VIEW: '', MIFOLIO_PREWARM: 'markdown,docs,sheets' },
   })
 
   try {

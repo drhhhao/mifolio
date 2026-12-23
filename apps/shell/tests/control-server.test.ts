@@ -10,6 +10,7 @@ import {
   parseOpenPage,
   type ControlHost,
 } from '../src/main/control-handlers'
+import { captureViewState, holdViewState } from '../src/main/tab-view-state'
 import { parseEnvelope, startControlServer, type ControlServer } from '../src/main/control-server'
 
 const servers: ControlServer[] = []
@@ -215,5 +216,12 @@ describe('control handler', () => {
     const closed = await gotoTabTarget(destroyedWc, { kind: 'page', page: 2 }, 2000)
     expect(closed).toMatchObject({ ok: false, error: { reason: 'app_unavailable' } })
     expect(destroyedExec).not.toHaveBeenCalled()
+  })
+
+  it('a requested jump replaces the reading position a woken tab was about to get back', async () => {
+    const { wc } = fakeWebContents([{ status: 'ok', result: { page: 2 } }, null])
+    holdViewState(wc, { scrollTop: 900 })
+    await gotoTabTarget(wc, { kind: 'page', page: 2 }, 2000)
+    expect(await captureViewState(wc)).toBeUndefined()
   })
 })

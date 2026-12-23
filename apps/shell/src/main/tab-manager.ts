@@ -1,6 +1,6 @@
 import { WHITEBOARD_NAME } from '../../../whiteboard/src/shared/name'
 import { basename, join } from 'node:path'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import {
   createWhiteboardView,
   requestWhiteboardClose,
@@ -63,12 +63,13 @@ import { mostRecentlyActive } from './whiteboard-insert'
 import { fileTitle } from './app-routing'
 import {
   DEFAULT_IDLE_MS,
-  defaultMaxLiveTabs,
+  DEFAULT_MAX_LIVE_TABS,
   MEMORY_BUDGET_SHARE,
   pickTabsToSleep,
   SLEEP_SWEEP_INTERVAL_MS,
   type SleepPolicy,
 } from './tab-hibernation'
+import { captureViewState, holdViewState, restoreViewState, type ViewState } from './tab-view-state'
 
 /** a tab lifted out of the strip with its live view: what "Open in New Window",
  *  tear-off and dock hand back and forth between the shell and a detached window */
@@ -90,10 +91,14 @@ interface TabRecord {
   present?: boolean
   /** when the tab last became or stopped being the active one */
   lastActiveAt: number
+  /** when an agent or the CLI last asked for this tab's view */
+  lastReachedAt?: number
   /** never put to sleep (tab context menu) */
   pinned?: boolean
   /** renderer destroyed to free memory; `view` is null until the tab is shown again */
   dormant?: boolean
+  /** reading position taken when the tab went to sleep */
+  viewState?: ViewState
 }
 
 const HOME_ID = 'home'
@@ -106,6 +111,13 @@ interface SpareSlot {
 }
 
 const MAX_SPARE_VIEWS = 3
+/**
+ * Editors held pre-warmed. A spare is a whole renderer (measured: Docs about
+ * 105 MB, Sheets about 140 MB, Markdown about 45 MB) and saves a quarter to
+ * half a second on the next open, so only the cheap Markdown one is kept.
+ * MIFOLIO_PREWARM=markdown,docs,sheets brings the others back (tests).
+ */
+const DEFAULT_PREWARMED = 'markdown'
 const SPARE_WARM_MARKDOWN_MS = 800
 const SPARE_WARM_DOCS_MS = 1800
 const SPARE_REPLENISH_MS = 1500
@@ -186,7 +198,8 @@ export class TabManager {
     })
   }
 
-  /** Pre-warm idle editor views once the shell window has finished initial load. */
+  /** Pre-warm idle editor views once the shell window has finished initial load
+   *  (only the kinds in the prewarm list). */
   warmSpareViews(): void {
     if (process.env.MIFOLIO_NO_SPARE_VIEW || this.shellWindow.isDestroyed()) return
     this.scheduleSpareView('markdown', SPARE_WARM_MARKDOWN_MS)
@@ -214,6 +227,7 @@ export class TabManager {
   private scheduleSpareView(kind: SpareKind, delayMs: number): void {
     if (
       process.env.MIFOLIO_NO_SPARE_VIEW ||
+      !isPrewarmed(kind) ||
       this.spareTimers.has(kind) ||
       this.spareViews.has(kind) ||
       this.spareViews.size >= MAX_SPARE_VIEWS ||
@@ -826,6 +840,7 @@ export class TabManager {
     // zero-size the view being activated (same guard as layout())
     if (target.view && isSettledRect(bounds)) target.view.setBounds(bounds)
     this.activeId = id
+    if (target.view) void restoreViewState(target.view.webContents)
     if (target.kind === 'sheets') this.scheduleSpareView('sheets', SPARE_SHEETS_WARM_MS)
     this.refreshActiveTargets()
     this.focusActiveView()
@@ -1104,18 +1119,23 @@ export class TabManager {
    * Destroy the renderer of a background tab and keep only what is needed to
    * reopen it: kind, path, title, position. Refuses the active tab, pinned
    * tabs, untitled documents, Present tabs, the manual, a tab mid-prompt or in
-   * HTML fullscreen, and anything with unsaved changes. Resolves true when the
-   * tab went to sleep.
+   * HTML fullscreen, anything with unsaved changes, and a document whose file
+   * is gone from disk (the tab holds the only copy on screen). Resolves true
+   * when the tab went to sleep.
    */
   async sleepTab(id: string): Promise<boolean> {
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab?.view || !this.canSleep(tab)) return false
+    // read the position first, so the dirty check stays the last wait before teardown
+    const viewState = await captureViewState(tab.view.webContents)
     if (await this.tabIsDirty(tab)) return false
-    // re-check: the dirty query yielded, and the user may have switched here meanwhile
-    if (!tab.view || !this.canSleep(tab)) return false
+    // re-check: both queries yielded, and the tab may have been shown or moved
+    // to its own window meanwhile
+    if (!this.tabs.includes(tab) || !tab.view || !this.canSleep(tab)) return false
     const view = tab.view
     tab.view = null
     tab.dormant = true
+    tab.viewState = viewState
     view.setVisible(false)
     this.shellWindow.contentView.removeChildView(view)
     destroyView(tab.kind, view)
@@ -1133,7 +1153,8 @@ export class TabManager {
       tab.kind !== 'home' &&
       tab.kind !== 'help' &&
       !this.closingIds.has(tab.id) &&
-      this.htmlFullScreenId !== tab.id
+      this.htmlFullScreenId !== tab.id &&
+      existsSync(tab.filePath)
     )
   }
 
@@ -1148,10 +1169,14 @@ export class TabManager {
     tab.view = view
     tab.dormant = false
     tab.lastActiveAt = Date.now()
+    if (tab.viewState) holdViewState(view.webContents, tab.viewState)
+    tab.viewState = undefined
   }
 
   /** a sleeping tab asked for by its webContents (agents, CLI, menus) wakes in the background */
   private ensureLive(tab: TabRecord | undefined): TabRecord | undefined {
+    // being worked on from outside counts as use: do not put it to sleep under them
+    if (tab) tab.lastReachedAt = Date.now()
     if (tab?.dormant) {
       this.reviveTab(tab)
       this.onChanged()
@@ -1176,7 +1201,7 @@ export class TabManager {
     // every sweep, starving the clean tabs behind it
     for (const t of live) {
       if (this.canSleep(t) && !(await this.tabIsDirty(t)))
-        candidates.push({ id: t.id, lastActiveAt: t.lastActiveAt })
+        candidates.push({ id: t.id, lastActiveAt: Math.max(t.lastActiveAt, t.lastReachedAt ?? 0) })
     }
     const slept: string[] = []
     for (const id of pickTabsToSleep(candidates, live.length, policy, now, overBudget)) {
@@ -1186,15 +1211,12 @@ export class TabManager {
   }
 
   /**
-   * Run the sleep policy every minute while `enabled()` holds. The live-tab
-   * cap follows the machine's memory; the budget check sums every process of
-   * the app against a share of physical memory.
+   * Run the sleep policy every minute while `enabled()` holds. The budget
+   * check sums every process of the app against a share of physical memory.
    */
   startSleepSweeper(enabled: () => boolean): () => void {
     const policy: SleepPolicy = {
-      maxLiveTabs:
-        envNumber('MIFOLIO_TAB_SLEEP_MAX_LIVE') ??
-        defaultMaxLiveTabs(process.getSystemMemoryInfo().total * 1024),
+      maxLiveTabs: envNumber('MIFOLIO_TAB_SLEEP_MAX_LIVE') ?? DEFAULT_MAX_LIVE_TABS,
       idleMs: envNumber('MIFOLIO_TAB_SLEEP_IDLE_MS') ?? DEFAULT_IDLE_MS,
     }
     let running = false
@@ -1231,6 +1253,8 @@ export class TabManager {
     const view = tab.view
     view.setVisible(false)
     this.shellWindow.contentView.removeChildView(view)
+    // woken in the background and moved out before it was ever shown here
+    void restoreViewState(view.webContents)
     if (this.activeId === id) {
       const fallback = this.tabs[idx - 1] ?? this.tabs[0]
       this.activateTab(fallback.id)
@@ -1390,6 +1414,10 @@ function destroyView(kind: TabKind, view: WebContentsView): void {
   if (view.webContents.isDestroyed()) return
   if (kind === 'docs') teardownDocsRenderer(view.webContents)
   view.webContents.close()
+}
+
+function isPrewarmed(kind: SpareKind): boolean {
+  return (process.env.MIFOLIO_PREWARM ?? DEFAULT_PREWARMED).split(',').includes(kind)
 }
 
 /** test hooks: the sweep is minutes-scale by design, too slow for an e2e run */

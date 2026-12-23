@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { defaultMaxLiveTabs, pickTabsToSleep } from '../src/main/tab-hibernation'
+import {
+  DEFAULT_IDLE_MS,
+  DEFAULT_MAX_LIVE_TABS,
+  pickTabsToSleep,
+} from '../src/main/tab-hibernation'
 
-const GB = 2 ** 30
 const policy = { maxLiveTabs: 2, idleMs: 10_000 }
 
-describe('defaultMaxLiveTabs', () => {
-  it('scales the live-tab cap with physical memory', () => {
-    expect(defaultMaxLiveTabs(8 * GB)).toBe(4)
-    expect(defaultMaxLiveTabs(16 * GB)).toBe(8)
-    expect(defaultMaxLiveTabs(32 * GB)).toBe(12)
-    expect(defaultMaxLiveTabs(64 * GB)).toBe(12)
+describe('the default policy', () => {
+  it('leaves only the three most recent tabs awake once the others are five minutes idle', () => {
+    const now = 3_600_000
+    const ago = (id: string, minutes: number) => ({ id, lastActiveAt: now - minutes * 60_000 })
+    const defaults = { maxLiveTabs: DEFAULT_MAX_LIVE_TABS, idleMs: DEFAULT_IDLE_MS }
+    // five background tabs beside the one on screen
+    const background = [ago('a', 30), ago('b', 20), ago('c', 6), ago('d', 4), ago('e', 1)]
+    expect(pickTabsToSleep(background, 6, defaults, now)).toEqual(['a', 'b', 'c'])
   })
 })
 

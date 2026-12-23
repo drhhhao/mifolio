@@ -1,4 +1,5 @@
 export { shortFileError } from './file-error'
+export { publishViewState, type ViewStateHook } from './view-state'
 export {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,

@@ -14,6 +14,7 @@ import {
   useAutoSavePref,
   IS_MAC_PLATFORM,
   isCommandKey,
+  publishViewState,
 } from '@mifolio/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { EditorContent, useEditor } from '@tiptap/react'
@@ -722,6 +723,33 @@ export default function App() {
     if (sourceViewOpenRef.current) closeSource()
     else openSource()
   }, [closeSource, openSource])
+
+  // reading position kept across tab sleep (shell/src/main/tab-view-state.ts)
+  useEffect(() => {
+    // whichever of the three surfaces is showing the text does the scrolling
+    const scroller = (): HTMLElement | null =>
+      sourceMode
+        ? document.querySelector<HTMLElement>('.source-editor .cm-scroller')
+        : sourceViewOpen
+          ? document.querySelector<HTMLElement>('.source-textarea')
+          : scrollRef.current
+    publishViewState<{ source: boolean; zoom: number; scrollTop: number }>({
+      capture: () => {
+        const el = scroller()
+        if (status !== 'ready' || !el) return null
+        return { source: sourceViewOpen, zoom, scrollTop: el.scrollTop }
+      },
+      apply: (state) => {
+        if (status !== 'ready') return null
+        if (!sourceMode && state.source !== sourceViewOpen) toggleSource()
+        setZoom(state.zoom)
+        const el = scroller()
+        if (!el) return null
+        el.scrollTop = state.scrollTop
+        return `${sourceViewOpen}:${zoom}:${el.scrollHeight}:${el.scrollTop}`
+      },
+    })
+  })
 
   // A keystroke is re-parsed into the editor rather than saved, so save,
   // autosave, the AI tools and the outline keep reading one document. The

@@ -224,7 +224,11 @@ test('sheets: typing works when a spare view opens the next workbook', async () 
     onboardingSeen: true,
     videoDir: 'open-focus-sheets',
     // Keep prewarming enabled: the focus bug only shows when a spare is reused.
-    env: { MIFOLIO_DEBUG_HOOKS: '1', MIFOLIO_NO_SPARE_VIEW: '' },
+    env: {
+      MIFOLIO_DEBUG_HOOKS: '1',
+      MIFOLIO_NO_SPARE_VIEW: '',
+      MIFOLIO_PREWARM: 'markdown,docs,sheets',
+    },
   })
   try {
     await openFromHome(launched.app, launched.page, firstXlsx)

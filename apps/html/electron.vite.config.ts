@@ -1,7 +1,8 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+import { externalizeDepsPlugin } from 'electron-vite'
+import { defineAppConfig } from '../../tools/electron-vite-app-config'
 
-export default defineConfig({
+export default defineAppConfig({
   // @mifolio/i18n and @mifolio/electron-utils ship as TS source — must be bundled
   main: {
     plugins: [externalizeDepsPlugin({ exclude: ['@mifolio/i18n', '@mifolio/electron-utils'] })],

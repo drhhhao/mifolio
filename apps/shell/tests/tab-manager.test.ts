@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+/** paths the fake filesystem reports as deleted */
+const missingFiles = vi.hoisted(() => new Set<string>())
 
 vi.mock('node:fs', () => {
   const realpathSync = ((path?: string) => {
@@ -15,7 +18,7 @@ vi.mock('node:fs', () => {
     return path
   }) as typeof import('node:fs').realpathSync.native
 
-  return { realpathSync }
+  return { realpathSync, existsSync: (path: string) => !missingFiles.has(path) }
 })
 
 /**
@@ -34,6 +37,8 @@ interface FakeWebContents {
   focus: ReturnType<typeof vi.fn>
   isDestroyed: ReturnType<typeof vi.fn>
   isCrashed: ReturnType<typeof vi.fn>
+  isLoading: ReturnType<typeof vi.fn>
+  executeJavaScript: ReturnType<typeof vi.fn>
   listeners: Map<string, () => void>
 }
 
@@ -61,6 +66,8 @@ function makeFakeView(): FakeView {
       focus: vi.fn(),
       isDestroyed: vi.fn(() => false),
       isCrashed: vi.fn(() => false),
+      isLoading: vi.fn(() => false),
+      executeJavaScript: vi.fn(async () => null),
     },
     setVisible: vi.fn(),
     setBounds: vi.fn(),
@@ -376,6 +383,10 @@ describe('opening tabs', () => {
 })
 
 describe('spare sheets view', () => {
+  // Docs and Sheets are not prewarmed by default; the pool still serves them when asked to
+  beforeEach(() => vi.stubEnv('MIFOLIO_PREWARM', 'markdown,docs,sheets'))
+  afterEach(() => vi.unstubAllEnvs())
+
   it('does not warm Sheets during Home or Docs sessions', () => {
     vi.useFakeTimers()
     try {
@@ -804,6 +815,7 @@ describe('closing tabs', () => {
   })
 
   it('closes its active, background and spare renderers when the window closes', () => {
+    vi.stubEnv('MIFOLIO_PREWARM', 'sheets')
     vi.useFakeTimers()
     try {
       manager.openDocsTab('/tmp/report.docx')
@@ -829,6 +841,7 @@ describe('closing tabs', () => {
       expect(manager.openFilePaths()).toEqual(['/tmp/report.docx', '/tmp/budget.xlsx'])
     } finally {
       vi.useRealTimers()
+      vi.unstubAllEnvs()
     }
   })
 
@@ -1483,6 +1496,69 @@ describe('tab sleep (background renderers released to free memory)', () => {
     })
   })
 
+  describe('reading position', () => {
+    /** the script calls a view's renderer was asked to run */
+    const scripts = (view: FakeView): string[] =>
+      view.webContents.executeJavaScript.mock.calls.map(([script]) => script as string)
+
+    async function sleepWithPosition(position: object): Promise<string> {
+      const a = openDocs('/a.docx')
+      const view = lastCreatedView(createDocsView)
+      view.webContents.executeJavaScript.mockResolvedValue(position)
+      openDocs('/b.docx')
+      openDocs('/c.docx')
+      expect(await manager.sleepIdleTabs(policy, Date.now() + IDLE)).toEqual([a])
+      expect(scripts(view).at(-1)).toContain('hook.capture()')
+      return a
+    }
+
+    it('is read before the renderer goes and played back when the tab is shown', async () => {
+      const a = await sleepWithPosition({ scrollTop: 40 })
+      manager.activateTab(a)
+      const revived = lastCreatedView(createDocsView)
+      await vi.waitFor(() =>
+        expect(scripts(revived)[0]).toContain('hook.restore({"scrollTop":40}, false)'),
+      )
+      // end the polling
+      revived.webContents.isDestroyed.mockReturnValue(true)
+    })
+
+    it('waits for the tab to be shown after a background wake, and survives sleeping again', async () => {
+      const a = await sleepWithPosition({ scrollTop: 40 })
+      manager.webContentsForTab(a)
+      const woken = lastCreatedView(createDocsView)
+      expect(woken.webContents.executeJavaScript).not.toHaveBeenCalled()
+
+      expect(await manager.sleepTab(a)).toBe(true)
+      manager.activateTab(a)
+      const again = lastCreatedView(createDocsView)
+      expect(again).not.toBe(woken)
+      await vi.waitFor(() => expect(scripts(again)[0]).toContain('{"scrollTop":40}'))
+      again.webContents.isDestroyed.mockReturnValue(true)
+    })
+
+    it('follows a woken tab that leaves for its own window without being shown', async () => {
+      const a = await sleepWithPosition({ scrollTop: 40 })
+      manager.webContentsForTab(a)
+      const woken = lastCreatedView(createDocsView)
+      manager.detachTab(a)
+      await vi.waitFor(() => expect(scripts(woken)[0]).toContain('{"scrollTop":40}'))
+      woken.webContents.isDestroyed.mockReturnValue(true)
+    })
+  })
+
+  it('a tab moved to its own window while it was being put to sleep keeps its renderer', async () => {
+    const a = openDocs('/a.docx')
+    openDocs('/b.docx')
+    const view = createDocsView.mock.results[0]!.value as FakeView
+    docsQueryDirty.mockImplementationOnce(async () => {
+      manager.detachTab(a)
+      return false
+    })
+    expect(await manager.sleepTab(a)).toBe(false)
+    expect(view.webContents.close).not.toHaveBeenCalled()
+  })
+
   it('a sleeping tab still counts as the open tab for its path, closes without a prompt and is listed for agents', async () => {
     const a = openDocs('/a.docx')
     openDocs('/b.docx')
@@ -1601,5 +1677,53 @@ describe('unsaved new Sheets tab title and backing path isolation (C-M10)', () =
     const savedTab = manager.list().find((t) => t.id === id)
     expect(savedTab?.title).toBe('Budget.xlsx')
     expect(savedTab?.filePath).toBe('D:\\Work\\Budget.xlsx')
+  })
+})
+
+describe('memory defaults', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000_000)
+    missingFiles.clear()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('prewarms only the Markdown editor', () => {
+    manager.warmSpareViews()
+    vi.advanceTimersByTime(5000)
+    expect(createMarkdownView).toHaveBeenCalledTimes(1)
+    expect(createDocsView).not.toHaveBeenCalled()
+    manager.openSheetsTab('/tmp/first.xlsx')
+    vi.advanceTimersByTime(5000)
+    // the tab itself, and no hidden replacement behind it
+    expect(createSheetsView).toHaveBeenCalledTimes(1)
+  })
+
+  const openThree = () => {
+    const report = manager.openDocsTab('/tmp/report.docx')
+    vi.advanceTimersByTime(1000)
+    const paper = manager.openPdfTab('/tmp/paper.pdf')
+    vi.advanceTimersByTime(1000)
+    const notes = manager.openMarkdownTab('/tmp/notes.md')
+    vi.advanceTimersByTime(60_000)
+    return { report, paper, notes }
+  }
+  const policy = { maxLiveTabs: 2, idleMs: 10_000 }
+
+  it('sleeps the longest-idle tab beyond the cap', async () => {
+    const { report } = openThree()
+    await expect(manager.sleepIdleTabs(policy)).resolves.toEqual([report])
+  })
+
+  it('never sleeps a document whose file is gone: the tab holds the only copy', async () => {
+    const { paper } = openThree()
+    missingFiles.add('/tmp/report.docx')
+    await expect(manager.sleepIdleTabs(policy)).resolves.toEqual([paper])
+  })
+
+  it('counts a tab reached by an agent or the CLI as in use', async () => {
+    const { report, paper } = openThree()
+    manager.webContentsForTab(report)
+    await expect(manager.sleepIdleTabs(policy)).resolves.toEqual([paper])
   })
 })

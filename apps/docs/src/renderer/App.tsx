@@ -72,6 +72,7 @@ import {
   QatBar,
   createZoomWheelClassifier,
   isCommandKey,
+  publishViewState,
   useAutoSavePref,
   useDismissablePopover,
   useEscapeLayer,
@@ -10763,6 +10764,43 @@ export function App() {
   useEffect(() => {
     ;(window as unknown as Record<string, unknown>).__mifolioControl = (req: ControlRequest) =>
       handleDocsControl(req, editor, doc !== null)
+  })
+
+  // reading position kept across tab sleep (shell/src/main/tab-view-state.ts)
+  useEffect(() => {
+    publishViewState<{
+      viewMode: ViewMode
+      scrollTop: number
+      zoom: number
+      fit: ZoomFitMode | null
+      multipage: boolean
+    }>({
+      capture: () => {
+        const el = scrollContainerRef.current
+        if (!el || !doc) return null
+        const fit = lastFitRef.current
+        return {
+          viewMode,
+          scrollTop: el.scrollTop,
+          zoom,
+          fit: fit && Math.abs(zoom - fit.value) <= 0.5 ? fit.mode : null,
+          multipage: multipageMode,
+        }
+      },
+      apply: (state) => {
+        const el = scrollContainerRef.current
+        if (!el || !doc || docLoading) return null
+        if (state.viewMode !== viewMode) switchView(state.viewMode)
+        setMultipageMode(state.multipage)
+        const fit = lastFitRef.current
+        if (!state.fit) setZoom(state.zoom)
+        else if (fit?.mode !== state.fit || Math.abs(zoom - fit.value) > 0.5) refitZoom(state.fit)
+        // page gaps still to be inserted would move the text out from under the offset
+        flushPaginationRef.current()
+        el.scrollTop = state.scrollTop
+        return `${viewMode}:${zoom}:${el.scrollHeight}:${el.scrollTop}`
+      },
+    })
   })
 
   useEffect(() => (editor ? installSelectionBar(editor) : undefined), [editor])
