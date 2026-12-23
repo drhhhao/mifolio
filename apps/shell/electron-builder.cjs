@@ -899,6 +899,11 @@ const config = {
     fpm: ['--rpm-rpmbuild-define=_build_id_links none'],
   },
   nsis: {
+    // no spaces: GitHub Releases turns a space in an asset name into a dot,
+    // which would break the latest.yml link when the feed is a GitHub release
+    artifactName: winArm64
+      ? 'Mifolio-Setup-${version}-arm64.${ext}'
+      : 'Mifolio-Setup-${version}.${ext}',
     oneClick: false,
     allowToChangeInstallationDirectory: true,
   },
