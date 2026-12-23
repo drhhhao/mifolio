@@ -4877,7 +4877,6 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-11);
   background: var(--surface-glass);
-  backdrop-filter: blur(12px);
   box-shadow: var(--top-highlight), var(--shadow-float);
 }
 

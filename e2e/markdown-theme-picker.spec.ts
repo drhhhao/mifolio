@@ -51,6 +51,15 @@ test('markdown theme picker applies, persists and restarts', async () => {
     expect(box.x + box.width).toBeLessThanOrEqual(innerWidth)
     const row = (await menu.locator('.md-theme-item').first().boundingBox())!
     expect(row.x + row.width).toBeLessThanOrEqual(innerWidth)
+    // toBeVisible ignores clipping: a ribbon that becomes the menu's containing
+    // block (backdrop-filter, transform) cuts it off at its own 40px height, so
+    // check that the menu is what actually sits under the pointer
+    const onTop = await menu.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.bottom - 8)
+      return !!hit && el.contains(hit)
+    })
+    expect(onTop).toBe(true)
 
     await menu.locator('.md-theme-item', { hasText: 'Nord' }).click()
     await expect(menu).toBeHidden()

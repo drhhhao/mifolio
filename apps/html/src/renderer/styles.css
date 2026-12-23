@@ -356,7 +356,6 @@ html.mifolio-popover-open .ribbon-tabs {
   border-radius: var(--radius-11);
   background: var(--surface-glass);
   box-shadow: var(--top-highlight), var(--shadow-float);
-  backdrop-filter: blur(12px);
 }
 
 .ribbon-body::-webkit-scrollbar {

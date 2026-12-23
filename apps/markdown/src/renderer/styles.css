@@ -855,7 +855,6 @@ html.markdown-graph-open .ribbon-tabs {
   padding-inline: 8px 34px;
   border-radius: var(--radius-11);
   background: var(--surface-glass);
-  backdrop-filter: blur(12px);
   border: 1px solid var(--border);
   box-shadow: var(--top-highlight), var(--shadow-float);
   overflow-x: auto;

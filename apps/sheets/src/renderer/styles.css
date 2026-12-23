@@ -7921,13 +7921,11 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 
 [data-theme='dark'] .excel-header .ribbon {
   background: var(--surface-glass);
-  backdrop-filter: blur(12px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) .excel-header .ribbon {
     background: var(--surface-glass);
-    backdrop-filter: blur(12px);
   }
 }
 

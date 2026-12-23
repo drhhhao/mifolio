@@ -18,8 +18,7 @@
   inset-inline: 0;
   top: 100%;
   z-index: var(--z-ribbon);
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
+  background: var(--surface);
   border-bottom: 1px solid var(--border-strong);
   box-shadow: var(--top-highlight), var(--shadow-float);
 }
