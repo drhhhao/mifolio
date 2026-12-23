@@ -74,9 +74,21 @@ interface AidocsWindow {
 }
 
 interface CapturedDialogs {
-  saveCalls: Array<{ defaultPath?: string; filters?: Array<{ name: string; extensions: string[] }> }>
-  openCalls: Array<{ defaultPath?: string; filters?: Array<{ name: string; extensions: string[] }> }>
-  msgBoxCalls: Array<{ type?: string; title?: string; message?: string; detail?: string; buttons?: string[] }>
+  saveCalls: Array<{
+    defaultPath?: string
+    filters?: Array<{ name: string; extensions: string[] }>
+  }>
+  openCalls: Array<{
+    defaultPath?: string
+    filters?: Array<{ name: string; extensions: string[] }>
+  }>
+  msgBoxCalls: Array<{
+    type?: string
+    title?: string
+    message?: string
+    detail?: string
+    buttons?: string[]
+  }>
 }
 
 function recordResult(key: string, data: Record<string, unknown>): void {
@@ -108,62 +120,65 @@ async function installDialogInterceptor(
   app: ElectronApplication,
   opts?: { savePath?: string; msgResponse?: number },
 ): Promise<void> {
-  await app.evaluate(
-    ({ dialog }, cfg: { savePath?: string; msgResponse?: number }) => {
-      const g = globalThis as unknown as {
-        __p2Dialogs?: CapturedDialogs
-        __p2SavePath?: string
-        __p2MsgResponse?: number
-      }
-      g.__p2Dialogs = { saveCalls: [], openCalls: [], msgBoxCalls: [] }
-      g.__p2SavePath = cfg.savePath
-      g.__p2MsgResponse = cfg.msgResponse ?? 1
+  await app.evaluate(({ dialog }, cfg: { savePath?: string; msgResponse?: number }) => {
+    const g = globalThis as unknown as {
+      __p2Dialogs?: CapturedDialogs
+      __p2SavePath?: string
+      __p2MsgResponse?: number
+    }
+    g.__p2Dialogs = { saveCalls: [], openCalls: [], msgBoxCalls: [] }
+    g.__p2SavePath = cfg.savePath
+    g.__p2MsgResponse = cfg.msgResponse ?? 1
 
-      dialog.showSaveDialog = (async (...args: unknown[]) => {
-        const options = (args.length === 2 ? args[1] : args[0]) as {
-          defaultPath?: string
-          filters?: Array<{ name: string; extensions: string[] }>
-        } | undefined
-        g.__p2Dialogs!.saveCalls.push({
-          defaultPath: options?.defaultPath,
-          filters: options?.filters,
-        })
-        const sp = g.__p2SavePath
-        return { canceled: !sp, filePath: sp ?? '' }
-      }) as typeof dialog.showSaveDialog
+    dialog.showSaveDialog = (async (...args: unknown[]) => {
+      const options = (args.length === 2 ? args[1] : args[0]) as
+        | {
+            defaultPath?: string
+            filters?: Array<{ name: string; extensions: string[] }>
+          }
+        | undefined
+      g.__p2Dialogs!.saveCalls.push({
+        defaultPath: options?.defaultPath,
+        filters: options?.filters,
+      })
+      const sp = g.__p2SavePath
+      return { canceled: !sp, filePath: sp ?? '' }
+    }) as typeof dialog.showSaveDialog
 
-      dialog.showOpenDialog = (async (...args: unknown[]) => {
-        const options = (args.length === 2 ? args[1] : args[0]) as {
-          defaultPath?: string
-          filters?: Array<{ name: string; extensions: string[] }>
-        } | undefined
-        g.__p2Dialogs!.openCalls.push({
-          defaultPath: options?.defaultPath,
-          filters: options?.filters,
-        })
-        return { canceled: true, filePaths: [] }
-      }) as typeof dialog.showOpenDialog
+    dialog.showOpenDialog = (async (...args: unknown[]) => {
+      const options = (args.length === 2 ? args[1] : args[0]) as
+        | {
+            defaultPath?: string
+            filters?: Array<{ name: string; extensions: string[] }>
+          }
+        | undefined
+      g.__p2Dialogs!.openCalls.push({
+        defaultPath: options?.defaultPath,
+        filters: options?.filters,
+      })
+      return { canceled: true, filePaths: [] }
+    }) as typeof dialog.showOpenDialog
 
-      dialog.showMessageBox = (async (...args: unknown[]) => {
-        const options = (args.length === 2 ? args[1] : args[0]) as {
-          type?: string
-          title?: string
-          message?: string
-          detail?: string
-          buttons?: string[]
-        } | undefined
-        g.__p2Dialogs!.msgBoxCalls.push({
-          type: options?.type,
-          title: options?.title,
-          message: options?.message,
-          detail: options?.detail,
-          buttons: options?.buttons,
-        })
-        return { response: g.__p2MsgResponse ?? 1, checkboxChecked: false }
-      }) as typeof dialog.showMessageBox
-    },
-    opts ?? {},
-  )
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      const options = (args.length === 2 ? args[1] : args[0]) as
+        | {
+            type?: string
+            title?: string
+            message?: string
+            detail?: string
+            buttons?: string[]
+          }
+        | undefined
+      g.__p2Dialogs!.msgBoxCalls.push({
+        type: options?.type,
+        title: options?.title,
+        message: options?.message,
+        detail: options?.detail,
+        buttons: options?.buttons,
+      })
+      return { response: g.__p2MsgResponse ?? 1, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+  }, opts ?? {})
 }
 
 async function setNextSavePath(app: ElectronApplication, savePath?: string): Promise<void> {
@@ -277,7 +292,10 @@ async function placeCaretInWord(editor: Page, needle: string, offsetInside = 0):
   )
 }
 
-async function selectWordInEditor(editor: Page, needle: string): Promise<{ from: number; to: number }> {
+async function selectWordInEditor(
+  editor: Page,
+  needle: string,
+): Promise<{ from: number; to: number }> {
   return editor.evaluate((target) => {
     const ed = (window as unknown as AidocsWindow).__aidocs?.editor
     if (!ed) throw new Error('__aidocs.editor missing')
@@ -360,16 +378,14 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
         ctrlSDefaultPath: firstSaveCall.defaultPath,
         defaultPathInsideSaveDir: Boolean(
           firstSaveCall.defaultPath &&
-            firstSaveCall.defaultPath.toLowerCase().startsWith(subDir.toLowerCase()),
+          firstSaveCall.defaultPath.toLowerCase().startsWith(subDir.toLowerCase()),
         ),
         silentDiskWriteHappened: filesAfterCanceledSave.length > 0,
         filterExts,
         hasAllExpectedExts: ['docx', 'dotx', 'pdf', 'html', 'md', 'txt'].every((e) =>
           filterExts.includes(e),
         ),
-        dotxHasTemplateContentType: dotxContentTypes.includes(
-          'wordprocessingml.template.main+xml',
-        ),
+        dotxHasTemplateContentType: dotxContentTypes.includes('wordprocessingml.template.main+xml'),
         dotxWordParas: dotxWordInfo.paragraphs,
         f12TriggeredSaveDialog: (await getCapturedDialogs(launched.app)).saveCalls.length >= 1,
         txtContent: txtContent.trim(),
@@ -463,8 +479,8 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
 
     // Test zh first
     const { launched: lZh, editor: eZh } = await launchDocs({ lang: 'zh', msgResponse: 1 })
-    let zhMsg = ''
-    let zhDetail = ''
+    let zhMsg: string
+    let zhDetail: string
     try {
       await eZh.locator('.doc-page[contenteditable="true"]').click()
       await eZh.keyboard.type('未保存测试', { delay: 10 })
@@ -484,8 +500,8 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
 
     // Test en via tab close button
     const { launched: lEn, editor: eEn } = await launchDocs({ lang: 'en', msgResponse: 1 })
-    let enMsg = ''
-    let enDetail = ''
+    let enMsg: string
+    let enDetail: string
     try {
       await eEn.locator('.doc-page[contenteditable="true"]').click()
       await eEn.keyboard.type('Unsaved change test', { delay: 10 })
@@ -524,7 +540,11 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
     const { launched, editor } = await launchDocs({ lang: 'en' })
     try {
       // --- E-H1: Ctrl+ArrowDown / Ctrl+ArrowUp / Ctrl+Shift+ArrowDown / Ctrl+Shift+ArrowUp ---
-      await setDocParagraphs(editor, ['First paragraph text', 'Second paragraph text', 'Third paragraph text'])
+      await setDocParagraphs(editor, [
+        'First paragraph text',
+        'Second paragraph text',
+        'Third paragraph text',
+      ])
       await placeCaretInWord(editor, 'paragraph', 0) // middle of P1
       await editor.keyboard.press('Control+ArrowDown')
       const afterDown = await getDocState(editor)
@@ -564,7 +584,11 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
         if (!dom) throw new Error('editor dom missing')
         const dt = new DataTransfer()
         dt.setData('text/plain', 'beta')
-        const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })
+        const ev = new ClipboardEvent('paste', {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        })
         dom.dispatchEvent(ev)
       })
       await editor.waitForTimeout(150)
@@ -574,8 +598,16 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
         afterDown: { headText: afterDown.headText, headOffset: afterDown.headOffset },
         afterUp1: { headText: afterUp1.headText, headOffset: afterUp1.headOffset },
         afterUp2: { headText: afterUp2.headText, headOffset: afterUp2.headOffset },
-        afterShiftDown: { selectedText: afterShiftDown.selectedText, from: afterShiftDown.from, to: afterShiftDown.to },
-        afterShiftUp: { selectedText: afterShiftUp.selectedText, from: afterShiftUp.from, to: afterShiftUp.to },
+        afterShiftDown: {
+          selectedText: afterShiftDown.selectedText,
+          from: afterShiftDown.from,
+          to: afterShiftDown.to,
+        },
+        afterShiftUp: {
+          selectedText: afterShiftUp.selectedText,
+          from: afterShiftUp.from,
+          to: afterShiftUp.to,
+        },
         afterDeleteBeta,
         afterBackspaceBeta,
         afterPasteBeforeThird,
@@ -712,7 +744,7 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       const runDelCase = async (offset: number, key: 'Control+Backspace' | 'Control+Delete') => {
         await setDocParagraphs(editor, [sample])
         await editor.evaluate((pos) => {
-          const ed = (window as unknown as AidocsWindow).__aidocs?.editor!
+          const ed = (window as unknown as AidocsWindow).__aidocs!.editor
           ed.commands.focus()
           ed.commands.setTextSelection(1 + pos)
         }, offset)
@@ -722,12 +754,12 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       }
       const d04 = await runDelCase(10, 'Control+Backspace') // "Alpha beta| gamma..." -> "Alpha gamma..."
       const d05 = await runDelCase(11, 'Control+Backspace') // "Alpha beta |gamma..." -> "Alpha gamma..."
-      const d06 = await runDelCase(8, 'Control+Backspace')  // "Alpha be|ta gamma..." -> "Alpha ta gamma..."
+      const d06 = await runDelCase(8, 'Control+Backspace') // "Alpha be|ta gamma..." -> "Alpha ta gamma..."
       const d10 = await runDelCase(23, 'Control+Backspace') // "...delta.| Second" -> "...delta Second"
-      const d07 = await runDelCase(6, 'Control+Delete')     // "Alpha |beta gamma..." -> "Alpha gamma..."
-      const d08 = await runDelCase(8, 'Control+Delete')     // "Alpha be|ta gamma..." -> "Alpha be gamma..."
-      const d09 = await runDelCase(10, 'Control+Delete')    // "Alpha beta| gamma..." -> "Alpha beta delta..."
-      const d18 = await runDelCase(22, 'Control+Delete')    // "...delta|. Second" -> "...deltaSecond"
+      const d07 = await runDelCase(6, 'Control+Delete') // "Alpha |beta gamma..." -> "Alpha gamma..."
+      const d08 = await runDelCase(8, 'Control+Delete') // "Alpha be|ta gamma..." -> "Alpha be gamma..."
+      const d09 = await runDelCase(10, 'Control+Delete') // "Alpha beta| gamma..." -> "Alpha beta delta..."
+      const d18 = await runDelCase(22, 'Control+Delete') // "...delta|. Second" -> "...deltaSecond"
 
       // --- E-M10: Shift+F3 collapsed caret inside "be|ta" ---
       await setDocParagraphs(editor, ['Alpha beta gamma'])
@@ -773,10 +805,12 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await setDocParagraphs(editor, ['Body text for notes'])
       await placeCaretInWord(editor, 'notes', 5)
       await editor.keyboard.press('Control+Alt+f')
-      await expect(editor.locator('.inline-note-editor-wrap .inline-note-surface')).toBeVisible(POLL)
+      await expect(editor.locator('.inline-note-editor-wrap .inline-note-surface')).toBeVisible(
+        POLL,
+      )
       const fnModalCount = await editor.locator('.modal, .modal-backdrop, [role="dialog"]').count()
-      const fnFocused = await editor.evaluate(() =>
-        document.activeElement?.classList.contains('inline-note-surface') ?? false,
+      const fnFocused = await editor.evaluate(
+        () => document.activeElement?.classList.contains('inline-note-surface') ?? false,
       )
       await editor.keyboard.type('My inline footnote', { delay: 10 })
       await editor.keyboard.press('Escape')
@@ -785,17 +819,19 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       // Now insert Endnote via Ctrl+Alt+D
       await placeCaretInWord(editor, 'Body', 4)
       await editor.keyboard.press('Control+Alt+d')
-      await expect(editor.locator('.inline-note-editor-wrap .inline-note-surface')).toBeVisible(POLL)
+      await expect(editor.locator('.inline-note-editor-wrap .inline-note-surface')).toBeVisible(
+        POLL,
+      )
       const enModalCount = await editor.locator('.modal, .modal-backdrop, [role="dialog"]').count()
-      const enFocused = await editor.evaluate(() =>
-        document.activeElement?.classList.contains('inline-note-surface') ?? false,
+      const enFocused = await editor.evaluate(
+        () => document.activeElement?.classList.contains('inline-note-surface') ?? false,
       )
       await editor.keyboard.type('My inline endnote', { delay: 10 })
       await editor.keyboard.press('Escape')
       await editor.waitForTimeout(200)
 
       const noteRefKinds = await editor.evaluate(() => {
-        const ed = (window as unknown as AidocsWindow).__aidocs?.editor!
+        const ed = (window as unknown as AidocsWindow).__aidocs!.editor
         const kinds: string[] = []
         ed.state.doc.descendants((n) => {
           if (n.type.name === 'docNoteRef') kinds.push(String(n.attrs.kind))
@@ -806,7 +842,11 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       const data = {
         wordDel: { d04, d05, d06, d10, d07, d08, d09, d18 },
         shiftF3: { case1, case2, case3 },
-        shiftEnd: { from: shiftEndState.from, to: shiftEndState.to, crossesBoundary: shiftEndCrossesBoundary },
+        shiftEnd: {
+          from: shiftEndState.from,
+          to: shiftEndState.to,
+          crossesBoundary: shiftEndCrossesBoundary,
+        },
         f8x2Text,
         f8x4: { from: f8x4State.from, to: f8x4State.to, crossesBoundary: f8x4CrossesBoundary },
         ctrlShiftN: { before: beforeCtrlShiftN, after: afterCtrlShiftN },
@@ -861,7 +901,9 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
 
       // Save pristine blank doc via F12 (Save As)
       await editor.keyboard.press('F12')
-      await expect.poll(() => existsSync(zhBlankPath) && statSync(zhBlankPath).size > 0, POLL).toBe(true)
+      await expect
+        .poll(() => existsSync(zhBlankPath) && statSync(zhBlankPath).size > 0, POLL)
+        .toBe(true)
 
       const wordInfo = runWordComInspect(zhBlankPath)
       const zip = await JSZip.loadAsync(readFileSync(zhBlankPath))
@@ -885,7 +927,8 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await editor.waitForTimeout(100)
       const p2Attrs = (await getDocState(editor)).blocks[1]!.attrs
 
-      const h1Xml = stylesXml.match(/<w:style[^>]*w:styleId="Heading1"[\s\S]*?<\/w:style>/)?.[0] ?? ''
+      const h1Xml =
+        stylesXml.match(/<w:style[^>]*w:styleId="Heading1"[\s\S]*?<\/w:style>/)?.[0] ?? ''
       const data = {
         wordInfo,
         xmlChecks: {
@@ -943,7 +986,10 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await inputs.nth(0).fill('cat')
       await inputs.nth(1).fill('dog')
       await editor.waitForTimeout(200)
-      await findPanel.locator('button.find-action').filter({ hasText: /Replace All/i }).click()
+      await findPanel
+        .locator('button.find-action')
+        .filter({ hasText: /Replace All/i })
+        .click()
       await editor.waitForTimeout(200)
       const afterReplaceAll = (await getDocState(editor)).blocks[0]!.text
       await editor.keyboard.press('Escape')
@@ -953,7 +999,10 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await editor.keyboard.press('Control+f')
       await expect(findPanel).toBeVisible(POLL)
       // Click wildcard toggle button (*?)
-      const wildcardBtn = findPanel.locator('.find-options button').filter({ hasText: '*?' }).first()
+      const wildcardBtn = findPanel
+        .locator('.find-options button')
+        .filter({ hasText: '*?' })
+        .first()
       await wildcardBtn.click()
       await findPanel.locator('input.find-input').first().fill('<[Cc]at>')
       await editor.waitForTimeout(300)
@@ -980,7 +1029,9 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       // Shell already has 2 tabs (Home + Docs). Record tab count & active tab title before Ctrl+Tab.
       const tabCountBefore = await launched.page.locator('[role="tab"], .tab-item, .tab').count()
       const activeTabBefore = await launched.page.evaluate(() => {
-        const active = document.querySelector('.tab.active .tab-title, .tab-item.active .tab-title, [role="tab"][aria-selected="true"]')
+        const active = document.querySelector(
+          '.tab.active .tab-title, .tab-item.active .tab-title, [role="tab"][aria-selected="true"]',
+        )
         return active?.textContent?.trim() ?? ''
       })
 
@@ -1014,7 +1065,11 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       // S-M14: Ctrl+Tab inside a table inserts \t and does NOT switch shell tab
       await setDocParagraphs(editor, [''])
       await clickRibbonTab(editor, 'Insert')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Table$/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Table$/i })
+        .first()
+        .click()
       const picker = editor.locator('.table-picker')
       await picker.waitFor({ state: 'visible' })
       await picker.locator('.table-picker-grid .table-cell').nth(11).click() // 2x2
@@ -1028,7 +1083,7 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await editor.waitForTimeout(150)
 
       const cell0Text = await editor.evaluate(() => {
-        const ed = (window as unknown as AidocsWindow).__aidocs?.editor!
+        const ed = (window as unknown as AidocsWindow).__aidocs!.editor
         let txt = ''
         ed.state.doc.descendants((n) => {
           if (!txt && (n.type.name === 'docTableCell' || n.type.name === 'docTableHeader')) {
@@ -1039,7 +1094,9 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
         return txt
       })
       const activeTabAfter = await launched.page.evaluate(() => {
-        const active = document.querySelector('.tab.active .tab-title, .tab-item.active .tab-title, [role="tab"][aria-selected="true"]')
+        const active = document.querySelector(
+          '.tab.active .tab-title, .tab-item.active .tab-title, [role="tab"][aria-selected="true"]',
+        )
         return active?.textContent?.trim() ?? ''
       })
 
@@ -1081,7 +1138,7 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
 
     // Check Context Menu in en
     const { launched: lEn, editor: eEn } = await launchDocs({ lang: 'en' })
-    let paragraphMenuItemText = ''
+    let paragraphMenuItemText: string
     try {
       await setDocParagraphs(eEn, ['Right click target text'])
       const box = await eEn.locator('.doc-page[contenteditable="true"] p').first().boundingBox()
@@ -1089,7 +1146,10 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await eEn.mouse.click(box.x + 20, box.y + box.height / 2, { button: 'right' })
       const menu = eEn.locator('[role="menu"]').first()
       await expect(menu).toBeVisible(POLL)
-      const paraItem = menu.locator('[role="menuitem"]').filter({ hasText: /Paragraph/i }).first()
+      const paraItem = menu
+        .locator('[role="menuitem"]')
+        .filter({ hasText: /Paragraph/i })
+        .first()
       paragraphMenuItemText = ((await paraItem.textContent()) ?? '').trim()
       await eEn.keyboard.press('Escape')
     } finally {
@@ -1098,9 +1158,9 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
 
     // Check zh UI: Review Accessibility, PrintDialog, Table contextual tabs (表设计 / 表布局)
     const { launched: lZh, editor: eZh } = await launchDocs({ lang: 'zh' })
-    let reviewA11yText = ''
-    let printDialogText = ''
-    let tableContextualTabs: string[] = []
+    let reviewA11yText: string
+    let printDialogText: string
+    let tableContextualTabs: string[]
     let tableLayoutRibbonText = ''
     try {
       // 1) Review tab (审阅)
@@ -1112,13 +1172,19 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await eZh.locator('.doc-page[contenteditable="true"]').click()
       await eZh.keyboard.press('Control+p')
       await expect(eZh.locator('.print-preview-pane')).toBeVisible(POLL)
-      printDialogText = ((await eZh.locator('.modal, .print-dialog').first().textContent()) ?? '').trim()
+      printDialogText = (
+        (await eZh.locator('.modal, .print-dialog').first().textContent()) ?? ''
+      ).trim()
       await eZh.keyboard.press('Escape')
       await eZh.waitForTimeout(200)
 
       // 3) Insert table and inspect contextual tabs + 表布局 labels
       await clickRibbonTab(eZh, '插入')
-      await eZh.locator('.ribbon-body button.rb-big').filter({ hasText: /^表格$/ }).first().click()
+      await eZh
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^表格$/ })
+        .first()
+        .click()
       const picker = eZh.locator('.table-picker')
       await picker.waitFor({ state: 'visible' })
       await picker.locator('.table-picker-grid .table-cell').nth(11).click()
@@ -1127,7 +1193,10 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
       await eZh.waitForTimeout(300)
 
       tableContextualTabs = await eZh.locator('.ribbon-tabs button').allInnerTexts()
-      const layoutTab = eZh.locator('.ribbon-tabs button').filter({ hasText: /^表布局$/ }).first()
+      const layoutTab = eZh
+        .locator('.ribbon-tabs button')
+        .filter({ hasText: /^表布局$/ })
+        .first()
       if (await layoutTab.isVisible().catch(() => false)) {
         await layoutTab.click()
         await eZh.waitForTimeout(200)
@@ -1140,7 +1209,8 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
     const data = {
       paragraphMenuItemText,
       paragraphMenuHasCtrlAltM: /Ctrl\+Alt\+M/i.test(paragraphMenuItemText),
-      reviewHasZhA11y: reviewA11yText.includes('辅助功能') && reviewA11yText.includes('检查辅助功能'),
+      reviewHasZhA11y:
+        reviewA11yText.includes('辅助功能') && reviewA11yText.includes('检查辅助功能'),
       reviewHasEnA11y: /\bAccessibility\b/i.test(reviewA11yText),
       printHasZhLabels:
         printDialogText.includes('打印所选内容') &&
@@ -1287,7 +1357,24 @@ test.describe('Phase 2A Real-Machine E2E Verification: Docs', () => {
 
       const docTextEnd = (await getDocState(editor)).blocks[0]!.text
 
-      const expectedHomeTips = ['1', '2', '3', '4', 'FF', 'FS', 'FC', 'I', 'H', 'B', 'L', 'R', 'FD', 'FN', 'PG', 'FY']
+      const expectedHomeTips = [
+        '1',
+        '2',
+        '3',
+        '4',
+        'FF',
+        'FS',
+        'FC',
+        'I',
+        'H',
+        'B',
+        'L',
+        'R',
+        'FD',
+        'FN',
+        'PG',
+        'FY',
+      ]
       const missingHomeTips = expectedHomeTips.filter((t) => !homeTips.includes(t))
 
       const data = {

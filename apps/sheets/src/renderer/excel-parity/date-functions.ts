@@ -65,7 +65,8 @@ class ExcelDate extends BaseFunction {
         if (value.isError()) return value
         numbers.push(Math.floor(Number(value.getValue() ?? 0)))
       }
-      let [y, m, d] = numbers as [number, number, number]
+      const [year, m, d] = numbers as [number, number, number]
+      let y = year
       if (y < 0 || y >= 10_000) return numError()
       if (y < 1900) y += 1900
       const serial = dateSerial(y, m, d)

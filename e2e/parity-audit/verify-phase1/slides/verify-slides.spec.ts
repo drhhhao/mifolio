@@ -12,7 +12,12 @@ import {
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import JSZip from 'jszip'
-import { closeAndSaveVideo, launchShell, waitForPageWithUrl, type LaunchedApp } from '../../../helpers'
+import {
+  closeAndSaveVideo,
+  launchShell,
+  waitForPageWithUrl,
+  type LaunchedApp,
+} from '../../../helpers'
 
 const TEMP_ROOT = 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\parity\\verify-phase1\\slides'
 const SHOTS_DIR = join(TEMP_ROOT, 'shots')
@@ -30,7 +35,7 @@ function recordResult(key: string, data: unknown): void {
 }
 
 async function hardenSilentApp(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ BrowserWindow, dialog, ipcMain }) => {
+  await app.evaluate(({ BrowserWindow, dialog }) => {
     const P = BrowserWindow.prototype as any
     const base = Object.getPrototypeOf(P)
     for (const proto of [P, base]) {
@@ -77,7 +82,11 @@ async function waitForPaint(page: Page, frames = 2): Promise<void> {
   )
 }
 
-async function capturePagePng(app: ElectronApplication, page: Page, name: string): Promise<string | null> {
+async function capturePagePng(
+  app: ElectronApplication,
+  page: Page,
+  name: string,
+): Promise<string | null> {
   const url = await page.evaluate(() => window.location.href).catch(() => page.url())
   const b64 = await app
     .evaluate(async ({ webContents }, u) => {
@@ -131,7 +140,12 @@ async function toScreen(page: Page, sx: number, sy: number): Promise<{ x: number
   )
 }
 
-async function sendSlidesMenu(app: ElectronApplication, page: Page, id: string, payload?: unknown): Promise<void> {
+async function sendSlidesMenu(
+  app: ElectronApplication,
+  page: Page,
+  id: string,
+  payload?: unknown,
+): Promise<void> {
   const url = await page.evaluate(() => window.location.href)
   await app.evaluate(
     ({ webContents }, a) => {
@@ -173,8 +187,7 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
         const missingFonts = await api.missingFonts?.().catch((e: any) => String(e))
         const privateFaces = await api.privateFontFaces?.().catch((e: any) => String(e))
         const displayFn = (window as any).__mifolioDisplayFontFamily as
-          | ((name: string) => string)
-          | undefined
+          ((name: string) => string) | undefined
 
         const docFonts = [...document.fonts].map((f) => ({
           family: f.family,
@@ -216,13 +229,22 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
               inkSum += 255 - lum
             }
           }
-          return { width: Math.round(width * 100) / 100, darkCount, inkSum: Math.round(inkSum), img }
+          return {
+            width: Math.round(width * 100) / 100,
+            darkCount,
+            inkSum: Math.round(inkSum),
+            img,
+          }
         }
 
         const diffRatio = (a: Uint8ClampedArray, b: Uint8ClampedArray) => {
           let diff = 0
           for (let i = 0; i < a.length; i += 4) {
-            if (Math.abs(a[i]! - b[i]!) > 10 || Math.abs(a[i + 1]! - b[i + 1]!) > 10 || Math.abs(a[i + 2]! - b[i + 2]!) > 10) {
+            if (
+              Math.abs(a[i]! - b[i]!) > 10 ||
+              Math.abs(a[i + 1]! - b[i + 1]!) > 10 ||
+              Math.abs(a[i + 2]! - b[i + 2]!) > 10
+            ) {
               diff++
             }
           }
@@ -265,10 +287,18 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
           slide0Runs,
           glyphMetrics: {
             stackDeng: { w: bStackDeng.width, dark: bStackDeng.darkCount, ink: bStackDeng.inkSum },
-            stackDengLight: { w: bStackDengLight.width, dark: bStackDengLight.darkCount, ink: bStackDengLight.inkSum },
+            stackDengLight: {
+              w: bStackDengLight.width,
+              dark: bStackDengLight.darkCount,
+              ink: bStackDengLight.inkSum,
+            },
             dengPure: { w: bDengPure.width, dark: bDengPure.darkCount, ink: bDengPure.inkSum },
             deng300: { w: bDeng300.width, dark: bDeng300.darkCount, ink: bDeng300.inkSum },
-            dengLightPure: { w: bDengLightPure.width, dark: bDengLightPure.darkCount, ink: bDengLightPure.inkSum },
+            dengLightPure: {
+              w: bDengLightPure.width,
+              dark: bDengLightPure.darkCount,
+              ink: bDengLightPure.inkSum,
+            },
             yaHei: { w: bYaHei.width, dark: bYaHei.darkCount, ink: bYaHei.inkSum },
             simSun: { w: bSimSun.width, dark: bSimSun.darkCount, ink: bSimSun.inkSum },
           },
@@ -298,7 +328,9 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
     try {
       const initialNodes = await p2.evaluate(async () => {
         const slides = await (window as any).slidesApi.getRenderSlides()
-        const themeFonts = await (window as any).slidesApi.getThemeFonts?.().catch((e: any) => String(e))
+        const themeFonts = await (window as any).slidesApi
+          .getThemeFonts?.()
+          .catch((e: any) => String(e))
         return {
           themeFonts,
           nodes: slides?.[0]?.nodes
@@ -308,7 +340,11 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
               ph: n.placeholder,
               box: n.box,
               runs: n.text?.lines?.flatMap((l: any) =>
-                l.runs.map((r: any) => ({ text: r.text, fontFamily: r.fontFamily, srcFontFamily: r.srcFontFamily })),
+                l.runs.map((r: any) => ({
+                  text: r.text,
+                  fontFamily: r.fontFamily,
+                  srcFontFamily: r.srcFontFamily,
+                })),
               ),
             })),
         }
@@ -318,7 +354,11 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
       const titleNode = initialNodes.nodes.find((n: any) => n.ph === 'ctrTitle' || n.ph === 'title')
       const subNode = initialNodes.nodes.find((n: any) => n.ph === 'subTitle')
       if (titleNode) {
-        const pt = await toScreen(p2, titleNode.box.x + titleNode.box.w / 2, titleNode.box.y + titleNode.box.h / 2)
+        const pt = await toScreen(
+          p2,
+          titleNode.box.x + titleNode.box.w / 2,
+          titleNode.box.y + titleNode.box.h / 2,
+        )
         await p2.mouse.click(pt.x, pt.y)
         await p2.waitForTimeout(300)
         await p2.keyboard.insertText('中文标题等线Light测试')
@@ -326,7 +366,11 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
         await p2.waitForTimeout(300)
       }
       if (subNode) {
-        const pt = await toScreen(p2, subNode.box.x + subNode.box.w / 2, subNode.box.y + subNode.box.h / 2)
+        const pt = await toScreen(
+          p2,
+          subNode.box.x + subNode.box.w / 2,
+          subNode.box.y + subNode.box.h / 2,
+        )
         await p2.mouse.click(pt.x, pt.y)
         await p2.waitForTimeout(300)
         await p2.keyboard.insertText('中文副标题等线正文测试')
@@ -455,7 +499,13 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
         let outsideBottomRightNonWhite = 0
         let outsideTopLeftNonWhite = 0
         let darkestOutsideLum = 255
-        const sampleOutsidePixels: Array<{ dx: number; dy: number; r: number; g: number; b: number }> = []
+        const sampleOutsidePixels: Array<{
+          dx: number
+          dy: number
+          r: number
+          g: number
+          b: number
+        }> = []
 
         for (let py = y0; py < y1; py++) {
           for (let px = x0; px < x1; px++) {
@@ -627,13 +677,19 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
         page.evaluate(async () => {
           const slides = await (window as any).slidesApi.getRenderSlides()
           return slides.slice(0, 4).map((sl: any, idx: number) => {
-            const t = sl.nodes.find((n: any) => !n.decoration && (n.placeholder === 'title' || n.placeholder === 'ctrTitle'))
+            const t = sl.nodes.find(
+              (n: any) =>
+                !n.decoration && (n.placeholder === 'title' || n.placeholder === 'ctrTitle'),
+            )
             const run = t?.text?.lines?.[0]?.runs?.find((r: any) => !r.isBullet)
             return {
               slideIndex: idx,
               placeholder: t?.placeholder ?? null,
               box: t?.box ?? null,
-              text: t?.text?.lines?.map((l: any) => l.runs.map((r: any) => r.text).join('')).join(' ') ?? null,
+              text:
+                t?.text?.lines
+                  ?.map((l: any) => l.runs.map((r: any) => r.text).join(''))
+                  .join(' ') ?? null,
               fontFamily: run?.fontFamily ?? null,
               srcFontFamily: run?.srcFontFamily ?? null,
               color: run?.color ?? null,
@@ -643,7 +699,9 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
 
       const countRedPixelsInBox = async (box: { x: number; y: number; w: number; h: number }) =>
         page.evaluate((b) => {
-          const content = document.querySelector('.stage-wrap .konvajs-content') as HTMLElement | null
+          const content = document.querySelector(
+            '.stage-wrap .konvajs-content',
+          ) as HTMLElement | null
           const canvases = [...(content?.querySelectorAll('canvas') ?? [])] as HTMLCanvasElement[]
           if (!canvases.length) return { error: 'no canvases' }
           const main = canvases[0]!
@@ -681,15 +739,25 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
       const shotBefore = await capturePagePng(launched.app, page, 'dm10-before-normal')
 
       // Enter Slide Master view via Ribbon UI (View -> Slide Master)
-      await page.locator('.ribbon-tab').filter({ hasText: /^View$/i }).first().click()
+      await page
+        .locator('.ribbon-tab')
+        .filter({ hasText: /^View$/i })
+        .first()
+        .click()
       await page.waitForTimeout(250)
-      await page.locator('.ribbon-body button').filter({ hasText: /Slide Master/i }).first().click()
+      await page
+        .locator('.ribbon-body button')
+        .filter({ hasText: /Slide Master/i })
+        .first()
+        .click()
       await expect(page.locator('.master-close-btn')).toBeVisible({ timeout: 15_000 })
       await page.waitForTimeout(400)
 
       // Open Master Text Style popover and set Title Style Level 1 to Arial #FF0000
       await page.locator('[data-testid="master-text-style"]').click()
-      await expect(page.locator('[data-testid="master-text-style-popover"]')).toBeVisible({ timeout: 5_000 })
+      await expect(page.locator('[data-testid="master-text-style-popover"]')).toBeVisible({
+        timeout: 5_000,
+      })
       await page.locator('[data-testid="master-style-role"]').selectOption('titleStyle')
       await page.locator('[data-testid="master-style-level"]').selectOption('1')
       await page.locator('[data-testid="master-style-font"]').fill('Arial')
@@ -713,7 +781,11 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
       await waitForPaint(page, 3)
       const slide2Box = afterTitles[1]?.box
       const slide2Pixels = slide2Box ? await countRedPixelsInBox(slide2Box) : null
-      const shotAfterSlide2 = await capturePagePng(launched.app, page, 'dm10-after-slide2-immediate')
+      const shotAfterSlide2 = await capturePagePng(
+        launched.app,
+        page,
+        'dm10-after-slide2-immediate',
+      )
 
       recordResult('D-M10', {
         beforeTitles,
@@ -815,7 +887,9 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
 
       const step2 = await page.evaluate(async () => {
         const slides = await (window as any).slidesApi.getRenderSlides()
-        const activeIdx = document.querySelector('.slide-list .thumb.active')?.getAttribute('data-index')
+        const activeIdx = document
+          .querySelector('.slide-list .thumb.active')
+          ?.getAttribute('data-index')
         return {
           slideCount: slides.length,
           activeIdx,
@@ -853,9 +927,13 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
 
       const step3 = await page.evaluate(async () => {
         const slides = await (window as any).slidesApi.getRenderSlides()
-        const activeIdx = document.querySelector('.slide-list .thumb.active')?.getAttribute('data-index')
+        const activeIdx = document
+          .querySelector('.slide-list .thumb.active')
+          ?.getAttribute('data-index')
         const ed = document.querySelector('.slide-text-editor') as HTMLElement | null
-        const sel = (window as any).__mifolioControl ? (window as any).__mifolioControl({ cmd: 'selection' }) : null
+        const sel = (window as any).__mifolioControl
+          ? (window as any).__mifolioControl({ cmd: 'selection' })
+          : null
         return {
           slideCount: slides.length,
           activeIdx,
@@ -890,7 +968,9 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
       const step4 = await page.evaluate(async () => {
         const slides = await (window as any).slidesApi.getRenderSlides()
         const s3 = slides[2]
-        const title = s3?.nodes?.find((n: any) => !n.decoration && (n.placeholder === 'title' || n.placeholder === 'ctrTitle'))
+        const title = s3?.nodes?.find(
+          (n: any) => !n.decoration && (n.placeholder === 'title' || n.placeholder === 'ctrTitle'),
+        )
         return {
           editorStillOpen: !!document.querySelector('.slide-text-editor'),
           titleLines: title?.text?.lines?.map((l: any) => ({
@@ -957,7 +1037,9 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
         // Under MIFOLIO_E2E_SILENT=1 on Windows, hidden windows do not dispatch native Electron menu accelerators (Ctrl+S).
         // Trigger the exact same save path via the QAT Save button or slidesApi.save().
         const qatSave = page
-          .locator('.gs-qat button[aria-label*="保存"], .gs-qat button[aria-label*="Save"], .gs-qat button[data-tip*="保存"], .gs-qat button[data-tip*="Save"]')
+          .locator(
+            '.gs-qat button[aria-label*="保存"], .gs-qat button[aria-label*="Save"], .gs-qat button[data-tip*="保存"], .gs-qat button[data-tip*="Save"]',
+          )
           .first()
         if (await qatSave.isVisible().catch(() => false)) {
           saveMethod = 'QAT-Save-Button'
@@ -996,8 +1078,13 @@ test.describe('Phase 1 Slides Silent E2E Verification', () => {
           savedPath,
           slide3HasBr: /<a:br\b/.test(slide3Xml),
           slide3HasPStyle: /<p:style>/.test(slide3Xml),
-          slide3TitleSnippet: slide3Xml.match(/<p:sp\b[\s\S]*?<\/p:sp>/g)?.[0]?.slice(0, 1200) ?? null,
-          slide3RectSnippet: slide3Xml.match(/<p:sp\b[\s\S]*?<\/p:sp>/g)?.slice(-1)[0]?.slice(0, 1200) ?? null,
+          slide3TitleSnippet:
+            slide3Xml.match(/<p:sp\b[\s\S]*?<\/p:sp>/g)?.[0]?.slice(0, 1200) ?? null,
+          slide3RectSnippet:
+            slide3Xml
+              .match(/<p:sp\b[\s\S]*?<\/p:sp>/g)
+              ?.slice(-1)[0]
+              ?.slice(0, 1200) ?? null,
           themeAccent1: /<a:accent1>[\s\S]*?val="([0-9A-Fa-f]{6})"/.exec(themeXml)?.[1] ?? null,
           themeMajorEA: /<a:majorFont>[\s\S]*?<a:ea typeface="([^"]*)"/.exec(themeXml)?.[1] ?? null,
           themeMinorEA: /<a:minorFont>[\s\S]*?<a:ea typeface="([^"]*)"/.exec(themeXml)?.[1] ?? null,

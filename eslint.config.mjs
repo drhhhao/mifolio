@@ -21,6 +21,9 @@ export default tseslint.config(
       // Browser-side extractor fragments are function-body slices (top-level
       // return), not modules; they are injected as raw text.
       'packages/html2docx/src/browser/**',
+      // local UI mockups and audit outputs, never committed (see .gitignore)
+      '界面打板/**',
+      'e2e/parity-audit/results/**',
     ],
   },
   js.configs.recommended,

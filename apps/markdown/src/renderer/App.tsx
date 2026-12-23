@@ -918,7 +918,7 @@ export default function App() {
       const wasSourceViewOpen = sourceViewOpenRef.current
       // loadFromPath replaces the content; with the status parked the resulting update is not an edit
       statusRef.current = 'loading'
-      let applied = false
+      let applied: boolean
       try {
         applied = loadFromPath(path, raw)
         if (applied) {

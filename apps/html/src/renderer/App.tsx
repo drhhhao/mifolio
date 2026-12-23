@@ -1415,9 +1415,7 @@ export default function App() {
         }
         try {
           const raw =
-            typeof command.text === 'string'
-              ? command.text
-              : await window.htmlApi.readFile(current)
+            typeof command.text === 'string' ? command.text : await window.htmlApi.readFile(current)
           reloadFromDisk(raw, { showToast: true })
           window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
         } catch (err) {

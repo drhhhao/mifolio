@@ -38,7 +38,6 @@ import { offsetFormulaRefs } from '@mifolio/xlsx-gateway/domain/formula-shift'
 import {
   qualifierMatches,
   shiftCellArea,
-  shiftFormulaText,
   StructuralShiftError,
 } from '@mifolio/xlsx-gateway/gateway/xlsx-structure'
 import { MAX_PATCH_ENTRY_BYTES } from '../shared/desktop-api'
@@ -54,7 +53,6 @@ import {
   normalizeLinkTarget,
   protectSheetGuard,
 } from './univer-sync'
-import { SharedFormulaLookup, indexedFormulas, sharedFormulaText } from './shared-formula-index'
 import { CLOSURE_MAX_CELLS, type LazyWorkbookState, type UniverRuntime } from './univer-state'
 import { convertibleType } from './WorkbookVisuals'
 

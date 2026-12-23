@@ -77,7 +77,6 @@ import {
 import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
-import { structuralDeleteFormulaErrorSync } from './plan-operations'
 import {
   registerCellFontAliases,
   untilCellFontsLoaded,
@@ -2980,9 +2979,7 @@ export function App({
                   (row, column) => {
                     const sheetId = params.subUnitId
                     if (!sheetId) return undefined
-                    const sheet = runtime.univerAPI
-                      .getActiveWorkbook()
-                      ?.getSheetBySheetId(sheetId)
+                    const sheet = runtime.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheetId)
                     return sheet?.getRange(row, column)?.getCellDatas()?.[0]?.[0]?.t ?? undefined
                   },
                 )
@@ -5844,7 +5841,8 @@ export function App({
   }
 
   menuActionRef.current = (action) => {
-    if (action !== 'open' && action !== 'new' && (openingWorkbook || workbookOpeningRef.current)) return
+    if (action !== 'open' && action !== 'new' && (openingWorkbook || workbookOpeningRef.current))
+      return
     if (action === 'new') {
       void handleCreateBlankWorkbook()
     } else if (action === 'open') {

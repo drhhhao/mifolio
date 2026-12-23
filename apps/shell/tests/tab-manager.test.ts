@@ -1274,12 +1274,7 @@ describe('detach / attach (Open in New Window, tear-off, dock)', () => {
     const record = manager.detachTab(manager.openPdfTab('/tmp/scan.pdf'))!
     manager.openDocsTab('/tmp/b.docx')
     manager.attachTab(record)
-    expect(manager.list().map((t) => t.title)).toEqual([
-      'Mifolio',
-      'a.docx',
-      'b.docx',
-      'scan.pdf',
-    ])
+    expect(manager.list().map((t) => t.title)).toEqual(['Mifolio', 'a.docx', 'b.docx', 'scan.pdf'])
   })
 
   it('installs the HTML-fullscreen listeners once per view across detach and re-attach', () => {

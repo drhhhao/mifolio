@@ -9,6 +9,7 @@
  * hidden window never becomes visible.
  */
 import type { ElectronApplication, Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -50,7 +51,16 @@ export async function openDeck(path: string, tag: string): Promise<Deck> {
     const P = BrowserWindow.prototype as any
     const base = Object.getPrototypeOf(P)
     for (const proto of [P, base]) {
-      for (const m of ['show', 'showInactive', 'focus', 'setFullScreen', 'setSimpleFullScreen', 'maximize', 'moveTop', 'setKiosk']) {
+      for (const m of [
+        'show',
+        'showInactive',
+        'focus',
+        'setFullScreen',
+        'setSimpleFullScreen',
+        'maximize',
+        'moveTop',
+        'setKiosk',
+      ]) {
         if (proto && typeof proto[m] === 'function') proto[m] = function () {}
       }
     }
@@ -189,7 +199,8 @@ export async function showState(d: Deck): Promise<any> {
       pointerHidden: root.classList.contains('ss-pointer-hidden'),
       ink: ink?.className ?? null,
       menu: !!document.querySelector('.ctx-menu'),
-      transition: (root.querySelector('.ss-frame') as HTMLElement | null)?.dataset.transition ?? null,
+      transition:
+        (root.querySelector('.ss-frame') as HTMLElement | null)?.dataset.transition ?? null,
       presenter: !!document.querySelector('.presenter-view, .pv-root, [class*="presenter"]'),
     }
   })
@@ -201,14 +212,21 @@ export async function showUp(d: Deck): Promise<boolean> {
 
 /** Read a saved deck back through PowerPoint COM (windowless, read-only, never quits PowerPoint). */
 export function pptDump(pptx: string, tag: string, pngDir?: string): any {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { execFileSync } = require('node:child_process') as typeof import('node:child_process')
   mkdirSync(OUT, { recursive: true })
   const out = join(OUT, `ppt-${tag}.json`)
   if (pngDir) mkdirSync(pngDir, { recursive: true })
   execFileSync(
     'powershell',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(__dirname, 'ps', 'dump.ps1'), pptx, out, ...(pngDir ? [pngDir] : [])],
+    [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      join(__dirname, 'ps', 'dump.ps1'),
+      pptx,
+      out,
+      ...(pngDir ? [pngDir] : []),
+    ],
     { timeout: 240_000, stdio: 'pipe' },
   )
   const txt = readFileSync(out, 'utf8').replace(/^\uFEFF/, '')

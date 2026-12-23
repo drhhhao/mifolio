@@ -7,7 +7,6 @@ import {
   TEMP_ROOT,
   clearDialogLog,
   clickSheetsA1,
-  getDialogLog,
   getTabSummary,
   installDialogSpy,
   listTmpFiles,
@@ -34,7 +33,10 @@ async function focusSlidesStage(slidesView: import('@playwright/test').Page): Pr
     const active = document.activeElement as HTMLElement | null
     if (active && active !== document.body) active.blur()
   })
-  await slidesView.locator('.stage-wrap').first().click({ position: { x: 20, y: 20 } })
+  await slidesView
+    .locator('.stage-wrap')
+    .first()
+    .click({ position: { x: 20, y: 20 } })
   await slidesView.evaluate(() => {
     const active = document.activeElement as HTMLElement | null
     if (active && active !== document.body) active.blur()
@@ -42,14 +44,18 @@ async function focusSlidesStage(slidesView: import('@playwright/test').Page): Pr
   await slidesView.waitForTimeout(200)
 }
 
-async function triggerSlidesMenuSave(app: import('@playwright/test').ElectronApplication): Promise<void> {
+async function triggerSlidesMenuSave(
+  app: import('@playwright/test').ElectronApplication,
+): Promise<void> {
   await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://slides/'))
     wc?.send('slides:menu', 'save')
   })
 }
 
-async function triggerSheetsMenuSave(app: import('@playwright/test').ElectronApplication): Promise<void> {
+async function triggerSheetsMenuSave(
+  app: import('@playwright/test').ElectronApplication,
+): Promise<void> {
   await app.evaluate(({ webContents }) => {
     const wc = webContents.getAllWebContents().find((w) => w.getURL().includes('://sheets/'))
     wc?.send('menu:action', 'save')
@@ -422,7 +428,9 @@ test('Item 4 (Docs & Slides): Read-only attribute (attrib +R) -> opens with noti
     // Docs read-only
     await page.evaluate((p) => window.aiOffice.openPath(p), roDocx)
     const docsView = await waitForPageWithUrl(app, '://docs/')
-    await expect(docsView.locator('.ProseMirror')).toContainText('RO_DOCX_INIT', { timeout: 30_000 })
+    await expect(docsView.locator('.ProseMirror')).toContainText('RO_DOCX_INIT', {
+      timeout: 30_000,
+    })
     const roDocxNotice = await waitForDialog(
       app,
       (d) => d.kind === 'messageBox' && d.type === 'info',
@@ -691,9 +699,13 @@ test('Item 1 & 2 (Sheets): Excel holds .xlsx -> open shows notice with user, Sav
     await expect.poll(() => existsSync(saveAsPath), { timeout: 20_000 }).toBe(true)
     expect(await listTmpFiles(dir)).toEqual([])
     await expect
-      .poll(async () => (await getTabSummary(page)).some((t) => t.text.includes('held-excel-copy.xlsx')), {
-        timeout: 10_000,
-      })
+      .poll(
+        async () =>
+          (await getTabSummary(page)).some((t) => t.text.includes('held-excel-copy.xlsx')),
+        {
+          timeout: 10_000,
+        },
+      )
       .toBe(true)
 
     await holder.release()
@@ -878,7 +890,9 @@ test('Item 7 (Sheets): External Excel modification (clean auto-reload, active in
 
     // Clean external Excel modification -> auto-reloads
     runOfficeOp('modify-xlsx', xlsxPath, 'SHEET_V2_EXCEL_CLEAN')
-    await expect.poll(() => readSheetA1(sheetsView), { timeout: 15_000 }).toBe('SHEET_V2_EXCEL_CLEAN')
+    await expect
+      .poll(() => readSheetA1(sheetsView), { timeout: 15_000 })
+      .toBe('SHEET_V2_EXCEL_CLEAN')
     await expect(banner).toBeHidden()
     console.log('[ITEM7-SHEETS-CLEAN-RELOAD] OK')
 

@@ -53,7 +53,6 @@ import {
   collectStreamedFormulaPrecedents,
   lazyGateFailure,
   streamedRefSheetList,
-  structuralDeleteFormulaError,
   type StreamedRefSheet,
 } from './plan-operations'
 import { aiBulkUndoGate, journalSuppression } from './univer-state'

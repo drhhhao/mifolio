@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  shiftCrossSheetFormulas,
-  StructuralShiftError,
-  type StructuralOp,
-} from '../src/gateway/xlsx-structure'
+import { shiftCrossSheetFormulas, type StructuralOp } from '../src/gateway/xlsx-structure'
 
 const EDITED = 'Data'
 

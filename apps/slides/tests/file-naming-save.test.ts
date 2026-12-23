@@ -81,10 +81,6 @@ function ctxWith(over: {
   } as unknown as ActionCtx
 }
 
-interface NamingInput {
-  content: string
-}
-
 let suggestFileName: ReturnType<typeof vi.fn>
 let slidesApi: { save: ReturnType<typeof vi.fn>; saveAs: ReturnType<typeof vi.fn> }
 

@@ -1,10 +1,15 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import JSZip from 'jszip'
-import { closeAndSaveVideo, launchShell, waitForPageWithUrl, type LaunchedApp } from '../../../helpers'
+import {
+  closeAndSaveVideo,
+  launchShell,
+  waitForPageWithUrl,
+  type LaunchedApp,
+} from '../../../helpers'
 
 const TEMP_ROOT = 'C:\\Users\\Administrator\\AppData\\Local\\Temp\\parity\\verify-phase2\\slides'
 const SHOTS_DIR = join(TEMP_ROOT, 'shots')
@@ -128,21 +133,6 @@ async function setNextMsgReply(
   }, reply)
 }
 
-async function waitForPaint(page: Page, frames = 2): Promise<void> {
-  await page.evaluate(
-    (n) =>
-      new Promise<void>((resolve) => {
-        let left = n
-        const step = () => {
-          if (--left <= 0) resolve()
-          else requestAnimationFrame(step)
-        }
-        requestAnimationFrame(step)
-      }),
-    frames,
-  )
-}
-
 async function toScreen(page: Page, sx: number, sy: number): Promise<{ x: number; y: number }> {
   return page.evaluate(
     ([x, y]) => {
@@ -223,28 +213,6 @@ async function launchUntitledSlides(
   await page.waitForSelector('.stage-wrap canvas', { timeout: 30_000 })
   await page.waitForTimeout(700)
   return { launched, shellPage, page, saveDir }
-}
-
-async function openSlidesFile(
-  filePath: string,
-  tag: string,
-  lang: 'en' | 'zh' = 'zh',
-): Promise<{ launched: LaunchedApp; shellPage: Page; page: Page; saveDir: string }> {
-  const saveDir = await mkdtemp(join(TEMP_ROOT, `save-${tag}-`))
-  const launched = await launchShell({
-    onboardingSeen: true,
-    lang,
-    settings: { lang, defaultSaveDir: saveDir },
-    openFile: filePath,
-    videoDir: `verify-p2-slides-${tag}`,
-    env: { MIFOLIO_E2E_SILENT: '1' },
-  })
-  await hardenAndHookDialogs(launched.app)
-  const page = await waitForPageWithUrl(launched.app, '://slides/')
-  await page.waitForSelector('.ribbon-body', { timeout: 30_000 })
-  await page.waitForSelector('.stage-wrap canvas', { timeout: 30_000 })
-  await page.waitForTimeout(800)
-  return { launched, shellPage: launched.page, page, saveDir }
 }
 
 function runComVerify(pptxPath: string, tag: string): any {
@@ -362,7 +330,8 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       const dialogsAfterCtrlS = await getDialogs(launched.app)
       const saveDialog = dialogsAfterCtrlS.find((d) => d.kind === 'save') ?? null
       const defaultPath = String(saveDialog?.options?.defaultPath ?? '')
-      const filters = (saveDialog?.options?.filters as Array<{ name: string; extensions: string[] }>) ?? []
+      const filters =
+        (saveDialog?.options?.filters as Array<{ name: string; extensions: string[] }>) ?? []
       const allExts = filters.flatMap((f) => f.extensions ?? [])
 
       // Check NO error toast appeared when Save As was canceled
@@ -520,7 +489,8 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
           )
           const slides = await (window as any).slidesApi.getRenderSlides()
           const n = slides[active]?.nodes?.find(
-            (x: any) => !x.decoration && (x.placeholder === 'ctrTitle' || x.placeholder === 'title'),
+            (x: any) =>
+              !x.decoration && (x.placeholder === 'ctrTitle' || x.placeholder === 'title'),
           )
           return n?.box ?? null
         })
@@ -547,9 +517,15 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
           )
           const titles = slides.map((s: any) => {
             const t = s.nodes.find(
-              (n: any) => !n.decoration && (n.placeholder === 'ctrTitle' || n.placeholder === 'title'),
+              (n: any) =>
+                !n.decoration && (n.placeholder === 'ctrTitle' || n.placeholder === 'title'),
             )
-            return t?.text?.lines?.map((l: any) => l.runs.map((r: any) => r.text).join('')).join(' ').trim() ?? ''
+            return (
+              t?.text?.lines
+                ?.map((l: any) => l.runs.map((r: any) => r.text).join(''))
+                .join(' ')
+                .trim() ?? ''
+            )
           })
           return { count: slides.length, active, titles }
         })
@@ -819,7 +795,9 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
                   underline: run.underline,
                   color: run.color,
                   fontSizePx: run.fontSizePx,
-                  fontSizePt: run.fontSizePx ? Math.round((run.fontSizePx * 72) / 96 * 10) / 10 : null,
+                  fontSizePt: run.fontSizePx
+                    ? Math.round(((run.fontSizePx * 72) / 96) * 10) / 10
+                    : null,
                 }
               : null,
           }
@@ -856,7 +834,8 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(700)
       const afterClear = await readSlide2BodyRun()
       const zipAfterClear = await JSZip.loadAsync(await readFile(workPath))
-      const xmlAfterClear = (await zipAfterClear.file('ppt/slides/slide2.xml')?.async('string')) ?? ''
+      const xmlAfterClear =
+        (await zipAfterClear.file('ppt/slides/slide2.xml')?.async('string')) ?? ''
       const rPrAfterClear =
         xmlAfterClear.match(/<a:r>[\s\S]*?FormatTest[\s\S]*?<\/a:r>/)?.[0] ?? null
 
@@ -896,7 +875,8 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(800)
       const afterResize = await readSlide2BodyRun()
       const zipAfterResize = await JSZip.loadAsync(await readFile(workPath))
-      const xmlAfterResize = (await zipAfterResize.file('ppt/slides/slide2.xml')?.async('string')) ?? ''
+      const xmlAfterResize =
+        (await zipAfterResize.file('ppt/slides/slide2.xml')?.async('string')) ?? ''
       const rPrAfterResize =
         xmlAfterResize.match(/<a:r>[\s\S]*?ResizeTest[\s\S]*?<\/a:r>/)?.[0] ?? null
 
@@ -1050,7 +1030,9 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       const pumpHiddenFrame = async () => {
         const url = await page.evaluate(() => window.location.href)
         await launched.app.evaluate(async ({ webContents }, u) => {
-          const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === u)
+          const wc = webContents
+            .getAllWebContents()
+            .find((w) => !w.isDestroyed() && w.getURL() === u)
           if (wc) await wc.capturePage()
         }, url)
       }
@@ -1202,17 +1184,34 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(300)
 
       // Open Insert tab -> Header & Footer button
-      await page.locator('.ribbon-tab').filter({ hasText: /^插入$|^Insert$/i }).first().click()
+      await page
+        .locator('.ribbon-tab')
+        .filter({ hasText: /^插入$|^Insert$/i })
+        .first()
+        .click()
       await page.waitForTimeout(250)
-      await page.locator('.ribbon-body button').filter({ hasText: /页眉和?页脚|Header & Footer/i }).first().click()
+      await page
+        .locator('.ribbon-body button')
+        .filter({ hasText: /页眉和?页脚|Header & Footer/i })
+        .first()
+        .click()
       await page.waitForSelector('.modal', { timeout: 10_000 })
       await page.waitForTimeout(250)
 
       // Check Slide number, Footer, and "Don't show on title slide"
       const modal = page.locator('.modal')
-      const slideNumCb = modal.locator('label.dlg-check').filter({ hasText: /幻灯片编号|Slide number/i }).locator('input[type="checkbox"]')
-      const footerCb = modal.locator('label.dlg-check').filter({ hasText: /^页脚$|^Footer$/i }).locator('input[type="checkbox"]')
-      const hideTitleCb = modal.locator('label.dlg-check').filter({ hasText: /标题幻灯片中不显示|Don't show on title slide/i }).locator('input[type="checkbox"]')
+      const slideNumCb = modal
+        .locator('label.dlg-check')
+        .filter({ hasText: /幻灯片编号|Slide number/i })
+        .locator('input[type="checkbox"]')
+      const footerCb = modal
+        .locator('label.dlg-check')
+        .filter({ hasText: /^页脚$|^Footer$/i })
+        .locator('input[type="checkbox"]')
+      const hideTitleCb = modal
+        .locator('label.dlg-check')
+        .filter({ hasText: /标题幻灯片中不显示|Don't show on title slide/i })
+        .locator('input[type="checkbox"]')
 
       if (!(await slideNumCb.isChecked())) await slideNumCb.check()
       if (!(await footerCb.isChecked())) await footerCb.check()
@@ -1222,34 +1221,55 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       if (!(await hideTitleCb.isChecked())) await hideTitleCb.check()
 
       // Click "Apply to All" (全部应用)
-      await modal.locator('.modal-actions button').filter({ hasText: /全部应用|Apply to All/i }).click()
+      await modal
+        .locator('.modal-actions button')
+        .filter({ hasText: /全部应用|Apply to All/i })
+        .click()
       await expect(modal).toBeHidden({ timeout: 5_000 })
       await page.waitForTimeout(500)
 
       const afterApplyAll = await page.evaluate(async () => {
         const api = (window as any).slidesApi
-        return [await api.getHeaderFooter(0), await api.getHeaderFooter(1), await api.getHeaderFooter(2)]
+        return [
+          await api.getHeaderFooter(0),
+          await api.getHeaderFooter(1),
+          await api.getHeaderFooter(2),
+        ]
       })
 
       // Move to Slide 3 (index 2), open Header & Footer, change footer text, click "Apply" (current slide only)
       await page.locator('.slide-list .thumb[data-index="2"]').click()
       await page.waitForTimeout(300)
-      await page.locator('.ribbon-body button').filter({ hasText: /页眉和?页脚|Header & Footer/i }).first().click()
+      await page
+        .locator('.ribbon-body button')
+        .filter({ hasText: /页眉和?页脚|Header & Footer/i })
+        .first()
+        .click()
       await page.waitForSelector('.modal', { timeout: 10_000 })
       await page.waitForTimeout(250)
 
-      const footerCb2 = modal.locator('label.dlg-check').filter({ hasText: /^页脚$|^Footer$/i }).locator('input[type="checkbox"]')
+      const footerCb2 = modal
+        .locator('label.dlg-check')
+        .filter({ hasText: /^页脚$|^Footer$/i })
+        .locator('input[type="checkbox"]')
       if (!(await footerCb2.isChecked())) await footerCb2.check()
       await page.waitForTimeout(150)
       await modal.locator('input[type="text"]').last().fill('Slide 3 Custom Footer')
       // Click "Apply" (exact match, NOT "Apply to All"!)
-      await modal.locator('.modal-actions button').filter({ hasText: /^应用$|^Apply$/i }).click()
+      await modal
+        .locator('.modal-actions button')
+        .filter({ hasText: /^应用$|^Apply$/i })
+        .click()
       await expect(modal).toBeHidden({ timeout: 5_000 })
       await page.waitForTimeout(500)
 
       const afterApplySlide3 = await page.evaluate(async () => {
         const api = (window as any).slidesApi
-        return [await api.getHeaderFooter(0), await api.getHeaderFooter(1), await api.getHeaderFooter(2)]
+        return [
+          await api.getHeaderFooter(0),
+          await api.getHeaderFooter(1),
+          await api.getHeaderFooter(2),
+        ]
       })
 
       // Save .pptx to temp dir and verify via invisible PowerPoint COM!
@@ -1303,13 +1323,13 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
     try {
       // 1) C-M14: Status bar view switcher (4 buttons) + Fit to Window button
       const statusBarInfo = await page.evaluate(() => {
-        const viewBtns = [...document.querySelectorAll('.status-view-switcher .status-view-btn')].map(
-          (b) => ({
-            ariaLabel: b.getAttribute('aria-label'),
-            tip: b.getAttribute('data-tip'),
-            pressed: b.getAttribute('aria-pressed'),
-          }),
-        )
+        const viewBtns = [
+          ...document.querySelectorAll('.status-view-switcher .status-view-btn'),
+        ].map((b) => ({
+          ariaLabel: b.getAttribute('aria-label'),
+          tip: b.getAttribute('data-tip'),
+          pressed: b.getAttribute('aria-pressed'),
+        }))
         const fitBtn = document.querySelector('.status-fit-btn')
         return {
           viewBtnCount: viewBtns.length,
@@ -1327,7 +1347,10 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       // Click Slide Sorter button and verify view switches, then back to Normal
       await page.locator('.status-view-switcher .status-view-btn').nth(1).click()
       await page.waitForTimeout(350)
-      const sorterActive = await page.locator('.status-view-switcher .status-view-btn').nth(1).getAttribute('aria-pressed')
+      const sorterActive = await page
+        .locator('.status-view-switcher .status-view-btn')
+        .nth(1)
+        .getAttribute('aria-pressed')
       await page.locator('.status-view-switcher .status-view-btn').nth(0).click()
       await page.waitForTimeout(350)
 
@@ -1337,12 +1360,16 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(700)
       const printTextAudit = await page.evaluate(() => {
         const dlg = document.querySelector('.print-dlg, .print-dialog, [role="dialog"]')
-        const legends = [...(dlg?.querySelectorAll('legend') ?? [])].map((e) => e.textContent?.trim())
+        const legends = [...(dlg?.querySelectorAll('legend') ?? [])].map((e) =>
+          e.textContent?.trim(),
+        )
         const labels = [...(dlg?.querySelectorAll('label') ?? [])].map((e) => e.textContent?.trim())
         const fullText = dlg?.textContent ?? ''
         return {
           legends,
-          colorModeLabels: labels.filter((l) => /颜色|彩色|灰度|黑白|Color|Grayscale|Pure Black/i.test(l ?? '')),
+          colorModeLabels: labels.filter((l) =>
+            /颜色|彩色|灰度|黑白|Color|Grayscale|Pure Black/i.test(l ?? ''),
+          ),
           hasEnglishColorLeftover: /\b(Color|Grayscale|Pure Black and White)\b/.test(fullText),
         }
       })
@@ -1375,10 +1402,14 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.keyboard.press('Alt+q')
       await page.waitForTimeout(400)
       const altQAudit = await page.evaluate(() => {
-        const input = document.querySelector('.gs-cmd-search input, input[aria-label*="搜索"], input[aria-label*="Search"]') as HTMLInputElement | null
-        const items = [...document.querySelectorAll('.gs-cmd-search-item, [role="option"], [role="listbox"] button')].map(
-          (e) => e.textContent?.trim() ?? '',
-        )
+        const input = document.querySelector(
+          '.gs-cmd-search input, input[aria-label*="搜索"], input[aria-label*="Search"]',
+        ) as HTMLInputElement | null
+        const items = [
+          ...document.querySelectorAll(
+            '.gs-cmd-search-item, [role="option"], [role="listbox"] button',
+          ),
+        ].map((e) => e.textContent?.trim() ?? '')
         return {
           found: !!input,
           focused: document.activeElement === input,
@@ -1398,7 +1429,9 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(300)
       const level0 = await page.evaluate(() => ({
         hasOldKeytipsBar: !!document.querySelector('.ribbon-keytips-bar'),
-        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) => b.getAttribute('data-keytip')),
+        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) =>
+          b.getAttribute('data-keytip'),
+        ),
       }))
 
       // Press H -> enters Home tab level-1 KeyTips
@@ -1406,7 +1439,9 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(300)
       const level1 = await page.evaluate(() => ({
         hasOldKeytipsBar: !!document.querySelector('.ribbon-keytips-bar'),
-        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) => b.getAttribute('data-keytip')),
+        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) =>
+          b.getAttribute('data-keytip'),
+        ),
       }))
 
       // Press S then H -> opens level-2 Shapes submenu!
@@ -1416,7 +1451,9 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(350)
       const level2Open = await page.evaluate(() => ({
         shapeGalleryOpen: !!document.querySelector('.rb-shape-gallery'),
-        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) => b.getAttribute('data-keytip')),
+        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) =>
+          b.getAttribute('data-keytip'),
+        ),
       }))
 
       // Press Esc -> steps back to level 1 and closes shapes dropdown!
@@ -1424,7 +1461,9 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
       await page.waitForTimeout(300)
       const afterEscStepBack = await page.evaluate(() => ({
         shapeGalleryOpen: !!document.querySelector('.rb-shape-gallery'),
-        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) => b.getAttribute('data-keytip')),
+        badges: [...document.querySelectorAll('.gs-keytip-badge')].map((b) =>
+          b.getAttribute('data-keytip'),
+        ),
         editorLeaked: !!document.querySelector('.slide-text-editor'),
       }))
 
@@ -1449,7 +1488,11 @@ test.describe('Phase 2A Slides Real-Machine Silent E2E Verification', () => {
         const nodes = (slides[0]?.nodes ?? []).filter((n: any) => !n.decoration)
         const nonPh = nodes.filter((n: any) => !n.placeholder)
         const leakedTexts = nodes
-          .map((n: any) => n.text?.lines?.map((l: any) => l.runs.map((r: any) => r.text).join('')).join('') ?? '')
+          .map(
+            (n: any) =>
+              n.text?.lines?.map((l: any) => l.runs.map((r: any) => r.text).join('')).join('') ??
+              '',
+          )
           .filter((t: string) => t.trim().length > 0)
         return {
           shapeGalleryOpen: !!document.querySelector('.rb-shape-gallery'),

@@ -1,13 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import JSZip from 'jszip'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from '../../../helpers'
@@ -98,10 +91,23 @@ function recordResult(item: string, data: Record<string, unknown>): void {
   console.log(`[VERIFY ${item}]`, JSON.stringify(data))
 }
 
-function runWordCom(mode: 'inspect-docx' | 'inspect-html', filePath: string): Record<string, unknown> {
+function runWordCom(
+  mode: 'inspect-docx' | 'inspect-html',
+  filePath: string,
+): Record<string, unknown> {
   const out = execFileSync(
     'powershell',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS_TOOLS, '-Mode', mode, '-Path', filePath],
+    [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      PS_TOOLS,
+      '-Mode',
+      mode,
+      '-Path',
+      filePath,
+    ],
     { encoding: 'utf8', timeout: 60_000 },
   ).trim()
   const lines = out.split(/\r?\n/).filter((l) => l.trim().startsWith('{'))
@@ -109,23 +115,20 @@ function runWordCom(mode: 'inspect-docx' | 'inspect-html', filePath: string): Re
 }
 
 async function stubDialogs(app: ElectronApplication, savePath?: string): Promise<void> {
-  await app.evaluate(
-    ({ dialog }, sp: string | undefined) => {
-      dialog.showOpenDialog = (async () => ({
-        canceled: true,
-        filePaths: [],
-      })) as typeof dialog.showOpenDialog
-      dialog.showSaveDialog = (async () => ({
-        canceled: !sp,
-        filePath: sp ?? '',
-      })) as typeof dialog.showSaveDialog
-      dialog.showMessageBox = (async () => ({
-        response: 0,
-        checkboxChecked: false,
-      })) as typeof dialog.showMessageBox
-    },
-    savePath,
-  )
+  await app.evaluate(({ dialog }, sp: string | undefined) => {
+    dialog.showOpenDialog = (async () => ({
+      canceled: true,
+      filePaths: [],
+    })) as typeof dialog.showOpenDialog
+    dialog.showSaveDialog = (async () => ({
+      canceled: !sp,
+      filePath: sp ?? '',
+    })) as typeof dialog.showSaveDialog
+    dialog.showMessageBox = (async () => ({
+      response: 0,
+      checkboxChecked: false,
+    })) as typeof dialog.showMessageBox
+  }, savePath)
 }
 
 async function launchDocs(opts?: { openFile?: string; saveDialogPath?: string }) {
@@ -177,7 +180,10 @@ async function placeCaretInWord(editor: Page, needle: string, offsetInside = 0):
   )
 }
 
-async function selectWordInEditor(editor: Page, needle: string): Promise<{ from: number; to: number }> {
+async function selectWordInEditor(
+  editor: Page,
+  needle: string,
+): Promise<{ from: number; to: number }> {
   return editor.evaluate((target) => {
     const ed = (window as unknown as AidocsWindow).__aidocs?.editor
     if (!ed) throw new Error('__aidocs.editor missing')
@@ -219,7 +225,11 @@ async function wordCenterInPage(editor: Page, word: string): Promise<{ x: number
 
 async function clickNextPageSectionBreak(editor: Page): Promise<void> {
   await clickRibbonTab(editor, 'Layout')
-  await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Breaks$/i }).first().click()
+  await editor
+    .locator('.ribbon-body button.rb-big')
+    .filter({ hasText: /^Breaks$/i })
+    .first()
+    .click()
   await editor
     .locator('.layout-menu button')
     .filter({ has: editor.locator('b', { hasText: /^Next Page$/ }) })
@@ -278,7 +288,10 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     const { launched, editor } = await launchDocs({ openFile: work })
     try {
-      await expect(editor.locator('.doc-page[contenteditable="true"]')).toContainText('Para Two SplitHere Tail', POLL)
+      await expect(editor.locator('.doc-page[contenteditable="true"]')).toContainText(
+        'Para Two SplitHere Tail',
+        POLL,
+      )
 
       // Place caret between "Split" and "Here" in "Para Two SplitHere Tail"
       await placeCaretInWord(editor, 'SplitHere', 5)
@@ -289,7 +302,9 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       // Wait briefly to ensure no background auto-save writes to disk
       await editor.waitForTimeout(1500)
       const mtimeAfterBreak = statSync(work).mtimeMs
-      const editedFlag = await editor.evaluate(() => (window as unknown as AidocsWindow).__aidocs?.edited?.())
+      const editedFlag = await editor.evaluate(() =>
+        (window as unknown as AidocsWindow).__aidocs?.edited?.(),
+      )
       const blocksAfterBreak = await getTopBlocks(editor)
 
       // Now explicitly save via Ctrl+S and verify with Word COM
@@ -321,8 +336,12 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       expect(data.diskUnchangedBeforeSave).toBe(true)
       expect(data.diskUpdatedOnSave).toBe(true)
       expect(data.wordSectionCount).toBe(2)
-      const s1Paras = ((wordInfo.sections as Array<Record<string, unknown>>)[0].paragraphs as string[]).join('|')
-      const s2Paras = ((wordInfo.sections as Array<Record<string, unknown>>)[1].paragraphs as string[]).join('|')
+      const s1Paras = (
+        (wordInfo.sections as Array<Record<string, unknown>>)[0].paragraphs as string[]
+      ).join('|')
+      const s2Paras = (
+        (wordInfo.sections as Array<Record<string, unknown>>)[1].paragraphs as string[]
+      ).join('|')
       expect(s1Paras).toContain('Para Two Split')
       expect(s1Paras).not.toContain('Here Tail')
       expect(s2Paras).toContain('Here Tail')
@@ -345,9 +364,12 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // Part A: insert section break, edit new section header, save, reopen, Word COM
     const { launched, editor } = await launchDocs({ openFile: work })
-    let linkWasActiveInitially = false
+    let linkWasActiveInitially: boolean
     try {
-      await expect(editor.locator('.doc-page[contenteditable="true"]')).toContainText('Beta Second', POLL)
+      await expect(editor.locator('.doc-page[contenteditable="true"]')).toContainText(
+        'Beta Second',
+        POLL,
+      )
       // Place caret at start of "Beta Second" -> insert Next Page section break
       await placeCaretInWord(editor, 'Beta', 0)
       await clickNextPageSectionBreak(editor)
@@ -355,12 +377,23 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
       // Open Header editing while caret is in Section 2
       await clickRibbonTab(editor, 'Insert')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Header$/i }).first().click()
-      await editor.locator('.layout-menu button').filter({ hasText: /Edit Header/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Header$/i })
+        .first()
+        .click()
+      await editor
+        .locator('.layout-menu button')
+        .filter({ hasText: /Edit Header/i })
+        .first()
+        .click()
       await expect(editor.locator('.hf-ribbon-body')).toBeVisible(POLL)
 
       // Check Link to Previous state; if linked, unlink so Sec 2 gets its own distinct header
-      const linkBtn = editor.locator('.hf-ribbon-body button').filter({ hasText: /Link to Previous/i }).first()
+      const linkBtn = editor
+        .locator('.hf-ribbon-body button')
+        .filter({ hasText: /Link to Previous/i })
+        .first()
       linkWasActiveInitially = await linkBtn.evaluate((el) => el.classList.contains('active'))
       if (linkWasActiveInitially) {
         await linkBtn.click()
@@ -386,9 +419,12 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // Reopen saved file in Mifolio to verify both headers render distinctly
     const { launched: launched2, editor: editor2 } = await launchDocs({ openFile: work })
-    let reopenedHeaders: string[] = []
+    let reopenedHeaders: string[]
     try {
-      await expect(editor2.locator('.doc-page[contenteditable="true"]')).toContainText('Beta Second', POLL)
+      await expect(editor2.locator('.doc-page[contenteditable="true"]')).toContainText(
+        'Beta Second',
+        POLL,
+      )
       await editor2.waitForTimeout(800)
       reopenedHeaders = await editor2.evaluate(() =>
         Array.from(document.querySelectorAll('.page-hf-header')).map((el) =>
@@ -403,20 +439,29 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // Part B: Undo removes section break cleanly
     const { launched: launchedUndo, editor: editorUndo } = await launchDocs({ openFile: workUndo })
-    let blocksBeforeUndo: Array<{ type: string; text: string }> = []
-    let blocksAfterUndo: Array<{ type: string; text: string }> = []
+    let blocksBeforeUndo: Array<{ type: string; text: string }>
+    let blocksAfterUndo: Array<{ type: string; text: string }>
     try {
-      await expect(editorUndo.locator('.doc-page[contenteditable="true"]')).toContainText('Beta Second', POLL)
+      await expect(editorUndo.locator('.doc-page[contenteditable="true"]')).toContainText(
+        'Beta Second',
+        POLL,
+      )
       await placeCaretInWord(editorUndo, 'Beta', 2) // mid-word split
       await clickNextPageSectionBreak(editorUndo)
       await editorUndo.waitForTimeout(300)
-      blocksBeforeUndo = (await getTopBlocks(editorUndo)).map((b) => ({ type: b.type, text: b.text }))
+      blocksBeforeUndo = (await getTopBlocks(editorUndo)).map((b) => ({
+        type: b.type,
+        text: b.text,
+      }))
 
       // Single Undo
       await editorUndo.locator('.doc-page[contenteditable="true"]').focus()
       await editorUndo.keyboard.press('Control+z')
       await editorUndo.waitForTimeout(400)
-      blocksAfterUndo = (await getTopBlocks(editorUndo)).map((b) => ({ type: b.type, text: b.text }))
+      blocksAfterUndo = (await getTopBlocks(editorUndo)).map((b) => ({
+        type: b.type,
+        text: b.text,
+      }))
 
       await saveAndWaitMtime(editorUndo, workUndo)
     } finally {
@@ -458,7 +503,10 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     const { launched, editor } = await launchDocs({ openFile: work })
     try {
-      await expect(editor.locator('.doc-page[contenteditable="true"]')).toContainText('Section Two Body', POLL)
+      await expect(editor.locator('.doc-page[contenteditable="true"]')).toContainText(
+        'Section Two Body',
+        POLL,
+      )
       await editor.waitForTimeout(600)
 
       // Place caret in Section 2
@@ -466,11 +514,22 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
       // 1. Edit Header in Section 2 -> unlink Link to Previous -> write H2-Edited
       await clickRibbonTab(editor, 'Insert')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Header$/i }).first().click()
-      await editor.locator('.layout-menu button').filter({ hasText: /Edit Header/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Header$/i })
+        .first()
+        .click()
+      await editor
+        .locator('.layout-menu button')
+        .filter({ hasText: /Edit Header/i })
+        .first()
+        .click()
       await expect(editor.locator('.hf-ribbon-body')).toBeVisible(POLL)
 
-      const linkBtn = editor.locator('.hf-ribbon-body button').filter({ hasText: /Link to Previous/i }).first()
+      const linkBtn = editor
+        .locator('.hf-ribbon-body button')
+        .filter({ hasText: /Link to Previous/i })
+        .first()
       const headerLinkInitial = await linkBtn.evaluate((el) => el.classList.contains('active'))
       if (headerLinkInitial) {
         await linkBtn.click()
@@ -489,11 +548,22 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
       // 2. Edit Footer in Section 2 -> unlink Link to Previous -> write F2-Edited + insert Page Number (Current Position)
       await clickRibbonTab(editor, 'Insert')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Footer$/i }).first().click()
-      await editor.locator('.layout-menu button').filter({ hasText: /Edit Footer/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Footer$/i })
+        .first()
+        .click()
+      await editor
+        .locator('.layout-menu button')
+        .filter({ hasText: /Edit Footer/i })
+        .first()
+        .click()
       await expect(editor.locator('.hf-ribbon-body')).toBeVisible(POLL)
 
-      const linkBtnF = editor.locator('.hf-ribbon-body button').filter({ hasText: /Link to Previous/i }).first()
+      const linkBtnF = editor
+        .locator('.hf-ribbon-body button')
+        .filter({ hasText: /Link to Previous/i })
+        .first()
       const footerLinkInitial = await linkBtnF.evaluate((el) => el.classList.contains('active'))
       if (footerLinkInitial) {
         await linkBtnF.click()
@@ -506,13 +576,24 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       await editor.keyboard.type('F2-Edited ', { delay: 15 })
 
       // Insert Page Number at Current Position via Header & Footer ribbon
-      await editor.locator('.hf-ribbon-body button.rb-big').filter({ hasText: /^Page Number$/i }).first().click()
-      await editor.locator('.layout-menu button').filter({ hasText: /Current Position/i }).first().click()
+      await editor
+        .locator('.hf-ribbon-body button.rb-big')
+        .filter({ hasText: /^Page Number$/i })
+        .first()
+        .click()
+      await editor
+        .locator('.layout-menu button')
+        .filter({ hasText: /Current Position/i })
+        .first()
+        .click()
       await editor.waitForTimeout(300)
 
       // 3. Toggle Different First Page ON (while still in Section 2 HF)
       // Note: toggleTitlePg exits HF editing mode in Mifolio, so check state by reopening HF on Section 2
-      const diffFirstBtn = editor.locator('.hf-ribbon-body button').filter({ hasText: /Different First Page/i }).first()
+      const diffFirstBtn = editor
+        .locator('.hf-ribbon-body button')
+        .filter({ hasText: /Different First Page/i })
+        .first()
       const diffFirstInitial = await diffFirstBtn.evaluate((el) => el.classList.contains('active'))
       if (!diffFirstInitial) {
         await diffFirstBtn.click()
@@ -528,8 +609,16 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       // Re-verify Different First Page state on Section 2 by placing caret in Section 2 and opening Header
       await placeCaretInWord(editor, 'Section Two Body', 4)
       await clickRibbonTab(editor, 'Insert')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Header$/i }).first().click()
-      await editor.locator('.layout-menu button').filter({ hasText: /Edit Header/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Header$/i })
+        .first()
+        .click()
+      await editor
+        .locator('.layout-menu button')
+        .filter({ hasText: /Edit Header/i })
+        .first()
+        .click()
       await expect(editor.locator('.hf-ribbon-body')).toBeVisible(POLL)
       const diffFirstAfter = await editor
         .locator('.hf-ribbon-body button')
@@ -593,7 +682,7 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // 4A: Ctrl+Enter page break in body
     const { launched: l1, editor: e1 } = await launchDocs({ openFile: pbFile })
-    let immediateBreaks = 0
+    let immediateBreaks: number
     try {
       const docPage = e1.locator('.doc-page[contenteditable="true"]')
       await docPage.click()
@@ -603,11 +692,18 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       await e1.waitForTimeout(500)
 
       immediateBreaks = await e1.evaluate(() => {
-        const gaps = document.querySelectorAll('.page-gap, .page-break-bar, [data-block-type="pageBreak"], .doc-page-break').length
+        const gaps = document.querySelectorAll(
+          '.page-gap, .page-break-bar, [data-block-type="pageBreak"], .doc-page-break',
+        ).length
         const ed = (window as unknown as AidocsWindow).__aidocs?.editor
         let pmBreaks = 0
         ed?.state.doc.descendants((n) => {
-          if (n.type.name === 'docPageBreak' || n.attrs.blockType === 'pageBreak' || (n.attrs.fieldDisplay as { kind?: string } | null)?.kind === 'pageBreak') pmBreaks++
+          if (
+            n.type.name === 'docPageBreak' ||
+            n.attrs.blockType === 'pageBreak' ||
+            (n.attrs.fieldDisplay as { kind?: string } | null)?.kind === 'pageBreak'
+          )
+            pmBreaks++
         })
         return gaps + pmBreaks
       })
@@ -619,21 +715,30 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // Reopen pbFile to confirm persistence in Mifolio
     const { launched: l1r, editor: e1r } = await launchDocs({ openFile: pbFile })
-    let reopenedPageCount = 0
+    let reopenedPageCount: number
     try {
-      await expect(e1r.locator('.doc-page[contenteditable="true"]')).toContainText('AfterBreak', POLL)
+      await expect(e1r.locator('.doc-page[contenteditable="true"]')).toContainText(
+        'AfterBreak',
+        POLL,
+      )
       await e1r.waitForTimeout(600)
-      reopenedPageCount = await e1r.evaluate(() => document.querySelectorAll('.page-gap').length + 1)
+      reopenedPageCount = await e1r.evaluate(
+        () => document.querySelectorAll('.page-gap').length + 1,
+      )
     } finally {
       await closeAndSaveVideo(l1r, 'item4-a-reopen')
     }
     const wordPb = runWordCom('inspect-docx', pbFile)
     const pbXml =
-      (await (await JSZip.loadAsync(readFileSync(pbFile))).file('word/document.xml')?.async('string')) ?? ''
+      (await (
+        await JSZip.loadAsync(readFileSync(pbFile))
+      )
+        .file('word/document.xml')
+        ?.async('string')) ?? ''
 
     // 4B: Table split with Ctrl+Enter
     const { launched: l2, editor: e2 } = await launchDocs({ openFile: tbl1File })
-    let tblCountAfterCtrlEnter = 0
+    let tblCountAfterCtrlEnter: number
     try {
       const docPage = e2.locator('.doc-page[contenteditable="true"]')
       await docPage.click()
@@ -650,7 +755,9 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       await placeCaretInWord(e2, 'R2C1', 0)
       await e2.keyboard.press('Control+Enter')
       await e2.waitForTimeout(400)
-      tblCountAfterCtrlEnter = await e2.locator('.doc-page[contenteditable="true"] table.doc-table').count()
+      tblCountAfterCtrlEnter = await e2
+        .locator('.doc-page[contenteditable="true"] table.doc-table')
+        .count()
 
       await saveAndWaitMtime(e2, tbl1File)
     } finally {
@@ -660,7 +767,7 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // 4C: Table split with Ctrl+Shift+Enter
     const { launched: l3, editor: e3 } = await launchDocs({ openFile: tbl2File })
-    let tblCountAfterCtrlShiftEnter = 0
+    let tblCountAfterCtrlShiftEnter: number
     try {
       const docPage = e3.locator('.doc-page[contenteditable="true"]')
       await docPage.click()
@@ -676,7 +783,9 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       await placeCaretInWord(e3, 'T2', 0)
       await e3.keyboard.press('Control+Shift+Enter')
       await e3.waitForTimeout(400)
-      tblCountAfterCtrlShiftEnter = await e3.locator('.doc-page[contenteditable="true"] table.doc-table').count()
+      tblCountAfterCtrlShiftEnter = await e3
+        .locator('.doc-page[contenteditable="true"] table.doc-table')
+        .count()
 
       await saveAndWaitMtime(e3, tbl2File)
     } finally {
@@ -747,14 +856,21 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       // Heading 4 (must NOT appear in default 1-3 TOC)
       await editor.keyboard.type('Deep Heading Four', { delay: 10 })
       await clickRibbonTab(editor, 'Home')
-      const h4Btn = editor.locator('.style-gallery button, .ribbon-body button').filter({ hasText: /Heading 4/i }).first()
+      const h4Btn = editor
+        .locator('.style-gallery button, .ribbon-body button')
+        .filter({ hasText: /Heading 4/i })
+        .first()
       if (await h4Btn.isVisible().catch(() => false)) {
         await h4Btn.click()
       } else {
         // Apply Heading 4 via ProseMirror node conversion matching Heading 4 style
         await editor.evaluate(() => {
           const ed = (window as unknown as AidocsWindow).__aidocs?.editor as unknown as {
-            chain: () => { focus: () => { setNode: (t: string, a: Record<string, unknown>) => { run: () => boolean } } }
+            chain: () => {
+              focus: () => {
+                setNode: (t: string, a: Record<string, unknown>) => { run: () => boolean }
+              }
+            }
           }
           ed.chain().focus().setNode('docHeading', { level: 4, styleId: 'Heading4' }).run()
         })
@@ -769,7 +885,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
       // Click References > Table of Contents (no args)
       await clickRibbonTab(editor, 'References')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Table of Contents$/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Table of Contents$/i })
+        .first()
+        .click()
       await editor.waitForTimeout(800)
 
       const tocTextInitial = await editor.evaluate(() => {
@@ -800,7 +920,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       await editor.waitForTimeout(300)
 
       await clickRibbonTab(editor, 'References')
-      await editor.locator('.ribbon-body button.rb-small').filter({ hasText: /^Update Table$/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-small')
+        .filter({ hasText: /^Update Table$/i })
+        .first()
+        .click()
       await editor.waitForTimeout(600)
 
       const tocAfterUpdate = await editor.evaluate(() => {
@@ -898,7 +1022,7 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       const afterDelete = await editor.evaluate(() => {
         const ed = (window as unknown as AidocsWindow).__aidocs?.editor
         let tableCount = 0
-        let cellTexts: string[] = []
+        const cellTexts: string[] = []
         ed?.state.doc.descendants((n) => {
           if (n.type.name === 'docTable') tableCount++
           if (n.type.name === 'docTableCell') cellTexts.push(n.textContent)
@@ -968,7 +1092,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         ed.commands.focus()
         ed.commands.setTextSelection({ from: 1, to: h1.nodeSize + 1 })
         const dt = new DataTransfer()
-        const ev = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: dt })
+        const ev = new ClipboardEvent('copy', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        })
         ed.view.dom.dispatchEvent(ev)
         return { html: dt.getData('text/html'), plain: dt.getData('text/plain') }
       })
@@ -984,7 +1112,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         const dt = new DataTransfer()
         if (html) dt.setData('text/html', html)
         if (plain) dt.setData('text/plain', plain)
-        const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })
+        const ev = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        })
         ed.view.dom.dispatchEvent(ev)
       }, copyPayload)
       await editor.waitForTimeout(300)
@@ -1014,15 +1146,26 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       recordResult('item7', data)
 
       // Pasted block at index 1 should remain docHeading level 1
-      expect(blocksAfterPaste[1]).toMatchObject({ type: 'docHeading', level: 1, text: 'My Heading One' })
+      expect(blocksAfterPaste[1]).toMatchObject({
+        type: 'docHeading',
+        level: 1,
+        text: 'My Heading One',
+      })
       // Original target stays Normal below it
-      expect(blocksAfterPaste[2]).toMatchObject({ type: 'docParagraph', text: 'Normal Target Para' })
+      expect(blocksAfterPaste[2]).toMatchObject({
+        type: 'docParagraph',
+        text: 'Normal Target Para',
+      })
 
       // Enter at start of Second Heading -> upper empty paragraph stays docHeading level 1
       const secIdx = blocksAfterEnter.findIndex((b) => b.text === 'Second Heading')
       expect(secIdx).toBeGreaterThan(0)
       expect(blocksAfterEnter[secIdx - 1]).toMatchObject({ type: 'docHeading', level: 1, text: '' })
-      expect(blocksAfterEnter[secIdx]).toMatchObject({ type: 'docHeading', level: 1, text: 'Second Heading' })
+      expect(blocksAfterEnter[secIdx]).toMatchObject({
+        type: 'docHeading',
+        level: 1,
+        text: 'Second Heading',
+      })
     } finally {
       await closeAndSaveVideo(launched, 'item7')
     }
@@ -1066,7 +1209,9 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       // Click on "plaintgt" and wait for Format Painter to disarm (rAF in hidden Electron window)
       const coords = await wordCenterInPage(editor, 'plaintgt')
       await editor.mouse.click(coords.x, coords.y)
-      await expect(painterBtn).toHaveAttribute('aria-pressed', 'false', POLL).catch(() => {})
+      await expect(painterBtn)
+        .toHaveAttribute('aria-pressed', 'false', POLL)
+        .catch(() => {})
       const painterPressedAfterClick = await painterBtn.getAttribute('aria-pressed')
 
       const targetMarks = await editor.evaluate(() => {
@@ -1083,7 +1228,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       await saveAndWaitMtime(editor, fpFile)
 
       const docXml =
-        (await (await JSZip.loadAsync(readFileSync(fpFile))).file('word/document.xml')?.async('string')) ?? ''
+        (await (
+          await JSZip.loadAsync(readFileSync(fpFile))
+        )
+          .file('word/document.xml')
+          ?.async('string')) ?? ''
       const runMatch = docXml.match(/<w:r>(?:(?!<\/w:r>).)*plaintgt(?:(?!<\/w:r>).)*<\/w:r>/)
       const targetRunXml = runMatch ? runMatch[0] : ''
 
@@ -1094,8 +1243,12 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         targetMarks,
         targetRunXml,
         hasBold: targetMarks.some((m) => m.name === 'bold'),
-        stampedFontFamily: targetMarks.some((m) => m.attrs.font != null || m.attrs.fontAscii != null || m.attrs.fontFamily != null),
-        stampedFontSize: targetMarks.some((m) => m.attrs.sizeHalfPoints != null || m.attrs.fontSize != null),
+        stampedFontFamily: targetMarks.some(
+          (m) => m.attrs.font != null || m.attrs.fontAscii != null || m.attrs.fontFamily != null,
+        ),
+        stampedFontSize: targetMarks.some(
+          (m) => m.attrs.sizeHalfPoints != null || m.attrs.fontSize != null,
+        ),
         xmlHasRFonts: /<w:rFonts\b/.test(targetRunXml),
         xmlHasSz: /<w:sz\b/.test(targetRunXml),
       }
@@ -1163,7 +1316,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         ed?.commands.setTextSelection(1)
       })
       await clickRibbonTab(editor, 'References')
-      await editor.locator('.ribbon-body button.rb-big').filter({ hasText: /^Table of Contents$/i }).first().click()
+      await editor
+        .locator('.ribbon-body button.rb-big')
+        .filter({ hasText: /^Table of Contents$/i })
+        .first()
+        .click()
       await editor.waitForTimeout(1000)
       const statusAfterToc = (await editor.locator('.status-wordcount').innerText()).trim()
 
@@ -1225,7 +1382,7 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       : wordHtmlBuf.toString('utf8')
 
     const { launched: lA, editor: eA } = await launchDocs()
-    let wordPasteSummary: Record<string, unknown> = {}
+    let wordPasteSummary: Record<string, unknown>
     try {
       const docPage = eA.locator('.doc-page[contenteditable="true"]')
       await docPage.click()
@@ -1235,7 +1392,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         ed.commands.focus()
         const dt = new DataTransfer()
         dt.setData('text/html', html)
-        const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })
+        const ev = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        })
         ed.view.dom.dispatchEvent(ev)
       }, wordHtml)
       await eA.waitForTimeout(600)
@@ -1244,7 +1405,10 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         const ed = (window as unknown as AidocsWindow).__aidocs?.editor
         if (!ed) return {}
         const nodes: Array<{ type: string; attrs: Record<string, unknown>; text: string }> = []
-        const styledRuns: Array<{ text: string; marks: Array<{ name: string; attrs: Record<string, unknown> }> }> = []
+        const styledRuns: Array<{
+          text: string
+          marks: Array<{ name: string; attrs: Record<string, unknown> }>
+        }> = []
         ed.state.doc.descendants((n) => {
           if (['docHeading', 'docListItem', 'docTable', 'docParagraph'].includes(n.type.name)) {
             nodes.push({ type: n.type.name, attrs: n.attrs, text: n.textContent })
@@ -1272,7 +1436,7 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     copyFileSync(join(TMP_DIR, 'blank.docx'), sheetsPasteDocx)
     const { launched: lB, editor: eB } = await launchDocs({ openFile: sheetsPasteDocx })
-    let sheetsCellAttrs: Array<{ text: string; shadingFill: unknown }> = []
+    let sheetsCellAttrs: Array<{ text: string; shadingFill: unknown }>
     try {
       const docPage = eB.locator('.doc-page[contenteditable="true"]')
       await docPage.click()
@@ -1282,7 +1446,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         ed.commands.focus()
         const dt = new DataTransfer()
         dt.setData('text/html', html)
-        const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: dt })
+        const ev = new ClipboardEvent('paste', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        })
         ed.view.dom.dispatchEvent(ev)
       }, sheetsHtml)
       await eB.waitForTimeout(500)
@@ -1292,7 +1460,10 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         const out: Array<{ text: string; shadingFill: unknown }> = []
         ed?.state.doc.descendants((n) => {
           if (n.type.name === 'docTableCell') {
-            out.push({ text: n.textContent, shadingFill: n.attrs.shading ?? n.attrs.shadingFill ?? n.attrs.background ?? n.attrs })
+            out.push({
+              text: n.textContent,
+              shadingFill: n.attrs.shading ?? n.attrs.shadingFill ?? n.attrs.background ?? n.attrs,
+            })
           }
         })
         return out
@@ -1307,7 +1478,7 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
     // 10C: Copy Docs list (bullet + nested bullet + ordered) and table via synthetic ClipboardEvent('copy'),
     // save HTML, open in invisible Word COM and verify Word reads bullets & numbering + table!
     const { launched: lC, editor: eC } = await launchDocs()
-    let copiedHtml = ''
+    let copiedHtml: string
     try {
       const docPage = eC.locator('.doc-page[contenteditable="true"]')
       await docPage.click()
@@ -1331,7 +1502,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
       } else {
         await eC.evaluate(() => {
           const ed = (window as unknown as AidocsWindow).__aidocs?.editor as unknown as {
-            chain: () => { focus: () => { setNode: (t: string, a: Record<string, unknown>) => { run: () => boolean } } }
+            chain: () => {
+              focus: () => {
+                setNode: (t: string, a: Record<string, unknown>) => { run: () => boolean }
+              }
+            }
           }
           ed.chain().focus().setNode('docListItem', { kind: 'ordered', numId: '2', ilvl: 0 }).run()
         })
@@ -1355,7 +1530,11 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
         const ed = (window as unknown as AidocsWindow).__aidocs?.editor
         if (!ed) throw new Error('no editor')
         const dt = new DataTransfer()
-        const ev = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: dt })
+        const ev = new ClipboardEvent('copy', {
+          bubbles: true,
+          cancelable: true,
+          clipboardData: dt,
+        })
         ed.view.dom.dispatchEvent(ev)
         return dt.getData('text/html')
       })
@@ -1388,22 +1567,61 @@ test.describe('Phase 1 Real-Machine Verification: Docs', () => {
 
     // Assert 10A: Word HTML -> Docs
     const wpNodes = data.wordPasteNodes ?? []
-    expect(wpNodes.some((n) => n.type === 'docHeading' && String(n.text).includes('Word Heading One'))).toBe(true)
-    expect(wpNodes.some((n) => n.type === 'docListItem' && n.kind === 'bullet' && n.ilvl === 0 && n.text === 'Bullet A')).toBe(true)
-    expect(wpNodes.some((n) => n.type === 'docListItem' && n.kind === 'bullet' && n.ilvl === 0 && n.text === 'Bullet B')).toBe(true)
-    expect(wpNodes.some((n) => n.type === 'docListItem' && n.kind === 'ordered' && n.ilvl === 0 && n.text === 'Step One')).toBe(true)
-    expect(wpNodes.some((n) => n.type === 'docListItem' && n.kind === 'ordered' && n.ilvl === 1 && n.text === 'Step Two')).toBe(true)
+    expect(
+      wpNodes.some((n) => n.type === 'docHeading' && String(n.text).includes('Word Heading One')),
+    ).toBe(true)
+    expect(
+      wpNodes.some(
+        (n) =>
+          n.type === 'docListItem' && n.kind === 'bullet' && n.ilvl === 0 && n.text === 'Bullet A',
+      ),
+    ).toBe(true)
+    expect(
+      wpNodes.some(
+        (n) =>
+          n.type === 'docListItem' && n.kind === 'bullet' && n.ilvl === 0 && n.text === 'Bullet B',
+      ),
+    ).toBe(true)
+    expect(
+      wpNodes.some(
+        (n) =>
+          n.type === 'docListItem' && n.kind === 'ordered' && n.ilvl === 0 && n.text === 'Step One',
+      ),
+    ).toBe(true)
+    expect(
+      wpNodes.some(
+        (n) =>
+          n.type === 'docListItem' && n.kind === 'ordered' && n.ilvl === 1 && n.text === 'Step Two',
+      ),
+    ).toBe(true)
     expect(wpNodes.some((n) => n.type === 'docTable')).toBe(true)
-    const runs = (data.wordPasteStyledRuns ?? []) as Array<{ text: string; marks: Array<{ name: string; attrs: Record<string, unknown> }> }>
-    expect(runs.some((r) => r.text.includes('RedWord') && r.marks.some((m) => String(m.attrs.color ?? '').toUpperCase() === 'FF0000'))).toBe(true)
-    expect(runs.some((r) => r.text.includes('HighlightWord') && r.marks.some((m) => m.attrs.highlight != null))).toBe(true)
+    const runs = (data.wordPasteStyledRuns ?? []) as Array<{
+      text: string
+      marks: Array<{ name: string; attrs: Record<string, unknown> }>
+    }>
+    expect(
+      runs.some(
+        (r) =>
+          r.text.includes('RedWord') &&
+          r.marks.some((m) => String(m.attrs.color ?? '').toUpperCase() === 'FF0000'),
+      ),
+    ).toBe(true)
+    expect(
+      runs.some(
+        (r) => r.text.includes('HighlightWord') && r.marks.some((m) => m.attrs.highlight != null),
+      ),
+    ).toBe(true)
 
     // Assert 10B: Sheets HTML table fills preserved in ProseMirror & Word COM
     expect(wordSheetsCheck.tablesCount).toBe(1)
-    const wTblCells = ((wordSheetsCheck.tables as Array<{ cells: Array<Array<{ text: string; bgColor: number }>> }>)[0]?.cells ?? []).flat()
-    expect(wTblCells.find((c) => c.text === 'GoldCell')?.bgColor).toBe(0x9CEBFF) // #FFEB9C in BGR
-    expect(wTblCells.find((c) => c.text === 'GreenCell')?.bgColor).toBe(0xCEEFC6) // #C6EFCE in BGR
-    expect(wTblCells.find((c) => c.text === 'BlueCell')?.bgColor).toBe(0xEED7BD) // #BDD7EE in BGR
+    const wTblCells = (
+      (
+        wordSheetsCheck.tables as Array<{ cells: Array<Array<{ text: string; bgColor: number }>> }>
+      )[0]?.cells ?? []
+    ).flat()
+    expect(wTblCells.find((c) => c.text === 'GoldCell')?.bgColor).toBe(0x9cebff) // #FFEB9C in BGR
+    expect(wTblCells.find((c) => c.text === 'GreenCell')?.bgColor).toBe(0xceefc6) // #C6EFCE in BGR
+    expect(wTblCells.find((c) => c.text === 'BlueCell')?.bgColor).toBe(0xeed7bd) // #BDD7EE in BGR
 
     // Assert 10C: Docs copy HTML -> Word COM reads bullets (listType=2 or 4 with bullet glyph) and numbering (listType=3/4/5 with 1.) + table
     const wcParas = (wordReadCopiedHtml.paragraphs as Array<Record<string, unknown>>) ?? []

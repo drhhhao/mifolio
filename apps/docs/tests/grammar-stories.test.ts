@@ -27,7 +27,6 @@ import {
 } from '../src/renderer/editor/grammar-stories'
 import { hfStoryDoc, mountHfEditor, type HfEditorHandle } from '../src/renderer/editor/hf-editor'
 import { proofIssueFrom, type ProofStory } from '../src/renderer/editor/proof-stories'
-import { CHECK_GRAMMAR_KEY } from '../src/renderer/grammar-pref'
 import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 
 type Globals = { CSS?: unknown; Highlight?: unknown }

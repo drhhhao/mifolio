@@ -33,7 +33,11 @@ export async function openBlankWorkbook(tag: string, lang = 'zh-CN'): Promise<Se
   await page.locator('.quick-card').nth(1).click()
   const sheets = await waitForPageWithUrl(app, '://sheets/')
   await sheets.waitForFunction(
-    () => Boolean((window as unknown as { __mifolioDebug?: { univerAPI?: unknown } }).__mifolioDebug?.univerAPI),
+    () =>
+      Boolean(
+        (window as unknown as { __mifolioDebug?: { univerAPI?: unknown } }).__mifolioDebug
+          ?.univerAPI,
+      ),
     null,
     { timeout: 30_000 },
   )
@@ -54,7 +58,11 @@ export async function openBlankWorkbook(tag: string, lang = 'zh-CN'): Promise<Se
   return { launched, app, sheets, grid }
 }
 
-export async function openFileWorkbook(tag: string, file: string, lang = 'zh-CN'): Promise<Session> {
+export async function openFileWorkbook(
+  tag: string,
+  file: string,
+  lang = 'zh-CN',
+): Promise<Session> {
   const launched = await launchShell({
     onboardingSeen: true,
     lang,
@@ -66,7 +74,11 @@ export async function openFileWorkbook(tag: string, file: string, lang = 'zh-CN'
   const { app } = launched
   const sheets = await waitForPageWithUrl(app, '://sheets/')
   await sheets.waitForFunction(
-    () => Boolean((window as unknown as { __mifolioDebug?: { univerAPI?: unknown } }).__mifolioDebug?.univerAPI),
+    () =>
+      Boolean(
+        (window as unknown as { __mifolioDebug?: { univerAPI?: unknown } }).__mifolioDebug
+          ?.univerAPI,
+      ),
     null,
     { timeout: 30_000 },
   )
@@ -95,8 +107,7 @@ export async function closeSession(s: Session | undefined, tag: string): Promise
 /** Installed in the page: window.__p exposes read helpers. */
 function installProbe(): void {
   const w = window as unknown as Record<string, unknown>
-  const api = () =>
-    (w.__mifolioDebug as { univerAPI: any }).univerAPI // eslint-disable-line @typescript-eslint/no-explicit-any
+  const api = () => (w.__mifolioDebug as { univerAPI: any }).univerAPI // eslint-disable-line @typescript-eslint/no-explicit-any
   const colName = (c: number): string => {
     let s = ''
     let n = c + 1
@@ -129,37 +140,43 @@ function installProbe(): void {
           return null
         }
       }
-      const statsEl = [...document.querySelectorAll('footer, [class*="statistic"], [class*="status"]')]
+      const statsEl = [
+        ...document.querySelectorAll('footer, [class*="statistic"], [class*="status"]'),
+      ]
         .map((e) => (e as HTMLElement).innerText)
         .filter((t) => /求和|平均|计数|Sum|Average|Count/.test(t))
       return {
         sheet: sheet.getSheetName(),
         ranges: list.map((r: { getRange(): never }) => a1(r.getRange())),
         active: cur ? `${colName(cur.actualColumn)}${cur.actualRow + 1}` : null,
-        nameBox: (document.querySelector('[data-u-comp="defined-name"] input') as HTMLInputElement | null)?.value ?? null,
+        nameBox:
+          (document.querySelector('[data-u-comp="defined-name"] input') as HTMLInputElement | null)
+            ?.value ?? null,
         mode: document.querySelector('.status-mode')?.textContent ?? null,
         formulaBar: docText('__INTERNAL_EDITOR__DOCS_FORMULA_BAR'),
         editorText: docText('__INTERNAL_EDITOR__DOCS_NORMAL'),
-        stats: statsEl.length ? statsEl[statsEl.length - 1].replace(/\s+/g, ' ').slice(0, 300) : null,
+        stats: statsEl.length
+          ? statsEl[statsEl.length - 1].replace(/\s+/g, ' ').slice(0, 300)
+          : null,
       }
     },
     cell(ref: string) {
       const sheet = api().getActiveWorkbook().getActiveSheet()
       const r = sheet.getRange(ref)
       const data = r.getCellData?.() ?? null
-      let display: unknown = null
+      let display: unknown
       try {
         display = r.getDisplayValue()
       } catch (e) {
         display = `ERR ${String(e)}`
       }
-      let nf: unknown = null
+      let nf: unknown
       try {
         nf = r.getNumberFormat?.()
       } catch {
         nf = null
       }
-      let raw: unknown = null
+      let raw: unknown
       let formula: unknown = null
       try {
         const g = r.getRange()
@@ -192,7 +209,8 @@ function installProbe(): void {
     },
     overlays() {
       const out: string[] = []
-      const sel = '[role="dialog"], [role="menu"], [role="listbox"], .dialog-backdrop, [class*="dialog"], [class*="popup"], [class*="panel"], [class*="dropdown"], [class*="keytip"], [class*="key-tip"]'
+      const sel =
+        '[role="dialog"], [role="menu"], [role="listbox"], .dialog-backdrop, [class*="dialog"], [class*="popup"], [class*="panel"], [class*="dropdown"], [class*="keytip"], [class*="key-tip"]'
       for (const el of document.querySelectorAll(sel)) {
         const h = el as HTMLElement
         const r = h.getBoundingClientRect()
@@ -200,7 +218,9 @@ function installProbe(): void {
         const cs = getComputedStyle(h)
         if (cs.visibility === 'hidden' || cs.display === 'none' || cs.opacity === '0') continue
         const txt = (h.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 80)
-        out.push(`${h.tagName.toLowerCase()}.${String(h.className).slice(0, 40)}[${h.getAttribute('role') ?? ''}]:${txt}`)
+        out.push(
+          `${h.tagName.toLowerCase()}.${String(h.className).slice(0, 40)}[${h.getAttribute('role') ?? ''}]:${txt}`,
+        )
       }
       return out
     },
@@ -211,7 +231,10 @@ function installProbe(): void {
       for (let c = 0; c < rg.startColumn; c++) x += sheet.getColumnWidth(c)
       let y = 24
       for (let r = 0; r < rg.startRow; r++) y += sheet.getRowHeight(r)
-      return { x: x + Math.min(20, sheet.getColumnWidth(rg.startColumn) / 2), y: y + sheet.getRowHeight(rg.startRow) / 2 }
+      return {
+        x: x + Math.min(20, sheet.getColumnWidth(rg.startColumn) / 2),
+        y: y + sheet.getRowHeight(rg.startRow) / 2,
+      }
     },
     select(ref: string) {
       const wb = api().getActiveWorkbook()
@@ -256,14 +279,19 @@ export async function cell(s: Session, ref: string) {
 export async function setCell(s: Session, ref: string, value: string | number): Promise<void> {
   await s.sheets.evaluate(
     async ([r, v]) => {
-      await (window as unknown as { __p: { set(r: string, v: unknown): Promise<unknown> } }).__p.set(r, v)
+      await (
+        window as unknown as { __p: { set(r: string, v: unknown): Promise<unknown> } }
+      ).__p.set(r, v)
     },
     [ref, value] as const,
   )
 }
 
 export async function select(s: Session, ref: string): Promise<void> {
-  await s.sheets.evaluate((r) => (window as unknown as { __p: { select(r: string): void } }).__p.select(r), ref)
+  await s.sheets.evaluate(
+    (r) => (window as unknown as { __p: { select(r: string): void } }).__p.select(r),
+    ref,
+  )
   await s.sheets.waitForTimeout(120)
 }
 
@@ -280,7 +308,11 @@ export async function typeText(s: Session, text: string): Promise<void> {
 }
 
 /** Keeps the grid focused: click a header-free point of the canvas at the given cell. */
-export async function clickCellPoint(s: Session, colIndex: number, rowIndex: number): Promise<void> {
+export async function clickCellPoint(
+  s: Session,
+  colIndex: number,
+  rowIndex: number,
+): Promise<void> {
   // default geometry assumption only for A1-ish cells; most tests select through the Facade
   await s.sheets.mouse.click(s.grid.x + 46 + 40 + colIndex * 70, s.grid.y + 24 + 10 + rowIndex * 20)
   await s.sheets.waitForTimeout(150)
@@ -331,13 +363,16 @@ export async function attempt(
 }
 
 export async function overlays(s: Session): Promise<string[]> {
-  return s.sheets.evaluate(() => (window as unknown as { __p: { overlays(): string[] } }).__p.overlays())
+  return s.sheets.evaluate(() =>
+    (window as unknown as { __p: { overlays(): string[] } }).__p.overlays(),
+  )
 }
 
 /** Page coordinates of a cell (assumes no scroll, no freeze). */
 export async function cellPoint(s: Session, ref: string): Promise<{ x: number; y: number }> {
   const p = await s.sheets.evaluate(
-    (r) => (window as unknown as { __p: { point(r: string): { x: number; y: number } } }).__p.point(r),
+    (r) =>
+      (window as unknown as { __p: { point(r: string): { x: number; y: number } } }).__p.point(r),
     ref,
   )
   return { x: s.grid.x + p.x, y: s.grid.y + p.y }

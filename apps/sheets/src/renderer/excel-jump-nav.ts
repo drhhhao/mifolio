@@ -40,11 +40,7 @@ import {
 import type { ISelectionWithStyle } from '@univerjs/sheets'
 import { IRenderManagerService } from '@univerjs/engine-render'
 import { whenSheetEditorFocused } from '@univerjs/sheets-ui'
-import {
-  EXCEL_MAX_COLS,
-  EXCEL_MAX_ROWS,
-  ensureWorksheetGridBounds,
-} from './grid-growth'
+import { EXCEL_MAX_COLS, EXCEL_MAX_ROWS, ensureWorksheetGridBounds } from './grid-growth'
 import type { UniverRuntime } from './univer-state'
 
 export const MOVE_JUMP_COMMAND_ID = 'mifolio.command.move-selection-excel-jump'
@@ -481,7 +477,7 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
       const startRange = getStartRange(range, primary, direction)
       const next = findNextGapRange(startRange, direction, worksheet)
       const cmdSvc = accessor.get(ICommandService)
-      let renderMgr: IRenderManagerService | null = null
+      let renderMgr: IRenderManagerService | null
       try {
         renderMgr = accessor.get(IRenderManagerService)
       } catch {
@@ -547,7 +543,7 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
       if (selection.range.rangeType !== undefined) destRange.rangeType = selection.range.rangeType
       if (Rectangle.equals(destRange, startRange)) return false
       const commandService = accessor.get(ICommandService)
-      let renderMgr: IRenderManagerService | null = null
+      let renderMgr: IRenderManagerService | null
       try {
         renderMgr = accessor.get(IRenderManagerService)
       } catch {

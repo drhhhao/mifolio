@@ -208,7 +208,7 @@ function textFunction(value: Value, format: Value, locale: ParityLocale): Value 
   const custom = formatExcelCodes(pattern, input, { longDate: locale.longDate() })
   if (custom !== null) return str(custom)
   if (typeof input === 'number') {
-    let type = ''
+    let type: string
     try {
       type = String(numfmt.getFormatInfo(pattern).type)
     } catch {

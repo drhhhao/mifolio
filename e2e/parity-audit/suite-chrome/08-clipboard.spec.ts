@@ -4,20 +4,9 @@
  * Writes results/suite-chrome/clipboard.json
  */
 import { test } from '@playwright/test'
-import type { Page } from '@playwright/test'
-import { close, launch, newDoc, record, shot, type Session } from './lib'
+import { close, launch, newDoc, record, shot } from './lib'
 
 test.setTimeout(240_000)
-
-async function wcOf(s: Session, page: Page, op: 'copy' | 'paste'): Promise<void> {
-  const url = await page.evaluate(() => window.location.href)
-  await s.app.evaluate(({ webContents }, a) => {
-    const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === a.url)
-    if (a.op === 'copy') wc?.copy()
-    else wc?.paste()
-  }, { url, op })
-  await page.waitForTimeout(1200)
-}
 
 test('sheets range -> docs / slides', async () => {
   const s = await launch('clip')
@@ -28,7 +17,9 @@ test('sheets range -> docs / slides', async () => {
     text: clipboard.readText(),
     html: clipboard.readHTML(),
     rtf: clipboard.readRTF(),
-    image: clipboard.readImage().isEmpty() ? null : clipboard.readImage().toPNG().toString('base64'),
+    image: clipboard.readImage().isEmpty()
+      ? null
+      : clipboard.readImage().toPNG().toString('base64'),
   }))
   out.savedFormats = saved.formats
   try {
@@ -62,7 +53,12 @@ test('sheets range -> docs / slides', async () => {
     await sh.keyboard.press('Shift+ArrowDown')
     await sh.keyboard.press('Shift+ArrowDown')
     await sh.waitForTimeout(300)
-    out.selection = await sh.evaluate(() => (window as any).__mifolioDebug.univerAPI.getActiveWorkbook().getActiveRange()?.getA1Notation())
+    out.selection = await sh.evaluate(() =>
+      (window as any).__mifolioDebug.univerAPI
+        .getActiveWorkbook()
+        .getActiveRange()
+        ?.getA1Notation(),
+    )
     await sh.keyboard.press('Control+c')
     await sh.waitForTimeout(1200)
     out.afterCopy = await s.app.evaluate(({ clipboard }) => ({
@@ -83,7 +79,9 @@ test('sheets range -> docs / slides', async () => {
         rows: t?.querySelectorAll('tr').length ?? 0,
         cols: t?.querySelector('tr')?.children.length ?? 0,
         b3: t?.querySelectorAll('tr')[2]?.children[1]?.textContent ?? null,
-        a1Bold: !!t?.querySelector('tr td strong, tr th strong, tr td b') || (t ? getComputedStyle(t.querySelector('td,th') as HTMLElement).fontWeight : null),
+        a1Bold:
+          !!t?.querySelector('tr td strong, tr th strong, tr td b') ||
+          (t ? getComputedStyle(t.querySelector('td,th') as HTMLElement).fontWeight : null),
         a1Bg: t ? getComputedStyle(t.querySelector('td,th') as HTMLElement).backgroundColor : null,
         html: pm.innerHTML.slice(0, 1500),
       }
@@ -99,7 +97,13 @@ test('sheets range -> docs / slides', async () => {
       const slides = await (window as any).slidesApi.getRenderSlides()
       return (slides?.[0]?.nodes ?? [])
         .filter((n: any) => !n.decoration)
-        .map((n: any) => ({ type: n.type, name: n.name, text: n.text?.lines?.map((l: any) => l.runs.map((r: any) => r.text).join('')).join('|'), rows: n.table?.rows?.length, cols: n.table?.columns?.length ?? n.table?.cols?.length }))
+        .map((n: any) => ({
+          type: n.type,
+          name: n.name,
+          text: n.text?.lines?.map((l: any) => l.runs.map((r: any) => r.text).join('')).join('|'),
+          rows: n.table?.rows?.length,
+          cols: n.table?.columns?.length ?? n.table?.cols?.length,
+        }))
     })
     await shot(s.app, sl, 'clip-slides')
   } finally {

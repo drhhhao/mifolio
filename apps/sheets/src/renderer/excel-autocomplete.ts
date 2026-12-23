@@ -20,7 +20,12 @@ import {
   type Nullable,
   type Workbook,
 } from '@univerjs/core'
-import { DeleteLeftCommand, DeleteRightCommand, IEditorService, InsertCommand } from '@univerjs/docs-ui'
+import {
+  DeleteLeftCommand,
+  DeleteRightCommand,
+  IEditorService,
+  InsertCommand,
+} from '@univerjs/docs-ui'
 import { IEditorBridgeService } from '@univerjs/sheets-ui'
 
 import type { UniverRuntime } from './univer-state'
@@ -125,7 +130,7 @@ interface EditorLike {
 export function installExcelAutoComplete(runtime: UniverRuntime): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   let bridge: IEditorBridgeService | null = null
-  let commandService: ICommandService | null = null
+  let commandService: ICommandService | null
   let editorService: IEditorService | null = null
   let instanceService: IUniverInstanceService | null = null
   try {
@@ -167,8 +172,7 @@ export function installExcelAutoComplete(runtime: UniverRuntime): { dispose(): v
     const cmdId = command?.id
     if (cmdId === DeleteLeftCommand.id || cmdId === DeleteRightCommand.id) {
       const editor = editorService?.getEditor(DOCS_NORMAL_EDITOR_UNIT_ID_KEY) as
-        | EditorLike
-        | undefined
+        EditorLike | undefined
       const stream = editor?.getDocumentData?.()?.body?.dataStream ?? ''
       suppressedPrefix = stream.replace(/\r?\n$/, '').replace(/\r$/, '')
       return
@@ -179,8 +183,7 @@ export function installExcelAutoComplete(runtime: UniverRuntime): { dispose(): v
     if (params?.unitId && params.unitId !== DOCS_NORMAL_EDITOR_UNIT_ID_KEY) return
 
     const editor = editorService?.getEditor(DOCS_NORMAL_EDITOR_UNIT_ID_KEY) as
-      | EditorLike
-      | undefined
+      EditorLike | undefined
     if (!editor?.getDocumentData || !editor.getSelectionRanges || !editor.replaceText) return
 
     const rawStream = editor.getDocumentData()?.body?.dataStream ?? ''

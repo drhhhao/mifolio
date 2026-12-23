@@ -5,7 +5,7 @@ import { Editor } from '@tiptap/core'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { computeFormatState } from '../src/renderer/components/ribbon-format-state'
 import { Ribbon } from '../src/renderer/components/Ribbon'
-import { LocaleProvider, setModuleLang, t } from '../src/renderer/i18n/locale'
+import { LocaleProvider, setModuleLang } from '../src/renderer/i18n/locale'
 import { ribbonProps } from './helpers/ribbon-props'
 
 /**

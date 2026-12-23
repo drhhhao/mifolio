@@ -79,11 +79,7 @@ import type { IContextService } from '@univerjs/core'
 import type { UniverRuntime } from './univer-state'
 import { requestCellsAction } from './insert-delete-cells'
 import type { CellsMode } from './insert-delete-cells'
-import {
-  EXCEL_MAX_COLS,
-  EXCEL_MAX_ROWS,
-  ensureWorksheetGridBounds,
-} from './grid-growth'
+import { EXCEL_MAX_COLS, EXCEL_MAX_ROWS, ensureWorksheetGridBounds } from './grid-growth'
 import { excelCellHasValue } from './excel-jump-nav'
 import { SHELL_COMMAND_ID } from './cell-context-menu'
 
@@ -616,7 +612,7 @@ export function registerExcelShortcuts(
     if (!selection) return Promise.resolve(false)
     const { range, primary } = selection
     const cmdSvc = accessor.get(ICommandService)
-    let renderMgr: IRenderManagerService | null = null
+    let renderMgr: IRenderManagerService | null
     try {
       renderMgr = accessor.get(IRenderManagerService)
     } catch {
@@ -876,7 +872,7 @@ export function registerExcelShortcuts(
         return setRange(accessor, region)
       }
       const cmdSvc = accessor.get(ICommandService)
-      let renderMgr: IRenderManagerService | null = null
+      let renderMgr: IRenderManagerService | null
       try {
         renderMgr = accessor.get(IRenderManagerService)
       } catch {

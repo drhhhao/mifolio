@@ -48,7 +48,7 @@ function makeSlides(n: number): RenderSlide[] {
 
 function makeCtx(overrides: Partial<ActionCtx> = {}): ActionCtx {
   const slides = overrides.slides ?? makeSlides(4)
-  return {
+  const ctx = {
     latest: () => ctx,
     slides,
     setSlides: vi.fn(),
@@ -130,7 +130,7 @@ function makeCtx(overrides: Partial<ActionCtx> = {}): ActionCtx {
     zoom: 1,
     ...overrides,
   } as unknown as ActionCtx
-  var ctx: ActionCtx
+  return ctx
 }
 
 function keyEvent(
@@ -144,18 +144,35 @@ function keyEvent(
 
 describe('Phase 2A Slides fixes', () => {
   const moveSlides = vi.fn(async () => ({
-    order: ['ppt/slides/slide2.xml', 'ppt/slides/slide1.xml', 'ppt/slides/slide3.xml', 'ppt/slides/slide4.xml'],
+    order: [
+      'ppt/slides/slide2.xml',
+      'ppt/slides/slide1.xml',
+      'ppt/slides/slide3.xml',
+      'ppt/slides/slide4.xml',
+    ],
     sections: [],
     slides: {},
   }))
   const duplicateSlides = vi.fn(async () => ({
     index: 2,
-    order: ['ppt/slides/slide1.xml', 'ppt/slides/slide2.xml', 'ppt/slides/slide5.xml', 'ppt/slides/slide3.xml', 'ppt/slides/slide4.xml'],
+    order: [
+      'ppt/slides/slide1.xml',
+      'ppt/slides/slide2.xml',
+      'ppt/slides/slide5.xml',
+      'ppt/slides/slide3.xml',
+      'ppt/slides/slide4.xml',
+    ],
     slides: {},
   }))
   const addBlankSlide = vi.fn(async () => ({
     index: 2,
-    order: ['ppt/slides/slide1.xml', 'ppt/slides/slide2.xml', 'ppt/slides/slide5.xml', 'ppt/slides/slide3.xml', 'ppt/slides/slide4.xml'],
+    order: [
+      'ppt/slides/slide1.xml',
+      'ppt/slides/slide2.xml',
+      'ppt/slides/slide5.xml',
+      'ppt/slides/slide3.xml',
+      'ppt/slides/slide4.xml',
+    ],
     slides: {},
   }))
   const newPresentation = vi.fn(async () => {})

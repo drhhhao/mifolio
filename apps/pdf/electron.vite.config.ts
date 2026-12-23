@@ -17,12 +17,7 @@ export default defineAppConfig({
   main: {
     plugins: [
       externalizeDepsPlugin({
-        exclude: [
-          '@mifolio/i18n',
-          'pdf-lib',
-          '@mifolio/electron-utils',
-          '@mifolio/font-metrics',
-        ],
+        exclude: ['@mifolio/i18n', 'pdf-lib', '@mifolio/electron-utils', '@mifolio/font-metrics'],
       }),
     ],
   },

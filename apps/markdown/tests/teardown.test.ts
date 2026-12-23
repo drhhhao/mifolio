@@ -36,14 +36,6 @@ function unmount(root: Root): void {
   if (mounted) mountedRoots.splice(mountedRoots.indexOf(mounted), 1)
 }
 
-function typeInto(textarea: HTMLTextAreaElement, text: string): void {
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
-  act(() => {
-    setter.call(textarea, text)
-    textarea.dispatchEvent(new Event('input', { bubbles: true }))
-  })
-}
-
 beforeAll(() => {
   Element.prototype.scrollTo ??= () => {}
 })

@@ -5843,9 +5843,7 @@ export function App() {
   )
   const fullCanvasTop = section ? canvasContentTopPx(sections, section, firstPageHeaderPx) : 0
   // trailing paper padding belongs to the last page, which draws the default footer
-  const fullCanvasBottom = canvasSection
-    ? effectiveBottomPx(canvasSection, singleHfPx.footerPx)
-    : 0
+  const fullCanvasBottom = canvasSection ? effectiveBottomPx(canvasSection, singleHfPx.footerPx) : 0
   const canvasTop = whitespaceHidden ? HIDE_WS_EDGE_PX : fullCanvasTop
   const canvasBottom = whitespaceHidden ? HIDE_WS_EDGE_PX : fullCanvasBottom
 
@@ -10570,8 +10568,7 @@ export function App() {
         scrollerEl.classList.toggle('ws-hover-show', mode === 'show')
       }
       if (tipEl) {
-        tipEl.textContent =
-          mode === 'hide' ? t('appHideWhitespaceTip') : t('appShowWhitespaceTip')
+        tipEl.textContent = mode === 'hide' ? t('appHideWhitespaceTip') : t('appShowWhitespaceTip')
         tipEl.style.display = 'block'
         const tw = tipEl.offsetWidth || 160
         const th = tipEl.offsetHeight || 26
@@ -13322,55 +13319,57 @@ export function App() {
                         {!whitespaceHidden &&
                           Boolean(
                             multiHf ||
-                              headerAreaView !== 'default' ||
-                              hfAreaEditRequest?.kind === 'header' ||
-                              hfHasVisibleContent(shownHeader, hfImagesOf('header')),
+                            headerAreaView !== 'default' ||
+                            hfAreaEditRequest?.kind === 'header' ||
+                            hfHasVisibleContent(shownHeader, hfImagesOf('header')),
                           ) && (
-                          <HeaderFooterArea
-                            kind="header"
-                            value={shownHeader ?? { text: '' }}
-                            storyKey={hfCommitTarget(hfState, 0, 'header', headerAreaView)?.key}
-                            blank={hfBlankPara('header', doc?.parsed.styles)}
-                            images={hfImagesOf('header')}
-                            readOnly={isProtected || readMode}
-                            onCommit={(next) => {
-                              const target = edgeHfTarget('header', headerAreaView)
-                              commitHfAt(0, 'header', target.variant, next, target.owner)
-                            }}
-                            pageNo={firstPageNoText}
-                            pageTotal={pageInfo.total}
-                            sectionPages={edgeSectionPages?.first}
-                            editRequest={
-                              hfAreaEditRequest?.kind === 'header' ? hfAreaEditRequest.nonce : null
-                            }
-                            onEditingChange={(editing, handle) => {
-                              hfEditorRef.current = editing ? handle : null
-                              if (!editing) setHfAreaEditRequest(null)
-                              setHfEditing(
-                                editing
+                            <HeaderFooterArea
+                              kind="header"
+                              value={shownHeader ?? { text: '' }}
+                              storyKey={hfCommitTarget(hfState, 0, 'header', headerAreaView)?.key}
+                              blank={hfBlankPara('header', doc?.parsed.styles)}
+                              images={hfImagesOf('header')}
+                              readOnly={isProtected || readMode}
+                              onCommit={(next) => {
+                                const target = edgeHfTarget('header', headerAreaView)
+                                commitHfAt(0, 'header', target.variant, next, target.owner)
+                              }}
+                              pageNo={firstPageNoText}
+                              pageTotal={pageInfo.total}
+                              sectionPages={edgeSectionPages?.first}
+                              editRequest={
+                                hfAreaEditRequest?.kind === 'header'
+                                  ? hfAreaEditRequest.nonce
+                                  : null
+                              }
+                              onEditingChange={(editing, handle) => {
+                                hfEditorRef.current = editing ? handle : null
+                                if (!editing) setHfAreaEditRequest(null)
+                                setHfEditing(
+                                  editing
+                                    ? {
+                                        kind: 'header',
+                                        section: 0,
+                                        variant: headerAreaView,
+                                        pageIdx: 0,
+                                        owner: hfResolveAt(0, 'header', headerAreaView).owner,
+                                      }
+                                    : null,
+                                )
+                              }}
+                              style={edgeHeaderStyle}
+                              boxGeom={
+                                canvasSection && canvasBox
                                   ? {
-                                      kind: 'header',
-                                      section: 0,
-                                      variant: headerAreaView,
-                                      pageIdx: 0,
-                                      owner: hfResolveAt(0, 'header', headerAreaView).owner,
+                                      ...hfStripGeom(canvasSection, legacyBands),
+                                      stripLeft: edgeHeaderStyle
+                                        ? twipsToPx(firstPageMargins!.left)
+                                        : (paperW - canvasBox.contentWidth) / 2,
                                     }
-                                  : null,
-                              )
-                            }}
-                            style={edgeHeaderStyle}
-                            boxGeom={
-                              canvasSection && canvasBox
-                                ? {
-                                    ...hfStripGeom(canvasSection, legacyBands),
-                                    stripLeft: edgeHeaderStyle
-                                      ? twipsToPx(firstPageMargins!.left)
-                                      : (paperW - canvasBox.contentWidth) / 2,
-                                  }
-                                : undefined
-                            }
-                          />
-                        )}
+                                  : undefined
+                              }
+                            />
+                          )}
                         {hfBoundary && (
                           <div
                             className={`hf-boundary hf-boundary-${hfBoundary.kind}`}
@@ -13416,64 +13415,67 @@ export function App() {
                         {!whitespaceHidden &&
                           Boolean(
                             multiHf ||
-                              footerAreaView !== 'default' ||
-                              hfAreaEditRequest?.kind === 'footer' ||
-                              hfHasVisibleContent(shownFooter, hfImagesOf('footer')),
+                            footerAreaView !== 'default' ||
+                            hfAreaEditRequest?.kind === 'footer' ||
+                            hfHasVisibleContent(shownFooter, hfImagesOf('footer')),
                           ) && (
-                          <HeaderFooterArea
-                            kind="footer"
-                            value={shownFooter ?? { text: '' }}
-                            storyKey={
-                              hfCommitTarget(hfState, lastSectionIdx, 'footer', footerAreaView)?.key
-                            }
-                            blank={hfBlankPara('footer', doc?.parsed.styles)}
-                            images={hfImagesOf('footer')}
-                            readOnly={isProtected || readMode}
-                            onCommit={(next) => {
-                              const target = edgeHfTarget('footer', footerAreaView)
-                              commitHfAt(
-                                lastSectionIdx,
-                                'footer',
-                                target.variant,
-                                next,
-                                target.owner,
-                              )
-                            }}
-                            pageNo={lastPageNoText}
-                            pageTotal={pageInfo.total}
-                            sectionPages={edgeSectionPages?.last}
-                            editRequest={
-                              hfAreaEditRequest?.kind === 'footer' ? hfAreaEditRequest.nonce : null
-                            }
-                            onEditingChange={(editing, handle) => {
-                              hfEditorRef.current = editing ? handle : null
-                              if (!editing) setHfAreaEditRequest(null)
-                              setHfEditing(
-                                editing
+                            <HeaderFooterArea
+                              kind="footer"
+                              value={shownFooter ?? { text: '' }}
+                              storyKey={
+                                hfCommitTarget(hfState, lastSectionIdx, 'footer', footerAreaView)
+                                  ?.key
+                              }
+                              blank={hfBlankPara('footer', doc?.parsed.styles)}
+                              images={hfImagesOf('footer')}
+                              readOnly={isProtected || readMode}
+                              onCommit={(next) => {
+                                const target = edgeHfTarget('footer', footerAreaView)
+                                commitHfAt(
+                                  lastSectionIdx,
+                                  'footer',
+                                  target.variant,
+                                  next,
+                                  target.owner,
+                                )
+                              }}
+                              pageNo={lastPageNoText}
+                              pageTotal={pageInfo.total}
+                              sectionPages={edgeSectionPages?.last}
+                              editRequest={
+                                hfAreaEditRequest?.kind === 'footer'
+                                  ? hfAreaEditRequest.nonce
+                                  : null
+                              }
+                              onEditingChange={(editing, handle) => {
+                                hfEditorRef.current = editing ? handle : null
+                                if (!editing) setHfAreaEditRequest(null)
+                                setHfEditing(
+                                  editing
+                                    ? {
+                                        kind: 'footer',
+                                        section: lastSectionIdx,
+                                        variant: footerAreaView,
+                                        pageIdx: lastPageIdx,
+                                        owner: hfResolveAt(lastSectionIdx, 'footer', footerAreaView)
+                                          .owner,
+                                      }
+                                    : null,
+                                )
+                              }}
+                              style={edgeFooterStyle}
+                              boxGeom={
+                                lastSection && lastBox
                                   ? {
-                                      kind: 'footer',
-                                      section: lastSectionIdx,
-                                      variant: footerAreaView,
-                                      pageIdx: lastPageIdx,
-                                      owner: hfResolveAt(lastSectionIdx, 'footer', footerAreaView)
-                                        .owner,
+                                      ...hfStripGeom(lastSection, legacyBands),
+                                      stripLeft: edgeFooterStyle
+                                        ? twipsToPx(lastPageMargins!.left)
+                                        : (paperW - lastBox.contentWidth) / 2,
                                     }
-                                  : null,
-                              )
-                            }}
-                            style={edgeFooterStyle}
-                            boxGeom={
-                              lastSection && lastBox
-                                ? {
-                                    ...hfStripGeom(lastSection, legacyBands),
-                                    stripLeft: edgeFooterStyle
-                                      ? twipsToPx(lastPageMargins!.left)
-                                      : (paperW - lastBox.contentWidth) / 2,
-                                  }
-                                : undefined
-                            }
-                          />
-                        )}
+                                  : undefined
+                              }
+                            />
+                          )}
                         {(inkAnnotations.length > 0 || inkTool !== 'select') && !readMode && (
                           <InkOverlay
                             tool={isProtected ? 'select' : inkTool}

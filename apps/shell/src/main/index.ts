@@ -197,7 +197,6 @@ import {
   setDocsFileSavedHook,
   setDocsFileOpenedHook,
   defaultSaveDir,
-  uniquePathIn,
   authorizeMcpDocWrite,
 } from '../../../docs/src/main/docs-main'
 import { blankXlsxBuffer } from '@mifolio/xlsx-gateway/gateway/csv-import-xlsx'
@@ -395,11 +394,7 @@ import { FileIndexer } from './file-index/indexer'
 import { FileIndexStore } from './file-index/store'
 import { runHeadlessExport, type HeadlessExporters } from './headless-export'
 import { tabKeyAction } from './tab-keys'
-import {
-  isNewShortcutInput,
-  menuHasNewAccelerator,
-  newDocumentKindForTab,
-} from './new-shortcut'
+import { isNewShortcutInput, menuHasNewAccelerator, newDocumentKindForTab } from './new-shortcut'
 import {
   createUntitledNameCounter,
   isUntitledDocumentKind,
@@ -4539,8 +4534,7 @@ function withWindowMenu(kind: TabKind): void {
       : activeTab
         ? (tabManager?.webContentsForTab(activeTab.id) ?? null)
         : null
-  const canDetachActive =
-    !activeDetached && !!activeTab && !!tabManager?.canDetachTab(activeTab.id)
+  const canDetachActive = !activeDetached && !!activeTab && !!tabManager?.canDetachTab(activeTab.id)
 
   const extras = buildWindowMenuExtras({
     activeKind: kind,
