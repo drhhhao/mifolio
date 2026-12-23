@@ -1,6 +1,6 @@
 /* Component-local styles for LargeFilterPanel enhancements (Sort by Color,
  * Top 10, Above/Below Average, Dynamic Date Filters).
- * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+ * Uses only semantic design tokens from @mifolio/ui/tokens.css and styles.css. */
 
 .lfp-enhancements {
   display: flex;
@@ -21,23 +21,28 @@
 }
 
 .lfp-chip-btn {
-  padding: 3px 7px;
+  padding: 3px 9px;
   font-size: 11px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  font-weight: 500;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .lfp-chip-btn:hover:not(:disabled) {
   background: var(--hover);
+  border-color: var(--border-hover);
 }
 
 .lfp-chip-btn.active {
   background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-dark);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -45,8 +50,8 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px;
-  border-radius: var(--radius-small);
+  padding: 8px 10px;
+  border-radius: var(--radius-8);
   border: 1px solid var(--border);
   background: var(--surface-subtle);
 }
@@ -59,12 +64,12 @@
 
 .lfp-top10-controls select,
 .lfp-top10-controls input {
-  padding: 3px 6px;
+  padding: 4px 7px;
   font-size: 11px;
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-6);
   border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  background: var(--input-bg);
+  color: var(--text-primary);
 }
 
 .lfp-top10-controls input[type='number'] {
@@ -87,13 +92,13 @@
 .lfp-color-swatch-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
+  gap: 5px;
+  padding: 3px 8px;
   font-size: 11px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   cursor: pointer;
 }
 

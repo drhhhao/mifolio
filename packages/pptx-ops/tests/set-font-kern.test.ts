@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createBlankPptx, openPptx, savePptx, type OpenedPptx } from '@genoffice/pptx-engine'
+import { createBlankPptx, openPptx, savePptx, type OpenedPptx } from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

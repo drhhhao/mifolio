@@ -1,4 +1,4 @@
-import type { NamedAction, SchemeColorSpec } from '@genoffice/pptx-engine'
+import type { NamedAction, SchemeColorSpec } from '@mifolio/pptx-engine'
 
 // Edit payload types shared by the op layer and the slides app IPC surface.
 
@@ -55,6 +55,8 @@ export interface EditRun {
    * pasted here or elsewhere. A run traced to the same equation is left as it is.
    */
   equationXml?: string
+  /** Clear direct character formatting back to inherited layout/master/default style (Ctrl+Space). */
+  clearFormat?: boolean
   /** Source model run index (index into the original paragraph's runs); the main process uses it to backtrack unedited format fields */
   srcRun?: number
   /** Run hyperlink. undefined = keep the original run's link (programmatic paths that can't

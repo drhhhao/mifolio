@@ -90,7 +90,7 @@ async function launch(dir: string, pptx: string): Promise<ElectronApplication> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   return app
@@ -184,7 +184,7 @@ const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.004
 
 test('align to slide or to the selection, the Align submenu, Lock, and the Selection Pane', async () => {
   test.setTimeout(300_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-arrange-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-arrange-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
 
@@ -359,7 +359,7 @@ test('align to slide or to the selection, the Align submenu, Lock, and the Selec
 
 test('guides and grid: added, deleted, set up, and kept in the file', async () => {
   test.setTimeout(300_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-guides-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-guides-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const GRID = ['View', 'Grid and Guides']

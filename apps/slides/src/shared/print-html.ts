@@ -425,11 +425,11 @@ export function buildPrintDocumentHtml(options: PrintDocOptions): string {
     colorMode === 'grayscale'
       ? '\n.print-color-grayscale .page img, .print-color-grayscale .page svg { filter: grayscale(100%); }'
       : colorMode === 'pureBW'
-        ? '\n.print-color-purebw .page img, .print-color-purebw .page svg { filter: url(#genoffice-pure-bw) grayscale(100%) contrast(400%); }'
+        ? '\n.print-color-purebw .page img, .print-color-purebw .page svg { filter: url(#mifolio-pure-bw) grayscale(100%) contrast(400%); }'
         : ''
   const pureBwFilterDef =
     colorMode === 'pureBW'
-      ? '<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs><filter id="genoffice-pure-bw"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 0 1 1 1"/><feFuncG type="discrete" tableValues="0 0 1 1 1"/><feFuncB type="discrete" tableValues="0 0 1 1 1"/></feComponentTransfer></filter></defs></svg>'
+      ? '<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs><filter id="mifolio-pure-bw"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="discrete" tableValues="0 0 1 1 1"/><feFuncG type="discrete" tableValues="0 0 1 1 1"/><feFuncB type="discrete" tableValues="0 0 1 1 1"/></feComponentTransfer></filter></defs></svg>'
       : ''
   const bodyAttr =
     colorMode === 'grayscale'

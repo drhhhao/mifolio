@@ -641,7 +641,7 @@ export function FindPanel({
         tr.setMeta(HEADING_BODY_KEEP, true)
         return
       }
-      const segs = expandReplacement(replacement, m, mode)
+      const segs = expandReplacement(replacement, m, mode, { matchCase })
       const joined = segs.join('\u0000')
       tr.insertText(joined, m.from, m.to).setMeta(HEADING_BODY_KEEP, true)
       const endPos = m.from + joined.length

@@ -3,22 +3,22 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 
 export default defineConfig({
   main: {
-    // @genoffice/* workspace packages ship TS source (no build step, no
+    // @mifolio/* workspace packages ship TS source (no build step, no
     // compiled entry point) — externalizing them makes Node's ESM loader try
     // to resolve their relative imports at runtime and fail. Bundle those;
     // externalize everything else (Electron, zod, node builtins).
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/ai-provider',
-          '@genoffice/agent-core',
-          '@genoffice/ai-search',
-          '@genoffice/docx-engine',
-          '@genoffice/file-parse',
-          '@genoffice/electron-utils',
-          '@genoffice/i18n',
-          '@genoffice/pptx-render',
-          '@genoffice/xlsx-gateway',
+          '@mifolio/ai-provider',
+          '@mifolio/agent-core',
+          '@mifolio/ai-search',
+          '@mifolio/docx-engine',
+          '@mifolio/file-parse',
+          '@mifolio/electron-utils',
+          '@mifolio/i18n',
+          '@mifolio/pptx-render',
+          '@mifolio/xlsx-gateway',
         ],
       }),
     ],
@@ -27,7 +27,11 @@ export default defineConfig({
     // Sandboxed preload scripts cannot require arbitrary npm packages at
     // runtime, so the drop-open bridge and the measurement-unit channels
     // must be bundled, not externalized.
-    plugins: [externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils', '@genoffice/ui'] })],
+    plugins: [
+      externalizeDepsPlugin({
+        exclude: ['@mifolio/electron-utils', '@mifolio/ui', '@mifolio/xlsx-gateway'],
+      }),
+    ],
   },
   renderer: {
     plugins: [react()],

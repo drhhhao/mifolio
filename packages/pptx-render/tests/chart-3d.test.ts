@@ -1,6 +1,6 @@
 /** The 3-D stage: columns, bars and line ribbons through a c:view3D, the bar shapes, the 3-D pie. */
 import { describe, expect, it } from 'vitest'
-import { buildChartSpaceXml, parseChartXml, type ChartModel } from '@genoffice/pptx-engine'
+import { buildChartSpaceXml, parseChartXml, type ChartModel } from '@mifolio/pptx-engine'
 import { buildChartNode } from '../src/build-chart'
 import {
   VIEW3D_DEFAULTS,

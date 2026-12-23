@@ -23,7 +23,7 @@ import {
   type TextAlignment,
   type TextCompareIgnore,
   type TrackedState,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { PmNode as JsonNode } from './convert'
 import {
   paragraphSnapshotOf,

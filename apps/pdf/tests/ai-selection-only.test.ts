@@ -1,10 +1,10 @@
 /**
  * "Selection only" and "Select region for AI" in the PDF app
- * (genspark-ai/genoffice#3161): the context of a scoped request, the pages its
+ * (genspark-ai/mifolio#3161): the context of a scoped request, the pages its
  * tools may change, and the region helpers.
  */
 import { describe, expect, it } from 'vitest'
-import type { AgentToolCall } from '@genoffice/agent-core'
+import type { AgentToolCall } from '@mifolio/agent-core'
 import { createPdfSkill } from '../src/renderer/ai/pdf-skill'
 import type { PdfAiDeps } from '../src/renderer/ai/tools'
 import { SCOPE_OFF_TOOLS, scopeRefusal } from '../src/renderer/ai/selection-scope'

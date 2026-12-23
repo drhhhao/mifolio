@@ -1,4 +1,13 @@
+// theme tokens for pdf-password.html's own <style> (light / dark / system)
+import '@mifolio/ui/tokens.css'
 import type { PdfPasswordUiState, PdfPasswordWindowApi } from '../../shared/pdf-password-api'
+
+// Apply resolved app theme before first paint (Windows standalone transparent
+// BrowserWindows do not always follow nativeTheme.themeSource via media query).
+const initialTheme = new URLSearchParams(location.search).get('theme')
+if (initialTheme === 'dark' || initialTheme === 'light') {
+  document.documentElement.setAttribute('data-theme', initialTheme)
+}
 
 // exposed by src/preload/pdf-password.ts
 const api = (window as unknown as { aiOfficePdfPassword: PdfPasswordWindowApi }).aiOfficePdfPassword

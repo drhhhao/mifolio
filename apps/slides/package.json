@@ -1,6 +1,6 @@
 {
-  "name": "@genoffice/slides",
-  "productName": "GenOffice Slides",
+  "name": "@mifolio/slides",
+  "productName": "Mifolio Slides",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -18,16 +18,16 @@
     "dist:dir": "electron-vite build && electron-builder --dir"
   },
   "devDependencies": {
-    "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/file-parse": "*",
-    "@genoffice/i18n": "*",
-    "@genoffice/pptx-engine": "*",
-    "@genoffice/pptx-ops": "*",
-    "@genoffice/pptx-render": "*",
-    "@genoffice/project-store": "*",
-    "@genoffice/ui": "*",
+    "@mifolio/agent-core": "*",
+    "@mifolio/ai-provider": "*",
+    "@mifolio/ai-search": "*",
+    "@mifolio/file-parse": "*",
+    "@mifolio/i18n": "*",
+    "@mifolio/pptx-engine": "*",
+    "@mifolio/pptx-ops": "*",
+    "@mifolio/pptx-render": "*",
+    "@mifolio/project-store": "*",
+    "@mifolio/ui": "*",
     "@types/opentype.js": "^1.3.8",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.2.14",
@@ -48,10 +48,10 @@
     "vite": "^7.3.7",
     "vitest": "^4.1.12"
   },
-  "author": "GenOffice",
+  "author": "Mifolio",
   "build": {
-    "appId": "com.genoffice.slides",
-    "productName": "GenOffice Slides",
+    "appId": "com.mifolio.slides",
+    "productName": "Mifolio Slides",
     "electronVersion": "43.3.0",
     "directories": {
       "output": "release"
@@ -90,8 +90,8 @@
     }
   },
   "dependencies": {
-    "@genoffice/agent-core": "*",
-    "@genoffice/electron-utils": "*",
+    "@mifolio/agent-core": "*",
+    "@mifolio/electron-utils": "*",
     "acorn": "^8.18.0",
     "harfbuzzjs": "^1.4.0",
     "mp4-muxer": "^5.2.2",

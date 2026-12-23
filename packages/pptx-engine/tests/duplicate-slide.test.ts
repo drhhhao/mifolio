@@ -66,28 +66,30 @@ describe('duplicateSlide', () => {
 })
 
 describe('insertBlankSlide', () => {
-  it('inserts an element-free slide after the source and survives save → reopen', async () => {
+  it('inserts a new slide after a Title Slide using Title and Content layout with placeholders', async () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))
     const before = opened.deck.slides.length
-    const blank = insertBlankSlide(opened, 0)
-    expect(blank).not.toBeNull()
+    const inserted = insertBlankSlide(opened, 0)
+    expect(inserted).not.toBeNull()
     expect(opened.deck.slides.length).toBe(before + 1)
-    expect(opened.deck.slides[1]).toBe(blank)
-    expect(blank!.elements.length).toBe(0)
+    expect(opened.deck.slides[1]).toBe(inserted)
+    // PowerPoint switches from Title Slide (slideLayout1) to Title and Content (slideLayout2)
+    expect(inserted!.elements.length).toBe(2)
+    expect(inserted!.elements.every((e) => Boolean(e.placeholder))).toBe(true)
 
     const reopened = await openPptx(await savePptx(opened))
     expect(reopened.deck.slides.length).toBe(before + 1)
-    expect(reopened.deck.slides[1]!.elements.length).toBe(0)
+    expect(reopened.deck.slides[1]!.elements.length).toBe(2)
   })
 
-  it('reuses the source slide layout relationship', async () => {
+  it('reuses the source slide layout relationship for non-title slides', async () => {
     const opened = await openPptx(fx('01_standard_business.pptx'))
-    const src = opened.deck.slides[0]!
-    const blank = insertBlankSlide(opened, 0)!
+    const src = opened.deck.slides[1]!
+    const inserted = insertBlankSlide(opened, 1)!
     const layoutOf = (p: string) =>
       [...opened.archive.readRels(p).values()].find((r) => r.type.endsWith('/slideLayout'))
         ?.target
-    expect(layoutOf(blank.path)).toBeTruthy()
-    expect(layoutOf(blank.path)).toBe(layoutOf(src.path))
+    expect(layoutOf(inserted.path)).toBeTruthy()
+    expect(layoutOf(inserted.path)).toBe(layoutOf(src.path))
   })
 })

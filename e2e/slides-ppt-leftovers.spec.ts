@@ -33,7 +33,7 @@ async function launch(dir: string, pptx: string): Promise<ElectronApplication> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   return app
@@ -62,7 +62,7 @@ const part = async (pptx: string, path: string): Promise<string> =>
 async function open(
   name: string,
 ): Promise<{ app: ElectronApplication; dir: string; pptx: string }> {
-  const dir = await mkdtemp(join(tmpdir(), `genoffice-${name}-`))
+  const dir = await mkdtemp(join(tmpdir(), `mifolio-${name}-`))
   const pptx = join(dir, 'deck.pptx')
   await copyFile(FIXTURE, pptx)
   return { app: await launch(dir, pptx), dir, pptx }

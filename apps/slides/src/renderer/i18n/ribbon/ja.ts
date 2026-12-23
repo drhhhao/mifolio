@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonJa } from '@genoffice/i18n'
+import { ribbonCommonJa } from '@mifolio/i18n'
 
 export const ja = {
   ...ribbonCommonJa,
@@ -1459,7 +1459,7 @@ export const ja = {
   ribbonPasteFormatHtml: 'HTML 形式',
   ribbonPasteFormatText: 'テキスト (Unicode)',
   ribbonPasteFormatPicture: '図 (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides オブジェクト',
+  ribbonPasteFormatObject: 'Mifolio Slides オブジェクト',
   ribbonAnimPainter: 'アニメーションのコピー/貼り付け',
   ribbonAnimTrigger: '開始のタイミング',
   ribbonAnimTriggerOnClickOf: 'クリック時',
@@ -1682,4 +1682,15 @@ export const ja = {
   ribbonPicStyleModerateWhite: '中程度の枠、白',
   ribbonPicStyleCenterShadow: '四角形、中央の影',
   ribbonPicStyleSoftEdgeOval: '楕円、ぼかし',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
 // the picture is grown by zooming through Univer's Facade
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
@@ -54,7 +54,7 @@ function probe(page: Page): Promise<Probe | null> {
 
 test.describe('sheets: floating objects and the scrollbars', () => {
   test('a picture that reaches the window edge stops at the scrollbars', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-picture-scrollbar-e2e-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-picture-scrollbar-e2e-'))
     const workbook = join(scratch, 'picture-scrollbar.xlsx')
     await copyFile(FIXTURE, workbook)
 
@@ -82,7 +82,7 @@ test.describe('sheets: floating objects and the scrollbars', () => {
 
       // Zoomed in, the picture is larger than a small window's grid...
       await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__mifolioDebug as {
           univerAPI: { getActiveWorkbook(): { getActiveSheet(): { zoom(ratio: number): void } } }
         }
         debug.univerAPI.getActiveWorkbook().getActiveSheet().zoom(4)

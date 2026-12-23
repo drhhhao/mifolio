@@ -18,7 +18,7 @@ import { LocaleProvider, t } from '../src/renderer/i18n/locale'
 import { zh } from '../src/renderer/i18n/app/zh'
 import { en } from '../src/renderer/i18n/app/en'
 import { ko } from '../src/renderer/i18n/app/ko'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 
 beforeEach(() => vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true))
 

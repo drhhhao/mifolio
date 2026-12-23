@@ -28,7 +28,7 @@ import {
   type Nullable,
   type Workbook,
 } from '@univerjs/core'
-import { formatAddress, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { formatAddress, type RangeBounds } from '@mifolio/xlsx-gateway/domain/cell-address'
 import { scalarToText } from './lazy-find'
 import { normalizeHexColor } from './selection-format'
 
@@ -347,8 +347,8 @@ export function buildFindAllRows(
   return { rows, total }
 }
 
-export const FIND_HISTORY_KEY = 'genoffice.sheets.findHistory'
-export const REPLACE_HISTORY_KEY = 'genoffice.sheets.replaceHistory'
+export const FIND_HISTORY_KEY = 'mifolio.sheets.findHistory'
+export const REPLACE_HISTORY_KEY = 'mifolio.sheets.replaceHistory'
 export const HISTORY_LIMIT = 10
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>

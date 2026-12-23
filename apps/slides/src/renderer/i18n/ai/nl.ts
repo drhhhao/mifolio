@@ -16,9 +16,9 @@ export const nl = {
   aiQcPageFailed: 'Pagina {n}: controle mislukt ({error})',
   aiQcPageSkipped: 'Pagina {n}: automatische lay-outcontrole overgeslagen',
   aiQcStopped: 'Lay-outcontrole gestopt',
-  aiGskLoginBtn: 'Aanmelden bij Genspark',
-  aiGskLoginOk: 'Aangemeld bij Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Aanmelden bij Mifolio',
+  aiGskLoginOk: 'Aangemeld bij Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'AI-assistent openen',
   aiFactCheckBtn: 'AI-factcheck',
   aiFactCheckPrompt:
@@ -120,7 +120,7 @@ export const nl = {
   aiErrNetwork:
     'Netwerkprobleem: kan de AI-service niet bereiken. Controleer je verbinding en probeer het opnieuw',
   aiCreditsExhausted:
-    'Je Genspark-credits zijn op. Waardeer op via genspark.ai/pricing en probeer het opnieuw',
+    'Je Mifolio-credits zijn op. Waardeer op via genspark.ai/pricing en probeer het opnieuw',
   aiErrRequestFailed: 'Verzenden van verzoek mislukt: {msg}',
   aiErrGenerateFailed: 'Genereren mislukt',
   aiErrRegenFailed: 'Dia opnieuw genereren mislukt',

@@ -3,7 +3,7 @@
  * editor, and still the same field (type, id, cached text) after the commit.
  */
 import { describe, it, expect } from 'vitest'
-import { layoutText, makeViewport, HeuristicMetrics } from '@genoffice/pptx-render'
+import { layoutText, makeViewport, HeuristicMetrics } from '@mifolio/pptx-render'
 import {
   addElement,
   createBlankPptx,
@@ -12,8 +12,8 @@ import {
   patchSlideXml,
   type Paragraph,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import { applyEditParagraphs, runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { applyEditParagraphs, runTxn } from '@mifolio/pptx-ops'
 import {
   adoptTextBesideFields,
   extractParagraphs,

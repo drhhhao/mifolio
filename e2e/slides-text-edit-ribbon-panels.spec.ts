@@ -92,7 +92,7 @@ async function openDeck(
   paragraph: string,
   size?: { width: number; height: number },
 ): Promise<Deck> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-edit-panels-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-edit-panels-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx, paragraph)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -104,7 +104,7 @@ async function openDeck(
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()

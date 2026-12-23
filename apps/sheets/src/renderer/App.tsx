@@ -1,3 +1,4 @@
+import { SheetsSelectionsService, type ISelectionWithStyle } from '@univerjs/sheets'
 import { focusWorksheet } from './sheet-focus'
 import { SHEET_ZOOM_BASE, clampZoomPercent, percentFromRatio, ratioFromPercent } from './zoom-range'
 import {
@@ -54,10 +55,7 @@ import { installFloatDomScrollbarClip } from './float-dom-scrollbar-clip'
 // Excel's scrollbar rail; patched at import, before the first sheet renders
 import './scrollbar-track'
 import { installCanvasResize } from './canvas-resize'
-import {
-  pollUntilReady,
-  runHeadlessRendererExport,
-} from '@genoffice/electron-utils/headless-export'
+import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import {
   commitActiveCellEditor,
   installJournalSuppressionUndoFilter,
@@ -74,7 +72,7 @@ import {
 import {
   hashSheetPassword,
   type SheetPasswordHash,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-protection-hash'
 import { applyChangePlan, planFromOps, type OpExecutorContext } from './op-executor'
 import { installSheetsMcpBridge, type McpSheetHandlers } from './mcp-bridge'
 import { renameChartRefsForSheet } from './workbook-ops'
@@ -88,7 +86,7 @@ import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry } from './undo-carry'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ExternalReloadToast, useAutoSavePref, ImageViewer } from '@genoffice/ui'
+import { ExternalReloadToast, useAutoSavePref, ImageViewer } from '@mifolio/ui'
 
 import {
   CellValueType,
@@ -109,7 +107,7 @@ import {
   type IStyleData,
   type Workbook,
 } from '@univerjs/core'
-import { FormulaExecutedStateType } from '@univerjs/engine-formula'
+import { FormulaExecutedStateType, LexerTreeBuilder } from '@univerjs/engine-formula'
 import { FindReplaceController, IFindReplaceService } from '@univerjs/find-replace'
 import { ILayoutService } from '@univerjs/ui'
 import { UniverSheetsConditionalFormattingPreset } from '@univerjs/preset-sheets-conditional-formatting'
@@ -163,10 +161,11 @@ import {
   type AutoExpandTableDescriptor,
 } from './table-design'
 
-import { type WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+import { type WorkbookOperation } from '@mifolio/xlsx-gateway/domain/workbook-dsl'
 import {
   ScrollToCellOperation,
   SelectionMoveType,
+  ReorderRangeCommand,
   SetRangeValuesCommand,
   SetSelectionsOperation,
 } from '@univerjs/sheets'
@@ -174,7 +173,7 @@ import {
   columnLabel,
   parseAddress,
   type RangeBounds,
-} from '@genoffice/xlsx-gateway/domain/cell-address'
+} from '@mifolio/xlsx-gateway/domain/cell-address'
 import { aggregateWorkbookRange } from './ai/aggregate-range'
 import { collectCellFormulaTexts, quadraticFormulaError } from './formula-cost'
 import {
@@ -183,10 +182,10 @@ import {
   chartSupportsSeriesReplace,
   withDefaultBarLabels,
   type CellBounds,
-} from '@genoffice/xlsx-gateway/domain/chart-visual'
-import { InMemoryWorkbookAdapter } from '@genoffice/xlsx-gateway/domain/in-memory-workbook'
-import { cfRuleUnsaveableReason, iconSetSaveable } from '@genoffice/xlsx-gateway/gateway/xlsx-cf'
-import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+} from '@mifolio/xlsx-gateway/domain/chart-visual'
+import { InMemoryWorkbookAdapter } from '@mifolio/xlsx-gateway/domain/in-memory-workbook'
+import { cfRuleUnsaveableReason, iconSetSaveable } from '@mifolio/xlsx-gateway/gateway/xlsx-cf'
+import type { SheetRedactionState } from '@mifolio/xlsx-gateway/gateway/xlsx-redaction'
 import { statesOnScreen } from './redact-marks-shift'
 import { installLazyFindBridge } from './lazy-find'
 import { startFullLoad, startProgressiveFullLoad } from './full-load'
@@ -201,6 +200,7 @@ import { FindReplacePanel } from './FindReplacePanel'
 import { buildFormatReplacePatch, type CellFormatFilter } from './find-replace-session'
 import {
   applyCustomSort,
+  computeCustomSortOrder,
   type CustomSortAxisOption,
   type CustomSortSpec,
   type SortableCell,
@@ -229,7 +229,7 @@ import {
   toggleOutlineGroup,
 } from './outline-actions'
 import { moveOutlineEntries, shiftOutlineEntries } from './outline-model'
-import type { ApplyOutcome, ChangePlan } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import type { ApplyOutcome, ChangePlan } from '@mifolio/xlsx-gateway/domain/workbook.types'
 import type { ActiveSheetInfo } from './ai/tools'
 import { selectWorkbookRange } from './ai/workbook-search'
 import { ImportProgressCard } from './ImportProgressCard'
@@ -237,7 +237,7 @@ import { useImportProgress } from './import-progress'
 import {
   a1RangeToTarget,
   planTableRefresh,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-connection-refresh'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-connection-refresh'
 import type {
   WorkbookConnection as QueryConnection,
   ExternalLinkOps,
@@ -329,7 +329,7 @@ import {
   type TimelinePickerState,
 } from './pivot-actions'
 import { clearRegisteredPivotTables } from './pivot-engine'
-import type { ChartRecommendations } from '@genoffice/xlsx-gateway/domain/chart-recommend'
+import type { ChartRecommendations } from '@mifolio/xlsx-gateway/domain/chart-recommend'
 import {
   cellAtClientPoint,
   handleInsertChart as handleInsertChartImpl,
@@ -388,7 +388,7 @@ import {
   installSheetProtectionGuard,
   setProgressivePreviewEditable,
 } from './sheet-protection'
-import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
+import type { SheetProtectionAllow } from '@mifolio/xlsx-gateway/gateway/xlsx-protection'
 import { installCtrlDragFill } from './ctrl-drag-fill'
 import { installContextSubmenuReopenFix } from './context-submenu-reopen-fix'
 import { installContextSubmenuSwitch } from './context-submenu-switch'
@@ -477,6 +477,14 @@ import { installNotePopupCard, type NotePopupCard } from './note-hover-card'
 import { collectNotePictures, type NotePicture, type PendingNotePicture } from './note-pictures'
 import { handleRemoveNotePicture } from './note-picture-actions'
 import { installFormulaNullResultFix } from './formula-null-result'
+import { installFormulaParity } from './excel-parity'
+import { installExcelSortOrder } from './excel-parity/sort-order'
+import { installLoadBaseline } from './excel-parity/load-baseline'
+import { installExcelInputParity } from './excel-input-parity'
+import { installExcelAutoComplete } from './excel-autocomplete'
+import { installSelectionModes, type SelectionExtensionMode } from './selection-modes'
+import { installExcelAutofillParity } from './excel-parity/autofill-parity'
+import { regionalCurrency, regionalLongDatePattern } from './regional-format'
 import { installDayFirstDateEntry } from './date-entry-runtime'
 import { onNumberSeparatorsChange } from './number-separators'
 import { installNumberSeparators } from './number-separators-runtime'
@@ -915,6 +923,7 @@ export function App({
   const [changeWorkbookPasswordOpen, setChangeWorkbookPasswordOpen] = useState(false)
   const [message, setMessage] = useState(t('appReadyInitial'))
   const [cellMode, setCellMode] = useState<CellMode>('ready')
+  const [selectionMode, setSelectionMode] = useState<SelectionExtensionMode>('none')
   const sheetTabActions = useMemo(
     () => createSheetTabActions({ univerRef, lazyWorkbookRef, notify: setMessage }),
     [],
@@ -1296,6 +1305,7 @@ export function App({
       setMessage,
       openLazyWorkbook,
       setPendingEdits,
+      exportPdfToPath: (outPath) => handleExportPdfImpl(pageLayoutContext(), outPath),
       readCells: (addresses, sheetId) => readCellsImpl(readContext(), addresses, sheetId),
       // null until the file's own part has been read: an empty array means
       // "clear the part" to the gateway, and a save that lands before the read
@@ -1413,7 +1423,8 @@ export function App({
             path,
           })
         }
-        if (!force && pendingEditsRef.current > 0) {
+        // a cell still being typed is a local edit too: reloading would drop it
+        if (!force && (pendingEditsRef.current > 0 || editingCellRef.current)) {
           report(false)
           return
         }
@@ -1442,7 +1453,7 @@ export function App({
           }
           try {
             const reopened = await window.desktopApi.reopenWorkbook(path)
-            if (!reopened) {
+            if (!reopened || 'passwordRequired' in reopened) {
               viewRestoreRef.current = null
               report(false)
               return
@@ -1525,7 +1536,7 @@ export function App({
   useEffect(() => {
     // Univer paints the grid on canvas, so it can't follow the CSS tokens —
     // mirror the canvas state into its official darkMode flag: an explicit
-    // <html data-doc-theme> pin (genoffice#1811) wins, otherwise the <html data-theme>
+    // <html data-doc-theme> pin (mifolio#1811) wins, otherwise the <html data-theme>
     // state as before
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)')
     const isDarkTheme = () => {
@@ -1603,8 +1614,8 @@ export function App({
     univerRef.current = runtime
     // The hidden spare can have a canvas/editor before Univer finishes booting.
     // Expose its lifecycle readiness only to explicitly enabled e2e drivers.
-    if ((window as unknown as Record<string, unknown>).__genofficeDebugHooks === true) {
-      ;(window as unknown as Record<string, unknown>).__genofficeSpareViewReady = () =>
+    if ((window as unknown as Record<string, unknown>).__mifolioDebugHooks === true) {
+      ;(window as unknown as Record<string, unknown>).__mifolioSpareViewReady = () =>
         runtime.univerAPI.getCurrentLifecycleStage() ===
         runtime.univerAPI.Enum.LifecycleStages.Steady
     }
@@ -1877,7 +1888,7 @@ export function App({
     const formulaBarAutosizeDisposable = installFormulaBarAutosize(runtime)
     const formulaBarSurfaceDisposable = installFormulaBarSurface(runtime)
     const fxButtonDisposable = installFxButtonHook(runtime)
-    // The picking side of the cross-workbook range picker (genoffice#2109): another
+    // The picking side of the cross-workbook range picker (mifolio#2109): another
     // tab's dialog can arm a pick against this workbook's grid.
     const pickRelayDisposable = installWorkbookPickRelay(runtime)
     // A file formula the engine re-computes into an error shows the file's
@@ -1903,7 +1914,7 @@ export function App({
     // Day-first regions: typed dates commit day-first, format in that order.
     const dayFirstDateDisposable = installDayFirstDateEntry(runtime)
     const leadingSignFormulaDisposable = installLeadingSignFormula(runtime)
-    // Backspace/Delete remove one character in connected scripts too (genoffice#3166)
+    // Backspace/Delete remove one character in connected scripts too (mifolio#3166)
     const graphemeDeleteDisposable = installGraphemeDelete(runtime)
     const errorAlignDisposable = installErrorValueAlignment(runtime)
     // CELL("filename") resolves the session's on-disk path; converted
@@ -1926,7 +1937,7 @@ export function App({
     const excel365Disposable = installExcel365Functions(runtime)
     // Text numbers coerce by the session's separators, like Excel: "15,68"
     // computes as 15.68 under a comma-decimal language instead of the #VALUE!
-    // the engine's en-US parse leaves there (genoffice#2883).
+    // the engine's en-US parse leaves there (mifolio#2883).
     const localeCoercionDisposable = installFormulaLocaleCoercion(getLang)
     // Repeated *IF(S) '=' compares on text columns survive the inverted-
     // index cache when the criteria was number-coerced ("2026-06").
@@ -1958,7 +1969,7 @@ export function App({
     const streamedColumnWidthDisposable = installStreamedColumnWidth(runtime, lazyWorkbookRef)
     const ctrlDragFillDisposable = installCtrlDragFill(runtime)
     // A context-menu submenu re-hovered within Univer's close delay stays
-    // invisible; re-trigger its positioning (genoffice#337).
+    // invisible; re-trigger its positioning (mifolio#337).
     const contextSubmenuReopenDisposable = installContextSubmenuReopenFix()
     // Moving to another item closes the open submenu at once, as a macOS
     // menu does, instead of after Univer's 500 ms delay.
@@ -2007,7 +2018,7 @@ export function App({
     )
     // Wide expression CF rules register folded/windowed formula ranges so
     // the engine stops rebuilding millions of per-cell dependency trees on
-    // every stream-in recalculation (genoffice#158).
+    // every stream-in recalculation (mifolio#158).
     const cfFormulaFoldDisposable = installCfFormulaFold(runtime)
     // duplicateValues / uniqueValues compare display text like Excel (1981233
     // and "1981233" are duplicates).
@@ -2015,6 +2026,43 @@ export function App({
     // Empty-value formula results (IFERROR/IF/CHOOSE over blank refs)
     // display as 0 like Excel.
     const nullResultDisposable = installFormulaNullResultFix(runtime)
+    // Values Excel would compute: SORT/UNIQUE/TEXT/EDATE and friends, `A1#`,
+    // circular references and defined names after structure changes.
+    let circularShown = ''
+    // Data sorting orders cells as Excel does (pinyin, numbers before text).
+    const excelSortOrderDisposable = installExcelSortOrder(runtime)
+    // Opening a file never replaces Excel's cached results with the engine's
+    // differing ones.
+    const loadBaselineDisposable = installLoadBaseline(runtime, lazyWorkbookRef)
+    const excelInputParityDisposable = installExcelInputParity(runtime, {
+      onFormulaRejected: (violation) => {
+        const notice = t('appFormulaInvalidRefArray', { fn: violation.fn })
+        setMessage(notice)
+        showToast(notice, 'error')
+      },
+    })
+    const excelAutoCompleteDisposable = installExcelAutoComplete(runtime)
+    const selectionModesDisposable = installSelectionModes(runtime, setSelectionMode)
+    const excelAutofillParityDisposable = installExcelAutofillParity(runtime)
+    const formulaParityDisposable = installFormulaParity(runtime, {
+      locale: {
+        lang: getLang,
+        currencySymbol: () => regionalCurrency().symbol,
+        longDate: regionalLongDatePattern,
+      },
+      isIterative: () => getIterativeCalcSettings(runtime).enabled,
+      onCircularReference: (cells) => {
+        const list = cells
+          .slice(0, 5)
+          .map((cell) => `${columnLabel(cell.column)}${cell.row + 1}`)
+          .join(', ')
+        if (list === circularShown) return
+        circularShown = list
+        const notice = t('appCircularReference', { cells: list })
+        setMessage(notice)
+        showToast(notice, 'info')
+      },
+    })
     // Copy/cut load their selection into the lazy window first so streamed
     // workbooks don't serialize blanks for never-viewed rows.
     const copyMaterializeDisposable = installCopyMaterialize(runtime, lazyWorkbookRef, setMessage)
@@ -2954,6 +3002,14 @@ export function App({
                   params.subUnitId,
                   params.cellValue,
                   sharedFormulaResolverFor(runtime, params.subUnitId),
+                  (row, column) => {
+                    const sheetId = params.subUnitId
+                    if (!sheetId) return undefined
+                    const sheet = runtime.univerAPI
+                      .getActiveWorkbook()
+                      ?.getSheetBySheetId(sheetId)
+                    return sheet?.getRange(row, column)?.getCellDatas()?.[0]?.[0]?.t ?? undefined
+                  },
                 )
         if (recorded.length === 0) return
         setPendingEdits(journalSize(state.editJournal))
@@ -3081,35 +3137,9 @@ export function App({
             setMessage(t('appPivotSheetNoStructural'))
             return
           }
-          // The save aborts when a formula references only the deleted span;
-          // reject the removal up front like the AI path does (#1134). The
-          // remove commands act on the selection unless a range is given.
-          if (sheet && /^sheet\.command\.remove-(row|col)/.test(event.id)) {
-            const uiWorkbook = runtime.univerAPI.getActiveWorkbook()
-            const range =
-              (event.params as { range?: IRange } | undefined)?.range ??
-              uiWorkbook?.getActiveRange()?.getRange()
-            if (range && uiWorkbook) {
-              const removeOp = event.id.includes('remove-row')
-                ? {
-                    op: 'delete_rows' as const,
-                    sheetId: sheet.id,
-                    row: range.startRow + 1,
-                    count: range.endRow - range.startRow + 1,
-                  }
-                : {
-                    op: 'delete_cols' as const,
-                    sheetId: sheet.id,
-                    column: columnLabel(range.startColumn),
-                    count: range.endColumn - range.startColumn + 1,
-                  }
-              if (structuralDeleteFormulaErrorSync(state, uiWorkbook, removeOp)) {
-                event.cancel = true
-                setMessage(t('appDeleteSpanFormulas'))
-                return
-              }
-            }
-          }
+          // Excel parity (D-H5): deleting rows/columns solely referenced by
+          // formulas is allowed; Univer rewrites references to #REF! and the
+          // save path mirrors the same rewrite.
           return
         }
         if (
@@ -3552,6 +3582,13 @@ export function App({
       formatPainterDisposable.dispose()
       cfFormulaFoldDisposable.dispose()
       cfDisplayKeyDisposable.dispose()
+      formulaParityDisposable.dispose()
+      excelInputParityDisposable.dispose()
+      excelAutoCompleteDisposable.dispose()
+      selectionModesDisposable.dispose()
+      excelAutofillParityDisposable.dispose()
+      excelSortOrderDisposable.dispose()
+      loadBaselineDisposable.dispose()
       nullResultDisposable.dispose()
       copyMaterializeDisposable.dispose()
       statusBarFileStatsDisposable.dispose()
@@ -3911,6 +3948,33 @@ export function App({
     const workbook = univerRef.current?.univerAPI.getActiveWorkbook() as
       { isCellEditing?(): boolean } | null | undefined
     return workbook?.isCellEditing?.() === true
+  }, [])
+
+  const isMultiCellSelection = useCallback((): boolean => {
+    const runtime = univerRef.current
+    if (!runtime) return false
+    try {
+      const selections: readonly ISelectionWithStyle[] = runtime.univer
+        .__getInjector()
+        .get(SheetsSelectionsService)
+        .getCurrentSelections()
+      if (!selections || selections.length === 0) return false
+      if (selections.length > 1) return true
+      const sel = selections[0]
+      if (!sel) return false
+      const { range, primary } = sel
+      if (primary) {
+        return (
+          range.startRow !== primary.startRow ||
+          range.endRow !== primary.endRow ||
+          range.startColumn !== primary.startColumn ||
+          range.endColumn !== primary.endColumn
+        )
+      }
+      return range.endRow > range.startRow || range.endColumn > range.startColumn
+    } catch {
+      return false
+    }
   }, [])
 
   async function readPasteSpecialSourceFromRuntime(): Promise<PasteSpecialSource> {
@@ -4766,10 +4830,10 @@ export function App({
       ;(window as unknown as Record<string, unknown>).__ribbonCommand = handleRibbonCommand
     }
     // Built-app e2e hook, off by default: the preload exposes
-    // __genofficeDebugHooks only when GENOFFICE_DEBUG_HOOKS=1 (scroll/freeze
+    // __mifolioDebugHooks only when MIFOLIO_DEBUG_HOOKS=1 (scroll/freeze
     // drivers read Univer's render state through the Facade).
-    if ((window as unknown as Record<string, unknown>).__genofficeDebugHooks === true) {
-      ;(window as unknown as Record<string, unknown>).__genofficeDebug = {
+    if ((window as unknown as Record<string, unknown>).__mifolioDebugHooks === true) {
+      ;(window as unknown as Record<string, unknown>).__mifolioDebug = {
         univerAPI: univerRef.current?.univerAPI,
         findReplaceService: univerRef.current?.univer.__getInjector().get(IFindReplaceService),
         // ground truth for typing-into-the-adopted-spare failures: the
@@ -5293,6 +5357,31 @@ export function App({
     return { formula, cellRef, resolver }
   }
 
+  async function handleCreateBlankWorkbook(): Promise<void> {
+    if (workbookOpeningRef.current) return
+    workbookOpeningRef.current = true
+    setOpeningWorkbook(true)
+    const finishOpening = (): void => {
+      workbookOpeningRef.current = false
+      setOpeningWorkbook(false)
+      focusSheetGrid()
+    }
+    try {
+      if (!window.desktopApi) throw new Error(t('appBridgeUnavailable'))
+      const created = await window.desktopApi.createBlankWorkbook()
+      if (!(await openLazyWorkbook(created, { onInitialRangeLoaded: finishOpening }))) {
+        finishOpening()
+        setMessage(t('appOpenFailed'))
+        return
+      }
+      setEmptyCsvNotice(false)
+      setMessage(t('appOpened', { name: created.name }))
+    } catch (error: unknown) {
+      setMessage(error instanceof Error ? error.message : t('appOpenFailed'))
+      finishOpening()
+    }
+  }
+
   async function handleCreateFromTemplate(templateId: string): Promise<void> {
     if (workbookOpeningRef.current) return
     workbookOpeningRef.current = true
@@ -5489,6 +5578,7 @@ export function App({
     const rawSheet = worksheet.getSheet()
     interface SortEntry extends SortableCell {
       readonly raw: ICellData | null
+      readonly column: number
     }
     const matrix: SortEntry[][] = []
     for (let r = 0; r < height; r += 1) {
@@ -5513,17 +5603,46 @@ export function App({
           fillColor: style?.bg?.rgb ?? null,
           fontColor: style?.cl?.rgb ?? null,
           raw: raw ? structuredClone(raw) : null,
+          column: c,
         })
       }
       matrix.push(rowEntries)
     }
 
+    if (!isLeftToRight) {
+      // Rows move through the reorder command, which shifts their formulas'
+      // relative references the way Excel does.
+      const order = computeCustomSortOrder(matrix, spec)
+      void runtime.univer
+        .__getInjector()
+        .get(ICommandService)
+        .executeCommand(ReorderRangeCommand.id, {
+          unitId: workbook.getId(),
+          subUnitId: sheetId,
+          range: {
+            startRow,
+            endRow: startRow + height - 1,
+            startColumn: startCol,
+            endColumn: startCol + width - 1,
+          },
+          order: Object.fromEntries(order.map((source, i) => [startRow + i, startRow + source])),
+        })
+        .then(() => setMessage(t('appSortedCustom')))
+      return
+    }
+
+    const lexer = runtime.univer.__getInjector().get(LexerTreeBuilder)
     const sorted = applyCustomSort(matrix, spec)
     const valueObj: Record<number, Record<number, ICellData | null>> = {}
     for (let r = 0; r < height; r += 1) {
       const rowObj: Record<number, ICellData | null> = {}
       for (let c = 0; c < width; c += 1) {
-        rowObj[startCol + c] = sorted[r]![c]!.raw
+        const { raw, column: source } = sorted[r]![c]!
+        const formula =
+          raw?.f || raw?.si ? worksheet.getRange(startRow + r, startCol + source).getFormula() : ''
+        rowObj[startCol + c] = formula
+          ? { ...raw, f: lexer.moveFormulaRefOffset(formula, c - source, 0), si: null }
+          : raw
       }
       valueObj[startRow + r] = rowObj
     }
@@ -5784,8 +5903,10 @@ export function App({
   }
 
   menuActionRef.current = (action) => {
-    if (action !== 'open' && (openingWorkbook || workbookOpeningRef.current)) return
-    if (action === 'open') {
+    if (action !== 'open' && action !== 'new' && (openingWorkbook || workbookOpeningRef.current)) return
+    if (action === 'new') {
+      void handleCreateBlankWorkbook()
+    } else if (action === 'open') {
       void handleInspectWorkbook()
     } else if (action === 'print') {
       void openPrintPreviewHost(pageLayoutContext()).then(setPrintHost)
@@ -6091,9 +6212,9 @@ export function App({
     }
   })()
 
-  // genoffice CLI (`open --range`, `selection`): the shell evaluates this hook
+  // mifolio CLI (`open --range`, `selection`): the shell evaluates this hook
   useEffect(() => {
-    ;(window as unknown as Record<string, unknown>).__genofficeControl = (req: ControlRequest) =>
+    ;(window as unknown as Record<string, unknown>).__mifolioControl = (req: ControlRequest) =>
       handleSheetsControl(
         req,
         univerRef.current?.univerAPI.getActiveWorkbook(),
@@ -6268,8 +6389,10 @@ export function App({
           fillSeriesContext(univerRef.current, lazyWorkbookRef.current?.file.date1904 === true)
         }
         selectionFormat={selectionFormat}
+        defaultFontFamily={workbookFile?.styles?.[0]?.fontFamily ?? null}
         formatPainterActive={formatPainterActive}
         cellMode={cellMode}
+        selectionMode={selectionMode}
         statusMessage={
           openingWorkbook
             ? t('appOpeningWorkbook')
@@ -6287,6 +6410,8 @@ export function App({
         redoStack={univerHist.redoStack}
         onCommand={handleRibbonCommandFromRibbon}
         onIsCellEditing={isCellEditing}
+        onIsMultiCellSelection={isMultiCellSelection}
+        onNewWorkbook={() => void handleCreateBlankWorkbook()}
         zoomPercent={zoomPercent}
         statusBarFuncs={statusBarFuncs}
         onToggleStatusBarFunc={toggleStatusBarStat}

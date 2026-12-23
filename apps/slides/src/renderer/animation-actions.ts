@@ -2,15 +2,15 @@
  * Transition and animation actions extracted from App.tsx.
  * Functions take the ActionCtx built fresh per call.
  */
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+import type { ShapeRenderNode } from '@mifolio/pptx-render'
 import type { AnimEffectKind, AnimTrigger, AnimationItem, TransitionKind } from '../shared/ipc'
-import { animSchemeColors } from '@genoffice/pptx-engine/anim-behaviors'
+import { animSchemeColors } from '@mifolio/pptx-engine/anim-behaviors'
 import { animGalleryKindOf, type AnimOptionPatch } from './anim-effect-options'
 import {
   animPresetOf,
   motionPathPresetByPath,
   reverseMotionPath,
-} from '@genoffice/pptx-engine/anim-presets'
+} from '@mifolio/pptx-engine/anim-presets'
 import type { ActionCtx } from './action-context'
 import type { AnimSelectionText } from './anim-gallery'
 import { animClassOf, animGalleryItem, animGalleryKind, animProgramOf } from './animation-play'
@@ -41,7 +41,7 @@ export function animDefaultDur(effect: AnimEffectKind): number {
     ? 0
     : effect === 'spin' || effect === 'grow' || effect === 'bounce' || effect === 'motionPath'
       ? 2000
-      : effect === 'pulse' || effect === 'teeter'
+      : effect === 'teeter'
         ? 1000
         : 500
 }

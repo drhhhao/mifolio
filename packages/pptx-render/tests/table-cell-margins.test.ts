@@ -6,7 +6,7 @@ import {
   openPptx,
   setElementEffects,
   setTableCellMargins,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { buildRenderSlide } from '../src/index'
 import type { TableRenderNode } from '../src/render-tree'
 
@@ -46,7 +46,7 @@ describe('a reflection in the render tree', () => {
   it('reaches the node in view px with its fade and size', async () => {
     const opened = await openPptx(await createBlankPptx())
     const slide = opened.deck.slides[0]!
-    const { addElement } = await import('@genoffice/pptx-engine')
+    const { addElement } = await import('@mifolio/pptx-engine')
     const el = addElement(slide, { kind: 'rect', offset: { x: 0, y: 0, cx: 914400, cy: 914400 } })
     setElementEffects(slide, el.id, {
       reflection: { blurRad: 6350, startA: 0.52, endPos: 0.35, dist: 50800 },
@@ -60,7 +60,7 @@ describe('a reflection in the render tree', () => {
 
 describe('a cell whose text block is centred across it', () => {
   it('says so in the drawn table, in every text direction', async () => {
-    const { setTableCellAnchor, setTableCellVert } = await import('@genoffice/pptx-engine')
+    const { setTableCellAnchor, setTableCellVert } = await import('@mifolio/pptx-engine')
     const opened = await openPptx(await createBlankPptx())
     const r = addTable(opened, 0, {
       rows: 1,

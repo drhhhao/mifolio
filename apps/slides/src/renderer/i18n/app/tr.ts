@@ -459,4 +459,8 @@ export const tr = {
   appStatusSummaryZoomInserted: '{count} kutucuklu Özet Yakınlaştırma slaydı eklendi',
   appSectionSummary: 'Özet Bölümü',
   appSectionN: 'Bölüm {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

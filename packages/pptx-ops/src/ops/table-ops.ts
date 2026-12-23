@@ -28,12 +28,12 @@ import {
   type TableMergeOp,
   type TableStructureOp,
   type TableStyleEdit,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   BUILTIN_TABLE_STYLES,
   editTableStyle,
   resolveBuiltinTableStyleId,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import type { EditParagraph } from '../types'
 import { applyEditParagraphs, collectParagraphFormatPatches } from '../edit-text'
 import {

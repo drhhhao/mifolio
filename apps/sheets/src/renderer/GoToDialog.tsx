@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
+import type { RangeBounds } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 import { useI18n } from './i18n/locale'
 import type { GoToNameEntry } from './goto'

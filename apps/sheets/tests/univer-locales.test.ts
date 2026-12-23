@@ -148,7 +148,7 @@ function flatten(node: unknown, prefix = '', out: Flat = {}): Flat {
   return out
 }
 
-describe('Korean override layer (genoffice#3221)', () => {
+describe('Korean override layer (mifolio#3221)', () => {
   const load = async () => ({
     raw: flatten(await loadUniverLocale('ko', false)),
     ko: flatten(await loadUniverLocale('ko')),

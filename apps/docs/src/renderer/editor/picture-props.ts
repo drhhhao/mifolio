@@ -5,7 +5,7 @@ import {
   pictureCropOf,
   runPictureAltOf,
   setPictureCrop,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { runPictureTakesPreset, runPictureToPresetTr } from './arrange-target'
 import { autoCropDataUrl, type CropWindow } from './auto-crop'
 import { heldPictureToken } from './convert'

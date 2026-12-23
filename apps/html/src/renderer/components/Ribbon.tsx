@@ -5,7 +5,7 @@ import {
   RibbonExpandButton,
   useDismissablePopover,
   useRibbonCollapse,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import type { StringKey } from '../i18n/locale'
 import type { InsertKind, InsertOptions } from '../document/insert-presets'
@@ -27,6 +27,7 @@ import {
   IconSave,
   IconSearch,
   IconSection,
+  IconSliders,
   IconSplitView,
   IconTable,
   IconUndo,
@@ -71,6 +72,8 @@ interface Props {
   canInsertSkeleton: boolean
   canvasMode: CanvasMode
   onPresent: (kind: PresentKind) => void
+  panelOpen?: boolean
+  onTogglePanel?: () => void
 }
 
 export type CanvasMode = 'edit' | 'present'
@@ -164,71 +167,139 @@ export const Ribbon = memo(function Ribbon(p: Props) {
   return (
     <div className={`ribbon ${collapse.rootClass}`} ref={collapse.rootRef}>
       <div className="ribbon-tabs">
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('save')}
-          aria-label={t('save')}
-          disabled={off || !p.dirty}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={p.onSave}
-        >
-          <IconSave size={16} />
-        </button>
-        <button
-          type="button"
-          className="qa-btn qa-save-as"
-          data-tip={t('saveAs')}
-          aria-label={t('saveAs')}
-          disabled={off}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={p.onSaveAs}
-        >
-          {t('saveAs')}
-        </button>
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('undo')}
-          aria-label={t('undo')}
-          disabled={off || !p.canUndo}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={p.onUndo}
-        >
-          <IconUndo size={16} />
-        </button>
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('redo')}
-          aria-label={t('redo')}
-          disabled={off || !p.canRedo}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={p.onRedo}
-        >
-          <IconRedo size={16} />
-        </button>
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('findTip')}
-          aria-label={t('findTip')}
-          disabled={off}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={p.onFind}
-        >
-          <IconSearch size={16} />
-        </button>
-        <label className={`autosave-toggle${p.autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
-          <span className="autosave-knob" />
-          <span className="autosave-text">{t('autoSave')}</span>
-          <input
-            type="checkbox"
-            checked={p.autoSave}
-            onChange={(e) => p.onToggleAutoSave(e.target.checked)}
-          />
-        </label>
-        <RibbonExpandButton state={collapse} label={t('ribbonExpand')} />
+        <div className="ribbon-tabs-left">
+          <div className="qat-bar">
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('save')}
+              aria-label={t('save')}
+              disabled={off || !p.dirty}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onSave}
+            >
+              <IconSave size={15} />
+            </button>
+            <button
+              type="button"
+              className="qa-btn qa-save-as"
+              data-tip={t('saveAs')}
+              aria-label={t('saveAs')}
+              disabled={off}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onSaveAs}
+            >
+              {t('saveAs')}
+            </button>
+            <span className="qat-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('undo')}
+              aria-label={t('undo')}
+              disabled={off || !p.canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onUndo}
+            >
+              <IconUndo size={15} />
+            </button>
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('redo')}
+              aria-label={t('redo')}
+              disabled={off || !p.canRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onRedo}
+            >
+              <IconRedo size={15} />
+            </button>
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('findTip')}
+              aria-label={t('findTip')}
+              disabled={off}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={p.onFind}
+            >
+              <IconSearch size={15} />
+            </button>
+            <span className="qat-sep" aria-hidden="true" />
+            <label
+              className={`autosave-toggle${p.autoSave ? ' on' : ''}`}
+              data-tip={t('autoSaveTip')}
+            >
+              <span className="autosave-knob" />
+              <span className="autosave-text">{t('autoSave')}</span>
+              <input
+                type="checkbox"
+                checked={p.autoSave}
+                onChange={(e) => p.onToggleAutoSave(e.target.checked)}
+              />
+            </label>
+          </div>
+
+          <div className="seg-pill-track" role="tablist" aria-label={t('viewPreview')}>
+            {VIEW_MODES.map((mode) => {
+              const Icon = VIEW_ICON[mode]
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  role="tab"
+                  className={`rb-view seg-pill-item${p.view === mode ? ' active' : ''}`}
+                  aria-selected={p.view === mode}
+                  data-tip={t(VIEW_LABEL[mode])}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => p.onView(mode)}
+                >
+                  <Icon size={14} />
+                  <span>{t(VIEW_LABEL[mode])}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="ribbon-right-meta">
+          <div className="rb-menu-wrap" ref={presentRef}>
+            <button
+              type="button"
+              className={`cta-pill-sm${p.canvasMode === 'present' ? ' active' : ''}`}
+              data-tip={t('modePresent')}
+              aria-haspopup="menu"
+              aria-expanded={presentOpen}
+              disabled={off}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setPresentOpen((v) => !v)}
+            >
+              <IconPlay size={13} />
+              <span>{t('modePresent')}</span>
+              <IconChevronDown size={12} />
+            </button>
+            {presentOpen && (
+              <div className="rb-menu rb-menu-end" role="menu">
+                {PRESENT_ITEMS.map(({ kind, label, Icon }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="menuitem"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      setPresentOpen(false)
+                      p.onPresent(kind)
+                    }}
+                  >
+                    <Icon size={16} />
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <RibbonExpandButton state={collapse} label={t('ribbonExpand')} />
+        </div>
       </div>
 
       <div className="ribbon-body" data-ribbon-body="">
@@ -399,72 +470,25 @@ export const Ribbon = memo(function Ribbon(p: Props) {
           </div>
         </div>
 
-        <div className="rb-sep" />
-
-        <div className="ribbon-group" role="tablist">
-          <div className="ribbon-group-items">
-            {VIEW_MODES.map((mode) => {
-              const Icon = VIEW_ICON[mode]
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  role="tab"
-                  className={`rb-btn rb-view${p.view === mode ? ' active' : ''}`}
-                  aria-selected={p.view === mode}
-                  data-tip={t(VIEW_LABEL[mode])}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => p.onView(mode)}
-                >
-                  <Icon size={ICON} />
-                  <span>{t(VIEW_LABEL[mode])}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        <div className="rb-sep" />
-
-        <div className="ribbon-group">
-          <div className="ribbon-group-items">
-            <div className="rb-menu-wrap" ref={presentRef}>
+        {p.onTogglePanel && (
+          <div className="ribbon-group ribbon-group-end">
+            <div className="ribbon-group-items">
               <button
                 type="button"
-                className={`rb-btn rb-view${p.canvasMode === 'present' ? ' active' : ''}`}
-                data-tip={t('modePresent')}
-                aria-haspopup="menu"
-                aria-expanded={presentOpen}
+                className={`html-style-toggle${p.panelOpen ? ' active' : ''}`}
+                data-tip={t('stylePanel')}
+                aria-label={t('stylePanel')}
+                aria-pressed={!!p.panelOpen}
                 disabled={off}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setPresentOpen((v) => !v)}
+                onClick={p.onTogglePanel}
               >
-                <IconPlay size={ICON} />
-                <span>{t('modePresent')}</span>
-                <IconChevronDown size={14} />
+                <IconSliders size={14} />
+                <span>{t('stylePanel')}</span>
               </button>
-              {presentOpen && (
-                <div className="rb-menu" role="menu">
-                  {PRESENT_ITEMS.map(({ kind, label, Icon }) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      role="menuitem"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setPresentOpen(false)
-                        p.onPresent(kind)
-                      }}
-                    >
-                      <Icon size={16} />
-                      {t(label)}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
-        </div>
+        )}
       </div>
       <RibbonEdgeScroll />
       <RibbonCollapseButton state={collapse} label={t('ribbonCollapse')} />

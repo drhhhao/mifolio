@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonHu } from '@genoffice/i18n'
+import { ribbonCommonHu } from '@mifolio/i18n'
 
 export const hu = {
   ...ribbonCommonHu,
@@ -1448,7 +1448,7 @@ export const hu = {
   ribbonPasteFormatHtml: 'HTML-formátum',
   ribbonPasteFormatText: 'Formázatlan Unicode-szöveg',
   ribbonPasteFormatPicture: 'Kép (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides-objektum',
+  ribbonPasteFormatObject: 'Mifolio Slides-objektum',
   ribbonAnimPainter: 'Animációmásoló',
   ribbonAnimTrigger: 'Eseményindító',
   ribbonAnimTriggerOnClickOf: 'Kattintáskor',
@@ -1671,4 +1671,15 @@ export const hu = {
   ribbonPicStyleModerateWhite: 'Közepes keret, fehér',
   ribbonPicStyleCenterShadow: 'Középre vetett árnyékos téglalap',
   ribbonPicStyleSoftEdgeOval: 'Lágy szélű ovális',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

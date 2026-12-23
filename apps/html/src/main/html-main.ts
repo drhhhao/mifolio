@@ -35,22 +35,22 @@ import {
   type PrintDialogOutcome,
   isBesideDocument,
   sharedPathGrants,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   hasExternalSyncHost,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
-import { createI18n, getUiLang } from '@genoffice/i18n'
-import { parseFileToText } from '@genoffice/file-parse'
+} from '@mifolio/electron-utils/external-sync-bus'
+import { createI18n, getUiLang } from '@mifolio/i18n'
+import { parseFileToText } from '@mifolio/file-parse'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { atomicWriteFile } from './atomic-write'
 import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
 import {
   copyImageIntoOwnedAssets,
@@ -730,7 +730,7 @@ const TEXT_EXTS = new Set([
   'sql',
   'css',
 ])
-/** office/pdf formats get text extracted via @genoffice/file-parse; images skip extraction and go multimodal */
+/** office/pdf formats get text extracted via @mifolio/file-parse; images skip extraction and go multimodal */
 const ATTACHMENT_EXTS = new Set([
   ...TEXT_EXTS,
   'doc',
@@ -820,7 +820,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
         ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
         : null
   if (!bytes || bytes.byteLength === 0) return null
-  const dir = join(app.getPath('temp'), 'genoffice-pasted')
+  const dir = join(app.getPath('temp'), 'mifolio-pasted')
   mkdirSync(dir, { recursive: true })
   prunePastedImages(dir)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
@@ -851,7 +851,7 @@ interface RuntimePaths {
   preloadPath: string
   rendererUrl?: string
   rendererFile?: string
-  /** Shell router used to open exported PDFs in a new GenOffice tab. */
+  /** Shell router used to open exported PDFs in a new Mifolio tab. */
   openGeneratedPath?: (path: string) => boolean
 }
 
@@ -1052,7 +1052,7 @@ function printHtml(html: string, docPath: string | undefined): Promise<PrintDial
     html: buildPreviewDocument(html, base),
     window: new BrowserWindow({ show: false, webPreferences: { sandbox: true } }),
     fileName: 'print.html',
-    dirPrefix: 'genoffice-html-print-',
+    dirPrefix: 'mifolio-html-print-',
   })
 }
 
@@ -1468,17 +1468,24 @@ function registerHtmlIpc(): void {
     return true
   })
 
-  ipcMain.on(HTML_CHANNELS.ackFileChangedOnDisk, (e, opts?: { reloaded?: unknown }) => {
-    const wcId = e.sender.id
-    void diskWatcherByWc.get(wcId)?.acknowledge()
-    if (opts?.reloaded === true) {
-      conflictByWc.delete(wcId)
-      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
-      if (filePath) {
-        emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+  ipcMain.on(
+    HTML_CHANNELS.ackFileChangedOnDisk,
+    (e, opts?: { reloaded?: unknown; retry?: unknown }) => {
+      const wcId = e.sender.id
+      if (opts?.retry === true) {
+        diskWatcherByWc.get(wcId)?.resetReported()
+        return
       }
-    }
-  })
+      void diskWatcherByWc.get(wcId)?.acknowledge()
+      if (opts?.reloaded === true) {
+        conflictByWc.delete(wcId)
+        const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+        if (filePath) {
+          emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+        }
+      }
+    },
+  )
 
   ipcMain.on(HTML_CHANNELS.reportExternalConflict, (e, path: unknown) => {
     const wcId = e.sender.id
@@ -1502,12 +1509,8 @@ function registerHtmlIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('html: path not granted to this view')
     }
-    const prefetched = prefetchedTextByWc.get(e.sender.id)
-    if (prefetched && prefetched.path === path) {
-      prefetchedTextByWc.delete(e.sender.id)
-      const text = await prefetched.promise
-      if (text !== null) return text
-    }
+    // Always read live bytes from disk; initial prefetch is consumed separately.
+    prefetchedTextByWc.delete(e.sender.id)
     return await retryOnTransientReadError(() => readFile(path, 'utf8'))
   })
 
@@ -1815,7 +1818,7 @@ function registerHtmlIpc(): void {
       if (docxExportPrepareHook && !(await docxExportPrepareHook(picked.filePath))) {
         return { ok: true, canceled: true }
       }
-      const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-docx-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'mifolio-html-docx-'))
       let driver: ElectronBrowserDriver | null = null
       try {
         // Same document the preview shows (scripts on, relative assets via html-asset://):
@@ -1877,7 +1880,7 @@ function registerHtmlIpc(): void {
               configuredDefaultSaveDir(app),
             )
       if (picked.canceled || !picked.filePath) return { ok: true, canceled: true }
-      const workDir = await mkdtemp(join(tmpdir(), 'genoffice-html-pdf-'))
+      const workDir = await mkdtemp(join(tmpdir(), 'mifolio-html-pdf-'))
       try {
         const docPath = savePathByWc.get(e.sender.id)
         await writeFile(picked.filePath, await renderPrintPdf(request.html, docPath, workDir))
@@ -1991,7 +1994,9 @@ function registerHtmlIpc(): void {
 
 function dispatchExternalSyncCommand(
   wc: WebContents,
-  command: { action: 'reload'; force?: boolean } | { action: 'keepMine' },
+  command:
+    | { action: 'reload'; force?: boolean; path?: string; text?: string }
+    | { action: 'keepMine' },
 ): Promise<boolean> {
   if (wc.isDestroyed()) return Promise.resolve(false)
   const wcId = wc.id
@@ -2015,6 +2020,7 @@ function dispatchExternalSyncCommand(
 function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   const wcId = wc.id
   const watcher = createDocumentDiskWatcher((path) => {
+    prefetchedTextByWc.delete(wcId)
     if (!wc.isDestroyed()) {
       wc.send(HTML_CHANNELS.fileChangedOnDisk, {
         path,
@@ -2025,12 +2031,21 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   diskWatcherByWc.set(wcId, watcher)
   const unregisterSync = registerExternalSyncHandlers(wcId, {
     reloadFromDisk: async (opts) => {
-      const ok = await dispatchExternalSyncCommand(wc, { action: 'reload', force: opts?.force })
+      prefetchedTextByWc.delete(wcId)
+      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+      const freshText = filePath
+        ? await retryOnTransientReadError(() => readFile(filePath, 'utf8')).catch(() => undefined)
+        : undefined
+      const ok = await dispatchExternalSyncCommand(wc, {
+        action: 'reload',
+        force: opts?.force,
+        ...(filePath ? { path: filePath } : {}),
+        ...(freshText !== undefined ? { text: freshText } : {}),
+      })
       if (!ok) return false
       await watcher.acknowledge()
       if (dirtyByWc.delete(wcId)) emitDocumentDirtyChanged(wcId, false)
       conflictByWc.delete(wcId)
-      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
       if (filePath) {
         const now = Date.now()
         emitExternalSyncEvent({ wcId, filePath, kind: 'resolved', timestamp: now })
@@ -2191,7 +2206,7 @@ export function createHtmlView(openPath?: string | null): WebContentsView {
   return view
 }
 
-/** Standalone window mode: `npm run dev -w @genoffice/html`, md path passed via argv */
+/** Standalone window mode: `npm run dev -w @mifolio/html`, md path passed via argv */
 export function startHtmlStandalone(): void {
   registerPrivilegedSchemes()
   installNavigationGuard(app)

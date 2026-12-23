@@ -1,4 +1,4 @@
-import type { ChartStyleInfo } from '@genoffice/pptx-render'
+import type { ChartStyleInfo } from '@mifolio/pptx-render'
 
 type LabelSpec = NonNullable<ChartStyleInfo['dataLabelSpec']>
 

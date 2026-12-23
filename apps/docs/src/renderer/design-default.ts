@@ -4,7 +4,7 @@ import type {
   ThemeColors,
   ThemeFonts,
   ThemeFormat,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 
 /** Format > Document > Default…: the page setup new blank documents start with */
 export interface PageDefault {

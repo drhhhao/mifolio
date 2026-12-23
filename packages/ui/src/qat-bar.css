@@ -1,6 +1,6 @@
 /* Quick Access Toolbar (QatBar.tsx): customizable pinned commands and
  * Undo/Redo split buttons with cumulative multi-step history dropdowns.
- * Chrome tokens only — no raw hex or rgb() values. */
+ * v3 Chrome tokens only — no raw hex or rgb() values. */
 
 .gs-qat {
   display: inline-flex;
@@ -19,11 +19,12 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  border-radius: 3px;
+  border-radius: var(--radius-6);
+  transition: background var(--transition-fast);
 }
 
 .gs-qat-split:hover:not(.is-disabled) {
-  background: var(--toolbar-hover);
+  background: var(--hover);
 }
 
 .gs-qat-btn {
@@ -35,33 +36,36 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-6);
   background: transparent;
-  color: var(--toolbar-ink);
+  color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .gs-qat-btn:hover:not(:disabled) {
-  background: var(--toolbar-hover);
-  color: var(--text);
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .gs-qat-btn:active:not(:disabled) {
-  background: var(--toolbar-pressed);
+  background: var(--pressed);
 }
 
 .gs-qat-btn:focus-visible {
-  outline: 2px solid var(--accent, var(--sidebar-accent));
+  outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
 
 .gs-qat-btn.is-active {
-  background: var(--accent-soft, var(--sidebar-accent-soft));
-  color: var(--accent, var(--sidebar-accent));
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .gs-qat-btn:disabled {
-  color: var(--text-dim);
+  color: var(--text-tertiary);
   opacity: 0.4;
   cursor: default;
 }
@@ -74,25 +78,28 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .gs-qat-caret:hover:not(:disabled),
 .gs-qat-caret.is-open {
-  background: var(--toolbar-pressed);
-  color: var(--text);
+  background: var(--pressed);
+  color: var(--text-primary);
 }
 
 .gs-qat-caret:focus-visible {
-  outline: 2px solid var(--accent, var(--sidebar-accent));
+  outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
 
 .gs-qat-caret:disabled {
-  color: var(--text-dim);
+  color: var(--text-tertiary);
   opacity: 0.35;
   cursor: default;
 }
@@ -102,49 +109,53 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
+  width: 20px;
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-6);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .gs-qat-customize-btn:hover,
 .gs-qat-customize-btn.is-open {
-  background: var(--toolbar-hover);
-  color: var(--text);
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .gs-qat-customize-btn:focus-visible {
-  outline: 2px solid var(--accent, var(--sidebar-accent));
+  outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
 
 .gs-qat-popover {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 110;
+  top: calc(100% + 5px);
+  inset-inline-start: 0;
+  z-index: var(--z-popover);
   min-width: 210px;
   max-width: 280px;
-  padding: 4px;
+  padding: 5px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-6, 6px);
+  border-radius: var(--radius-11);
   background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-menu);
-  font-family: var(--gs-font-sans, inherit);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+  font-family: var(--font-sans, inherit);
   font-size: 12px;
 }
 
 .gs-qat-popover-header {
-  padding: 4px 8px 6px;
-  font-size: 11px;
+  padding-block: 4px 6px;
+  padding-inline: 8px;
+  font-size: 10.5px;
   font-weight: 600;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 4px;
 }
@@ -152,6 +163,7 @@
 .gs-qat-history-list {
   display: flex;
   flex-direction: column;
+  gap: 1px;
   max-height: 260px;
   overflow-y: auto;
 }
@@ -160,14 +172,15 @@
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 5px 8px;
+  padding-block: 5px;
+  padding-inline: 8px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-8);
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
@@ -175,13 +188,14 @@
 }
 
 .gs-qat-history-item.is-cumulative {
-  background: var(--accent-soft, var(--sidebar-accent-soft));
-  color: var(--text);
+  background: var(--accent-soft);
+  color: var(--text-primary);
 }
 
 .gs-qat-history-footer {
   margin-top: 4px;
-  padding: 5px 8px 3px;
+  padding-block: 5px 3px;
+  padding-inline: 8px;
   border-top: 1px solid var(--border-subtle);
   font-size: 11px;
   font-weight: 600;
@@ -192,7 +206,7 @@
 .gs-qat-menu-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .gs-qat-menu-item {
@@ -200,15 +214,17 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
+  padding-block: 5px;
+  padding-inline: 8px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-8);
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .gs-qat-menu-item:hover {
@@ -221,7 +237,7 @@
   justify-content: center;
   width: 14px;
   height: 14px;
-  color: var(--accent, var(--sidebar-accent));
+  color: var(--accent);
   flex-shrink: 0;
 }
 
@@ -234,20 +250,23 @@
 }
 
 .gs-qat-menu-shortcut {
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   color: var(--text-tertiary);
   flex-shrink: 0;
 }
 
 .gs-qat-menu-sep {
   height: 1px;
-  margin: 4px 2px;
+  margin-block: 4px;
+  margin-inline: 4px;
   background: var(--border-subtle);
 }
 
 .gs-qat-sep {
   width: 1px;
   height: 14px;
-  margin: 0 2px;
-  background: var(--toolbar-divider);
+  margin-block: 0;
+  margin-inline: 3px;
+  background: var(--border);
 }

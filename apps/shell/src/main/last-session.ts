@@ -2,12 +2,12 @@ import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 
 /**
- * Reopen the documents of the previous session (genoffice#2162). On unless
+ * Reopen the documents of the previous session (mifolio#2162). On unless
  * switched off: the shell window's file tabs are stored in app-settings.json
  * as it closes and reopened at the next launch, or when the window is
  * recreated from the Dock on macOS, where closing it leaves the app running.
  *
- * The list survives the restore (genoffice#2891): the old consume cleared it before
+ * The list survives the restore (mifolio#2891): the old consume cleared it before
  * the documents opened, so one crashed launch — a fluke, a late-mounting
  * network drive — lost the whole session. Now the restore is armed while it
  * runs and the arm is cleared once the documents have finished loading — or
@@ -193,7 +193,7 @@ export const RESTORE_GRACE_MS = 10_000
 /** how long the arm holds once the last restored page reports loaded: the
  *  shell page finishes before the renderer opens the documents, so the
  *  release waits out the parse window — a document that crashes the app
- *  mid-parse must still find the arm up (review of genoffice#2905) */
+ *  mid-parse must still find the arm up (review of mifolio#2905) */
 export const RESTORE_SETTLE_MS = 5_000
 
 /** the deferred disarm of one restore: written once loading is done or grace passed */
@@ -208,7 +208,7 @@ export interface RestoreRelease {
 
 /**
  * Holds back the write that disarms a restore until the protection may be
- * released (review of genoffice#2905): the restore's `openDocumentPath` calls only
+ * released (review of mifolio#2905): the restore's `openDocumentPath` calls only
  * create the tabs — the documents load asynchronously afterwards — so
  * releasing in the same tick would let a document that crashes the app
  * mid-load be restored again on every launch, forever, because the arm would

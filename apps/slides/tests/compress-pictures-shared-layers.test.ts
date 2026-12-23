@@ -7,8 +7,8 @@ import {
   type OpenedPptx,
   type PictureElement,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
 import { compressOps, type CompressCodec, type CompressPlan } from '../src/main/picture-compress'
 
 const PNG_B64 =

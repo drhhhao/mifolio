@@ -9,7 +9,7 @@ const PIXEL =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
 test('Recognize text run by hand reports what it recognized and leaves the document unsaved until Save writes the layer', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-ocr-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-pdf-ocr-'))
   const pdfPath = join(dir, 'scan.pdf')
   const doc = await PDFDocument.create()
   const image = await doc.embedPng(Buffer.from(PIXEL, 'base64'))

@@ -9,40 +9,39 @@
 
 .set-dialog {
   --st-bg: var(--surface);
-  --st-line: var(--border-subtle);
-  /* row dividers sit one step lighter than card / field outlines: they only
-     guide the eye along a row, they don't enclose anything */
-  --st-rule: color-mix(in srgb, var(--border-subtle) 60%, var(--surface));
+  --st-line: var(--border-strong);
+  --st-rule: var(--border-subtle);
   --st-text: var(--text-primary);
   --st-muted: var(--text-secondary);
-  /* icon hover: one step past --color-bg-subtle */
-  --st-hover: color-mix(in srgb, var(--text-primary) 8%, var(--surface));
-  --st-seg: var(--color-bg-subtle);
-  --st-seg-on: var(--st-hover);
-  --st-pill: var(--color-bg-subtle);
-  --st-nav-on: var(--color-bg-subtle);
-  --st-tint: color-mix(in srgb, var(--accent) 16%, transparent);
-  --st-r: 12px;
+  --st-hover: var(--hover);
+  --st-seg: var(--seg-track-bg);
+  --st-seg-on: var(--tab-active);
+  --st-pill: var(--surface-subtle);
+  --st-nav-on: var(--tab-active);
+  --st-tint: var(--accent-soft);
+  --st-r: var(--radius-14);
 
   position: relative;
   width: min(920px, 94vw);
   height: min(720px, 88vh);
-  border: 0;
-  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-16);
   background: var(--st-bg);
   color: var(--st-text);
-  box-shadow: var(--shadow-modal-strong);
+  box-shadow: var(--shadow-modal);
 }
 .set-dialog .set-body {
   container-type: inline-size;
 }
 
-/* full-width header: 20/600 title left, 28px close right */
+/* full-width header: crisp v3 bar */
 .set-dialog .set-header {
-  padding: 20px 24px 8px;
+  padding: 14px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
 }
 .set-dialog .set-title {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -50,7 +49,7 @@
 .set-dialog .set-close {
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   color: var(--text-tertiary);
 }
 .set-dialog .set-close:hover {
@@ -62,9 +61,10 @@
 .set-dialog .set-nav {
   position: relative;
   width: 200px;
-  padding: 12px;
-  gap: 2px;
-  background: none;
+  padding: 12px 10px;
+  gap: 4px;
+  background: var(--sidebar-bg);
+  border-inline-end: 1px solid var(--border);
 }
 /* the header carries the "Settings" title now */
 .set-dialog .set-nav-label {
@@ -75,39 +75,53 @@
   z-index: 1;
   gap: 10px;
   padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-primary);
+  border-radius: var(--radius-8);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
   transition:
-    background 150ms ease,
-    color 150ms ease;
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 .set-dialog .set-nav > .set-nav-item svg {
   flex-shrink: 0;
-  color: var(--text-primary);
-  opacity: 0.75;
+  color: currentColor;
+  opacity: 0.85;
 }
 .set-dialog .set-nav > .set-nav-item.active {
   background: none;
+  color: var(--text-primary);
   font-weight: 600;
+}
+.set-dialog .set-nav > .set-nav-item.active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
 }
 .set-dialog .set-nav > .set-nav-item.active svg {
   color: var(--text-primary);
+  opacity: 1;
 }
 .set-dialog .set-nav > .set-nav-item:hover:not(.active) {
   background: var(--st-hover);
+  color: var(--text-primary);
 }
 .set-dialog .set-nav > .set-nav-item:focus {
   outline: none;
 }
 .set-dialog .set-nav > .set-nav-item:focus-visible {
-  outline: 2px solid var(--text-primary);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .set-dialog .set-nav > .fx-indicator {
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--st-nav-on);
+  box-shadow: var(--shadow-tab);
 }
 .set-nav-account {
   display: flex;
@@ -135,7 +149,7 @@
   height: 28px;
   border-radius: 50%;
   background: var(--accent);
-  color: var(--accent-text);
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 600;
 }
@@ -164,41 +178,44 @@
 /* ── pane: 12px 28px 24px (the top 12px rides the title / pinned title
    row, so a sticky head does not slide over the content), 18/600 title ── */
 .set-dialog .set-pane {
-  padding: 0 28px 24px;
+  padding: 4px 28px 24px;
+  background: var(--bg-home);
   scrollbar-width: thin;
   scrollbar-color: var(--st-line) transparent;
 }
 .set-dialog .set-pane-title {
-  margin: 12px 0 16px;
-  font-size: 18px;
+  margin: 14px 0 14px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   letter-spacing: -0.01em;
   color: var(--text-primary);
 }
 .set-dialog .set-pane-head {
   margin: 0 -28px;
-  padding: 12px 28px 16px;
-  border-bottom: 0;
-  background: var(--st-bg);
+  padding: 12px 28px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-home);
 }
 .set-dialog .set-pane-head .set-pane-title {
   margin: 0;
 }
 /* a lead paragraph right under the pane title: same type as row descriptions */
 .set-dialog .set-pane-title + .set-intg-lead {
-  margin: -12px 0 16px;
+  margin: -10px 0 14px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-secondary);
 }
-/* group title: 14/600, 28px of whitespace between groups, 4px to its rows */
+/* group title: concise v3 section label */
 .set-dialog .set-pane-subtitle {
-  margin: 28px 0 4px;
-  font-size: 14px;
+  margin: 24px 0 4px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   line-height: 1.5;
-  color: var(--text-primary);
+  color: var(--text-tertiary);
 }
 /* first group right under the pane title: the same 28px as between groups
    (title's 16px bottom margin + 12px here; the pane is a flex column, so
@@ -336,34 +353,39 @@
 .set-dialog .set-btn {
   height: 28px;
   padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--color-bg-subtle);
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
-  transition: background 150ms ease;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 .set-dialog .set-btn:hover:not(:disabled) {
   background: var(--st-hover);
+  border-color: var(--border-strong);
 }
 .set-dialog .set-btn:disabled {
   opacity: 0.5;
   cursor: default;
 }
 .set-dialog .set-btn.primary {
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
+  border-color: transparent;
+  background: var(--cta-bg);
+  color: var(--cta-fg);
 }
 .set-dialog .set-btn.primary:hover:not(:disabled) {
   background: var(--color-btn-primary-hover);
 }
 .set-dialog .set-btn.danger {
-  color: var(--danger);
+  color: var(--color-error);
+  border-color: var(--danger-border);
 }
 .set-dialog :is(.set-btn, .set-switch, .set-dd .gs-dd-btn):focus-visible,
 .set-dialog .set-select-wrap:focus-within {
-  outline: 2px solid var(--text-primary);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -371,23 +393,23 @@
 .set-dialog .set-dd .gs-dd-btn,
 .set-dialog .set-input,
 .set-dialog .set-input-multiline {
-  border: 1px solid var(--st-line);
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13px;
 }
 .set-dialog .set-select-wrap,
 .set-dialog .set-dd .gs-dd-btn {
   box-sizing: border-box;
-  height: auto;
-  min-height: 0;
-  padding: 6px 10px;
-  gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  gap: 8px;
 }
 .set-dialog .set-input {
   box-sizing: border-box;
-  height: 32px;
+  height: 30px;
   padding: 0 10px;
 }
 .set-dialog .set-input-multiline {
@@ -396,12 +418,14 @@
 .set-dialog .set-select-wrap:hover,
 .set-dialog .set-dd .gs-dd-btn:hover:not(:disabled),
 .set-dialog select.set-input:hover {
-  background-color: var(--st-hover);
+  background-color: var(--surface);
+  border-color: var(--border-hover);
 }
 .set-dialog .set-input:focus,
 .set-dialog .set-input-multiline:focus {
   outline: none;
-  border-color: var(--text-primary);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 .set-dialog select.set-input:focus-visible {
   outline: 2px solid var(--text-primary);
@@ -457,32 +481,34 @@
 /* dropdown menu */
 .set-dialog .set-dd .gs-dd-pop {
   padding: 5px;
-  border-color: var(--st-line);
-  border-radius: 10px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--shadow-menu);
 }
 .set-dialog .set-dd .gs-dd-item {
-  padding: 6px 10px 6px 6px;
-  border-radius: 6px;
-  font-size: 14px;
+  padding: 6px 10px 6px 8px;
+  border-radius: var(--radius-6);
+  font-size: 13px;
   color: var(--text-primary);
 }
 .set-dialog .set-dd .gs-dd-item.active {
-  background: var(--color-bg-subtle);
+  background: var(--hover);
 }
 .set-dialog .set-dd .gs-dd-item.selected {
   background: none;
-  font-weight: 500;
+  font-weight: 600;
 }
 .set-dialog .set-dd .gs-dd-item.selected.active {
-  background: var(--color-bg-subtle);
+  background: var(--hover);
 }
 
 .set-dialog .set-switch {
   width: 34px;
   height: 20px;
-  border-radius: 10px;
-  background: var(--color-border-strong);
-  transition: background 150ms ease;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: background var(--transition-fast);
 }
 .set-dialog .set-switch::after {
   top: 2px;
@@ -490,10 +516,10 @@
   width: 16px;
   height: 16px;
   background: var(--surface);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-text-primary) 15%, transparent);
+  box-shadow: var(--shadow-pill);
 }
 .set-dialog .set-switch[aria-checked='true'] {
-  background: var(--color-btn-primary);
+  background: var(--sync-ok);
 }
 .set-dialog .set-switch[aria-checked='true']::after {
   left: 16px;
@@ -575,12 +601,12 @@
    step badges, assistants as whole-row cards, options and disclosures as
    flat hairline rows, example prompts as grey prompt cards ── */
 .set-dialog .set-intg-hero {
-  /* the pane title's own 16px is the gap, as on every other pane */
   margin: 0;
   padding: 16px 18px 14px;
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--st-r);
-  background: var(--color-bg-subtle);
+  background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-card);
 }
 .set-dialog .set-intg-hero-title {
   margin-bottom: 2px;
@@ -659,9 +685,10 @@
 .set-dialog .set-intg-row {
   margin-top: 10px;
   padding: 14px 16px;
-  border: 1px solid var(--st-line);
+  border: 1px solid var(--border);
   border-radius: var(--st-r);
   background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-card);
 }
 .set-dialog .set-intg-row + .set-intg-details {
   margin-top: 8px;
@@ -747,11 +774,12 @@
 .set-dialog .set-intg-code {
   margin-top: 8px;
   padding: 8px 8px 8px 12px;
-  border-radius: 8px;
-  background: var(--color-bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--tray-bg);
 }
 .set-dialog .set-intg-code code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
   color: var(--text-primary);
@@ -794,9 +822,10 @@
   gap: 10px;
   min-height: 0;
   padding: 8px 8px 8px 12px;
-  border: 0;
+  border: 1px solid var(--border);
   border-radius: var(--st-r);
-  background: var(--color-bg-subtle);
+  background: var(--surface);
+  box-shadow: var(--top-highlight);
 }
 .set-dialog .set-intg-example::before {
   content: '';
@@ -1153,4 +1182,40 @@
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.2' stroke-linejoin='round'%3E%3Cpath d='M2 4.5c0-.83.67-1.5 1.5-1.5h2.88l1.5 1.5h4.62c.83 0 1.5.67 1.5 1.5v5.5c0 .83-.67 1.5-1.5 1.5h-9c-.83 0-1.5-.67-1.5-1.5v-7Z'/%3E%3C/svg%3E")
     center / 16px no-repeat;
+}
+
+/* Narrow settings dialog: shrink the nav rail and let field rows wrap cleanly */
+@container (max-width: 580px) {
+  .set-dialog .set-nav {
+    width: 148px;
+    padding: 10px 6px;
+  }
+  .set-dialog .set-nav > .set-nav-item {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .set-dialog .set-pane {
+    padding: 4px 16px 24px;
+  }
+  .set-dialog .set-pane-head {
+    margin: 0 -16px;
+    padding: 12px 16px 14px;
+  }
+  .set-dialog .set-field,
+  .set-dialog .set-pane > .set-field {
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
+  .set-dialog .set-field-text {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .set-dialog .set-field-label {
+    flex-shrink: 1;
+    overflow-wrap: anywhere;
+  }
+  .set-dialog .set-input {
+    width: 100%;
+    min-width: 0;
+  }
 }

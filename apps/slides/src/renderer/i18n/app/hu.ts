@@ -468,4 +468,8 @@ export const hu = {
   appStatusSummaryZoomInserted: 'Összefoglaló nagyítás dia beszúrva {count} csempével',
   appSectionSummary: 'Összefoglaló szakasz',
   appSectionN: '{n}. szakasz',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

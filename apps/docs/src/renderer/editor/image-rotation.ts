@@ -1,4 +1,4 @@
-import { pictureCropOf, type ImageEffects } from '@genoffice/docx-engine'
+import { pictureCropOf, type ImageEffects } from '@mifolio/docx-engine'
 
 /**
  * DrawingML picture transform (pic a:xfrm rot / flipH / flipV) as CSS.

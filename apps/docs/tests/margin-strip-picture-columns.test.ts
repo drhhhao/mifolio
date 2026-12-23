@@ -33,7 +33,7 @@ function paperOf(width: number, ...kids: HTMLElement[]): HTMLElement {
 }
 const paper = (...kids: HTMLElement[]): HTMLElement => paperOf(816, ...kids)
 
-describe('marginStripPictureX (genoffice#2994)', () => {
+describe('marginStripPictureX (mifolio#2994)', () => {
   const at = (data: Record<string, string>) => marginStripPictureX(picture(data, 0), TEXT_W)
 
   it('reads a picture wholly in the left or the right margin', () => {
@@ -54,7 +54,7 @@ describe('marginStripPictureX (genoffice#2994)', () => {
   })
 })
 
-describe('pinMarginStripPictures (genoffice#2994)', () => {
+describe('pinMarginStripPictures (mifolio#2994)', () => {
   it('moves a left-margin picture anchored in the second column back by the column offset', () => {
     const el = picture({ pagePinX: '-69.3', pagePinW: '37.3' }, 96 + COL2 - 69.3)
     const pm = paper(el)
@@ -122,7 +122,7 @@ describe('pinMarginStripPictures (genoffice#2994)', () => {
   })
 })
 
-describe('blockPictureOverlayHtml (genoffice#2994)', () => {
+describe('blockPictureOverlayHtml (mifolio#2994)', () => {
   it('keeps the drawing only, sized without its column', () => {
     const wrap = document.createElement('span')
     wrap.className = 'doc-img-wrap'

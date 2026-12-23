@@ -1,5 +1,5 @@
 /**
- * Formatting marks show Word's arrow on every tab (genspark-ai/genoffice#2809):
+ * Formatting marks show Word's arrow on every tab (genspark-ai/mifolio#2809):
  * a plain tab, a right tab with a dot leader and a tab in a table cell. The
  * arrow is drawn over the tab's gap, so turning marks on moves nothing.
  */
@@ -42,7 +42,7 @@ const tabLayout = (page: Page) =>
 
 test('formatting marks draw an arrow on every tab without moving the text', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-tabmark-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-tabmark-')))
   const docPath = join(dir, 'tabs.docx')
   writeFileSync(docPath, await docxWith(BODY))
   const launched = await launchShell({

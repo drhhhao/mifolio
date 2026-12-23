@@ -125,7 +125,7 @@ async function open(docPath: string) {
 
 test('closed header strips and a text box show their misspelled words; hiding, saving and correcting follow', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-spelling-closed-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-spelling-closed-')))
   const docPath = join(dir, 'closed.docx')
   writeFileSync(docPath, await fixture())
   const { launched, page } = await open(docPath)
@@ -199,7 +199,7 @@ test('closed header strips and a text box show their misspelled words; hiding, s
 
 test('a right-click on a misspelled word of a text box in text mode offers the spelling items, and they act on the box', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-spelling-closed-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-spelling-closed-')))
   const docPath = join(dir, 'box.docx')
   writeFileSync(docPath, await fixture())
   const { launched, page } = await open(docPath)

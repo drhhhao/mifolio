@@ -92,7 +92,7 @@ describe('a document renderer that is gone', () => {
     expect(calls.closed).toEqual([7])
     expect(calls.reopened).toHaveLength(0)
   })
-  it('names the task limit instead of memory and stops defaulting to Reopen (genoffice#3215)', async () => {
+  it('names the task limit instead of memory and stops defaulting to Reopen (mifolio#3215)', async () => {
     const asked: { detail: string; defaultId: number }[] = []
     const { d, calls } = deps({
       taskLimit: () => ({ limit: 128 }),

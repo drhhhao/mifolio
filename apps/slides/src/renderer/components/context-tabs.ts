@@ -1,4 +1,4 @@
-import type { RenderNode } from '@genoffice/pptx-render'
+import type { RenderNode } from '@mifolio/pptx-render'
 
 /**
  * 'pictures' = several pictures, 'mixed' = pictures with shapes or groups: only

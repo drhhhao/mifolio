@@ -26,7 +26,7 @@ const marked = (page: Page) =>
 
 test('misspelled words of an opened file are marked; typing, Ignore Once and the Spelling button follow', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-spelling-marks-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-spelling-marks-')))
   const docPath = join(dir, 'marks.docx')
   writeFileSync(
     docPath,
@@ -128,7 +128,7 @@ test('typing in a document where nearly every word is marked stays quick, and th
   // the bound is loose on purpose: before the marks were kept up change by change, a key in such
   // a document cost about 0.1 to 0.2 s on the CI runners
   const MOST_MS = 40_000
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-spelling-typing-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-spelling-typing-')))
   const docPath = join(dir, 'marked-everywhere.docx')
   writeFileSync(
     docPath,

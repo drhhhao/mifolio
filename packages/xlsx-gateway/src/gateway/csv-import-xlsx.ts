@@ -21,7 +21,11 @@ import {
   type CsvImportOptions,
 } from './csv-import'
 import { DEFAULT_THEME_XML } from './xlsx-default-theme'
-import { MINIMAL_STYLESHEET_XML } from './xlsx-default-styles'
+import {
+  defaultWorkbookStyleForLocale,
+  MINIMAL_STYLESHEET_XML,
+  minimalStylesheetXml,
+} from './xlsx-default-styles'
 import { validateSheetName } from './xlsx-sheets'
 
 export async function csvToXlsxBuffer(
@@ -69,10 +73,18 @@ export async function sheetCsvToXlsxBuffer(
   return xlsxBufferFromGrid(csvRows(csvText, ','), shape, sheetName, options)
 }
 
+export interface BlankWorkbookOptions {
+  /** UI language tag (e.g. `zh`, `en`, `ja`, `ko`) for Excel-matching default font and row height. */
+  readonly lang?: string | undefined
+}
+
 /** minimal empty workbook: the backing file for a "new blank spreadsheet" tab */
-export async function blankXlsxBuffer(sheetName = 'Sheet1'): Promise<Buffer> {
+export async function blankXlsxBuffer(
+  sheetName = 'Sheet1',
+  options?: BlankWorkbookOptions,
+): Promise<Buffer> {
   const shape: CsvGridShape = { rows: 0, columns: 1 }
-  return xlsxBufferFromGrid([], shape, sheetName)
+  return xlsxBufferFromGrid([], shape, sheetName, undefined, options)
 }
 
 /**
@@ -84,8 +96,11 @@ async function xlsxBufferFromGrid(
   shape: CsvGridShape,
   sheetName: string,
   options?: CsvImportOptions,
+  blankOptions?: BlankWorkbookOptions,
 ): Promise<Buffer> {
   validateSheetName(sheetName)
+  const localeStyle =
+    blankOptions?.lang !== undefined ? defaultWorkbookStyleForLocale(blankOptions.lang) : undefined
   const zip = new JSZip()
   zip.file(
     '[Content_Types].xml',
@@ -122,8 +137,14 @@ async function xlsxBufferFromGrid(
       '</Relationships>',
   )
   zip.file('xl/theme/theme1.xml', DEFAULT_THEME_XML)
-  zip.file('xl/styles.xml', MINIMAL_STYLESHEET_XML)
-  zip.file('xl/worksheets/sheet1.xml', worksheetXmlStream(rows, shape, options))
+  zip.file(
+    'xl/styles.xml',
+    localeStyle ? minimalStylesheetXml(localeStyle) : MINIMAL_STYLESHEET_XML,
+  )
+  zip.file(
+    'xl/worksheets/sheet1.xml',
+    worksheetXmlStream(rows, shape, options, localeStyle?.defaultRowHeightPt),
+  )
   return zip.generateAsync({
     type: 'nodebuffer',
     compression: 'DEFLATE',
@@ -142,6 +163,7 @@ function worksheetXmlStream(
   rows: Iterable<readonly string[]>,
   shape: CsvGridShape,
   options?: CsvImportOptions,
+  defaultRowHeightPt?: number,
 ): Readable {
   return Readable.from(
     (function* (): Generator<Buffer> {
@@ -150,6 +172,7 @@ function worksheetXmlStream(
       // abort lands while the compression is still running (the error the
       // generator throws ends the archive).
       const chunks = worksheetXmlChunks(rows, shape, {
+        ...(defaultRowHeightPt !== undefined ? { defaultRowHeightPt } : {}),
         onRow: (rowsWritten) => {
           options?.onProgress?.({
             phase: 'write',

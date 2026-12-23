@@ -15,7 +15,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type Konva from 'konva'
-import type { RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide, ShapeRenderNode } from '@mifolio/pptx-render'
 import type {
   AnimationItem,
   ActionTargetOp,
@@ -709,8 +709,10 @@ export function SlideShowView({
       setEnded(false)
       return
     }
+    // Step back through played animations on the current slide before turning to the previous slide
+    if (player.stepBack()) return
     if (pos > 0) goTo(pos - 1, false)
-  }, [ended, pos, goTo])
+  }, [ended, pos, goTo, player.stepBack]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Element hyperlinks during the show (PowerPoint behavior): a click on a linked element follows
   // the link instead of advancing — slide links (Zoom/jump) go to that page, URLs open in the browser
@@ -867,7 +869,12 @@ export function SlideShowView({
         return
       }
       if (showGridRef.current) {
-        if (e.key === 'Escape' || e.key === 'g' || e.key === 'G') {
+        if (
+          e.key === 'Escape' ||
+          e.key === 'g' ||
+          e.key === 'G' ||
+          ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S'))
+        ) {
           e.preventDefault()
           e.stopPropagation()
           setShowGrid(false)
@@ -891,6 +898,14 @@ export function SlideShowView({
           return
         case 'toggleZoom':
           if (!ended) setZoom((z) => toggleShowZoom(z))
+          return
+        case 'zoomOut':
+          if (ended) return
+          if (zoomRef.current.scale > 1 || zoomRef.current.active) {
+            setZoom(INITIAL_SHOW_ZOOM)
+          } else {
+            setShowGrid(true)
+          }
           return
         case 'nextHidden':
           showHidden()

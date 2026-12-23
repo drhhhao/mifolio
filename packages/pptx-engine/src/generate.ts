@@ -217,11 +217,17 @@ export function patchParagraphPPrXml(paraXml: string, p: Paragraph, which: PPrDi
   if (which.rtl) setPPrAttr('rtl', p.rtl != null ? (p.rtl ? '1' : '0') : undefined)
   if (which.level) setPPrAttr('lvl', p.level ? String(p.level) : undefined)
   if (which.indents) {
-    setPPrAttr('marL', p.marL != null ? String(clampInt(p.marL, 0, 51206400)) : undefined)
-    setPPrAttr(
-      'indent',
-      p.indent != null ? String(clampInt(p.indent, -51206400, 51206400)) : undefined,
-    )
+    // Only values the paragraph states itself are written. A level change also lands here, and
+    // the model's marL/indent are then the display values inherited for the old level: writing
+    // them would pin the demoted paragraph to that level's indent.
+    const own = (k: 'marL' | 'indent') => !p.pPrExplicit || !!p.pPrExplicit[k]
+    if (own('marL'))
+      setPPrAttr('marL', p.marL != null ? String(clampInt(p.marL, 0, 51206400)) : undefined)
+    if (own('indent'))
+      setPPrAttr(
+        'indent',
+        p.indent != null ? String(clampInt(p.indent, -51206400, 51206400)) : undefined,
+      )
   }
 
   // Child groups: extract all (keeping original bytes), regenerate dirty groups from the model, then splice back at the start in schema order
@@ -408,6 +414,31 @@ function patchRun(runXml: string, run: TextRun): string {
 
 /** Patch or inject the b/i/u/sz attributes and color on <a:rPr>. */
 function patchRunProps(runXml: string, run: TextRun): string {
+  if (run.clearDirectFormat) {
+    const attrs = buildRPrAttrs(run)
+    const color = run.colorNodeXml
+      ? `<a:solidFill>${run.colorNodeXml}</a:solidFill>`
+      : run.color && !run.colorFollowsTheme && !run.colorInherited
+        ? `<a:solidFill><a:srgbClr val="${hex6(run.color)}"/></a:solidFill>`
+        : ''
+    const font =
+      run.fontFamily && !run.fontImplicit && !run.latinFont && !run.eaFont
+        ? fontSlotsXml(escapeXmlAttr(run.fontFamily))
+        : ''
+    const hlink = hlinkXml(run)
+    const redact = run.redact ? `<a:extLst>${redactExtXml(run.redact)}</a:extLst>` : ''
+    const inner = color + underlineFillXml(run) + font + hlink + redact
+    const freshRPr = inner
+      ? `<a:rPr${attrs}>${inner}</a:rPr>`
+      : attrs
+        ? `<a:rPr${attrs}/>`
+        : '<a:rPr/>'
+    const existing = ownRPr(runXml)
+    if (existing) {
+      return runXml.slice(0, existing.start) + freshRPr + runXml.slice(existing.end)
+    }
+    return runXml.replace(/(<a:r(?:\s[^>]*)?>)/, `$1${freshRPr}`)
+  }
   const attrPatch = (rprOpen: string): string => {
     let tag = rprOpen
     tag = setBoolAttr(tag, 'b', run.boldImplicit ? undefined : run.bold)
@@ -447,6 +478,8 @@ function patchRunProps(runXml: string, run: TextRun): string {
       tag = setAttr(tag, 'kern', String(Math.round(run.kern * 100)), /\skern="[^"]*"/)
     if (run.lang != null && run.lang !== /\slang="([^"]*)"/.exec(tag)?.[1])
       tag = setAttr(tag, 'lang', run.lang, /\slang="[^"]*"/)
+    if (run.altLang != null && run.altLang !== /\saltLang="([^"]*)"/.exec(tag)?.[1])
+      tag = setAttr(tag, 'altLang', run.altLang, /\saltLang="[^"]*"/)
     const proofOff = /\snoProof="(?:1|true)"/.test(tag)
     if (run.noProof != null && run.noProof !== proofOff)
       tag = setBoolAttr(tag, 'noProof', run.noProof)

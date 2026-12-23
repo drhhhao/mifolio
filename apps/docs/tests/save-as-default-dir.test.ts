@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
     getPath: (name: string) => join(state.root, name),
     getAppPath: () => state.root,
     getVersion: () => '0.1',
-    getName: () => 'GenOffice',
+    getName: () => 'Mifolio',
     on: vi.fn(),
   },
   BrowserWindow: class {
@@ -44,6 +44,7 @@ vi.mock('electron', () => ({
   shell: {},
   clipboard: {},
   nativeImage: {},
+  nativeTheme: { shouldUseDarkColors: false, on: vi.fn(), off: vi.fn() },
   net: {},
   session: {},
   webContents: {},
@@ -52,7 +53,7 @@ vi.mock('electron', () => ({
 
 beforeEach(async () => {
   vi.resetModules()
-  state.root = mkdtempSync(join(tmpdir(), 'genoffice-save-as-'))
+  state.root = mkdtempSync(join(tmpdir(), 'mifolio-save-as-'))
   for (const dir of ['userData', 'documents', 'picked']) mkdirSync(join(state.root, dir))
   state.handlers.clear()
   state.pick.mockReset()
@@ -62,7 +63,7 @@ beforeEach(async () => {
 
 afterEach(() => rmSync(state.root, { recursive: true, force: true }))
 
-const blocker = () => join(state.root, 'documents', 'GenOffice')
+const blocker = () => join(state.root, 'documents', 'Mifolio')
 const selected = () => join(state.root, 'picked', 'saved.docx')
 const documentBytes = () => buildDocx({ bodyXml: '<w:p><w:r><w:t>Save fixture</w:t></w:r></w:p>' })
 
@@ -129,14 +130,23 @@ it('offers the export formats next to Word in the Save As dialog', async () => {
   state.pick.mockResolvedValue({ canceled: true, filePath: '' })
   await saveAs(await documentBytes())
   const filters = state.pick.mock.calls[0]![0].filters as { extensions: string[] }[]
-  expect(filters.map((filter) => filter.extensions[0])).toEqual(['docx', 'pdf', 'html', 'md'])
+  expect(filters.map((filter) => filter.extensions[0])).toEqual([
+    'docx',
+    'dotx',
+    'pdf',
+    'html',
+    'md',
+    'txt',
+  ])
 })
 
 it.each([
+  ['copy.dotx', 'dotx'],
   ['copy.pdf', 'pdf'],
   ['copy.HTML', 'html'],
   ['copy.htm', 'html'],
   ['copy.md', 'md'],
+  ['copy.txt', 'txt'],
 ])(
   'hands a %s destination to the export instead of writing the docx there',
   async (name, format) => {

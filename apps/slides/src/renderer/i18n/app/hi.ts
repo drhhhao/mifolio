@@ -466,4 +466,8 @@ export const hi = {
   appStatusSummaryZoomInserted: '{count} टाइलों के साथ सारांश ज़ूम स्लाइड डाली गई',
   appSectionSummary: 'सारांश अनुभाग',
   appSectionN: 'अनुभाग {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

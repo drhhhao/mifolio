@@ -1,4 +1,4 @@
-import type { HandoutSlidesPerPage } from '@genoffice/pptx-engine'
+import type { HandoutSlidesPerPage } from '@mifolio/pptx-engine'
 
 export type { HandoutSlidesPerPage }
 

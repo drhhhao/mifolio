@@ -6,8 +6,8 @@
 
 import { useState } from 'react'
 
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { qualifierMatches } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { columnLabel } from '@mifolio/xlsx-gateway/domain/cell-address'
+import { qualifierMatches } from '@mifolio/xlsx-gateway/gateway/xlsx-structure'
 
 import type { createUniver } from './create-univer'
 import { parseFormulaReferences } from './formula-closure'

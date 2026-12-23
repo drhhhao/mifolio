@@ -6,8 +6,8 @@
  * encode/decode plus hit testing.
  */
 import { describe, it, expect } from 'vitest'
-import { addInk, addPicture, createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
-import { buildRenderSlide, type PictureRenderNode } from '@genoffice/pptx-render'
+import { addInk, addPicture, createBlankPptx, openPptx, savePptx } from '@mifolio/pptx-engine'
+import { buildRenderSlide, type PictureRenderNode } from '@mifolio/pptx-render'
 import { lassoHits, pageStroke } from '../src/renderer/ink-erase'
 import {
   decodeInkPayload,

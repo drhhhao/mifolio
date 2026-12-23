@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('line jumps are set once for the board, a line can keep out of them, and the bar hides them', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-jumps-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-jumps-'))
   const source = join(dir, 'jumps.whiteboard')
   const line = (id: string, x: number, y: number, dx: number, dy: number) => ({
     id,

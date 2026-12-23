@@ -40,7 +40,7 @@ vi.mock('../src/main/shaped-metrics', () => ({
   shapedMeasure: () => ({ width: 0 }),
 }))
 
-import { appendRawElements, createBlankPptx, openPptx } from '@genoffice/pptx-engine'
+import { appendRawElements, createBlankPptx, openPptx } from '@mifolio/pptx-engine'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { selectionTargets, fontTargets, takesEffects } from '../src/renderer/selection-targets'
@@ -52,8 +52,8 @@ import {
   onTextToggle,
 } from '../src/renderer/style-actions'
 import type { ActionCtx } from '../src/renderer/action-context'
-import type { GroupElement, TextElement } from '@genoffice/pptx-engine'
-import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { GroupElement, TextElement } from '@mifolio/pptx-engine'
+import type { GroupRenderNode, RenderNode, RenderSlide } from '@mifolio/pptx-render'
 
 const WC = 1
 const event = { sender: { id: WC } } as never

@@ -83,7 +83,7 @@ async function launch(dir: string, pptx: string): Promise<ElectronApplication> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   return app
@@ -113,7 +113,7 @@ const partsText = async (pptx: string, dir: string): Promise<string> => {
 
 test("Notes Page shows a slide over its notes; what is typed there becomes that slide's notes", async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-notes-page-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-notes-page-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const app = await launch(dir, pptx)
@@ -160,7 +160,7 @@ test("Notes Page shows a slide over its notes; what is typed there becomes that 
 
 test('Set Up Show is saved in the file, and the show plays the range it names in a loop', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-set-up-show-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-set-up-show-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   let app = await launch(dir, pptx)

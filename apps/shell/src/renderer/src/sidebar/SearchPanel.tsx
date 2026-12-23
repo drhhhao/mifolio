@@ -264,7 +264,7 @@ export function SearchPanel({
                     </svg>
                   </span>
                   <span className="ws-file-icon">
-                    <FileBadge ext={hit.ext} size={15} />
+                    <FileBadge ext={hit.ext} size={20} />
                   </span>
                   <span className="ws-search-file-name">
                     {highlightWithCase(hit.name, trimmed, matchCase, hit.needles)}

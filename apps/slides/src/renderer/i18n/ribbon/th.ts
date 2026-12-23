@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonTh } from '@genoffice/i18n'
+import { ribbonCommonTh } from '@mifolio/i18n'
 
 export const th = {
   ...ribbonCommonTh,
@@ -1424,7 +1424,7 @@ export const th = {
   ribbonPasteFormatHtml: 'รูปแบบ HTML',
   ribbonPasteFormatText: 'ข้อความ Unicode ที่ไม่มีการจัดรูปแบบ',
   ribbonPasteFormatPicture: 'รูปภาพ (PNG)',
-  ribbonPasteFormatObject: 'วัตถุ GenOffice Slides',
+  ribbonPasteFormatObject: 'วัตถุ Mifolio Slides',
   ribbonAnimPainter: 'ตัวคัดวางภาพเคลื่อนไหว',
   ribbonAnimTrigger: 'ทริกเกอร์',
   ribbonAnimTriggerOnClickOf: 'เมื่อคลิก',
@@ -1647,4 +1647,15 @@ export const th = {
   ribbonPicStyleModerateWhite: 'กรอบปานกลาง สีขาว',
   ribbonPicStyleCenterShadow: 'สี่เหลี่ยมผืนผ้าเงากึ่งกลาง',
   ribbonPicStyleSoftEdgeOval: 'วงรีขอบนุ่ม',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

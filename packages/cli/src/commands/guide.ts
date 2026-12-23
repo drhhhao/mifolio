@@ -42,15 +42,15 @@ export const guideCommand: CommandDef = {
       throw new CliError(
         EXIT.usage,
         `guides available for: ${DOMAINS.join(', ')}`,
-        { usage: DOMAINS.map((d) => `genoffice guide ${d}`).join(' | ') },
+        { usage: DOMAINS.map((d) => `mifolio guide ${d}`).join(' | ') },
         {
           reason: domain === undefined ? 'missing_argument' : 'invalid_argument',
-          suggestion: `run \`genoffice guide ${DOMAINS.join('|')}\``,
+          suggestion: `run \`mifolio guide ${DOMAINS.join('|')}\``,
         },
       )
     }
     if (domain === 'slides' && (topic === 'design' || topic === 'spec')) {
-      const { SLIDES_GUIDES } = await import('@genoffice/pipelines/slides')
+      const { SLIDES_GUIDES } = await import('@mifolio/pipelines/slides')
       return { summary: SLIDES_GUIDES[topic].content }
     }
     const { catalog, text } = await load(domain, topic, flagBool(args, 'index'))
@@ -77,7 +77,7 @@ export const guideCommand: CommandDef = {
           reason: 'invalid_argument',
           suggestion: guess
             ? `did you mean ${guess}?`
-            : `run \`genoffice guide ${domain}\` for the groups and ops`,
+            : `run \`mifolio guide ${domain}\` for the groups and ops`,
         },
       )
     }
@@ -120,7 +120,7 @@ async function load(
     const { catalog, htmlRules } = await docsCatalog()
     return { catalog, text: (group) => docsGuideText(catalog, htmlRules, group) }
   }
-  const docs = await import('@genoffice/pptx-ops/op-docs')
+  const docs = await import('@mifolio/pptx-ops/op-docs')
   const catalog = slidesCatalog(docs)
   return {
     catalog,
@@ -128,13 +128,13 @@ async function load(
       if (index) return docs.opSignatureIndex()
       if (group) return docs.opGuide(group)!
       return [
-        'Op groups (genoffice guide slides <group> prints one; genoffice guide slides <op> prints one op):',
+        'Op groups (mifolio guide slides <group> prints one; mifolio guide slides <op> prints one op):',
         docs.opGuideCatalog(),
         '',
-        'Building a new deck: `genoffice guide slides design` (the staged workflow: deck style, outline, one page file at a time, build, QC) and `genoffice guide slides spec` (the outline and page spec JSON for `genoffice slides check` and `genoffice create --type pptx --spec`).',
+        'Building a new deck: `mifolio guide slides design` (the staged workflow: deck style, outline, one page file at a time, build, QC) and `mifolio guide slides spec` (the outline and page spec JSON for `mifolio slides check` and `mifolio create --type pptx --spec`).',
         '',
         'Every op: { "op": "<name>", "target": { "slide": <index|"s_n">, "el"?: "e_*" }, ...fields }.',
-        'Units are EMU (914400 per inch; suffixes in/cm/mm/pt/px accepted); font sizes are pt. `genoffice slides read <file>` lists ids and geometry.',
+        'Units are EMU (914400 per inch; suffixes in/cm/mm/pt/px accepted); font sizes are pt. `mifolio slides read <file>` lists ids and geometry.',
         'Vocabulary:',
         docs.opVocabulary(),
       ].join('\n')
@@ -142,7 +142,7 @@ async function load(
   }
 }
 
-type SlidesOpDocs = typeof import('@genoffice/pptx-ops/op-docs')
+type SlidesOpDocs = typeof import('@mifolio/pptx-ops/op-docs')
 
 function slidesCatalog(docs: SlidesOpDocs): OpCatalog {
   const ops: OpEntry[] = Object.entries(docs.OP_DOCS)
@@ -158,8 +158,8 @@ function slidesCatalog(docs: SlidesOpDocs): OpCatalog {
 
 function docsGuideText(catalog: OpCatalog, htmlRules: string, group?: string): string {
   const lines = [
-    'Word ops (genoffice docs apply --ops): a JSON array; every entry has "op".',
-    'Targets: { "blockIndexes": [..] } or { "nodeType": "docHeading"|"docParagraph"|"docListItem"|"image", "headingLevel"? }; get indexes from `genoffice docs read`. findReplace alone also takes { "scope": "headers"|"footers"|"comments" } or a list of them with "document".',
+    'Word ops (mifolio docs apply --ops): a JSON array; every entry has "op".',
+    'Targets: { "blockIndexes": [..] } or { "nodeType": "docHeading"|"docParagraph"|"docListItem"|"image", "headingLevel"? }; get indexes from `mifolio docs read`. findReplace alone also takes { "scope": "headers"|"footers"|"comments" } or a list of them with "document".',
     'Field notation: bare = string, n = number, bool = boolean, ? = optional, a|b = one of.',
     '',
     ...renderGroups(catalog, group),

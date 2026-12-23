@@ -1,5 +1,5 @@
 /* Component-local styles for GoToDialog's Go To Special sub-view.
- * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+ * Uses only semantic design tokens from @mifolio/ui/tokens.css and styles.css. */
 
 .goto-special-grid {
   display: grid;
@@ -17,7 +17,7 @@
 }
 
 .goto-special-subchecks {
-  margin-left: 22px;
+  margin-inline-start: 22px;
   margin-top: 4px;
   display: grid;
   grid-template-columns: 1fr 1fr;

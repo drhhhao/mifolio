@@ -27,7 +27,7 @@ import {
   type LinkFieldEdit,
   type Run,
   type SectionInfo,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { hfFromPart, type HfVariantKey, type HfVariantsState, type HfView } from './doc-state'
 import type { PageFacts } from './editor/field-results'
 
@@ -102,6 +102,22 @@ function refOf(sec: SectionInfo | undefined, kind: HfKind, variant: HfView): str
   return sec ? (kind === 'header' ? sec.headerRefs : sec.footerRefs)[variant] : undefined
 }
 
+/**
+ * The part a section references on its own. An unsaved break copies its
+ * section's sectPr, references included: the section after it shows the same
+ * part only by inheritance (Word: linked to previous).
+ */
+function ownRefOf(
+  state: HfSectionState,
+  si: number,
+  kind: HfKind,
+  variant: HfView,
+): string | undefined {
+  const rId = refOf(state.sections[si], kind, variant)
+  const prev = state.sections[si - 1]
+  return prev?.pendingBreak && refOf(prev, kind, variant) === rId ? undefined : rId
+}
+
 function docStrip(strips: HfDocStrips | null | undefined, kind: HfKind, variant: HfView) {
   if (!strips) return null
   return variant === 'default' ? strips[kind] : strips.variants[variantKey(kind, variant)]
@@ -133,8 +149,8 @@ function pendingForRef(
   variant: HfView,
   rId: string,
 ): HeaderFooter | undefined {
-  for (const sec of state.sections) {
-    if (refOf(sec, kind, variant) !== rId) continue
+  for (const [si, sec] of state.sections.entries()) {
+    if (ownRefOf(state, si, kind, variant) !== rId) continue
     if (state.links[linkKey(sec.lastBlockIndex, kind, variant)]) continue
     const edited = state.edits[editKey(sec.lastBlockIndex, kind, variant)]
     if (edited) return edited
@@ -204,7 +220,7 @@ export function ownHf(
   const single = state.sections.length <= 1
   if (!sec && !single) return undefined
   if (sec && state.links[linkKey(sec.lastBlockIndex, kind, variant)]) return undefined
-  const rId = refOf(sec, kind, variant)
+  const rId = ownRefOf(state, si, kind, variant)
   const parts = state.parsed?.hfParts
   const images = rId
     ? parts?.[rId]?.images

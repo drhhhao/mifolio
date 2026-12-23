@@ -1,12 +1,12 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
-import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
-import type { Lang } from '@genoffice/i18n'
+import type { AiPanelPrefs } from '@mifolio/ui'
+import type { HeadlessExportTarget } from '@mifolio/electron-utils/headless-export'
+import type { Lang } from '@mifolio/i18n'
 import type {
   AiSettings,
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
+} from '@mifolio/ai-provider'
 
 export const HTML_CHANNELS = {
   consumePending: 'html:consume-pending',
@@ -214,7 +214,7 @@ export interface HtmlDiskChangeEvent {
 }
 
 export type HtmlExternalSyncCommand =
-  | { requestId: number; action: 'reload'; force?: boolean }
+  | { requestId: number; action: 'reload'; force?: boolean; path?: string; text?: string }
   | { requestId: number; action: 'keepMine' }
 
 export interface HtmlExternalSyncResult {
@@ -268,7 +268,7 @@ export interface HtmlApi {
   /** Another program wrote the open file; the renderer re-reads and decides whether to reload */
   onFileChangedOnDisk(handler: (event: HtmlDiskChangeEvent) => void): () => void
   /** The renderer has read the changed file and decided; a later save is checked against this version */
-  ackFileChangedOnDisk(opts?: { reloaded?: boolean }): void
+  ackFileChangedOnDisk(opts?: { reloaded?: boolean; retry?: boolean }): void
   /** Report an external-change conflict on a dirty document so the shell can show the conflict bar */
   reportExternalConflict(path: string): void
   /** Shell conflict-bar command (reload from disk or keep mine) dispatched from main */
@@ -335,7 +335,7 @@ export interface HtmlApi {
   openAiModelSettings(): Promise<void>
   /** shell only: switch to Home and open Settings › Integrations (the skills list) */
   openSkillsSettings(): Promise<void>
-  /** the skills the user installed into GenOffice (userData/skills) */
+  /** the skills the user installed into Mifolio (userData/skills) */
   skillsList(): Promise<UserSkillEntry[]>
   /** the body of one installed skill, by name — the main process resolves the path */
   skillText(name: string): Promise<string>

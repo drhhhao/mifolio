@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readVsdx, writeVsdx } from '@genoffice/vsdx-reader'
+import { readVsdx, writeVsdx } from '@mifolio/vsdx-reader'
 import { boardToVisio } from '../src/main/board-to-visio'
 import { svgPath } from '../src/main/svg-path'
 import { visioToBoard } from '../src/main/visio-to-board'
@@ -9,7 +9,7 @@ const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 function board(shapes: unknown[]): Board {
-  return boardSchema.parse({ format: 'genoffice-whiteboard', version: 1, title: 'Flow', shapes })
+  return boardSchema.parse({ format: 'mifolio-whiteboard', version: 1, title: 'Flow', shapes })
 }
 
 async function roundTrip(source: Board): Promise<Shape[]> {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@mifolio/docx-engine'
 import {
   BUILTIN_TEMPLATES,
   buildBuiltinTemplateDocx,

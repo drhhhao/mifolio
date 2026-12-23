@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { parseDocx, saveDocx, type TableCell, type TableModel } from '@genoffice/docx-engine'
+import { parseDocx, saveDocx, type TableCell, type TableModel } from '@mifolio/docx-engine'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'
 import { retypedCellParas } from '../src/renderer/editor/retyped-cell-paras'

@@ -1,0 +1,189 @@
+/* Interactive workspace switcher popup menu (Mifolio v3).
+ * Supports left-click switching and right-click / "..." context actions per workspace.
+ * Chrome rules reference semantic tokens from @mifolio/ui/tokens.css. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.vault-menu-shell {
+  padding: 12px;
+  width: 100%;
+  height: 100%;
+}
+
+.vault-menu-card {
+  width: 264px;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-12);
+  box-shadow: var(--shadow-menu);
+  padding: 6px;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: vault-menu-in 110ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes vault-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vault-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 320px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.vault-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.vault-menu-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  border-radius: var(--radius-8);
+  transition: background 110ms ease;
+}
+
+.vault-menu-row:hover,
+.vault-menu-row.is-active,
+.vault-menu-row.is-context-open {
+  background: var(--bg-hover);
+}
+
+.vault-menu-row.is-context-open {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.vault-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-8);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+}
+
+.vault-menu-item-add {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.vault-menu-row:hover .vault-menu-item-add,
+.vault-menu-row.is-active .vault-menu-item-add {
+  color: var(--text-primary);
+}
+
+.vault-menu-check {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+
+.vault-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vault-menu-badge {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+}
+
+.vault-menu-more {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 110ms ease,
+    background 110ms ease,
+    color 110ms ease;
+}
+
+.vault-menu-row:hover .vault-menu-more,
+.vault-menu-row.is-active .vault-menu-more,
+.vault-menu-row.is-context-open .vault-menu-more,
+.vault-menu-more:focus-visible {
+  opacity: 1;
+}
+
+.vault-menu-more:hover {
+  background: var(--bg-hover-strong);
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vault-menu-card {
+    animation: none;
+  }
+}

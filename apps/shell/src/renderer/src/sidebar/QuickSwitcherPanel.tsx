@@ -266,7 +266,7 @@ export function QuickSwitcherPanel({
                     onClick={() => openItem(item)}
                   >
                     <span className="ws-file-icon">
-                      <FileBadge ext={item.ext} size={15} />
+                      <FileBadge ext={item.ext} size={20} />
                     </span>
                     <div className="ws-quick-meta">
                       <span className="ws-quick-name">{item.name}</span>

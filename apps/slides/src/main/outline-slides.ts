@@ -1,5 +1,5 @@
-import { listSlideLayouts, type OpenedPptx } from '@genoffice/pptx-engine'
-import type { TxnRequest } from '@genoffice/pptx-ops'
+import { listSlideLayouts, type OpenedPptx } from '@mifolio/pptx-engine'
+import type { TxnRequest } from '@mifolio/pptx-ops'
 import { outlineLayoutPath, outlinePlaceholders, type OutlineSlide } from '../shared/outline-import'
 
 /**

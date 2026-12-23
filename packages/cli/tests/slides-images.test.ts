@@ -20,8 +20,8 @@ const pictures = vi.hoisted(() => ({
   mislabeled: false,
 }))
 
-vi.mock('@genoffice/ai-provider', async (original) => ({
-  ...(await original<typeof import('@genoffice/ai-provider')>()),
+vi.mock('@mifolio/ai-provider', async (original) => ({
+  ...(await original<typeof import('@mifolio/ai-provider')>()),
   imageGenerationAvailable: () => pictures.configured,
 }))
 vi.mock('../src/commands/image', () => ({
@@ -36,7 +36,7 @@ vi.mock('../src/commands/image', () => ({
     return { bytes: new Uint8Array(PNG.sync.write(png)), ext: 'png' }
   },
 }))
-vi.mock('@genoffice/ai-search', () => ({
+vi.mock('@mifolio/ai-search', () => ({
   hasGskAuth: () => false,
   readAiSettingsFile: () => ({}),
   localMediaRoots: () => [],
@@ -68,11 +68,11 @@ vi.mock('../src/formats/image-source', () => ({
     return { bytes: new Uint8Array(PNG.sync.write(png)), ext: 'png' }
   },
 }))
-// no GenOffice app under test: the sheets are the part that needs it
+// no Mifolio app under test: the sheets are the part that needs it
 vi.mock('../src/formats/render', async (original) => ({
   ...(await original<typeof import('../src/formats/render')>()),
   renderToPngs: async () => {
-    throw new Error('GenOffice is not installed')
+    throw new Error('Mifolio is not installed')
   },
 }))
 

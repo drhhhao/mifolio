@@ -10,8 +10,8 @@ import {
   formatAddress,
   parseAddress,
   type RangeBounds,
-} from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
+} from '@mifolio/xlsx-gateway/domain/cell-address'
+import type { CellScalar } from '@mifolio/xlsx-gateway/domain/workbook.types'
 import { withCanonicalNumbers } from '../number-separators'
 import { findSheetCellsInFile, sidecarFindAvailable } from '../sidecar-find'
 import { ensureLazyRangeLoaded, readSheetRangeMapped } from '../univer-sync'

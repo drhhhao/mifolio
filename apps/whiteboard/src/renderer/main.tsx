@@ -1,11 +1,11 @@
-import { normalizeLang } from '@genoffice/i18n'
-import { installScreenTips } from '@genoffice/ui'
+import { normalizeLang } from '@mifolio/i18n'
+import { installScreenTips } from '@mifolio/ui'
 import { createRoot } from 'react-dom/client'
 import type { Theme, WhiteboardApi } from '../shared/api'
 import { App } from './App'
 import { LocaleProvider, applyDocumentLang, translateFor } from './i18n/locale'
-import '@genoffice/ui/screentip.css'
-import '@genoffice/ui/external-reload-toast.css'
+import '@mifolio/ui/screentip.css'
+import '@mifolio/ui/external-reload-toast.css'
 import './styles.css'
 
 installScreenTips()

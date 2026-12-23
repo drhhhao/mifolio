@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { defaultAiSettings, resolveCustomEndpoints } from '@genoffice/ai-provider'
+import { defaultAiSettings, resolveCustomEndpoints } from '@mifolio/ai-provider'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import { docxWith, para, saveFromMenu } from './docs-objects-fixture'
 
@@ -161,7 +161,7 @@ const pageNumberFormat = async (app: ElectronApplication, page: Page) => {
 
 test('page colour, watermark and page number format undo and redo in order with typing, before a save and after one', async () => {
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
   const docPath = join(dir, 'page.docx')
   writeFileSync(docPath, await docxWith(['apple', 'banana'].map(para).join('') + SECT_PR))
   const { launched, app, page, paragraph } = await openDoc(docPath, 'apple')
@@ -243,7 +243,7 @@ test('page colour, watermark and page number format undo and redo in order with 
 
 test("replacing the file's own watermark undoes to it without touching its part, and after a save writes it again", async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
   const docPath = join(dir, 'marked.docx')
   writeFileSync(docPath, await docxWith(['apple', 'banana'].map(para).join('') + SECT_PR))
   const headers = () => parts(docPath, /^word\/header\d*\.xml$/)
@@ -350,8 +350,8 @@ test('page setup and a watermark made by the AI tools are undo steps in order wi
     { name: 'set_page_setup', input: { orientation: 'landscape' } },
     { name: 'set_watermark', input: { text: 'DRAFT' } },
   ])
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
-  const userDataDir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
+  const userDataDir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-')))
   const settings = defaultAiSettings()
   settings.provider = 'custom'
   settings.providers.custom = {
@@ -419,7 +419,7 @@ const noteMarks = (page: Page) =>
 
 test('settings changed in the Footnote dialog and the note its Insert puts in are one undo step', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
   const docPath = join(dir, 'notes.docx')
   writeFileSync(docPath, await docxWith(['apple', 'banana'].map(para).join('') + SECT_PR))
   const { launched, app, page, paragraph } = await openDoc(docPath, 'apple')
@@ -552,7 +552,7 @@ async function modifyListStyle(app: ElectronApplication, page: Page, numberForma
 
 test('List Styles > Modify… is one undo step, in order with typing, before a save and after one', async () => {
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
   const docPath = join(dir, 'list.docx')
   writeFileSync(docPath, await docxWith(['alpha', 'beta', 'gamma', 'delta'].map(para).join('')))
   const { launched, app, page } = await openDoc(docPath, 'alpha')
@@ -637,7 +637,7 @@ async function closeTypography(dialog: Locator, typography: Locator, button: 'OK
 
 test('the Typography options are one undo step, in order with typing', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
   const docPath = join(dir, 'typography.docx')
   writeFileSync(docPath, await docxWith(['apple', 'banana'].map(para).join('') + SECT_PR))
   const { launched, app, page, paragraph } = await openDoc(docPath, 'apple')
@@ -703,7 +703,7 @@ const styled = (style: string, text: string) =>
 
 test('a style set undone before it has landed stays off the page, and Redo puts it there', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-level-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-level-undo-')))
   const docPath = join(dir, 'report.docx')
   writeFileSync(
     docPath,

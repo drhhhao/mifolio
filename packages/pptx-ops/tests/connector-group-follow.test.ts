@@ -10,7 +10,7 @@ import {
   savePptx,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/index'
 
 const M = 1000000

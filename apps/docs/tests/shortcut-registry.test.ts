@@ -70,7 +70,7 @@ describe('shortcut registry', () => {
   it('rewrites Mac notation for Windows/Linux', () => {
     const byId = new Map(SHORTCUTS.map((def) => [def.id, def]))
     const win = (id: string) => shortcutKeys(byId.get(id)!, false)
-    expect(win('save-as')).toBe('Ctrl+Shift+S')
+    expect(win('save-as')).toBe('F12')
     expect(win('page-break')).toBe('Ctrl+Enter')
     expect(win('nbsp')).toBe('Ctrl+Shift+Space')
     expect(win('style-h1')).toBe('Ctrl+Alt+1')
@@ -126,7 +126,7 @@ describe('shortcut registry', () => {
       checked++
       expect(listed.get(toChord(accelerator, isMac)!), `${accelerator} of ${id}`).toBe(id)
     }
-    expect(checked).toBe(isMac ? 18 : 5)
+    expect(checked).toBe(isMac ? 19 : 6)
   })
 
   it('gives Shift+Cmd+G to Find Previous on the Mac and keeps Word Count on Ctrl+Shift+G elsewhere', () => {
@@ -558,7 +558,7 @@ describe('shortcut registry', () => {
     expect(windowKeyCommand({}, 'Cmd+P', true)).toBe('print')
     expect(windowKeyCommand({}, 'Ctrl+Shift+P', false)).toBe(null)
     expect(windowKeyCommand({}, 'Ctrl+Alt+P', false)).toBe(null)
-    const moved = assignChord({}, 'print', 'Ctrl+Shift+F12', false)!
+    const moved = assignChord({}, 'print', 'Ctrl+Alt+Shift+P', false)!
     expect(windowKeyCommand(moved, 'Ctrl+P', false)).toBe(null)
   })
 

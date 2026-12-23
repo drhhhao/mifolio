@@ -6,7 +6,7 @@ import {
   type VisioPage,
   type VisioShape,
   type VisioShapeKind,
-} from '@genoffice/vsdx-reader'
+} from '@mifolio/vsdx-reader'
 import {
   PNG,
   box,

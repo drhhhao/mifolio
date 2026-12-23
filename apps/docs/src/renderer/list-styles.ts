@@ -9,7 +9,7 @@ import {
   type CustomNumberingLevel,
   type ListStyleInfo,
   type NumberingDef,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { PendingNumbering } from './doc-state'
 import type { StringKey } from './i18n/locale'
 

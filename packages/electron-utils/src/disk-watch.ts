@@ -33,6 +33,8 @@ export interface DocumentDiskWatcher {
   endOwnWrite(path: string): Promise<void>
   /** the renderer has read the changed file: it becomes the baseline a save is checked against */
   acknowledge(): Promise<void>
+  /** forget the last reported stamp so a transiently failed or deferred handler retries on the next poll */
+  resetReported(): void
   /** false when the file on disk no longer matches the last baseline */
   isCurrent(): Promise<boolean>
   dispose(): void
@@ -137,6 +139,10 @@ export function createDocumentDiskWatcher(
       if (!path) return
       const s = await fs.stat(path)
       if (s && !isGone(s)) baseline = { mtimeMs: s.mtimeMs, size: s.size }
+      reported = null
+    },
+    resetReported() {
+      clearSettle()
       reported = null
     },
     async isCurrent() {

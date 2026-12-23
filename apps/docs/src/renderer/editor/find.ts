@@ -550,8 +550,10 @@ export function compileFind(query: string, opts: FindOptions): CompileResult {
     }
     return { ok: false, error: 'empty' }
   }
-  // `d` exposes group indices so captures can be read from the unfolded text
-  const flags = `dgu${opts.matchCase ? '' : 'i'}`
+  // Word's wildcard search is always case-sensitive regardless of the matchCase toggle.
+  // `d` exposes group indices so captures can be read from the unfolded text.
+  const caseSensitive = opts.matchCase || mode === 'wildcard'
+  const flags = `dgu${caseSensitive ? '' : 'i'}`
   const fold = opts.matchWidth ? (ch: string) => ch : foldWidth
   const finish = (t: Translated): CompileResult => {
     const source = `${t.anchorStart ? '^' : ''}${t.source}${t.anchorEnd ? '$' : ''}`
@@ -789,12 +791,46 @@ export function findInDocAsync(
 }
 
 /**
+ * Match Word's case-preservation rule for case-insensitive Replace / Replace All:
+ * when the replacement text is all lowercase (and contains letters), mirror the
+ * matched text's casing if the match is ALL CAPS or Title Case.
+ */
+function matchReplacementCase(matched: string, replacement: string): string {
+  if (!matched || !replacement) return replacement
+  const repLetters = replacement.replace(/\P{L}/gu, '')
+  if (!repLetters || repLetters !== repLetters.toLowerCase()) return replacement
+  const hitLetters = matched.replace(/\P{L}/gu, '')
+  if (!hitLetters) return replacement
+  // ALL CAPS (2+ letters all uppercase, or single uppercase letter when replacement is 1 letter)
+  if (hitLetters === hitLetters.toUpperCase() && hitLetters !== hitLetters.toLowerCase()) {
+    if (hitLetters.length > 1 || repLetters.length === 1) return replacement.toUpperCase()
+    return replacement.replace(/\p{L}/u, (ch) => ch.toUpperCase())
+  }
+  // Title Case: first letter uppercase, rest lowercase
+  const firstHitLetter = /\p{L}/u.exec(matched)?.[0]
+  if (
+    firstHitLetter &&
+    firstHitLetter === firstHitLetter.toUpperCase() &&
+    firstHitLetter !== firstHitLetter.toLowerCase() &&
+    hitLetters.slice(firstHitLetter.length) === hitLetters.slice(firstHitLetter.length).toLowerCase()
+  ) {
+    return replacement.replace(/\p{L}/u, (ch) => ch.toUpperCase())
+  }
+  return replacement
+}
+
+/**
  * Replacement text for one match. Segments are separated where the template
  * asks for a paragraph mark (`^p`): the caller splits the block there.
  * Regex mode: `$1`…`$9`, `$&`, `$$`, `\1`…`\9`. Wildcard / literal: `\1`…`\9`,
  * `^&` (the found text), `^t`, `^p`, `\\`.
  */
-export function expandReplacement(template: string, m: FindMatch, mode: FindMode): string[] {
+export function expandReplacement(
+  template: string,
+  m: FindMatch,
+  mode: FindMode,
+  opts?: { matchCase?: boolean },
+): string[] {
   const segs: string[] = ['']
   const add = (s: string) => {
     segs[segs.length - 1] += s
@@ -836,6 +872,9 @@ export function expandReplacement(template: string, m: FindMatch, mode: FindMode
       continue
     }
     add(ch)
+  }
+  if (mode === 'literal' && opts?.matchCase === false && segs.length === 1) {
+    segs[0] = matchReplacementCase(m.text, segs[0]!)
   }
   return segs
 }

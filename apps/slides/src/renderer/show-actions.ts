@@ -1,4 +1,4 @@
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type { AddInkToSlidesOp, ShowSetup } from '../shared/ipc'
 import { mergeSlideUpdate } from '../shared/slide-update'
 /**

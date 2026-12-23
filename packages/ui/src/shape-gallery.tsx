@@ -12,7 +12,7 @@ import {
   isPillPreset,
   presetPath,
   presetPolygon,
-} from '@genoffice/pptx-render/preset-geometry'
+} from '@mifolio/pptx-render/preset-geometry'
 
 export interface ShapeGalleryShape {
   prst: string

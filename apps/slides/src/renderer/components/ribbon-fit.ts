@@ -20,7 +20,7 @@
  *    and some without.
  *
  * A band that still does not fit scrolls sideways, with an arrow at the edge
- * that hides commands (@genoffice/ui RibbonEdgeScroll). No group folds into a
+ * that hides commands (@mifolio/ui RibbonEdgeScroll). No group folds into a
  * menu button and no control leaves the band. Every step is CSS behind a
  * class on the band or the group's `data-rbfit` attribute, so the whole ladder
  * is tried and measured before the frame paints, and the outcome depends on

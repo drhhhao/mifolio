@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { buildBlankDocx, parseDocx, type StyleUpsert } from '@genoffice/docx-engine'
+import { buildBlankDocx, parseDocx, type StyleUpsert } from '@mifolio/docx-engine'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import {
   AUTOCORRECT_KEY,
@@ -125,7 +125,7 @@ describe('autocorrect: dashes', () => {
   it('does not touch a bare hyphenated word or a leading dash', async () => {
     const editor = await createEditor()
     type(editor, 'well-known -- ')
-    expect(text(editor)).toBe('well-known -- ')
+    expect(text(editor)).toBe('Well-known -- ')
   })
 })
 
@@ -197,24 +197,24 @@ describe('autocorrect: symbols and ordinals', () => {
   })
 })
 
-describe('autocorrect: sentence capitalization (opt-in)', () => {
-  it('is off by default and capitalizes sentence starts when enabled', async () => {
+describe('autocorrect: sentence capitalization (on by default)', () => {
+  it('is on by default and respects exceptions and opt-out', async () => {
+    const on = await createEditor()
+    type(on, 'hello world. next one? yes e.g. apples 3. items Mr. smith http://x.y/z ')
+    expect(text(on)).toBe('Hello world. Next one? Yes e.g. apples 3. items Mr. smith http://x.y/z ')
+
+    setAutocorrectPref('capitalize', false)
     const off = await createEditor()
     type(off, 'hello world. next ')
     expect(text(off)).toBe('hello world. next ')
-
-    setAutocorrectPref('capitalize', true)
-    const on = await createEditor()
-    type(on, 'hello world. next one? yes e.g. apples 3. items http://x.y/z ')
-    expect(text(on)).toBe('Hello world. Next one? Yes e.g. apples 3. items http://x.y/z ')
   })
 })
 
 describe('autocorrect: suggestions from the spelling checker', () => {
   const dictionary: Record<string, string[]> = {
-    recieve: ['receive'],
-    Recieve: ['Receive'],
-    wierd: ['weird', 'wired'],
+    wrold: ['world'],
+    Wrold: ['World'],
+    xqzpt: ['alpha', 'beta'],
     NASSA: ['NASA'],
   }
   const desktop = {
@@ -224,6 +224,7 @@ describe('autocorrect: suggestions from the spelling checker', () => {
   beforeEach(() => {
     ;(window as unknown as { desktop: unknown }).desktop = desktop
     localStorage.removeItem(SPELLCHECK_KEY)
+    setAutocorrectPref('capitalize', false)
   })
   afterEach(() => {
     delete (window as unknown as { desktop?: unknown }).desktop
@@ -231,38 +232,38 @@ describe('autocorrect: suggestions from the spelling checker', () => {
 
   it('is off until the option is switched on', async () => {
     const editor = await createEditor()
-    type(editor, 'recieve ')
-    expect(text(editor)).toBe('recieve ')
+    type(editor, 'wrold ')
+    expect(text(editor)).toBe('wrold ')
   })
   it('replaces a word the checker has exactly one suggestion for, and Backspace brings it back', async () => {
     setAutocorrectPref('spellSuggest', true)
     const editor = await createEditor()
-    type(editor, 'I recieve ')
-    expect(text(editor)).toBe('I receive ')
+    type(editor, 'I wrold ')
+    expect(text(editor)).toBe('I world ')
     expect(fixesKey.getState(editor.state)!.at(-1)).toMatchObject({
-      original: 'recieve',
-      corrected: 'receive',
+      original: 'wrold',
+      corrected: 'world',
       rule: 'spellSuggest',
     })
     expect(backspace(editor)).toBe(true)
-    expect(text(editor)).toBe('I recieve ')
-    type(editor, 'Recieve.')
-    expect(text(editor)).toBe('I recieve Receive.')
+    expect(text(editor)).toBe('I wrold ')
+    type(editor, 'Wrold.')
+    expect(text(editor)).toBe('I wrold World.')
   })
   it('leaves words with several suggestions, capitals, parts of a longer token and unchecked text', async () => {
     setAutocorrectPref('spellSuggest', true)
     const editor = await createEditor()
-    type(editor, 'wierd NASSA 2recieve ')
-    expect(text(editor)).toBe('wierd NASSA 2recieve ')
+    type(editor, 'xqzpt NASSA 2wrold ')
+    expect(text(editor)).toBe('xqzpt NASSA 2wrold ')
     localStorage.setItem(SPELLCHECK_KEY, '0')
-    type(editor, 'recieve ')
-    expect(text(editor)).toBe('wierd NASSA 2recieve recieve ')
+    type(editor, 'wrold ')
+    expect(text(editor)).toBe('xqzpt NASSA 2wrold wrold ')
   })
   it('the table of entries wins over the checker', async () => {
     setAutocorrectPref('spellSuggest', true)
-    setAutocorrectList('replace', [['recieve', 'got']])
+    setAutocorrectList('replace', [['wrold', 'got']])
     const editor = await createEditor()
-    type(editor, 'recieve ')
+    type(editor, 'wrold ')
     expect(text(editor)).toBe('got ')
   })
 })
@@ -270,10 +271,10 @@ describe('autocorrect: suggestions from the spelling checker', () => {
 describe('autocorrect: Backspace reverts the last correction', () => {
   it('restores the typed straight quote and a converted list paragraph', async () => {
     const editor = await createEditor()
-    type(editor, 'x "')
-    expect(text(editor)).toBe('x \u201c')
+    type(editor, 'X "')
+    expect(text(editor)).toBe('X \u201c')
     expect(backspace(editor)).toBe(true)
-    expect(text(editor)).toBe('x "')
+    expect(text(editor)).toBe('X "')
     // the record is consumed: the next Backspace is an ordinary delete
     expect(autocorrectKey.getState(editor.state)).toBeNull()
 
@@ -397,8 +398,8 @@ describe('autocorrect: replace text as you type', () => {
   it('built-in arrows, and an entry added in the dialog', async () => {
     setAutocorrectList('replace', upsertEntry(DEFAULT_REPLACE_ENTRIES, 'teh', 'the'))
     const editor = await createEditor()
-    type(editor, 'a ==> b <=> c, teh end')
-    expect(text(editor)).toBe('a \u21d2 b \u21d4 c, the end')
+    type(editor, 'A ==> b <=> c, teh end')
+    expect(text(editor)).toBe('A \u21d2 b \u21d4 c, the end')
   })
   it('a deleted entry no longer fires', async () => {
     setAutocorrectList(
@@ -433,8 +434,8 @@ describe('autocorrect: capitals', () => {
   })
   it('names of days', async () => {
     const editor = await createEditor()
-    type(editor, 'on monday, not mondays ')
-    expect(text(editor)).toBe('on Monday, not mondays ')
+    type(editor, 'On monday, not mondays ')
+    expect(text(editor)).toBe('On Monday, not mondays ')
   })
   it('a first-letter exception added in the dialog does not end a sentence', async () => {
     setAutocorrectPref('capitalize', true)
@@ -763,15 +764,15 @@ describe('autocorrect: formatted replacements', () => {
       upsertEntry(DEFAULT_REPLACE_ENTRIES, 'sig', 'Jo Doe', '<p><strong>Jo</strong> Doe</p>'),
     )
     const editor = await createEditor()
-    type(editor, 'by sig.')
-    expect(text(editor)).toBe('by Jo Doe.')
+    type(editor, 'By sig.')
+    expect(text(editor)).toBe('By Jo Doe.')
     const runs: string[] = []
     firstBlock(editor).forEach((n) => {
       runs.push(`${n.text}${n.marks.some((m) => m.type.name === 'bold') ? '*' : ''}`)
     })
-    expect(runs).toEqual(['by ', 'Jo*', ' Doe.'])
+    expect(runs).toEqual(['By ', 'Jo*', ' Doe.'])
     backspace(editor)
-    expect(text(editor)).toBe('by sig.')
+    expect(text(editor)).toBe('By sig.')
   })
 })
 
@@ -803,10 +804,10 @@ describe('autocorrect: AutoComplete tip', () => {
   })
   it('offers a month name', async () => {
     const editor = await createEditor()
-    type(editor, 'in Nove')
+    type(editor, 'In Nove')
     expect(autoCompleteKey.getState(editor.state)).toMatchObject({ text: 'November' })
     enter(editor)
-    expect(text(editor)).toBe('in November')
+    expect(text(editor)).toBe('In November')
   })
 })
 
@@ -1106,10 +1107,10 @@ describe('autocorrect: Date style and styles defined from formatting', () => {
 describe('autocorrect: single-step Ctrl+Z undo reverts only the correction', () => {
   it('reverts smart quote to the typed straight quote, then a second undo removes the typing', async () => {
     const editor = await createEditor()
-    type(editor, 'x "')
-    expect(text(editor)).toBe('x \u201c')
+    type(editor, 'X "')
+    expect(text(editor)).toBe('X \u201c')
     expect(editor.commands.undo()).toBe(true)
-    expect(text(editor)).toBe('x "')
+    expect(text(editor)).toBe('X "')
     expect(editor.commands.undo()).toBe(true)
     expect(text(editor)).toBe('')
   })

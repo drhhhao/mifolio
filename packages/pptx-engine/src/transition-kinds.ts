@@ -348,8 +348,21 @@ export function resolveTransitionKind(
   return known ? { kind, variant: known } : { kind }
 }
 
-// the direction of these was always written out, default or not
-const EXPLICIT = new Set(['push', 'wipe', 'cover', 'pull', 'split'])
+// the direction of these was always written out, default or not. PowerPoint rejects the whole
+// package ("could not open the file") when p14 LeftRightDirection elements (switch / flip /
+// gallery / ferris / conveyor) come without dir.
+const EXPLICIT = new Set([
+  'push',
+  'wipe',
+  'cover',
+  'pull',
+  'split',
+  'switch',
+  'flip',
+  'gallery',
+  'ferris',
+  'conveyor',
+])
 
 /** The effect element of a kind (and choice) and the namespace it needs. */
 export function transitionElement(

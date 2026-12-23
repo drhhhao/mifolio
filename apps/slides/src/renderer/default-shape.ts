@@ -2,15 +2,17 @@
  * "Set as Default Shape": the fill/line that new gallery shapes start with.
  * PowerPoint stores it per deck; ours is per install (localStorage).
  */
-import type { RenderNode } from '@genoffice/pptx-render'
+import type { RenderNode } from '@mifolio/pptx-render'
 
 export interface DefaultShapeStyle {
   fillColor?: string
   stroke?: { color: string; widthPt: number }
+  /** the theme's shape style, as PowerPoint draws a new shape until a default is set */
+  themeStyle?: boolean
 }
 
 const KEY = 'ai-slides-default-shape'
-const FACTORY: DefaultShapeStyle = { fillColor: '#C43E1C' }
+const FACTORY: DefaultShapeStyle = { themeStyle: true }
 
 // #RRGGBB or #RRGGBBAA (the alpha byte is how the format pane stores transparency)
 const hex = (c: string | undefined) =>

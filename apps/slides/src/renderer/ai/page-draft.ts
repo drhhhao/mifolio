@@ -1,4 +1,4 @@
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 
 export interface PageDraft {
   slide: RenderSlide

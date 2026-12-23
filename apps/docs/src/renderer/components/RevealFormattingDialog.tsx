@@ -1,4 +1,4 @@
-import type { StyleDisplay, StyleInfo } from '@genoffice/docx-engine'
+import type { StyleDisplay, StyleInfo } from '@mifolio/docx-engine'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useMeasurement } from '../use-measurement'
 import { useModalKeys } from './modal-keys'

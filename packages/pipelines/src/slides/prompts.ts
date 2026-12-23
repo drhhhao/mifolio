@@ -1,7 +1,7 @@
 /**
  * The three generation requests (deck style, outline, one page's spec) as the
  * system and user text a model is sent. The app's AI panel and
- * `genoffice slides prompt` both build their requests here, so a request
+ * `mifolio slides prompt` both build their requests here, so a request
  * written for training reads exactly like the one sent in production.
  *
  * Free of the pptx engine: the renderer imports this file on its own.

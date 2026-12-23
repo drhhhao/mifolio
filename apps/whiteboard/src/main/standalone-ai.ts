@@ -1,19 +1,19 @@
-import { DEFAULT_AI_PANEL_PREFS, normalizeAiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
+import { DEFAULT_AI_PANEL_PREFS, normalizeAiPanelPrefs } from '@mifolio/ui/ai-panel-prefs'
 import { ipcMain, shell } from 'electron'
-import { abortOnDestroyed } from '@genoffice/electron-utils'
+import { abortOnDestroyed } from '@mifolio/electron-utils'
 import {
   defaultAiSettings,
   sanitizeAiSettings,
   streamForProvider,
   type AiStreamChunk,
-} from '@genoffice/ai-provider'
+} from '@mifolio/ai-provider'
 import {
-  ensureGenofficeLogin,
+  ensureMifolioLogin,
   gskApiKey,
   hasGskAuth,
   noteGskCallFailure,
-  setGenofficeLoginOpener,
-} from '@genoffice/ai-search'
+  setMifolioLoginOpener,
+} from '@mifolio/ai-search'
 import { z } from 'zod'
 import { AI_CHANNELS as ai } from '../shared/api'
 
@@ -29,7 +29,7 @@ export function registerStandaloneAi(): void {
   const openLogin = (url: string) => {
     void shell.openExternal(url)
   }
-  setGenofficeLoginOpener(openLogin)
+  setMifolioLoginOpener(openLogin)
   let settings = defaultAiSettings()
   let panelPrefs = DEFAULT_AI_PANEL_PREFS
   ipcMain.handle(ai.settings, () => settings)
@@ -52,7 +52,7 @@ export function registerStandaloneAi(): void {
   })
   ipcMain.handle(ai.status, () => ({ loggedIn: hasGskAuth() }))
   ipcMain.handle(ai.login, ({ sender, senderFrame }) => {
-    if (senderFrame === sender.mainFrame) ensureGenofficeLogin(openLogin)
+    if (senderFrame === sender.mainFrame) ensureMifolioLogin(openLogin)
   })
   ipcMain.handle(ai.cancel, ({ sender }, id: unknown) => {
     if (typeof id === 'string') active.get(`${sender.id}:${id}`)?.abort()

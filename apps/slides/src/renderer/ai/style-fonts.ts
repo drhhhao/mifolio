@@ -9,27 +9,27 @@ import {
   KOREAN_FAMILIES,
   SIMPLIFIED_CJK_FAMILIES,
   TRADITIONAL_CJK_FAMILIES,
-} from '@genoffice/i18n'
-import { BUILTIN_FONT_FAMILIES, partitionFontFamilies } from '@genoffice/ui'
-import type { FontScript } from '@genoffice/pipelines/slides/prompts'
+} from '@mifolio/i18n'
+import { BUILTIN_FONT_FAMILIES, partitionFontFamilies } from '@mifolio/ui'
+import type { FontScript } from '@mifolio/pipelines/slides/prompts'
 import {
   familyKey as key,
   resolveFamily,
   scriptOfText,
-} from '@genoffice/pipelines/slides/font-resolve'
+} from '@mifolio/pipelines/slides/font-resolve'
 import {
   deckStyleFamilies,
   formatDeckStyle,
   mapDeckStyleFamilies,
   parseDeckStyle,
-} from '@genoffice/pipelines/slides/deck-style'
+} from '@mifolio/pipelines/slides/deck-style'
 
 export type { FontScript }
 export {
   resolveFamily,
   rewriteSpecFonts,
   scriptOfText,
-} from '@genoffice/pipelines/slides/font-resolve'
+} from '@mifolio/pipelines/slides/font-resolve'
 
 export interface FontOption {
   family: string

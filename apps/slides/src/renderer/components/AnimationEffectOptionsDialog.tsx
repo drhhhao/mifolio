@@ -5,7 +5,7 @@
  *   3. Text Animation — group text sequence & by-word / by-letter stagger delay
  */
 import { useState } from 'react'
-import type { AnimAfterEffect, AnimRepeatCount, AnimTextAnimateBy } from '@genoffice/pptx-engine'
+import type { AnimAfterEffect, AnimRepeatCount, AnimTextAnimateBy } from '@mifolio/pptx-engine'
 import type { AnimTrigger, AnimationItem } from '../../shared/ipc'
 import type { AnimSequence } from '../animation-actions'
 import { useI18n } from '../i18n/locale'

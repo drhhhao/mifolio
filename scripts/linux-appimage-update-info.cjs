@@ -19,7 +19,7 @@ const zlib = require('zlib')
 
 const TAG = '[appimage-update-info]'
 const GH_OWNER = 'genspark-ai'
-const GH_REPO = 'genoffice'
+const GH_REPO = 'mifolio'
 
 function fatal(msg) {
   console.error(`${TAG} ERROR: ${msg}`)
@@ -29,8 +29,8 @@ function fatal(msg) {
 /** x64 artifacts carry no arch in the name; arm64 ones end in -arm64. */
 function updateInformationFor(fileName) {
   const pattern = /-arm64\.AppImage$/.test(fileName)
-    ? 'GenOffice-*-arm64.AppImage.zsync'
-    : 'GenOffice-*.AppImage.zsync'
+    ? 'Mifolio-*-arm64.AppImage.zsync'
+    : 'Mifolio-*.AppImage.zsync'
   return `gh-releases-zsync|${GH_OWNER}|${GH_REPO}|latest|${pattern}`
 }
 

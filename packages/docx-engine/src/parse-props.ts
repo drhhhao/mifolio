@@ -455,7 +455,7 @@ export function ptabDisplayStops(pNode: XNode): import('./types').TabStop[] {
  * that runs across paragraphs reads as ordinary content between two markers.
  * It is never written to a file.
  */
-export const LINK_MARK_INSTR_RE = /^\s*GENOFFICE\.LINK(BEGIN|END)(?: ([\s\S]*))?$/
+export const LINK_MARK_INSTR_RE = /^\s*MIFOLIO\.LINK(BEGIN|END)(?: ([\s\S]*))?$/
 
 export const SIMPLE_INLINE_FIELD_RE =
   /^\s*(DATE|TIME|CREATEDATE|SAVEDATE|NUMPAGES|FILENAME|AUTHOR|PAGEREF|NOTEREF|PAGE)\b/

@@ -36,7 +36,7 @@ import {
   type TextBody,
   type TextElement,
   resolveSchemePick,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import type { EditParagraph } from '../types'
 import {
   applyEditParagraphs,

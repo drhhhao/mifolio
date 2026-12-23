@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { GENERATED_IMAGE_FILE_RE } from './generated-image-url'
 
-export const GENERATED_IMAGE_DIR = join(tmpdir(), 'genoffice-ai-images')
+export const GENERATED_IMAGE_DIR = join(tmpdir(), 'mifolio-ai-images')
 
 const MIME_BY_EXT: Record<string, string> = {
   png: 'image/png',

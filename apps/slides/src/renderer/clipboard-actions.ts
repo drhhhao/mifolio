@@ -5,12 +5,13 @@
  */
 import type { ActionCtx } from './action-context'
 import { flushActiveEdit } from './active-edit'
-import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode, RenderSlide } from '@mifolio/pptx-render'
 import type { PasteSlideMode, PasteSlideResult, PastedElements } from '../shared/ipc'
 import { groupsMatrix, inFlippedGroup, memberSlideBox } from './group-members'
 import { rangeSelection } from '../shared/slide-selection'
 import { mergeSlideUpdate } from '../shared/slide-update'
 import { FIT_WIDTH } from './app-constants'
+import { recordRepeatableAction } from './repeat-action'
 import { renderSlidesToPngBase64 } from './export-render'
 import { renderSelectionToPngBase64 } from './selection-image'
 import {
@@ -298,6 +299,7 @@ async function pasteTextBox(ctx: ActionCtx, text: string): Promise<void> {
     wPx: w,
     hPx: 80,
     fitWidthPx: FIT_WIDTH,
+    themeStyle: true,
     paragraphs,
   })
   if (r) {
@@ -538,6 +540,9 @@ export async function duplicateSelected(
     } else if (!by) {
       resetStepRepeat()
     }
+    recordRepeatableAction((nextCtx) => {
+      if (nextCtx.selectedIds.length) return duplicateSelected(nextCtx, nextCtx.selectedIds)
+    })
   }
 }
 

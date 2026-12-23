@@ -12,11 +12,11 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } fr
  */
 test.describe('sheets: day-first date entry', () => {
   test('a dd/mm/yyyy region types dates day-first and saves correct serials', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-dayfirst-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-sheets-dayfirst-'))
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'sheets-dayfirst-dates',
-      env: { GENOFFICE_NUMBER_LOCALE: 'pt-BR' },
+      env: { MIFOLIO_NUMBER_LOCALE: 'pt-BR' },
     })
     try {
       const { app, page } = launched

@@ -711,4 +711,13 @@ export const pl = {
   dlgSizeMoveOnly: 'Przenoś, ale nie zmieniaj rozmiaru wraz z komórkami',
   dlgSizeFixed: 'Nie przenoś ani nie zmieniaj rozmiaru wraz z komórkami',
   dlgSizeInvalid: 'Wprowadź prawidłowy rozmiar i obrót.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

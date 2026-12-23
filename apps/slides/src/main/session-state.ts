@@ -1,5 +1,5 @@
 /**
- * Shared main-process state for GenOffice Slides, extracted from slides-main.ts so
+ * Shared main-process state for Mifolio Slides, extracted from slides-main.ts so
  * the IPC modules (slides-main, ai-ipc, presenter-show) can share it:
  * per-renderer sessions, snapshot undo/redo history, runtime paths, window
  * references, and RenderSlide rebuild helpers.
@@ -9,8 +9,8 @@ import { BrowserWindow, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { DocumentDiskWatcher } from '@genoffice/electron-utils/disk-watch'
-import { emitDocumentDirtyChanged } from '@genoffice/electron-utils/external-sync-bus'
+import type { DocumentDiskWatcher } from '@mifolio/electron-utils/disk-watch'
+import { emitDocumentDirtyChanged } from '@mifolio/electron-utils/external-sync-bus'
 import {
   materializeSlide,
   syncDiagramFrames,
@@ -24,12 +24,12 @@ import {
   type SlideElement,
   type SlideSize,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   buildRenderSlide,
   type FontMetricsProvider,
   type RenderSlide,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { createSystemFontMetrics, resetFontRegistry } from './fonts'
 import { tiffToPng } from './tiff-decode'
 import { neutralizeJpegOrientation } from './jpeg-orientation'
@@ -40,7 +40,7 @@ export interface RuntimePaths {
   preloadPath: string
   rendererDevUrl?: string | undefined
   rendererFilePath?: string | undefined
-  /** Shell router used to open exported PDFs in a new GenOffice tab. */
+  /** Shell router used to open exported PDFs in a new Mifolio tab. */
   openGeneratedPath?: (path: string) => boolean
   /** A picture of an embedded Office file's first page (PNG, size in points); null when it cannot be drawn. */
   renderObjectPreview?: (
@@ -127,6 +127,8 @@ export interface Session {
   watcher?: DocumentDiskWatcher
   /** In-flight external reload promise, coalescing concurrent reload triggers */
   externalReloading?: Promise<boolean>
+  /** Set when another disk write arrives while an external reload is in flight */
+  pendingExternalReload?: boolean
 }
 export const sessions = new Map<number, Session>()
 
@@ -668,7 +670,7 @@ export function makeMediaResolver(opened: OpenedPptx, slidePath?: string) {
     const key = `${byteVersion(bytes)}:${mime}:${context}`
     let url = urls.get(key)
     if (!url) {
-      url = `genoffice-slide-media://archive/${randomUUID()}?mime=${encodeURIComponent(mime)}`
+      url = `mifolio-slide-media://archive/${randomUUID()}?mime=${encodeURIComponent(mime)}`
       urls.set(key, url)
       mediaSources.set(url, {
         opened: new WeakRef(opened),

@@ -156,7 +156,7 @@ const watchTransition = (page: Page, kind: string): Promise<Seen[]> =>
 
 test('Pan and Conveyor move the boxes and leave the background where it is', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-transitions-dynamic-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-transitions-dynamic-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -168,7 +168,7 @@ test('Pan and Conveyor move the boxes and leave the background where it is', asy
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   try {
     holdEvaluations(app)

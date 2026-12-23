@@ -4,7 +4,7 @@ import {
   TRANSITION_KINDS,
   defaultTransitionVariant,
   transitionVariantsOf,
-} from '@genoffice/pptx-engine/transition-kinds'
+} from '@mifolio/pptx-engine/transition-kinds'
 import type {
   AnimDirection,
   AnimEffectKind,

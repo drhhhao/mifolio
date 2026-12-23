@@ -3,7 +3,7 @@
  * blackout toggles, digits + Enter go-to, H for a hidden slide, E to erase ink, pointer keys. No React/DOM dependency so the mapping is unit-testable.
  */
 
-import { IS_MAC_PLATFORM, isCommandKey } from '@genoffice/ui/command-key'
+import { IS_MAC_PLATFORM, isCommandKey } from '@mifolio/ui/command-key'
 
 export type ShowScreen = 'none' | 'black' | 'white'
 
@@ -45,10 +45,12 @@ export type ShowKeyAction =
   | { type: 'nextHidden' }
   | { type: 'eraseInk' }
   | { type: 'pointer'; mode: ShowPointer | 'toggle' }
-  /** G: toggle the "See All Slides" visual thumbnail overview grid */
+  /** G / Ctrl+S: toggle the "See All Slides" visual thumbnail overview grid */
   | { type: 'toggleGrid' }
   /** + / Cmd+=: toggle Zoom Into Slide magnifying mode */
   | { type: 'toggleZoom' }
+  /** - (Windows/Linux): zoom out when zoomed, or open All Slides overview */
+  | { type: 'zoomOut' }
   /** Key consumed without navigating (digit buffered, buffer cleared, screen toggled or restored) */
   | { type: 'none' }
 
@@ -106,16 +108,21 @@ export function reduceShowKey(
     if (!isCommandKey(keys, mac)) return null
     if (key === '.') return { state, action: { type: 'exit' } }
     if (key === '=' || key === '+') return { state, action: { type: 'toggleZoom' } }
+    // Ctrl+S / Cmd+S opens the "All Slides" overview (PowerPoint Slide Show; never saves)
+    if (key === 's') return { state: { ...state, digits: '' }, action: { type: 'toggleGrid' } }
     if (mac && key === 'h') return null
     const mode = POINTER_CHORDS[key]
     return mode ? { state, action: { type: 'pointer', mode } } : null
   }
-  if (key === 'Escape' || key === '-') {
+  if (key === 'Escape' || (mac && key === '-')) {
     if (state.digits) return { state: { ...state, digits: '' }, action: NONE }
     return { state, action: { type: 'exit' } }
   }
   // Blacked out: any key restores the slide and is otherwise swallowed
   if (state.screen !== 'none') return { state: { screen: 'none', digits: '' }, action: NONE }
+  if (!mac && key === '-') {
+    return { state: { ...state, digits: '' }, action: { type: 'zoomOut' } }
+  }
   if (/^[0-9]$/.test(key)) {
     return { state: { ...state, digits: (state.digits + key).slice(-4) }, action: NONE }
   }

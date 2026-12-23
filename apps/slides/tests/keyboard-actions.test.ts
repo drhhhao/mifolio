@@ -26,6 +26,7 @@ vi.mock('../src/renderer/slide-actions', () => ({
   addSlide: vi.fn(),
   cutSlides: vi.fn(),
   deleteSlides: vi.fn(),
+  duplicateSlides: vi.fn(),
 }))
 vi.mock('../src/renderer/file-actions', () => ({ flushActiveEdit: vi.fn(async () => {}) }))
 vi.mock('../src/renderer/arrange-actions', () => ({}))
@@ -762,7 +763,7 @@ describe('new slide shortcut', () => {
     handleGlobalKeydown(ctx(), keydown('F', winInit), 'Win32')
     handleGlobalKeydown(ctx(), keydown('D', winInit), 'Win32')
     expect(setFindOpen).toHaveBeenCalledWith(true)
-    expect(clipboardActions.duplicateSelected).toHaveBeenCalledTimes(1)
+    expect(slideActions.duplicateSlides).toHaveBeenCalledTimes(1)
   })
 
   it('also takes Shift+Command+N on macOS but not on Windows', async () => {

@@ -47,8 +47,8 @@ import {
   openPptx,
   savePptx,
   type GroupElement,
-} from '@genoffice/pptx-engine'
-import type { ChartRenderNode, GroupRenderNode, RenderSlide } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import type { ChartRenderNode, GroupRenderNode, RenderSlide } from '@mifolio/pptx-render'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import type { ActionCtx } from '../src/renderer/action-context'

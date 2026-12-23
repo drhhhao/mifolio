@@ -4,8 +4,8 @@ import {
   citationText,
   type CitationStyleId,
   type SourceInfo,
-} from '@genoffice/docx-engine'
-import { Dropdown } from '@genoffice/ui'
+} from '@mifolio/docx-engine'
+import { Dropdown } from '@mifolio/ui'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { ActionCommandId } from '../../shared/commands'
 import { RbCommand, useRunCommand } from './ribbon-command'

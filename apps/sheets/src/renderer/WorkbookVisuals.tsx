@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from 'react-dom'
 import { BooleanNumber } from '@univerjs/core'
 import { SheetCanvasFloatDomManagerService } from '@univerjs/sheets-drawing-ui'
-import { Dropdown, shapePreviewPath, useDismissablePopover } from '@genoffice/ui'
+import { Dropdown, shapePreviewPath, useDismissablePopover } from '@mifolio/ui'
 
 import { formatNumberForDisplay } from './numfmt-fix'
 import { numberTextToLocal } from './number-separators'
@@ -18,8 +18,8 @@ import {
   scatterAxisBounds,
   splitSheetRef,
   valueAxisScale,
-} from '@genoffice/xlsx-gateway/domain/chart-visual'
-import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+} from '@mifolio/xlsx-gateway/domain/chart-visual'
+import { parseAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
 import {
   editedSeriesRef,
   pickedSeriesRef,

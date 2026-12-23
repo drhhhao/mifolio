@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
 // the drag-select check reads the selection through Univer's Facade
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
@@ -33,7 +33,7 @@ async function gridOrigin(page: Page): Promise<{ x: number; y: number }> {
 /// [startRow, startColumn, endRow, endColumn] of the active selection.
 function activeRange(page: Page): Promise<number[] | null> {
   return page.evaluate(() => {
-    const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+    const debug = (window as unknown as Record<string, unknown>).__mifolioDebug as {
       univerAPI: {
         getActiveWorkbook(): {
           getActiveRange(): {
@@ -76,7 +76,7 @@ async function insertIconPicture(sheets: Page): Promise<void> {
 
 test.describe('sheets: picture in cell', () => {
   test('embeds floating pictures, previews them, and round-trips Excel rich values', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-cell-image-e2e-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-cell-image-e2e-'))
     const workbook = join(scratch, 'cell-image.xlsx')
     await copyFile(FIXTURE, workbook)
 
@@ -219,8 +219,8 @@ test.describe('sheets: picture in cell', () => {
     }
   })
 
-  test('clearing or overwriting a cell removes its picture (genoffice#3216)', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-cell-image-clear-e2e-'))
+  test('clearing or overwriting a cell removes its picture (mifolio#3216)', async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-cell-image-clear-e2e-'))
     const workbook = join(scratch, 'cell-image-clear.xlsx')
     await copyFile(FIXTURE, workbook)
     const cellCentre = (origin: { x: number; y: number }, column: number, row: number) =>

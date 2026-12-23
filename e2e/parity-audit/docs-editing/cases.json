@@ -1,0 +1,4444 @@
+[
+ {
+  "id": "N01",
+  "group": "nav",
+  "desc": "Ctrl+Right 从词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Right"
+   }
+  ]
+ },
+ {
+  "id": "N02",
+  "group": "nav",
+  "desc": "Ctrl+Right 从 delta 词首（后接句点）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 17,
+  "steps": [
+   {
+    "k": "Ctrl+Right"
+   }
+  ]
+ },
+ {
+  "id": "N03",
+  "group": "nav",
+  "desc": "Ctrl+Right 从句点",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 22,
+  "steps": [
+   {
+    "k": "Ctrl+Right"
+   }
+  ]
+ },
+ {
+  "id": "N04",
+  "group": "nav",
+  "desc": "Ctrl+Left 从词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Left"
+   }
+  ]
+ },
+ {
+  "id": "N05",
+  "group": "nav",
+  "desc": "Ctrl+Left 从词首",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 6,
+  "steps": [
+   {
+    "k": "Ctrl+Left"
+   }
+  ]
+ },
+ {
+  "id": "N06",
+  "group": "nav",
+  "desc": "Ctrl+Left 从句后词首（越过句点）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 24,
+  "steps": [
+   {
+    "k": "Ctrl+Left"
+   }
+  ]
+ },
+ {
+  "id": "N07",
+  "group": "nav",
+  "desc": "Ctrl+Down 从段中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Down"
+   }
+  ]
+ },
+ {
+  "id": "N08",
+  "group": "nav",
+  "desc": "Ctrl+Up 从段中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+Up"
+   }
+  ]
+ },
+ {
+  "id": "N09",
+  "group": "nav",
+  "desc": "Ctrl+Up 从段首",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "k": "Ctrl+Up"
+   }
+  ]
+ },
+ {
+  "id": "N10",
+  "group": "nav",
+  "desc": "Ctrl+Down 在末段",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 70,
+  "steps": [
+   {
+    "k": "Ctrl+Down"
+   }
+  ]
+ },
+ {
+  "id": "N11",
+  "group": "nav",
+  "desc": "Home",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Home"
+   }
+  ]
+ },
+ {
+  "id": "N12",
+  "group": "nav",
+  "desc": "End",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "End"
+   }
+  ]
+ },
+ {
+  "id": "N13",
+  "group": "nav",
+  "desc": "Ctrl+Home",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+Home"
+   }
+  ]
+ },
+ {
+  "id": "N14",
+  "group": "nav",
+  "desc": "Ctrl+End",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+End"
+   }
+  ]
+ },
+ {
+  "id": "N15",
+  "group": "nav",
+  "desc": "Shift+Right",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Shift+Right"
+   }
+  ]
+ },
+ {
+  "id": "N16",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Right 从词首（含尾空格?）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 6,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Right"
+   }
+  ]
+ },
+ {
+  "id": "N17",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Right 从词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Right"
+   }
+  ]
+ },
+ {
+  "id": "N18",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Left 从词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Left"
+   }
+  ]
+ },
+ {
+  "id": "N19",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Down 从段中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Down"
+   }
+  ]
+ },
+ {
+  "id": "N20",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Up 从段中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Up"
+   }
+  ]
+ },
+ {
+  "id": "N21",
+  "group": "nav",
+  "desc": "Shift+End",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Shift+End"
+   }
+  ]
+ },
+ {
+  "id": "N22",
+  "group": "nav",
+  "desc": "Shift+Home",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Shift+Home"
+   }
+  ]
+ },
+ {
+  "id": "N23",
+  "group": "nav",
+  "desc": "Ctrl+Shift+End",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+End"
+   }
+  ]
+ },
+ {
+  "id": "N24",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Home",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Home"
+   }
+  ]
+ },
+ {
+  "id": "N25",
+  "group": "nav",
+  "desc": "Ctrl+A",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+A"
+   }
+  ]
+ },
+ {
+  "id": "N26",
+  "group": "nav",
+  "desc": "F8 ×2 选词",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   }
+  ]
+ },
+ {
+  "id": "N27",
+  "group": "nav",
+  "desc": "F8 ×3 选句",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   }
+  ]
+ },
+ {
+  "id": "N28",
+  "group": "nav",
+  "desc": "F8 ×4 选段",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   }
+  ]
+ },
+ {
+  "id": "N29",
+  "group": "nav",
+  "desc": "F8 ×5 全文",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   }
+  ]
+ },
+ {
+  "id": "N30",
+  "group": "nav",
+  "desc": "F8 后按 Right ×3（扩展模式）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "F8"
+   },
+   {
+    "k": "Right"
+   },
+   {
+    "k": "Right"
+   },
+   {
+    "k": "Right"
+   }
+  ]
+ },
+ {
+  "id": "N31",
+  "group": "nav",
+  "desc": "F8 ×3 后 Shift+F8 缩小",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "F8"
+   },
+   {
+    "k": "Shift+F8"
+   }
+  ]
+ },
+ {
+  "id": "N32",
+  "group": "nav",
+  "desc": "有选区时 Right 折叠到选区尾",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Shift+Right"
+   },
+   {
+    "k": "Shift+Right"
+   },
+   {
+    "k": "Right"
+   }
+  ]
+ },
+ {
+  "id": "N33",
+  "group": "nav",
+  "desc": "有选区时 Left 折叠到选区头",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Shift+Right"
+   },
+   {
+    "k": "Shift+Right"
+   },
+   {
+    "k": "Left"
+   }
+  ]
+ },
+ {
+  "id": "N34",
+  "group": "nav",
+  "desc": "Ctrl+Shift+Right ×2 从词首",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 6,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Right"
+   },
+   {
+    "k": "Ctrl+Shift+Right"
+   }
+  ]
+ },
+ {
+  "id": "N35",
+  "group": "nav",
+  "desc": "Ctrl+Right 在段尾（跨段）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 44,
+  "steps": [
+   {
+    "k": "Ctrl+Right"
+   }
+  ]
+ },
+ {
+  "id": "N36",
+  "group": "nav",
+  "desc": "Ctrl+Left 在段首（跨段）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "k": "Ctrl+Left"
+   }
+  ]
+ },
+ {
+  "id": "C01",
+  "group": "click",
+  "desc": "双击 beta（是否含尾空格）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 7,
+  "steps": [
+   {
+    "dbl": 7
+   }
+  ]
+ },
+ {
+  "id": "C02",
+  "group": "click",
+  "desc": "双击 delta（后接句点）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 19,
+  "steps": [
+   {
+    "dbl": 19
+   }
+  ]
+ },
+ {
+  "id": "C03",
+  "group": "click",
+  "desc": "双击段末词 here",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 41,
+  "steps": [
+   {
+    "dbl": 41
+   }
+  ]
+ },
+ {
+  "id": "C04",
+  "group": "click",
+  "desc": "三击选段",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "tri": 8
+   }
+  ]
+ },
+ {
+  "id": "C05",
+  "group": "click",
+  "desc": "Ctrl+单击选句（首句）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "ctrlclick": 8
+   }
+  ]
+ },
+ {
+  "id": "C06",
+  "group": "click",
+  "desc": "Ctrl+单击选句（段末句）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 33,
+  "steps": [
+   {
+    "ctrlclick": 33
+   }
+  ]
+ },
+ {
+  "id": "C07",
+  "group": "click",
+  "desc": "双击 beta 后键入 X（替换含空格的选区）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 7,
+  "steps": [
+   {
+    "dbl": 7
+   },
+   {
+    "t": "X"
+   }
+  ]
+ },
+ {
+  "id": "C08",
+  "group": "click",
+  "desc": "选中 beta（不含空格）后键入 X",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "t": "X"
+   }
+  ]
+ },
+ {
+  "id": "C09",
+  "group": "click",
+  "desc": "双击 beta 后 Delete",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 7,
+  "steps": [
+   {
+    "dbl": 7
+   },
+   {
+    "k": "Delete"
+   }
+  ]
+ },
+ {
+  "id": "D01",
+  "group": "del",
+  "desc": "Backspace 词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D02",
+  "group": "del",
+  "desc": "Backspace 段首合并",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D03",
+  "group": "del",
+  "desc": "Delete 段尾合并",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "k": "Delete"
+   }
+  ]
+ },
+ {
+  "id": "D04",
+  "group": "del",
+  "desc": "Ctrl+Backspace 紧跟词尾",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D05",
+  "group": "del",
+  "desc": "Ctrl+Backspace 词后空格之后",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 11,
+  "steps": [
+   {
+    "k": "Ctrl+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D06",
+  "group": "del",
+  "desc": "Ctrl+Backspace 词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D07",
+  "group": "del",
+  "desc": "Ctrl+Delete 词首",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 6,
+  "steps": [
+   {
+    "k": "Ctrl+Delete"
+   }
+  ]
+ },
+ {
+  "id": "D08",
+  "group": "del",
+  "desc": "Ctrl+Delete 词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Delete"
+   }
+  ]
+ },
+ {
+  "id": "D09",
+  "group": "del",
+  "desc": "Ctrl+Delete 词尾（空格前）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Delete"
+   }
+  ]
+ },
+ {
+  "id": "D10",
+  "group": "del",
+  "desc": "Ctrl+Backspace 句点之后",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 23,
+  "steps": [
+   {
+    "k": "Ctrl+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D11",
+  "group": "del",
+  "desc": "选中 beta 按 Backspace（空格调整?）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D12",
+  "group": "del",
+  "desc": "选中 beta 剪切 Ctrl+X（智能剪切）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+X"
+   }
+  ]
+ },
+ {
+  "id": "D13",
+  "group": "del",
+  "desc": "剪切 beta 后在 delta 前粘贴（智能粘贴）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+X"
+   },
+   {
+    "sel": [
+     12,
+     12
+    ]
+   },
+   {
+    "k": "Ctrl+V"
+   }
+  ]
+ },
+ {
+  "id": "D14",
+  "group": "del",
+  "desc": "P2 为标题1，P2 段首 Backspace 合并后段落样式",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D15",
+  "group": "del",
+  "desc": "P2 为标题1，P1 段尾 Delete 合并后段落样式",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "sel": [
+     45,
+     45
+    ]
+   },
+   {
+    "k": "Delete"
+   }
+  ]
+ },
+ {
+  "id": "D16",
+  "group": "del",
+  "desc": "Ctrl+Backspace 有选区时",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   16
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "D17",
+  "group": "del",
+  "desc": "Delete 选中整段（含段落标记）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   46,
+   67
+  ],
+  "steps": [
+   {
+    "k": "Delete"
+   }
+  ]
+ },
+ {
+  "id": "D18",
+  "group": "del",
+  "desc": "Ctrl+Delete 句点前",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 22,
+  "steps": [
+   {
+    "k": "Ctrl+Delete"
+   }
+  ]
+ },
+ {
+  "id": "U01",
+  "group": "undo",
+  "desc": "逐字键入 \"Hello world foo\" 后 Ctrl+Z 一次",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "tc": "Hello world foo"
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "U02",
+  "group": "undo",
+  "desc": "键入 Hello⏎world 后 Ctrl+Z 一次",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "tc": "Hello"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "tc": "world"
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "U03",
+  "group": "undo",
+  "desc": "Ctrl+B 后 Ctrl+Z",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "U04",
+  "group": "undo",
+  "desc": "Ctrl+Z 后 Ctrl+Y 重做",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+Z"
+   },
+   {
+    "k": "Ctrl+Y"
+   }
+  ]
+ },
+ {
+  "id": "U05",
+  "group": "undo",
+  "desc": "键入 abc 后 Ctrl+Y（重复键入）",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "tc": "abc"
+   },
+   {
+    "k": "Ctrl+Y"
+   }
+  ]
+ },
+ {
+  "id": "U06",
+  "group": "undo",
+  "desc": "键入 abc 后 F4（重复键入）",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "tc": "abc"
+   },
+   {
+    "k": "F4"
+   }
+  ]
+ },
+ {
+  "id": "U07",
+  "group": "undo",
+  "desc": "Ctrl+B beta 后选 gamma 按 F4",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "sel": [
+     11,
+     16
+    ]
+   },
+   {
+    "k": "F4"
+   }
+  ]
+ },
+ {
+  "id": "U08",
+  "group": "undo",
+  "desc": "Ctrl+E 后到 P2 按 F4",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "sel": [
+     50,
+     50
+    ]
+   },
+   {
+    "k": "F4"
+   }
+  ]
+ },
+ {
+  "id": "U09",
+  "group": "undo",
+  "desc": "Ctrl+Alt+1 后到 P2 按 F4",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "sel": [
+     50,
+     50
+    ]
+   },
+   {
+    "k": "F4"
+   }
+  ]
+ },
+ {
+  "id": "U10",
+  "group": "undo",
+  "desc": "Ctrl+I beta 后选 gamma 按 Ctrl+Y",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+I"
+   },
+   {
+    "sel": [
+     11,
+     16
+    ]
+   },
+   {
+    "k": "Ctrl+Y"
+   }
+  ]
+ },
+ {
+  "id": "U11",
+  "group": "undo",
+  "desc": "Alt+Backspace 撤销",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Alt+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "U12",
+  "group": "undo",
+  "desc": "Alt+Shift+Backspace 重做",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+Z"
+   },
+   {
+    "k": "Alt+Shift+Backspace"
+   }
+  ]
+ },
+ {
+  "id": "U13",
+  "group": "undo",
+  "desc": "Alt+Enter 重复",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "sel": [
+     11,
+     16
+    ]
+   },
+   {
+    "k": "Alt+Enter"
+   }
+  ]
+ },
+ {
+  "id": "U14",
+  "group": "undo",
+  "desc": "键入两句后 Ctrl+Z 两次",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "tc": "One two. Three four."
+   },
+   {
+    "k": "Ctrl+Z"
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "U15",
+  "group": "undo",
+  "desc": "Delete 三次后 Ctrl+Z 一次",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 6,
+  "steps": [
+   {
+    "k": "Delete"
+   },
+   {
+    "k": "Delete"
+   },
+   {
+    "k": "Delete"
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "U16",
+  "group": "undo",
+  "desc": "Backspace 三次后 Ctrl+Z 一次",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Backspace"
+   },
+   {
+    "k": "Backspace"
+   },
+   {
+    "k": "Backspace"
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "F01",
+  "group": "char",
+  "desc": "Ctrl+B 选区",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   }
+  ]
+ },
+ {
+  "id": "F02",
+  "group": "char",
+  "desc": "Ctrl+B 光标在词中（整词加粗?）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   }
+  ]
+ },
+ {
+  "id": "F03",
+  "group": "char",
+  "desc": "Ctrl+B 光标在词首后键入 X",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 11,
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "t": "X"
+   }
+  ]
+ },
+ {
+  "id": "F04",
+  "group": "char",
+  "desc": "Ctrl+I 选区",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+I"
+   }
+  ]
+ },
+ {
+  "id": "F05",
+  "group": "char",
+  "desc": "Ctrl+U 选区",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+U"
+   }
+  ]
+ },
+ {
+  "id": "F06",
+  "group": "char",
+  "desc": "Ctrl+Shift+D 双下划线",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+D"
+   }
+  ]
+ },
+ {
+  "id": "F07",
+  "group": "char",
+  "desc": "Ctrl+Shift+W 字下划线",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   16
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+W"
+   }
+  ]
+ },
+ {
+  "id": "F08",
+  "group": "char",
+  "desc": "Ctrl+Shift+A 全部大写",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+A"
+   }
+  ]
+ },
+ {
+  "id": "F09",
+  "group": "char",
+  "desc": "Ctrl+Shift+K 小型大写",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+K"
+   }
+  ]
+ },
+ {
+  "id": "F11",
+  "group": "char",
+  "desc": "Ctrl+= 下标",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+="
+   }
+  ]
+ },
+ {
+  "id": "F12",
+  "group": "char",
+  "desc": "Ctrl+Shift+= 上标",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+="
+   }
+  ]
+ },
+ {
+  "id": "F13",
+  "group": "char",
+  "desc": "Ctrl+] 增大 1 磅",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+]"
+   }
+  ]
+ },
+ {
+  "id": "F14",
+  "group": "char",
+  "desc": "Ctrl+[ 减小 1 磅",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+["
+   }
+  ]
+ },
+ {
+  "id": "F15",
+  "group": "char",
+  "desc": "Ctrl+Shift+. (>) 增大字号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+."
+   }
+  ]
+ },
+ {
+  "id": "F16",
+  "group": "char",
+  "desc": "Ctrl+Shift+, (<) 减小字号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+,"
+   }
+  ]
+ },
+ {
+  "id": "F17",
+  "group": "char",
+  "desc": "Ctrl+B,Ctrl+I 后 Ctrl+Space 清除字符格式",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+I"
+   },
+   {
+    "k": "Ctrl+Space"
+   }
+  ]
+ },
+ {
+  "id": "F18",
+  "group": "char",
+  "desc": "Ctrl+B 后 Ctrl+Shift+Z 清除字符格式",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+Shift+Z"
+   }
+  ]
+ },
+ {
+  "id": "F19",
+  "group": "char",
+  "desc": "Shift+F3 ×1",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Shift+F3"
+   }
+  ]
+ },
+ {
+  "id": "F20",
+  "group": "char",
+  "desc": "Shift+F3 ×2",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Shift+F3"
+   },
+   {
+    "k": "Shift+F3"
+   }
+  ]
+ },
+ {
+  "id": "F21",
+  "group": "char",
+  "desc": "Shift+F3 ×3",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Shift+F3"
+   },
+   {
+    "k": "Shift+F3"
+   },
+   {
+    "k": "Shift+F3"
+   }
+  ]
+ },
+ {
+  "id": "F22",
+  "group": "char",
+  "desc": "Shift+F3 光标在词中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Shift+F3"
+   }
+  ]
+ },
+ {
+  "id": "F23",
+  "group": "char",
+  "desc": "Ctrl+Alt+H 突出显示",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Alt+H"
+   }
+  ]
+ },
+ {
+  "id": "F24",
+  "group": "char",
+  "desc": "Ctrl+Shift+C/V 格式复制粘贴",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+I"
+   },
+   {
+    "k": "Ctrl+Shift+C"
+   },
+   {
+    "sel": [
+     17,
+     22
+    ]
+   },
+   {
+    "k": "Ctrl+Shift+V"
+   }
+  ]
+ },
+ {
+  "id": "F25",
+  "group": "char",
+  "desc": "Ctrl+B ×2 取消加粗",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+B"
+   }
+  ]
+ },
+ {
+  "id": "F26",
+  "group": "char",
+  "desc": "Ctrl+Shift+B 加粗",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+B"
+   }
+  ]
+ },
+ {
+  "id": "F27",
+  "group": "char",
+  "desc": "Ctrl+Shift+I 斜体",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+I"
+   }
+  ]
+ },
+ {
+  "id": "F28",
+  "group": "char",
+  "desc": "Ctrl+Shift+U 下划线",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+U"
+   }
+  ]
+ },
+ {
+  "id": "F29",
+  "group": "char",
+  "desc": "Ctrl+Shift+Q Symbol 字体",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Q"
+   }
+  ]
+ },
+ {
+  "id": "F30",
+  "group": "char",
+  "desc": "Ctrl+B 跨部分已粗的选区（混合时）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   16
+  ],
+  "steps": [
+   {
+    "sel": [
+     6,
+     10
+    ]
+   },
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "sel": [
+     6,
+     16
+    ]
+   },
+   {
+    "k": "Ctrl+B"
+   }
+  ]
+ },
+ {
+  "id": "P01",
+  "group": "para",
+  "desc": "Ctrl+E 居中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   }
+  ]
+ },
+ {
+  "id": "P02",
+  "group": "para",
+  "desc": "Ctrl+E ×2 切回左对齐",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "k": "Ctrl+E"
+   }
+  ]
+ },
+ {
+  "id": "P03",
+  "group": "para",
+  "desc": "Ctrl+R 右对齐",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+R"
+   }
+  ]
+ },
+ {
+  "id": "P04",
+  "group": "para",
+  "desc": "Ctrl+J 两端对齐",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+J"
+   }
+  ]
+ },
+ {
+  "id": "P05",
+  "group": "para",
+  "desc": "Ctrl+E 后 Ctrl+L",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "k": "Ctrl+L"
+   }
+  ]
+ },
+ {
+  "id": "P06",
+  "group": "para",
+  "desc": "Ctrl+Shift+J 分散对齐",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+J"
+   }
+  ]
+ },
+ {
+  "id": "P07",
+  "group": "para",
+  "desc": "Ctrl+2 后 Ctrl+1",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+2"
+   },
+   {
+    "k": "Ctrl+1"
+   }
+  ]
+ },
+ {
+  "id": "P08",
+  "group": "para",
+  "desc": "Ctrl+2 双倍行距",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+2"
+   }
+  ]
+ },
+ {
+  "id": "P09",
+  "group": "para",
+  "desc": "Ctrl+5 1.5 倍行距",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+5"
+   }
+  ]
+ },
+ {
+  "id": "P10",
+  "group": "para",
+  "desc": "Ctrl+0 段前 12 磅",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+0"
+   }
+  ]
+ },
+ {
+  "id": "P11",
+  "group": "para",
+  "desc": "Ctrl+0 ×2 取消段前",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+0"
+   },
+   {
+    "k": "Ctrl+0"
+   }
+  ]
+ },
+ {
+  "id": "P12",
+  "group": "para",
+  "desc": "Ctrl+M 缩进",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+M"
+   }
+  ]
+ },
+ {
+  "id": "P13",
+  "group": "para",
+  "desc": "Ctrl+M ×2",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+M"
+   },
+   {
+    "k": "Ctrl+M"
+   }
+  ]
+ },
+ {
+  "id": "P14",
+  "group": "para",
+  "desc": "Ctrl+M 后 Ctrl+Shift+M",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+M"
+   },
+   {
+    "k": "Ctrl+Shift+M"
+   }
+  ]
+ },
+ {
+  "id": "P15",
+  "group": "para",
+  "desc": "Ctrl+T 悬挂缩进",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+T"
+   }
+  ]
+ },
+ {
+  "id": "P16",
+  "group": "para",
+  "desc": "Ctrl+T ×2",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+T"
+   },
+   {
+    "k": "Ctrl+T"
+   }
+  ]
+ },
+ {
+  "id": "P17",
+  "group": "para",
+  "desc": "Ctrl+T 后 Ctrl+Shift+T",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+T"
+   },
+   {
+    "k": "Ctrl+Shift+T"
+   }
+  ]
+ },
+ {
+  "id": "P18",
+  "group": "para",
+  "desc": "Ctrl+E,Ctrl+M 后 Ctrl+Q 清除段落格式",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "k": "Ctrl+M"
+   },
+   {
+    "k": "Ctrl+Q"
+   }
+  ]
+ },
+ {
+  "id": "P19",
+  "group": "para",
+  "desc": "Ctrl+Alt+1",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   }
+  ]
+ },
+ {
+  "id": "P20",
+  "group": "para",
+  "desc": "Ctrl+Alt+2",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+2"
+   }
+  ]
+ },
+ {
+  "id": "P21",
+  "group": "para",
+  "desc": "Ctrl+Alt+3",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+3"
+   }
+  ]
+ },
+ {
+  "id": "P22",
+  "group": "para",
+  "desc": "Ctrl+Alt+1 后 Ctrl+Shift+N",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Ctrl+Shift+N"
+   }
+  ]
+ },
+ {
+  "id": "P23",
+  "group": "para",
+  "desc": "Ctrl+Shift+L 项目符号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   }
+  ]
+ },
+ {
+  "id": "P24",
+  "group": "para",
+  "desc": "Ctrl+Shift+L ×2",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Ctrl+Shift+L"
+   }
+  ]
+ },
+ {
+  "id": "P25",
+  "group": "para",
+  "desc": "Alt+Shift+Down 段落下移",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Alt+Shift+Down"
+   }
+  ]
+ },
+ {
+  "id": "P26",
+  "group": "para",
+  "desc": "Alt+Shift+Up 段落上移",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 50,
+  "steps": [
+   {
+    "k": "Alt+Shift+Up"
+   }
+  ]
+ },
+ {
+  "id": "P27",
+  "group": "para",
+  "desc": "Alt+Shift+Left 正文段（升级）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Alt+Shift+Left"
+   }
+  ]
+ },
+ {
+  "id": "P28",
+  "group": "para",
+  "desc": "Alt+Shift+Right 标题1（降级）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Alt+Shift+Right"
+   }
+  ]
+ },
+ {
+  "id": "P29",
+  "group": "para",
+  "desc": "Ctrl+Shift+L 后 Ctrl+Shift+N",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Ctrl+Shift+N"
+   }
+  ]
+ },
+ {
+  "id": "P30",
+  "group": "para",
+  "desc": "Ctrl+E 选区跨两段",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   8,
+   50
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   }
+  ]
+ },
+ {
+  "id": "P31",
+  "group": "para",
+  "desc": "Alt+Shift+Num5 (NormalStyle)",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Alt+Shift+Num5"
+   }
+  ]
+ },
+ {
+  "id": "I01",
+  "group": "ins",
+  "desc": "Shift+Enter 软回车",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Shift+Enter"
+   }
+  ]
+ },
+ {
+  "id": "I02",
+  "group": "ins",
+  "desc": "Ctrl+Enter 分页符",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Enter"
+   }
+  ]
+ },
+ {
+  "id": "I03",
+  "group": "ins",
+  "desc": "Ctrl+Shift+Enter 分栏符",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Enter"
+   }
+  ]
+ },
+ {
+  "id": "I04",
+  "group": "ins",
+  "desc": "Ctrl+Shift+Space 不间断空格",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+Space"
+   }
+  ]
+ },
+ {
+  "id": "I05",
+  "group": "ins",
+  "desc": "Ctrl+Shift+- 不间断连字符",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+-"
+   }
+  ]
+ },
+ {
+  "id": "I06",
+  "group": "ins",
+  "desc": "Ctrl+- 可选连字符",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+-"
+   }
+  ]
+ },
+ {
+  "id": "I07",
+  "group": "ins",
+  "desc": "Ctrl+Alt+C ©",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+C"
+   }
+  ]
+ },
+ {
+  "id": "I08",
+  "group": "ins",
+  "desc": "Ctrl+Alt+R ®",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+R"
+   }
+  ]
+ },
+ {
+  "id": "I09",
+  "group": "ins",
+  "desc": "Ctrl+Alt+T ™",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+T"
+   }
+  ]
+ },
+ {
+  "id": "I10",
+  "group": "ins",
+  "desc": "Ctrl+Alt+E €",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+E"
+   }
+  ]
+ },
+ {
+  "id": "I11",
+  "group": "ins",
+  "desc": "Ctrl+Alt+. 省略号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+."
+   }
+  ]
+ },
+ {
+  "id": "I12",
+  "group": "ins",
+  "desc": "Ctrl+Alt+NumMinus 长破折号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+NumMinus"
+   }
+  ]
+ },
+ {
+  "id": "I13",
+  "group": "ins",
+  "desc": "Ctrl+NumMinus 短破折号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+NumMinus"
+   }
+  ]
+ },
+ {
+  "id": "I14",
+  "group": "ins",
+  "desc": "键入 00e9 后 Alt+X",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "t": "00e9"
+   },
+   {
+    "k": "Alt+X"
+   }
+  ]
+ },
+ {
+  "id": "I15",
+  "group": "ins",
+  "desc": "Ctrl+Alt+Enter 样式分隔符",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+Enter"
+   }
+  ]
+ },
+ {
+  "id": "I16",
+  "group": "ins",
+  "desc": "Alt+Shift+D 日期域",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Alt+Shift+D"
+   }
+  ]
+ },
+ {
+  "id": "I17",
+  "group": "ins",
+  "desc": "Alt+Shift+T 时间域",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Alt+Shift+T"
+   }
+  ]
+ },
+ {
+  "id": "I18",
+  "group": "ins",
+  "desc": "Alt+Shift+P 页码域",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Alt+Shift+P"
+   }
+  ]
+ },
+ {
+  "id": "I19",
+  "group": "ins",
+  "desc": "Ctrl+F9 域括号",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+F9"
+   }
+  ]
+ },
+ {
+  "id": "I20",
+  "group": "ins",
+  "desc": "Ctrl+Alt+F 脚注",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+F"
+   }
+  ]
+ },
+ {
+  "id": "I21",
+  "group": "ins",
+  "desc": "Ctrl+Alt+D 尾注",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+D"
+   }
+  ]
+ },
+ {
+  "id": "I22",
+  "group": "ins",
+  "desc": "Ctrl+Tab 插入制表符",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Tab"
+   }
+  ]
+ },
+ {
+  "id": "I23",
+  "group": "ins",
+  "desc": "Ctrl+Alt+Shift+1 ¡",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+Shift+1"
+   }
+  ]
+ },
+ {
+  "id": "I24",
+  "group": "ins",
+  "desc": "Ctrl+Alt+Shift+/ ¿",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 10,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+Shift+/"
+   }
+  ]
+ },
+ {
+  "id": "E01",
+  "group": "enter",
+  "desc": "标题1 段尾回车后键入 x（下一段样式）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "x"
+   }
+  ]
+ },
+ {
+  "id": "E02",
+  "group": "enter",
+  "desc": "标题1 段首回车（上方新段样式、光标位置）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "E03",
+  "group": "enter",
+  "desc": "标题1 段中回车（两段样式）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "E04",
+  "group": "enter",
+  "desc": "整段加粗，段尾回车后键入 x（字符格式继承）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "sel": [
+     0,
+     45
+    ]
+   },
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "sel": [
+     45,
+     45
+    ]
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "x"
+   }
+  ]
+ },
+ {
+  "id": "E05",
+  "group": "enter",
+  "desc": "居中+缩进段尾回车，新段段落格式",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "k": "Ctrl+M"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "x"
+   }
+  ]
+ },
+ {
+  "id": "E06",
+  "group": "enter",
+  "desc": "项目符号段内回车两次（空项回车退出列表）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "x"
+   }
+  ]
+ },
+ {
+  "id": "E07",
+  "group": "enter",
+  "desc": "项目符号段尾回车后键入 two",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "two"
+   }
+  ]
+ },
+ {
+  "id": "E08",
+  "group": "enter",
+  "desc": "项目符号段首 Backspace（去编号）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "E09",
+  "group": "enter",
+  "desc": "项目符号段首 Backspace ×2",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Backspace"
+   },
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "E10",
+  "group": "enter",
+  "desc": "列表第二项段首 Tab（降级）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "sel": [
+     0,
+     50
+    ]
+   },
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "sel": [
+     46,
+     46
+    ]
+   },
+   {
+    "k": "Tab"
+   }
+  ]
+ },
+ {
+  "id": "E11",
+  "group": "enter",
+  "desc": "列表二级项段首 Shift+Tab（升级）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "sel": [
+     0,
+     50
+    ]
+   },
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "sel": [
+     46,
+     46
+    ]
+   },
+   {
+    "k": "Tab"
+   },
+   {
+    "k": "Shift+Tab"
+   }
+  ]
+ },
+ {
+  "id": "E12",
+  "group": "enter",
+  "desc": "列表项中间回车拆分",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "E13",
+  "group": "enter",
+  "desc": "列表项内 Shift+Enter",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "k": "Shift+Enter"
+   }
+  ]
+ },
+ {
+  "id": "E14",
+  "group": "enter",
+  "desc": "Ctrl+Enter 在段中（分页符所在段）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 24,
+  "steps": [
+   {
+    "k": "Ctrl+Enter"
+   }
+  ]
+ },
+ {
+  "id": "E15",
+  "group": "enter",
+  "desc": "段首回车（新空段格式继承）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 46,
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "E16",
+  "group": "enter",
+  "desc": "空段回车",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "k": "Enter"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "E17",
+  "group": "enter",
+  "desc": "标题2 段尾回车后键入 x",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 45,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+2"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "x"
+   }
+  ]
+ },
+ {
+  "id": "E18",
+  "group": "enter",
+  "desc": "列表第一项段首 Tab（Word: 整个列表缩进/降级）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "sel": [
+     0,
+     50
+    ]
+   },
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "sel": [
+     0,
+     0
+    ]
+   },
+   {
+    "k": "Tab"
+   }
+  ]
+ },
+ {
+  "id": "E19",
+  "group": "enter",
+  "desc": "列表项中间 Tab（插入制表符）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Shift+L"
+   },
+   {
+    "sel": [
+     8,
+     8
+    ]
+   },
+   {
+    "k": "Tab"
+   }
+  ]
+ },
+ {
+  "id": "E20",
+  "group": "enter",
+  "desc": "选中文字后 Enter（替换选区）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A01",
+  "group": "auto",
+  "desc": "\"1. First\" 自动编号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1. First"
+   }
+  ]
+ },
+ {
+  "id": "A02",
+  "group": "auto",
+  "desc": "\"* item\" 自动项目符号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "* item"
+   }
+  ]
+ },
+ {
+  "id": "A03",
+  "group": "auto",
+  "desc": "\"- item\" 自动项目符号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "- item"
+   }
+  ]
+ },
+ {
+  "id": "A04",
+  "group": "auto",
+  "desc": "\"a) item\" 自动字母编号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a) item"
+   }
+  ]
+ },
+ {
+  "id": "A05",
+  "group": "auto",
+  "desc": "\"1) item\" 自动编号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1) item"
+   }
+  ]
+ },
+ {
+  "id": "A06",
+  "group": "auto",
+  "desc": "\"---\" 回车 自动边框线",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "---"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A07",
+  "group": "auto",
+  "desc": "\"===\" 回车 双线",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "==="
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A08",
+  "group": "auto",
+  "desc": "\"***\" 回车 点线",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "***"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A09",
+  "group": "auto",
+  "desc": "\"___\" 回车 粗线",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "___"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A10",
+  "group": "auto",
+  "desc": "\"~~~\" 回车 波浪线",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "~~~"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A11",
+  "group": "auto",
+  "desc": "\"###\" 回车 三线",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "###"
+   },
+   {
+    "k": "Enter"
+   }
+  ]
+ },
+ {
+  "id": "A12",
+  "group": "auto",
+  "desc": "\"(c) \" → ©",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "x (c) "
+   }
+  ]
+ },
+ {
+  "id": "A13",
+  "group": "auto",
+  "desc": "\"(r) \" → ®",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "x (r) "
+   }
+  ]
+ },
+ {
+  "id": "A14",
+  "group": "auto",
+  "desc": "\"(tm) \" → ™",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "x (tm) "
+   }
+  ]
+ },
+ {
+  "id": "A15",
+  "group": "auto",
+  "desc": "\"-> \" → →",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a -> b "
+   }
+  ]
+ },
+ {
+  "id": "A16",
+  "group": "auto",
+  "desc": "\"<- \" → ←",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a <- b "
+   }
+  ]
+ },
+ {
+  "id": "A17",
+  "group": "auto",
+  "desc": "\"=> \" → ⇒",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a => b "
+   }
+  ]
+ },
+ {
+  "id": "A18",
+  "group": "auto",
+  "desc": "\":) \" → ☺",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "ok :) "
+   }
+  ]
+ },
+ {
+  "id": "A19",
+  "group": "auto",
+  "desc": "智能双引号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "say \"hi\" "
+   }
+  ]
+ },
+ {
+  "id": "A20",
+  "group": "auto",
+  "desc": "智能单引号/撇号 it's",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "it's 'x' "
+   }
+  ]
+ },
+ {
+  "id": "A21",
+  "group": "auto",
+  "desc": "\"1st \" 序数上标",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "the 1st "
+   }
+  ]
+ },
+ {
+  "id": "A22",
+  "group": "auto",
+  "desc": "\"1/2 \" 分数",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1/2 "
+   }
+  ]
+ },
+ {
+  "id": "A23",
+  "group": "auto",
+  "desc": "句首大写 \"hello. world \"",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "hello. world "
+   }
+  ]
+ },
+ {
+  "id": "A24",
+  "group": "auto",
+  "desc": "两个大写字母开头 \"THis \"",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "THis "
+   }
+  ]
+ },
+ {
+  "id": "A25",
+  "group": "auto",
+  "desc": "\"teh \" 拼写自动更正",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "teh "
+   }
+  ]
+ },
+ {
+  "id": "A26",
+  "group": "auto",
+  "desc": "URL 自动链接",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "see www.example.com "
+   }
+  ]
+ },
+ {
+  "id": "A27",
+  "group": "auto",
+  "desc": "http URL 自动链接",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "see http://example.com "
+   }
+  ]
+ },
+ {
+  "id": "A28",
+  "group": "auto",
+  "desc": "邮箱自动链接",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "mail a@b.com "
+   }
+  ]
+ },
+ {
+  "id": "A29",
+  "group": "auto",
+  "desc": "\"a -- b \" 短破折号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a -- b "
+   }
+  ]
+ },
+ {
+  "id": "A30",
+  "group": "auto",
+  "desc": "\"a--b \" 长破折号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a--b "
+   }
+  ]
+ },
+ {
+  "id": "A31",
+  "group": "auto",
+  "desc": "\"*bold* \" 加粗",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "x *bold* "
+   }
+  ]
+ },
+ {
+  "id": "A32",
+  "group": "auto",
+  "desc": "\"_ital_ \" 斜体",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "x _ital_ "
+   }
+  ]
+ },
+ {
+  "id": "A33",
+  "group": "auto",
+  "desc": "\"monday \" 星期首字母大写",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "on monday "
+   }
+  ]
+ },
+ {
+  "id": "A34",
+  "group": "auto",
+  "desc": "\"i \" → \"I \"",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "so i "
+   }
+  ]
+ },
+ {
+  "id": "A35",
+  "group": "auto",
+  "desc": "自动更正后立即 Ctrl+Z",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "teh "
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "A36",
+  "group": "auto",
+  "desc": "自动编号后立即 Ctrl+Z",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1. "
+   },
+   {
+    "k": "Ctrl+Z"
+   }
+  ]
+ },
+ {
+  "id": "A37",
+  "group": "auto",
+  "desc": "段首 Tab（已有文字的段）设首行缩进",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "abc"
+   },
+   {
+    "k": "Home"
+   },
+   {
+    "k": "Tab"
+   }
+  ]
+ },
+ {
+  "id": "A38",
+  "group": "auto",
+  "desc": "段首 Backspace 撤回 Tab 缩进",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "abc"
+   },
+   {
+    "k": "Home"
+   },
+   {
+    "k": "Tab"
+   },
+   {
+    "k": "Backspace"
+   }
+  ]
+ },
+ {
+  "id": "A39",
+  "group": "auto",
+  "desc": "\"1. \" 列表回车后续号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1. one"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "two"
+   }
+  ]
+ },
+ {
+  "id": "A40",
+  "group": "auto",
+  "desc": "\"cAPS \" 大小写锁定纠正",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "the cAPS "
+   }
+  ]
+ },
+ {
+  "id": "A41",
+  "group": "auto",
+  "desc": "空行 \"1. \" 后回车 (空项)",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1. one"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "k": "Enter"
+   },
+   {
+    "t": "x"
+   }
+  ]
+ },
+ {
+  "id": "A42",
+  "group": "auto",
+  "desc": "\"<=> \" ⇔",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a <=> b "
+   }
+  ]
+ },
+ {
+  "id": "A43",
+  "group": "auto",
+  "desc": "\"... \" 省略号",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "wait... "
+   }
+  ]
+ },
+ {
+  "id": "A44",
+  "group": "auto",
+  "desc": "\"--> \" → 长箭头",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "a --> b "
+   }
+  ]
+ },
+ {
+  "id": "A45",
+  "group": "auto",
+  "desc": "首字母大写（文档开头单词）",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "hello "
+   }
+  ]
+ },
+ {
+  "id": "A46",
+  "group": "auto",
+  "desc": "\"1. \" 后紧跟 Tab",
+  "paras": [
+   ""
+  ],
+  "sel": 0,
+  "steps": [
+   {
+    "t": "1."
+   },
+   {
+    "k": "Tab"
+   },
+   {
+    "t": "one"
+   }
+  ]
+ },
+ {
+  "id": "B01",
+  "group": "clip",
+  "desc": "复制加粗 beta 粘贴到 P3 段首（保留源格式）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+C"
+   },
+   {
+    "sel": [
+     67,
+     67
+    ]
+   },
+   {
+    "k": "Ctrl+V"
+   }
+  ]
+ },
+ {
+  "id": "B02",
+  "group": "clip",
+  "desc": "复制标题1整段粘贴到 P3 段首",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "sel": [
+     0,
+     46
+    ]
+   },
+   {
+    "k": "Ctrl+C"
+   },
+   {
+    "sel": [
+     67,
+     67
+    ]
+   },
+   {
+    "k": "Ctrl+V"
+   }
+  ]
+ },
+ {
+  "id": "B03",
+  "group": "clip",
+  "desc": "复制标题1部分文字粘贴到 P3 中",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": 8,
+  "steps": [
+   {
+    "k": "Ctrl+Alt+1"
+   },
+   {
+    "sel": [
+     0,
+     5
+    ]
+   },
+   {
+    "k": "Ctrl+C"
+   },
+   {
+    "sel": [
+     73,
+     73
+    ]
+   },
+   {
+    "k": "Ctrl+V"
+   }
+  ]
+ },
+ {
+  "id": "B04",
+  "group": "clip",
+  "desc": "粘贴替换选区",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+C"
+   },
+   {
+    "sel": [
+     11,
+     16
+    ]
+   },
+   {
+    "k": "Ctrl+V"
+   }
+  ]
+ },
+ {
+  "id": "B05",
+  "group": "clip",
+  "desc": "Ctrl+Insert / Shift+Insert 复制粘贴",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+Insert"
+   },
+   {
+    "sel": [
+     67,
+     67
+    ]
+   },
+   {
+    "k": "Shift+Insert"
+   }
+  ]
+ },
+ {
+  "id": "B06",
+  "group": "clip",
+  "desc": "Shift+Delete 剪切",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Shift+Delete"
+   }
+  ]
+ },
+ {
+  "id": "B07",
+  "group": "clip",
+  "desc": "复制 \"beta\"（无空格）粘贴到词首 Third 前（智能空格）",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+C"
+   },
+   {
+    "sel": [
+     67,
+     67
+    ]
+   },
+   {
+    "k": "Ctrl+V"
+   }
+  ]
+ },
+ {
+  "id": "B08",
+  "group": "clip",
+  "desc": "Ctrl+Shift+C 后对光标(词中)Ctrl+Shift+V",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   6,
+   10
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+B"
+   },
+   {
+    "k": "Ctrl+Shift+C"
+   },
+   {
+    "sel": [
+     19,
+     19
+    ]
+   },
+   {
+    "k": "Ctrl+Shift+V"
+   }
+  ]
+ },
+ {
+  "id": "B09",
+  "group": "clip",
+  "desc": "Ctrl+Shift+C 段落格式(含段落标记)",
+  "paras": [
+   "Alpha beta gamma delta. Second sentence here.",
+   "Next paragraph text.",
+   "Third one."
+  ],
+  "sel": [
+   0,
+   46
+  ],
+  "steps": [
+   {
+    "k": "Ctrl+E"
+   },
+   {
+    "k": "Ctrl+Shift+C"
+   },
+   {
+    "sel": [
+     50,
+     50
+    ]
+   },
+   {
+    "k": "Ctrl+Shift+V"
+   }
+  ]
+ }
+]

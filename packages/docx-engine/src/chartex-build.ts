@@ -1,1 +1,1 @@
-export * from '@genoffice/pptx-engine/chartex-build'
+export * from '@mifolio/pptx-engine/chartex-build'

@@ -83,7 +83,7 @@ import {
   type SlideAnimation,
   type SlideTransitionVariant,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   coerceBytes,
   dataUrlExt,
@@ -1138,7 +1138,16 @@ register({
     }
   },
   apply(op, ctx): OpRecord {
-    if (!applyHeaderFooter(ctx.opened, op.settings as Parameters<typeof applyHeaderFooter>[1])) {
+    const slideIndexes = Array.isArray(op.slideIndexes)
+      ? (op.slideIndexes as number[]).filter((n) => Number.isInteger(n) && n >= 0)
+      : undefined
+    if (
+      !applyHeaderFooter(
+        ctx.opened,
+        op.settings as Parameters<typeof applyHeaderFooter>[1],
+        slideIndexes,
+      )
+    ) {
       throw new GuidedError('op "applyHeaderFooter": nothing changed (same settings as before).')
     }
     return { op, after: op.settings }

@@ -22,7 +22,7 @@ import type { IRange } from '@univerjs/core'
 import { FUNCTION_NAMES_MATH, FUNCTION_NAMES_STATISTICAL } from '@univerjs/engine-formula'
 import { SheetsSelectionsService } from '@univerjs/sheets'
 import { IStatusBarService, StatusBarController } from '@univerjs/sheets-ui'
-import { rangeCellCount, type RangeBounds } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { rangeCellCount, type RangeBounds } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 import type { RangeAggregate } from './ai/aggregate'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'

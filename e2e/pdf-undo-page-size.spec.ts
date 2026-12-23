@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
 
 test('Page size, written to the file at once, is undone and redone in the file', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-page-size-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-pdf-page-size-'))
   const pdfPath = join(dir, 'two.pdf')
   const doc = await PDFDocument.create()
   doc.addPage([400, 600])
@@ -22,7 +22,7 @@ test('Page size, written to the file at once, is undone and redone in the file',
   const snapshots = async () => {
     const kept: string[] = []
     for (const name of await readdir(tmpdir())) {
-      if (!name.startsWith('genoffice-undo-')) continue
+      if (!name.startsWith('mifolio-undo-')) continue
       const at = join(tmpdir(), name)
       if ((await stat(at)).mtimeMs >= started - 1000) kept.push(...(await readdir(at)))
     }

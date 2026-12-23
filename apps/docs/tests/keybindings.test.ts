@@ -119,12 +119,12 @@ describe('built-in bindings', () => {
   it('leave a chord the command table gives to another command with that command', () => {
     for (const isMac of [true, false]) {
       const mod = isMac ? 'Cmd' : 'Ctrl'
-      // Word for Mac repeats on Control+Y and Option+Return; Word for Windows repeats on F4 as well
+      // Word for Mac repeats on Control+Y and Option+Return; Word for Windows repeats on F4 and Alt+Enter
       expect(defaultChords('repeat', isMac)).toEqual(
-        isMac ? ['Cmd+Y', 'Ctrl+Y', 'Alt+Enter'] : ['Ctrl+Y', 'F4'],
+        isMac ? ['Cmd+Y', 'Ctrl+Y', 'Alt+Enter'] : ['Ctrl+Y', 'F4', 'Alt+Enter'],
       )
       expect(defaultChords('redo', isMac)).not.toContain(`${mod}+Y`)
-      expect(defaultChords('redo', isMac).length).toBe(1)
+      expect(defaultChords('redo', isMac).length).toBe(isMac ? 1 : 2)
     }
     expect(defaultChords('open', true)).toEqual(['Cmd+O', 'Shift+Cmd+O'])
   })

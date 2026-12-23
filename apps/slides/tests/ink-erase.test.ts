@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { PictureRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode } from '@mifolio/pptx-render'
 import { strokeBounds, type InkStroke } from '../src/renderer/ink'
 import {
   erasePart,

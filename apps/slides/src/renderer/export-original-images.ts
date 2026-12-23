@@ -2,7 +2,7 @@
  * PDF export keeps a JPEG as a JPEG only when the page carries its original
  * bytes; a picture redrawn on a canvas is stored lossless at full size.
  */
-const JPEG_MEDIA_RE = /^genoffice-slide-media:.*[?&]mime=image%2Fjpe?g(?:&|$)/i
+const JPEG_MEDIA_RE = /^mifolio-slide-media:.*[?&]mime=image%2Fjpe?g(?:&|$)/i
 const FETCH_TIMEOUT_MS = 15_000
 const CONCURRENCY = 4
 

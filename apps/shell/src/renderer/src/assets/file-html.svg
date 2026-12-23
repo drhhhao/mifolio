@@ -1,4 +1,15 @@
-<svg width="240" height="240" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="240" height="240" rx="48" fill="#0FA3A3"/>
-<path d="M92 72L44 120L92 168M148 72L196 120L148 168" stroke="white" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg-html" x1="32" y1="12" x2="32" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="12" width="64" height="46" rx="13" fill="url(#bg-html)"/>
+  <rect x="11" y="14" width="30" height="30" rx="7" transform="rotate(-4 26 41)" fill="#CCFBF1"/>
+  <rect x="23" y="14" width="30" height="30" rx="7" transform="rotate(4 38 41)" fill="#F0FDFA"/>
+  <rect x="13" y="8" width="38" height="34" rx="7.5" fill="#ffffff" stroke="rgba(15,23,42,0.08)" stroke-width="1"/>
+  <g transform="translate(13, 8)"><path d="M12.9 4.5L6.8 10.2L12.9 15.9M25.1 4.5L31.2 10.2L25.1 15.9" stroke="#0D9488" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.8 3.6L17.2 16.8" stroke="#0D9488" stroke-width="2.35" stroke-linecap="round" opacity="0.78"/></g>
+  <path d="M 0 34.5 C 0 30.4 3.4 27 7.5 27 L 22.5 27 C 25.6 27 27.2 28.6 28.8 30.2 C 30.2 31.7 31.6 32.5 34.4 32.5 L 56.5 32.5 C 60.6 32.5 64 35.9 64 40 L 64 46 C 64 52.6 58.6 58 52 58 L 12 58 C 5.4 58 0 52.6 0 46 Z" fill="rgba(94, 234, 212, 0.54)"/>
+  <path d="M 0.5 34.5 C 0.5 30.6 3.6 27.5 7.5 27.5 L 22.5 27.5 C 25.4 27.5 26.9 29.0 28.5 30.6 C 29.9 32.0 31.3 33.0 34.4 33.0 L 56.5 33.0 C 60.4 33.0 63.5 36.1 63.5 40" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1" stroke-linecap="round"/>
 </svg>

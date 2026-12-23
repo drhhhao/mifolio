@@ -84,7 +84,7 @@ const close = async (session: Awaited<ReturnType<typeof open>>) => {
 
 test('No Border on a bordered table writes nil on every cell, and the file reads back without lines', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-border-nil-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-border-nil-')))
   const docPath = join(dir, 'no-border.docx')
   writeFileSync(docPath, await docxWith(para('Before') + TABLE + para('After')))
   let session = await open(docPath)
@@ -166,7 +166,7 @@ const healthy = (port: number) =>
 
 test('the AI table tool writes nil for borders it removes, whether asked with null or with "none"', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-border-nil-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-border-nil-')))
   const docPath = join(dir, 'ai-no-border.docx')
   writeFileSync(docPath, await docxWith(para('Before') + TABLE + para('After')))
   const port = await freeMcpPort()

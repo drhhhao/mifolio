@@ -1,19 +1,20 @@
 /* Shared Office-style floating formatting Mini Toolbar (MiniToolbar.tsx).
- * Chrome tokens only — no raw hex or rgb() values. */
+ * v3 Chrome tokens only — no raw hex or rgb() values. */
 
 .gs-mini-toolbar {
   position: fixed;
-  z-index: 120;
+  z-index: var(--z-popover);
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 4px;
+  gap: 3px;
+  padding: 5px 6px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-6, 6px);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-menu);
-  font-family: var(--gs-font-sans, inherit);
+  border-radius: var(--radius-11);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+  font-family: var(--font-sans, inherit);
   font-size: 12px;
   user-select: none;
   transition: opacity 90ms ease-out;
@@ -28,9 +29,10 @@
 
 .gs-mini-toolbar-sep {
   width: 1px;
-  height: 18px;
-  margin: 0 3px;
-  background: var(--toolbar-divider);
+  height: 16px;
+  margin-block: 0;
+  margin-inline: 3px;
+  background: var(--border);
   flex-shrink: 0;
 }
 
@@ -41,40 +43,45 @@
   gap: 3px;
   min-width: 26px;
   height: 26px;
-  padding: 0 5px;
+  padding-block: 0;
+  padding-inline: 5px;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--radius-6);
   background: transparent;
-  color: var(--toolbar-ink);
+  color: var(--text-secondary);
   font-family: inherit;
   font-size: 12px;
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .gs-mini-toolbar-btn:hover:not(:disabled) {
-  background: var(--toolbar-hover);
-  color: var(--text);
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .gs-mini-toolbar-btn:active:not(:disabled) {
-  background: var(--toolbar-pressed);
+  background: var(--pressed);
 }
 
 .gs-mini-toolbar-btn:focus-visible {
-  outline: 2px solid var(--accent, var(--sidebar-accent));
+  outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
 
 .gs-mini-toolbar-btn.is-active {
-  background: var(--accent-soft, var(--sidebar-accent-soft));
-  color: var(--accent, var(--sidebar-accent));
-  border-color: var(--border-hover);
+  background: var(--seg-track-bg);
+  color: var(--text-primary);
+  border-color: var(--border);
+  font-weight: 600;
 }
 
 .gs-mini-toolbar-btn:disabled {
-  color: var(--text-dim);
+  color: var(--text-tertiary);
   opacity: 0.45;
   cursor: default;
 }
@@ -90,16 +97,16 @@
 
 .gs-mini-toolbar-swatch {
   width: 14px;
-  height: 3px;
-  border-radius: 1px;
-  background: var(--text);
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--text-primary);
 }
 
 .gs-mini-toolbar-caret {
   display: inline-flex;
   align-items: center;
-  color: var(--text-dim);
-  margin-left: 1px;
+  color: var(--text-tertiary);
+  margin-inline-start: 1px;
 }
 
 .gs-mini-toolbar-custom {

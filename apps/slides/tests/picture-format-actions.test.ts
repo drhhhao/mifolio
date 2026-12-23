@@ -11,7 +11,7 @@ import {
   pictureTargets,
 } from '../src/renderer/picture-format-actions'
 import { compressPlan } from '../src/main/picture-compress'
-import type { PictureRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderNode, RenderSlide } from '@mifolio/pptx-render'
 import type { ActionCtx } from '../src/renderer/action-context'
 
 const pic = (id: string, extra: object = {}) =>

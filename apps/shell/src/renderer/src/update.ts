@@ -1,6 +1,13 @@
 // theme tokens for update.html's own <style> (light / dark / system)
-import '@genoffice/ui/tokens.css'
+import '@mifolio/ui/tokens.css'
 import type { UpdateUiState, UpdateWindowApi } from '../../shared/update-api'
+
+// Apply resolved app theme before first paint (Windows standalone transparent
+// BrowserWindows do not always follow nativeTheme.themeSource via media query).
+const initialTheme = new URLSearchParams(location.search).get('theme')
+if (initialTheme === 'dark' || initialTheme === 'light') {
+  document.documentElement.setAttribute('data-theme', initialTheme)
+}
 
 // exposed by src/preload/update.ts
 const api = (window as unknown as { aiOfficeUpdate: UpdateWindowApi }).aiOfficeUpdate

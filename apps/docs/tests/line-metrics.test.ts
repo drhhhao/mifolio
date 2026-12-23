@@ -76,7 +76,7 @@ import {
   simsunGapLineFactor,
   wordMetricAliasFace,
 } from '../src/renderer/text-layout/font-rules'
-import type { Run } from '@genoffice/docx-engine'
+import type { Run } from '@mifolio/docx-engine'
 import {
   latinParaFactor,
   layoutParaOfRuns,
@@ -93,9 +93,9 @@ afterEach(() => setFontMetricsProvider(undefined))
 
 /** SimSun stand-in chain, hangul tail and Batang chain the substitution route emits */
 const SIMSUN =
-  "'SimSun','GenOffice SimSun Latin','GenOffice Songti SC','STSong','Noto Serif CJK SC'"
-const KOTAIL = "'GenOffice Batang','GenOffice Serif KR'"
-const KO_SERIF = "'GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR'"
+  "'SimSun','Mifolio SimSun Latin','Mifolio Songti SC','STSong','Noto Serif CJK SC'"
+const KOTAIL = "'Mifolio Batang','Mifolio Serif KR'"
+const KO_SERIF = "'Mifolio Batang','Mifolio Serif KR','Mifolio Myungjo','Noto Serif KR'"
 
 const TWIPS_TO_PX = 96 / 1440
 
@@ -835,10 +835,10 @@ describe('cssFontFamily', () => {
       "'Calibri Light','Calibri Light GO','Carlito GO','Calibri Arabic GO','Noto Sans CJK SC',sans-serif",
     )
     expect(cssFontFamily('Times New Roman')).toBe(
-      "'Times New Roman','Liberation Serif','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+      "'Times New Roman','Liberation Serif','Mifolio Box Drawing','Noto Serif CJK SC',serif",
     )
     expect(cssFontFamily('宋体')).toBe(
-      "'\u5b8b\u4f53','GenOffice SimSun Latin','GenOffice Songti SC','STSong','SimSun','Noto Serif CJK SC',serif",
+      "'\u5b8b\u4f53','Mifolio SimSun Latin','Mifolio Songti SC','STSong','SimSun','Noto Serif CJK SC',serif",
     )
   })
 
@@ -854,10 +854,10 @@ describe('cssFontFamily', () => {
     // DFKai-SB is missing on Word for Mac: Microsoft YaHei wholesale, with the
     // Latin alias for YaHei's digit widths
     expect(cssFontFamily('\u6a19\u6977\u9ad4')).toBe(
-      "'\u6a19\u6977\u9ad4','Microsoft YaHei','GenOffice YaHei Latin','PingFang SC','Noto Sans CJK SC',sans-serif",
+      "'\u6a19\u6977\u9ad4','Microsoft YaHei','Mifolio YaHei Latin','PingFang SC','Noto Sans CJK SC',sans-serif",
     )
     expect(cssFontFamily('DFKai-SB')).toBe(
-      "'DFKai-SB','Microsoft YaHei','GenOffice YaHei Latin','PingFang SC','Noto Sans CJK SC',sans-serif",
+      "'DFKai-SB','Microsoft YaHei','Mifolio YaHei Latin','PingFang SC','Noto Sans CJK SC',sans-serif",
     )
     expect(lineHeightFactor('DFKai-SB')).toBe(1.7157)
     expect(cssFontFamily('楷体_GB2312')).toBe(
@@ -889,7 +889,7 @@ describe('cssFontFamily', () => {
   it('a Latin name without a fontTable entry draws Cambria (probe 2026-10-22)', () => {
     for (const f of ['SomeCustomFont', 'Quokka Serif Custom']) {
       expect(cssFontFamily(f)).toBe(
-        `'${f}','Cambria','Caladea','Cambria Cyrillic GO','GenOffice Box Drawing','Noto Serif CJK SC',serif`,
+        `'${f}','Cambria','Caladea','Cambria Cyrillic GO','Mifolio Box Drawing','Noto Serif CJK SC',serif`,
       )
     }
   })
@@ -898,7 +898,7 @@ describe('cssFontFamily', () => {
     // an HTML export declaring system-ui on every run: Word prints Cambria, Chromium would draw the platform UI face
     for (const f of ['system-ui', 'sans-serif', 'cursive']) {
       expect(cssFontFamily(f)).toBe(
-        "'Cambria','Caladea','Cambria Cyrillic GO','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+        "'Cambria','Caladea','Cambria Cyrillic GO','Mifolio Box Drawing','Noto Serif CJK SC',serif",
       )
       expect(lineHeightFactor(f)).toBe(1.1724)
     }
@@ -937,12 +937,12 @@ describe('cssFontFamily', () => {
 
   it('Japanese fonts → same-script fallback chain, never falls back to Simplified Chinese', () => {
     expect(cssFontFamily('游ゴシック')).toBe(
-      "'游ゴシック','Yu Gothic GO','Yu Gothic Sans GO','Yu Gothic','GenOffice Hiragino Sans','Meiryo','Noto Sans JP','GenOffice Sans KR',sans-serif",
+      "'游ゴシック','Yu Gothic GO','Yu Gothic Sans GO','Yu Gothic','Mifolio Hiragino Sans','Meiryo','Noto Sans JP','Mifolio Sans KR',sans-serif",
     )
     expect(cssFontFamily('ＭＳ Ｐ明朝')).toBe(
-      "'\uff2d\uff33 \uff30\u660e\u671d','MS PMincho GO','MS PMincho JA GO','Yu Mincho','GenOffice Hiragino Mincho','GenOffice MS Mincho','Noto Serif JP','GenOffice Batang','GenOffice Serif KR',serif",
+      "'\uff2d\uff33 \uff30\u660e\u671d','MS PMincho GO','MS PMincho JA GO','Yu Mincho','Mifolio Hiragino Mincho','Mifolio MS Mincho','Noto Serif JP','Mifolio Batang','Mifolio Serif KR',serif",
     )
-    expect(cssFontFamily('Meiryo')).toContain("'GenOffice Hiragino Sans'")
+    expect(cssFontFamily('Meiryo')).toContain("'Mifolio Hiragino Sans'")
     expect(cssFontFamily('Meiryo')).not.toContain('CJK SC')
   })
 
@@ -952,7 +952,7 @@ describe('cssFontFamily', () => {
     it('missing BIZ UDP names take the JA sans chain and the Yu Gothic factor, even the Mincho cut', () => {
       for (const name of ['BIZ UDPゴシック', 'BIZ UDPGothic', 'BIZ UDP明朝 Medium']) {
         expect(cssFontFamily(name)).toBe(
-          `'${name}','Yu Gothic','Yu Gothic GO','Yu Gothic Sans GO','GenOffice Hiragino Sans','Meiryo','Noto Sans JP','GenOffice Sans KR',sans-serif`,
+          `'${name}','Yu Gothic','Yu Gothic GO','Yu Gothic Sans GO','Mifolio Hiragino Sans','Meiryo','Noto Sans JP','Mifolio Sans KR',sans-serif`,
         )
         expect(lineHeightFactor(name)).toBe(1.4327)
         expect(isCjkFontName(name)).toBe(true)
@@ -980,7 +980,7 @@ describe('cssFontFamily', () => {
       for (const name of [kyokasho, minchoB, popTai, gothicM, hiraginoKakuGo]) {
         expect(lineHeightFactor(name)).toBe(1.4327)
         expect(cssFontFamily(name)).toBe(
-          `'${name}','Yu Gothic','Yu Gothic GO','Yu Gothic Sans GO','GenOffice Hiragino Sans','Meiryo','Noto Sans JP','GenOffice Sans KR',sans-serif`,
+          `'${name}','Yu Gothic','Yu Gothic GO','Yu Gothic Sans GO','Mifolio Hiragino Sans','Meiryo','Noto Sans JP','Mifolio Sans KR',sans-serif`,
         )
         expect(isCjkFontName(name)).toBe(true)
       }
@@ -1014,10 +1014,10 @@ describe('cssFontFamily', () => {
 
   it('Meiryo (UI) leads with the range-limited metric aliases ahead of the JP sans chain', () => {
     expect(cssFontFamily('Meiryo UI')).toBe(
-      "'Meiryo UI','Meiryo UI GO','Yu Gothic','GenOffice Hiragino Sans','Meiryo','Noto Sans JP','GenOffice Sans KR',sans-serif",
+      "'Meiryo UI','Meiryo UI GO','Yu Gothic','Mifolio Hiragino Sans','Meiryo','Noto Sans JP','Mifolio Sans KR',sans-serif",
     )
     expect(cssFontFamily('メイリオ')).toBe(
-      "'メイリオ','Meiryo GO','Yu Gothic','GenOffice Hiragino Sans','Meiryo','Noto Sans JP','GenOffice Sans KR',sans-serif",
+      "'メイリオ','Meiryo GO','Yu Gothic','Mifolio Hiragino Sans','Meiryo','Noto Sans JP','Mifolio Sans KR',sans-serif",
     )
     expect(cssFontFamily('Meiryo')).toContain("'Meiryo GO'")
     // localized UI spelling still selects the UI cut; no face carries that
@@ -1030,7 +1030,7 @@ describe('cssFontFamily', () => {
 
   it('MS Gothic family leads with its Word-metric alias (fonts.css), fullwidth names included', () => {
     expect(cssFontFamily('ＭＳ ゴシック')).toBe(
-      "'ＭＳ ゴシック','MS Gothic GO','Yu Gothic','GenOffice Hiragino Sans','Meiryo','Noto Sans JP','GenOffice Sans KR',sans-serif",
+      "'ＭＳ ゴシック','MS Gothic GO','Yu Gothic','Mifolio Hiragino Sans','Meiryo','Noto Sans JP','Mifolio Sans KR',sans-serif",
     )
     expect(cssFontFamily('MS Gothic')).toContain("'MS Gothic GO'")
     expect(cssFontFamily('ＭＳ Ｐゴシック')).toContain(
@@ -1047,14 +1047,14 @@ describe('cssFontFamily', () => {
     expect(cssDualFontFamily('MS UI Gothic', 'Meiryo')).not.toContain('JA GO')
     // the JA chains' hangul tail stays out of the Latin head: hangul of a dual-slot run is the eastAsia face's
     const jaKo = cssDualFontFamily('MS Mincho', 'Malgun Gothic')
-    expect(jaKo.indexOf("'Malgun Gothic'")).toBeLessThan(jaKo.indexOf("'GenOffice Sans KR'"))
-    expect(jaKo).not.toContain("'GenOffice Batang'")
+    expect(jaKo.indexOf("'Malgun Gothic'")).toBeLessThan(jaKo.indexOf("'Mifolio Sans KR'"))
+    expect(jaKo).not.toContain("'Mifolio Batang'")
     // a Korean ascii face keeps its bundled stand-ins in the inherited Latin chain
-    expect(docLatinChainCss('Malgun Gothic')).toContain("'GenOffice Sans KR'")
+    expect(docLatinChainCss('Malgun Gothic')).toContain("'Mifolio Sans KR'")
     // a declared Noto JP head keeps its own substitute chain, only the KR tail goes
     const notoJp = docLatinChainCss('Noto Sans JP')
     expect(notoJp).toContain("'KR Theme Latin GO'")
-    expect(notoJp).not.toContain("'GenOffice Sans KR'")
+    expect(notoJp).not.toContain("'Mifolio Sans KR'")
     expect(docLatinChainCss('MS PGothic')).not.toContain('JA GO')
     // Berlin Sans FB Demi rides its bold alias; the regular cut is unprobed
     expect(cssFontFamily('Berlin Sans FB Demi')).toContain("'Berlin Sans FB GO'")
@@ -1133,28 +1133,28 @@ describe('cssFontFamily', () => {
       // Batang for every w:lang; the SC/TC/JP chains alone would drop hangul on
       // the system sans (0.865em) and wrap a 3-line Korean cell in 2 (sample 027)
       expect(cssFontFamily('Noto Sans CJK SC')).toMatch(
-        /'GenOffice Batang','GenOffice Serif KR',serif$/,
+        /'Mifolio Batang','Mifolio Serif KR',serif$/,
       )
       expect(cssDualFontFamily('Calibri', 'Noto Sans CJK SC')).toMatch(
-        /'GenOffice Serif KR',serif$/,
+        /'Mifolio Serif KR',serif$/,
       )
       await stubInstalled(['Source Han Sans CN'])
-      expect(cssFontFamily('Source Han Sans CN')).not.toContain('GenOffice Serif KR')
+      expect(cssFontFamily('Source Han Sans CN')).not.toContain('Mifolio Serif KR')
     })
   })
 
   it('Korean/Traditional Chinese fonts → same-script fallback chain', () => {
     expect(cssFontFamily('맑은 고딕')).toBe(
-      "'맑은 고딕','Malgun Gothic','GenOffice Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
+      "'맑은 고딕','Malgun Gothic','Mifolio Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
     )
     expect(cssFontFamily('Batang')).toBe(
-      "'Batang','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+      "'Batang','Mifolio Batang','Mifolio Serif KR','Mifolio Myungjo','Noto Serif KR',serif",
     )
     expect(cssFontFamily('微軟正黑體')).toBe(
-      "'微軟正黑體','Microsoft JhengHei','PingFang TC','GenOffice Heiti TC','Noto Sans TC',sans-serif",
+      "'微軟正黑體','Microsoft JhengHei','PingFang TC','Mifolio Heiti TC','Noto Sans TC',sans-serif",
     )
     expect(cssFontFamily('新細明體')).toBe(
-      "'\u65b0\u7d30\u660e\u9ad4','PMingLiU GO','GenOffice MingLiU','GenOffice Fullwidth TC','GenOffice Songti TC','Songti TC','Noto Serif TC',serif",
+      "'\u65b0\u7d30\u660e\u9ad4','PMingLiU GO','Mifolio MingLiU','Mifolio Fullwidth TC','Mifolio Songti TC','Songti TC','Noto Serif TC',serif",
     )
   })
 
@@ -1170,7 +1170,7 @@ describe('cssFontFamily', () => {
     it('installed KR variant keeps its chain without the theme Latin head', async () => {
       await stubInstalled(['Noto Serif CJK KR'])
       expect(cssFontFamily('Noto Serif CJK KR')).toBe(
-        "'Noto Serif CJK KR','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+        "'Noto Serif CJK KR','Mifolio Batang','Mifolio Serif KR','Mifolio Myungjo','Noto Serif KR',serif",
       )
     })
 
@@ -1182,13 +1182,13 @@ describe('cssFontFamily', () => {
     it('the matching source family leads the bundled real-metric face', () => {
       stubCanvas(['NanumGothic'])
       expect(cssFontFamily('NanumGothic')).toBe(
-        "'NanumGothic','GenOffice Gothic KR','Malgun Gothic','GenOffice Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
+        "'NanumGothic','Mifolio Gothic KR','Malgun Gothic','Mifolio Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
       )
     })
 
     it('the localized source name takes the bundled face when missing', () => {
       expect(cssFontFamily('나눔고딕')).toBe(
-        "'나눔고딕','GenOffice Gothic KR','Malgun Gothic','GenOffice Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
+        "'나눔고딕','Mifolio Gothic KR','Malgun Gothic','Mifolio Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
       )
     })
 
@@ -1200,7 +1200,7 @@ describe('cssFontFamily', () => {
 
     it('Nirmala UI leads the bundled Nirmala-metric Bengali face at its hhea pitch', () => {
       expect(cssFontFamily('Nirmala UI')).toBe(
-        "'Nirmala UI','GenOffice Bengali','Kohinoor Bangla','Bangla Sangam MN',sans-serif",
+        "'Nirmala UI','Mifolio Bengali','Kohinoor Bangla','Bangla Sangam MN',sans-serif",
       )
       expect(lineHeightFactor('Nirmala UI')).toBe(1.3301)
     })
@@ -1211,7 +1211,7 @@ describe('cssFontFamily', () => {
 
     it('Latha leads the bundled Latha-metric face; other Tamil names lay out as Vijaya', () => {
       expect(cssFontFamily('Latha')).toBe(
-        "'Latha','GenOffice Tamil','InaiMathi','Tamil MN','Tamil Sangam MN',sans-serif",
+        "'Latha','Mifolio Tamil','InaiMathi','Tamil MN','Tamil Sangam MN',sans-serif",
       )
       expect(lineHeightFactor('Latha')).toBe(1.6602)
       // Word for Mac renders Vijaya and missing Tamil names with cloud-font
@@ -1261,7 +1261,7 @@ describe('document fontTable substitution hints', () => {
     expect(krLineFactor('\ud568\ucd08\ub86c\ubc14\ud0d5')).toBe(1.7291)
     expect(lineHeightFactor('\ud568\ucd08\ub86c\ubc14\ud0d5')).toBe(1.7291)
     expect(cssFontFamily('\ud568\ucd08\ub86c\ubc14\ud0d5')).toBe(
-      "'\ud568\ucd08\ub86c\ubc14\ud0d5','Malgun Gothic','GenOffice Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
+      "'\ud568\ucd08\ub86c\ubc14\ud0d5','Malgun Gothic','Mifolio Sans KR','Noto Sans CJK GO','PingFang TC','Apple SD Gothic Neo','Noto Sans KR',sans-serif",
     )
     // Latin-named entry without PANOSE: charset alone decides
     expect(krLineFactor('Squirrel Serif Probe')).toBe(1.7291)
@@ -1271,11 +1271,11 @@ describe('document fontTable substitution hints', () => {
     expect(krLineFactor('Squirrel Roman Probe')).toBe(1.3)
     expect(lineHeightFactor('Squirrel Roman Probe')).toBe(1.3)
     expect(cssFontFamily('Squirrel Roman Probe')).toBe(
-      "'Squirrel Roman Probe','Batang','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+      "'Squirrel Roman Probe','Batang','Mifolio Batang','Mifolio Serif KR','Mifolio Myungjo','Noto Serif KR',serif",
     )
     // family roman wins over a sans PANOSE
     expect(krLineFactor('\ub2e4\ub78c\uc950\uc11c\uccb4')).toBe(1.3)
-    expect(cssFontFamily('\ub2e4\ub78c\uc950\uc11c\uccb4')).toContain("'GenOffice Batang'")
+    expect(cssFontFamily('\ub2e4\ub78c\uc950\uc11c\uccb4')).toContain("'Mifolio Batang'")
     // no Hangul charset: Batang-ward as before
     expect(krLineFactor('\ub2e4\ub78c\uc950\uc11c\uccb42')).toBe(1.3)
   })
@@ -1315,7 +1315,7 @@ describe('document fontTable substitution hints', () => {
 
   it('Merriweather keeps the serif class through the Georgia alias', () => {
     expect(cssFontFamily('Merriweather')).toBe(
-      "'Merriweather','Merriweather GO','Georgia','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+      "'Merriweather','Merriweather GO','Georgia','Mifolio Box Drawing','Noto Serif CJK SC',serif",
     )
   })
 
@@ -1374,9 +1374,9 @@ describe('document fontTable substitution hints', () => {
       { name: '가온글꼴', panose: '02020603000000000000' },
       { name: '나래글꼴', panose: '00000000000000000000' },
     ])
-    expect(cssFontFamily('가온글꼴')).toContain("'GenOffice Batang'")
+    expect(cssFontFamily('가온글꼴')).toContain("'Mifolio Batang'")
     expect(krLineFactor('\uac00\uc628\uae00\uaf34')).toBe(1.3)
-    expect(cssFontFamily('나래글꼴')).toContain("'GenOffice Batang'")
+    expect(cssFontFamily('나래글꼴')).toContain("'Mifolio Batang'")
     expect(krLineFactor('\ub098\ub798\uae00\uaf34')).toBe(1.3)
     expect(krLineFactor('\ub2e4\uc19c\uae00\uaf34')).toBe(1.3)
     expect(cjkDeclaredLineFactor('\ub2e4\uc19c\uae00\uaf34')).toBe(1.3)
@@ -1398,13 +1398,13 @@ describe('document fontTable substitution hints', () => {
       expect(lineHeightFactor(f)).toBe(1.2207)
     }
     expect(cssFontFamily('Quokka Probe C')).toBe(
-      "'Quokka Probe C','Cambria','Caladea','Cambria Cyrillic GO','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+      "'Quokka Probe C','Cambria','Caladea','Cambria Cyrillic GO','Mifolio Box Drawing','Noto Serif CJK SC',serif",
     )
     expect(lineHeightFactor('Quokka Probe C')).toBe(1.1724)
     // no fontTable entry: Cambria pitch, name-guessed chain
     expect(lineHeightFactor('Quokka Probe E')).toBe(1.1724)
     expect(cssFontFamily('Quokka Probe E')).toBe(
-      "'Quokka Probe E','Cambria','Caladea','Cambria Cyrillic GO','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+      "'Quokka Probe E','Cambria','Caladea','Cambria Cyrillic GO','Mifolio Box Drawing','Noto Serif CJK SC',serif",
     )
     // cloud faces Word renders real keep their own chain and factor
     setDocFontTable([
@@ -1433,8 +1433,8 @@ describe('document fontTable substitution hints', () => {
   it('missing Noto Sans KR with a sans PANOSE takes the Malgun class (Word probe 2026-09-11)', () => {
     setDocFontTable([{ name: 'Noto Sans KR', panose: '020B0200000000000000' }])
     const css = cssFontFamily('Noto Sans KR')
-    expect(css).toContain("'GenOffice Sans KR'")
-    expect(css).not.toContain("'GenOffice Batang'")
+    expect(css).toContain("'Mifolio Sans KR'")
+    expect(css).not.toContain("'Mifolio Batang'")
     expect(css).not.toContain("'KR Theme Latin GO'")
     expect(css.endsWith('sans-serif')).toBe(true)
     expect(lineHeightFactor('Noto Sans KR')).toBe(1.7291)
@@ -1444,7 +1444,7 @@ describe('document fontTable substitution hints', () => {
 
   it('Noto Sans KR without a fontTable sans hint stays Batang-ward (Word probe 2026-08-13)', () => {
     setDocFontTable([{ name: 'Noto Sans KR', panose: '00000000000000000000' }])
-    expect(cssFontFamily('Noto Sans KR')).toContain("'GenOffice Batang'")
+    expect(cssFontFamily('Noto Sans KR')).toContain("'Mifolio Batang'")
     expect(lineHeightFactor('Noto Sans KR')).toBe(1.3)
     setDocFontTable(null)
     expect(cjkDeclaredLineFactor('Noto Sans KR')).toBe(1.3)
@@ -1454,7 +1454,7 @@ describe('document fontTable substitution hints', () => {
     setDocFontTable([
       { name: 'Noto Sans CJK KR', altName: 'Cambria', panose: '00000000000000000000' },
     ])
-    expect(cssFontFamily('Noto Sans CJK KR')).toContain("'GenOffice Batang'")
+    expect(cssFontFamily('Noto Sans CJK KR')).toContain("'Mifolio Batang'")
     expect(cssFontFamily('Noto Sans CJK KR')).not.toContain("'Cambria'")
     expect(cjkDeclaredLineFactor('Noto Sans CJK KR')).toBe(1.3)
     expect(krLineFactor('Noto Sans CJK KR')).toBe(1.3)
@@ -1479,7 +1479,7 @@ describe('document fontTable substitution hints', () => {
     await stubInstalled(['InstalledCloudFont'])
     setDocFontTable([{ name: 'InstalledCloudFont', altName: '仿宋' }])
     expect(cssFontFamily('InstalledCloudFont')).toBe(
-      "'InstalledCloudFont','Noto Sans CJK GO','GenOffice PUA Blank',sans-serif",
+      "'InstalledCloudFont','Noto Sans CJK GO','Mifolio PUA Blank',sans-serif",
     )
   })
 })
@@ -1489,7 +1489,7 @@ describe('Segoe UI (M365 cloud face)', () => {
     for (const name of ['Segoe UI', 'Segoe UI Semibold', 'Segoe UI Light']) {
       expect(lineHeightFactor(name)).toBe(1.3301)
       expect(cssFontFamily(name)).toBe(
-        `'${name}','Segoe UI GO','Noto Sans CJK GO','GenOffice PUA Blank',sans-serif`,
+        `'${name}','Segoe UI GO','Noto Sans CJK GO','Mifolio PUA Blank',sans-serif`,
       )
     }
   })
@@ -1519,7 +1519,7 @@ describe('Segoe UI (M365 cloud face)', () => {
   })
   it('Segoe UI Emoji borrows the Segoe UI advances, not its line (Word 2026-11-09, 2026-11-26)', () => {
     expect(cssFontFamily('Segoe UI Emoji')).toBe(
-      "'Segoe UI Emoji','Segoe UI GO','Noto Sans CJK GO','GenOffice PUA Blank',sans-serif",
+      "'Segoe UI Emoji','Segoe UI GO','Noto Sans CJK GO','Mifolio PUA Blank',sans-serif",
     )
     expect(lineFactorDecision('Segoe UI Emoji')).toEqual({ factor: 1.0698, source: 'pin' })
     expect(lineHeightFactor('Segoe UI Emoji')).not.toBe(lineHeightFactor('Segoe UI'))
@@ -1641,10 +1641,10 @@ describe('Aptos (M365 cloud face)', () => {
 
   it('takes the size-adjusted Carlito aliases and the Calibri factor (Word probes 2026-08-22/09-03)', () => {
     expect(cssFontFamily('Aptos')).toBe(
-      "'Aptos','Aptos GO','GenOffice PUA Blank','Noto Sans CJK SC',sans-serif",
+      "'Aptos','Aptos GO','Mifolio PUA Blank','Noto Sans CJK SC',sans-serif",
     )
     expect(cssFontFamily('Aptos Display')).toBe(
-      "'Aptos Display','Aptos Display GO','GenOffice PUA Blank','Noto Sans CJK SC',sans-serif",
+      "'Aptos Display','Aptos Display GO','Mifolio PUA Blank','Noto Sans CJK SC',sans-serif",
     )
     expect(lineHeightFactor('Aptos')).toBe(1.2207)
     expect(lineHeightFactor('Aptos Display')).toBe(1.2207)
@@ -1652,14 +1652,14 @@ describe('Aptos (M365 cloud face)', () => {
 
   it('Aptos Narrow takes its own alias (letters ~Carlito, space -17%)', () => {
     expect(cssFontFamily('Aptos Narrow')).toBe(
-      "'Aptos Narrow','Aptos Narrow GO','GenOffice PUA Blank','Noto Sans CJK SC',sans-serif",
+      "'Aptos Narrow','Aptos Narrow GO','Mifolio PUA Blank','Noto Sans CJK SC',sans-serif",
     )
   })
 
   it('other Aptos cuts keep unscaled Carlito (Mono/Serif unprobed)', () => {
     for (const name of ['Aptos Mono', 'Aptos Serif']) {
       expect(cssFontFamily(name)).toBe(
-        `'${name}','Carlito GO','GenOffice PUA Blank','Noto Sans CJK SC',sans-serif`,
+        `'${name}','Carlito GO','Mifolio PUA Blank','Noto Sans CJK SC',sans-serif`,
       )
       expect(lineHeightFactor(name)).toBe(1.2207)
     }
@@ -1843,13 +1843,13 @@ describe('Korean line metrics', () => {
 
   it('Korean ascii face in a dual-slot chain keeps only the literal family plus the Latin backstop', () => {
     expect(cssDualFontFamily('맑은 고딕', 'Batang')).toBe(
-      "'맑은 고딕','Latin Sans GO','Batang','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+      "'맑은 고딕','Latin Sans GO','Batang','Mifolio Batang','Mifolio Serif KR','Mifolio Myungjo','Noto Serif KR',serif",
     )
   })
 
   it('mono ascii face keeps its mono faces, CJK falls through to the eastAsia font', () => {
     expect(cssDualFontFamily('Consolas', 'SimSun')).toBe(
-      "'Consolas','Consolas GO','SimSun','GenOffice SimSun Latin','GenOffice Songti SC','STSong','Noto Serif CJK SC',serif",
+      "'Consolas','Consolas GO','SimSun','Mifolio SimSun Latin','Mifolio Songti SC','STSong','Noto Serif CJK SC',serif",
     )
   })
 
@@ -1857,18 +1857,18 @@ describe('Korean line metrics', () => {
     // ascii face + all its named fallbacks missing: Latin resolves the backstop, not Cambria/EA
     expect(cssDualFontFamily('Microsoft New Tai Lue', 'Cambria')).toBe(
       "'Microsoft New Tai Lue','Segoe UI','Helvetica','Liberation Sans','Latin Sans GO'," +
-        "'Cambria','Caladea','Cambria Cyrillic GO','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+        "'Cambria','Caladea','Cambria Cyrillic GO','Mifolio Box Drawing','Noto Serif CJK SC',serif",
     )
     expect(cssDualFontFamily('Times New Roman', '宋体')).toBe(
-      "'Times New Roman','Liberation Serif','GenOffice Box Drawing','Latin Serif GO'," +
-        "'\u5b8b\u4f53','GenOffice SimSun Latin','GenOffice Songti SC','STSong','SimSun','Noto Serif CJK SC',serif",
+      "'Times New Roman','Liberation Serif','Mifolio Box Drawing','Latin Serif GO'," +
+        "'\u5b8b\u4f53','Mifolio SimSun Latin','Mifolio Songti SC','STSong','SimSun','Noto Serif CJK SC',serif",
     )
   })
 
   it('eastAsia-only runs route Latin through the inherited ascii chain', () => {
     expect(cssEaOnlyFontFamily('宋体')).toBe(
       "var(--doc-latin-chain,'Latin Serif GO')," +
-        "'\u5b8b\u4f53','GenOffice SimSun Latin','GenOffice Songti SC','STSong','SimSun','Noto Serif CJK SC',serif",
+        "'\u5b8b\u4f53','Mifolio SimSun Latin','Mifolio Songti SC','STSong','SimSun','Noto Serif CJK SC',serif",
     )
     expect(cssEaOnlyFontFamily('黑体')).toContain("var(--doc-latin-chain,'Latin Sans GO')")
     expect(cssRunFontFamily(null, 'Arial Unicode MS')).toContain('var(--doc-latin-chain')
@@ -1878,21 +1878,21 @@ describe('Korean line metrics', () => {
 
   it('docLatinChainCss carries the Latin head plus backstop', () => {
     expect(docLatinChainCss('Times New Roman')).toBe(
-      "'Times New Roman','Liberation Serif','GenOffice Box Drawing','Latin Serif GO'",
+      "'Times New Roman','Liberation Serif','Mifolio Box Drawing','Latin Serif GO'",
     )
   })
 
   it('Office-real faces take Word-probed chains and factors (probe 2026-08-23)', () => {
     // Palatino Linotype ships with Office; macOS Palatino matches its widths
     expect(cssFontFamily('Palatino Linotype')).toBe(
-      "'Palatino Linotype','Palatino','Book Antiqua','GenOffice Box Drawing','Noto Serif CJK SC',serif",
+      "'Palatino Linotype','Palatino','Book Antiqua','Mifolio Box Drawing','Noto Serif CJK SC',serif",
     )
     expect(lineHeightFactor('Palatino Linotype')).toBe(1.3491)
     expect(lineHeightFactor('Palatino')).toBe(1.1001)
     expect(lineHeightFactor('Book Antiqua')).toBe(1.2056)
     // Gungsuh's Latin is typewriter-slab: Courier New leads, hangul falls through
     expect(cssFontFamily('Gungsuh')).toBe(
-      "'Gungsuh','Courier New','GungSeo','GenOffice Batang','GenOffice Serif KR','GenOffice Myungjo','Noto Serif KR',serif",
+      "'Gungsuh','Courier New','GungSeo','Mifolio Batang','Mifolio Serif KR','Mifolio Myungjo','Noto Serif KR',serif",
     )
     expect(lineHeightFactor('Gungsuh')).toBe(1.3)
     // Nunito Sans is an Office cloud font Word renders real
@@ -1902,19 +1902,19 @@ describe('Korean line metrics', () => {
     // factor exactly 1.500 = hhea/typo); the bundled Latin subset leads
     expect(lineHeightFactor('Poppins')).toBe(1.5)
     expect(cssFontFamily('Poppins')).toBe(
-      "'Poppins','GenOffice Poppins','Noto Sans CJK SC',sans-serif",
+      "'Poppins','Mifolio Poppins','Noto Sans CJK SC',sans-serif",
     )
     // DM Sans renders real when installed (corpus 2026-09-30: 1.302 = hhea);
     // the bundled Latin subset leads the fallback
     expect(lineHeightFactor('DM Sans')).toBe(1.302)
     expect(cssFontFamily('DM Sans')).toBe(
-      "'DM Sans','GenOffice DM Sans','Noto Sans CJK SC',sans-serif",
+      "'DM Sans','Mifolio DM Sans','Noto Sans CJK SC',sans-serif",
     )
     // Barlow is a cloud face Word renders real (corpus 2026-11-19: 1.2 = hhea);
     // Barlow Condensed keeps its own alias
     expect(lineHeightFactor('Barlow')).toBe(1.2)
     expect(cssFontFamily('Barlow')).toBe(
-      "'Barlow','GenOffice Barlow','Noto Sans CJK SC',sans-serif",
+      "'Barlow','Mifolio Barlow','Noto Sans CJK SC',sans-serif",
     )
     expect(cssFontFamily('Barlow Condensed')).toContain("'Barlow Condensed GO'")
     // the MT tag is not a style word: Abadi MT with a roman entry is Cambria, not the cloud Abadi

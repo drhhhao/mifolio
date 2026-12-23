@@ -15,7 +15,7 @@ import {
   type HfParagraph,
   type Run,
   type StyleInfo,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 
 export const PAGE_TOKEN = '{PAGE}'
 export const TOTAL_TOKEN = '{NUMPAGES}'

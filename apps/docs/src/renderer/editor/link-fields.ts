@@ -22,7 +22,7 @@ import {
   type NoteInfo,
   type Run,
   type TextboxDisplay,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { LinkSourceResult } from '../../shared/ipc'
 import { fetchDocBytes } from '../doc-bytes'
 import type { HfFieldLinkRow, HfPictureLinkRow } from '../hf-sections'

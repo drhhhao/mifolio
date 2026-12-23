@@ -8,7 +8,7 @@ import {
   type CellBorders,
   type TableLook,
   type TableStyleDisplay,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { DEFAULT_TABLE_LOOK } from './table-properties'
 
 /** a table style as read for display, by its id; the document's own, else Word's built-in one */

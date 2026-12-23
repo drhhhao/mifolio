@@ -71,30 +71,27 @@ const MIN_TIMELINE_SEC = 5
 /**
  * Compute per-row visual timeline positions (in seconds and track percentages) plus the
  * second ruler ticks. Mirrors PowerPoint's click-group sequencing: `onClick` resets the
- * visual cursor to 0, `withPrev` shares the previous start, `afterPrev` starts at previous end.
+ * clock, `afterPrev` moves it to where everything before has ended, `withPrev` keeps it, and
+ * each effect's delay counts from it.
  */
 export function computeTimelineLayout(items: readonly AnimationItem[]): TimelineLayout {
   const raw: Array<{ startSec: number; durationSec: number; endSec: number }> = []
-  let prevStart = 0
-  let prevEnd = 0
+  let nodeStart = 0
+  let allEnd = 0
   let maxEnd = 0
 
   for (const it of items) {
     const delaySec = Math.max(0, it.delayMs) / 1000
     const durSec = Math.max(0, it.durationMs) / 1000
-    let startSec: number
     if (it.trigger === 'onClick' || raw.length === 0) {
-      startSec = delaySec
-    } else if (it.trigger === 'withPrev') {
-      startSec = prevStart + delaySec
-    } else {
-      startSec = prevEnd + delaySec
-    }
+      nodeStart = 0
+      allEnd = 0
+    } else if (it.trigger === 'afterPrev') nodeStart = allEnd
+    const startSec = nodeStart + delaySec
     const visualDur = Math.max(durSec, 0.15)
     const endSec = startSec + durSec
     raw.push({ startSec, durationSec: durSec, endSec })
-    prevStart = startSec
-    prevEnd = endSec
+    allEnd = Math.max(allEnd, endSec)
     maxEnd = Math.max(maxEnd, startSec + visualDur)
   }
 
@@ -543,7 +540,10 @@ export function AnimationPane({
         <div
           className="anim-row-context"
           data-testid="anim-row-context"
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
+          style={{
+            left: Math.max(8, Math.min(ctxMenu.x, window.innerWidth - 180)),
+            top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 160)),
+          }}
           onPointerDown={(e) => e.stopPropagation()}
         >
           <button

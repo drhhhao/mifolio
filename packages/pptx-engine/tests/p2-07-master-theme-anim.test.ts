@@ -35,7 +35,7 @@ describe('P2-07a: Slide Master structural operations', () => {
   it('inserts, duplicates, renames, and safely deletes slide layouts', async () => {
     const opened = await openPptx(await createBlankPptx())
     const masterPath = listMasterParts(opened.archive)[0]!.partPath
-    const initialLayoutPath = listMasterParts(opened.archive)[1]!.partPath
+    const initialLayoutPath = opened.deck.slides[0]!.layoutPath!
 
     // Slide 1 uses initialLayoutPath -> deleteSlideLayout must refuse safely
     const refused = deleteSlideLayout(opened, initialLayoutPath)
@@ -270,7 +270,9 @@ describe('P2-07c: Animation Effect Options OOXML round-trip', () => {
     ]
     const xml = buildTimingXml(anims)
     expect(xml).toContain('repeatCount="3000"')
-    expect(xml).toContain('<p:cond delay="1700"/>')
+    // PowerPoint structure: parent par waits for all 3 passes (1500ms); effect carries its own delay (200ms)
+    expect(xml).toContain('<p:cond delay="1500"/>')
+    expect(xml).toContain('<p:cond delay="200"/>')
     expect(xml).toContain('<p:endCondLst><p:cond evt="onNext" delay="0"/></p:endCondLst>')
 
     const read = readSlideTimingXml(wrap(xml))

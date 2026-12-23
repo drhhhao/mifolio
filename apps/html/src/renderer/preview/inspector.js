@@ -103,18 +103,18 @@
   style.textContent = `
     [${MARK}-overlay] { position: fixed; pointer-events: none; z-index: 2147483646; box-sizing: border-box; border-radius: 2px; transition: none; }
     [${MARK}-overlay="hover"] { outline: 1.5px dashed var(--gx-hover, #0f7fff); outline-offset: -1px; }
-    [${MARK}-overlay="select"] { outline: 2px solid var(--gx-select, #0f7fff); outline-offset: -1px; background: rgba(15,127,255,0.05); }
-    [${MARK}-overlay="dynamic"] { outline: 2px solid #f59e0b; outline-offset: -1px; }
+    [${MARK}-overlay="select"] { outline: 2px solid var(--gx-select, #0f7fff); outline-offset: -1px; background: var(--gx-select-fill, rgba(15,127,255,0.055)); }
+    [${MARK}-overlay="dynamic"] { outline: 2px solid var(--gx-dynamic, #f59e0b); outline-offset: -1px; background: rgba(245,158,11,0.06); }
     [${MARK}-overlay="highlight"] { background: rgba(255,213,79,0.35); }
-    [${MARK}-label] { position: fixed; z-index: 2147483647; pointer-events: none; font: 11px/1 -apple-system, system-ui, sans-serif; color: #fff; background: var(--gx-select, #0f7fff); padding: 2px 6px; border-radius: 3px; white-space: nowrap; }
-    [${MARK}-editing] { outline: 2px solid #2563eb !important; outline-offset: -1px; }
-    [${MARK}-pin] { position: fixed; z-index: 2147483647; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--gx-select, #0f7fff); color: #fff; font: 600 11px/18px -apple-system, system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
-    [${MARK}-handle] { position: fixed; z-index: 2147483647; width: 9px; height: 9px; box-sizing: border-box; border: 1.5px solid var(--gx-select, #0f7fff); border-radius: 2px; background: #fff; pointer-events: auto; }
+    [${MARK}-label] { position: fixed; z-index: 2147483647; pointer-events: none; font: 600 10.5px/1.25 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, monospace; color: #fff; background: var(--gx-select, #0f7fff); padding: 3px 7px; border-radius: 4px 4px 0 0; white-space: nowrap; }
+    [${MARK}-editing] { outline: 2px solid var(--gx-edit, #2563eb) !important; outline-offset: -1px; background: rgba(37,99,235,0.04); }
+    [${MARK}-pin] { position: fixed; z-index: 2147483647; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--gx-select, #0f7fff); color: #fff; font: 600 11px/18px -apple-system, system-ui, sans-serif; text-align: center; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.28); }
+    [${MARK}-handle] { position: fixed; z-index: 2147483647; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid var(--gx-select, #0f7fff); border-radius: 2px; background: #fff; pointer-events: auto; }
     [${MARK}-handle="n"], [${MARK}-handle="s"] { cursor: ns-resize; }
     [${MARK}-handle="e"], [${MARK}-handle="w"] { cursor: ew-resize; }
     [${MARK}-handle="ne"], [${MARK}-handle="sw"] { cursor: nesw-resize; }
     [${MARK}-handle="nw"], [${MARK}-handle="se"] { cursor: nwse-resize; }
-    [${MARK}-grip] { position: fixed; z-index: 2147483647; width: 12px; height: 22px; box-sizing: border-box; border-radius: 4px; background: var(--gx-select, #0f7fff); color: #fff; font: 700 10px/22px -apple-system, system-ui, sans-serif; letter-spacing: -1px; text-align: center; cursor: grab; pointer-events: auto; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+    [${MARK}-grip] { position: fixed; z-index: 2147483647; width: 12px; height: 22px; box-sizing: border-box; border-radius: 4px; background: var(--gx-select, #0f7fff); color: #fff; font: 700 10px/22px -apple-system, system-ui, sans-serif; letter-spacing: -1px; text-align: center; cursor: grab; pointer-events: auto; box-shadow: 0 2px 6px rgba(15,127,255,0.32); }
     [${MARK}-drop] { position: fixed; z-index: 2147483647; pointer-events: none; background: var(--gx-select, #0f7fff); border-radius: 2px; box-shadow: 0 0 0 1px #fff; }
     [${MARK}-dragsrc] { opacity: 0.4 !important; }
     html[${MARK}-dragging], html[${MARK}-dragging] * { cursor: grabbing !important; user-select: none !important; }
@@ -1315,7 +1315,13 @@
       case 'gx:theme':
         dark = !!msg.dark
         document.documentElement.style.setProperty('--gx-select', dark ? '#4a9eff' : '#0f7fff')
+        document.documentElement.style.setProperty(
+          '--gx-select-fill',
+          dark ? 'rgba(74, 158, 255, 0.08)' : 'rgba(15, 127, 255, 0.055)',
+        )
         document.documentElement.style.setProperty('--gx-hover', dark ? '#4a9eff' : '#0f7fff')
+        document.documentElement.style.setProperty('--gx-edit', dark ? '#3b82f6' : '#2563eb')
+        document.documentElement.style.setProperty('--gx-dynamic', '#f59e0b')
         break
     }
   })

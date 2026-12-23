@@ -16,7 +16,7 @@ const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
-const OWN = 'urn:genoffice/officeart'
+const OWN = 'urn:mifolio/officeart'
 export const DGM_QUICK_STYLE_ID = `${OWN}/quickstyle/simple`
 export const DGM_COLORS_ID = `${OWN}/colors/accent1`
 

@@ -55,7 +55,7 @@ async function themedDocx(themeXml = THEME): Promise<Buffer> {
 
 test('Design > Themes: a pick repaints the page and the style set cards at once, and saves', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-theme-live-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-theme-live-')))
   const docPath = join(dir, 'themed.docx')
   writeFileSync(docPath, await themedDocx())
   const launched = await launchShell({
@@ -137,7 +137,7 @@ test('Design > Themes: a pick repaints the page and the style set cards at once,
 
 test('a theme part that came without a format scheme is saved with one once a theme is picked', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-theme-live-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-theme-live-')))
   const docPath = join(dir, 'bare-theme.docx')
   writeFileSync(docPath, await themedDocx(theme('')))
   const launched = await launchShell({

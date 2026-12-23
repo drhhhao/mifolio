@@ -14,18 +14,18 @@ import type {
   ChartElement,
   PassthroughElement,
   ArrowEnd,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 // Subpath import: the renderer bundles this package, so pulling the engine's index
 // (Node-only imports like node:crypto) would break the browser build
-import { tableRowGridCols } from '@genoffice/pptx-engine/table-grid'
+import { tableRowGridCols } from '@mifolio/pptx-engine/table-grid'
 import {
   elementDurableId,
   elementAspectLocked,
   canGroupElement,
   elementLocked,
   groupChildDurableId,
-} from '@genoffice/pptx-engine/identity'
-import { isBackgroundLikeElement } from '@genoffice/pptx-engine/background-promote'
+} from '@mifolio/pptx-engine/identity'
+import { isBackgroundLikeElement } from '@mifolio/pptx-engine/background-promote'
 import {
   chartHasLabels,
   chartLabelSpec,
@@ -33,7 +33,7 @@ import {
   isAreaColumnCombo,
   lineSubKind,
   scatterSubKind,
-} from '@genoffice/pptx-engine/chart-subkind'
+} from '@mifolio/pptx-engine/chart-subkind'
 import { buildChartNode } from './build-chart'
 import type {
   RenderSlide,
@@ -850,7 +850,7 @@ function buildPicture(
   const isMetafile =
     typeof dataUrl === 'string' &&
     (/^data:image\/(x-)?(emf|emz)[;,]/.test(dataUrl) ||
-      /^genoffice-slide-media:.*[?&]mime=image%2F(?:x-)?emf(?:&|$)/i.test(dataUrl))
+      /^mifolio-slide-media:.*[?&]mime=image%2F(?:x-)?emf(?:&|$)/i.test(dataUrl))
   const node: PictureRenderNode = {
     id: `r_${el.id}`,
     type: 'picture',

@@ -1,5 +1,5 @@
-import { outlineDefects } from '@genoffice/pipelines/slides/outline'
-import { outlineRepairFollowUp } from '@genoffice/pipelines/slides/prompts'
+import { outlineDefects } from '@mifolio/pipelines/slides/outline'
+import { outlineRepairFollowUp } from '@mifolio/pipelines/slides/prompts'
 import { extractJsonObject, parseOutlineJson, type OutlineJson } from './outline-json'
 
 export interface OutlineGenDeps {

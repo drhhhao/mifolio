@@ -1,4 +1,4 @@
-// Dark mode inverts the formula bar editor's white canvas to black (genoffice#2838); a clear canvas shows the bar's themed surface.
+// Dark mode inverts the formula bar editor's white canvas to black (mifolio#2838); a clear canvas shows the bar's themed surface.
 import { DOCS_FORMULA_BAR_EDITOR_UNIT_ID_KEY } from '@univerjs/core'
 import { IEditorService } from '@univerjs/docs-ui'
 import { IRenderManagerService } from '@univerjs/engine-render'

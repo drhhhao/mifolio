@@ -28,10 +28,10 @@ describe('Zotero detection', () => {
   })
 
   it('lets the environment pin the answer either way', async () => {
-    expect(await zoteroAvailable({ env: { GENOFFICE_ZOTERO: '1' }, exists: () => false })).toBe(
+    expect(await zoteroAvailable({ env: { MIFOLIO_ZOTERO: '1' }, exists: () => false })).toBe(
       true,
     )
-    expect(await zoteroAvailable({ env: { GENOFFICE_ZOTERO: '0' }, exists: () => true })).toBe(
+    expect(await zoteroAvailable({ env: { MIFOLIO_ZOTERO: '0' }, exists: () => true })).toBe(
       false,
     )
   })

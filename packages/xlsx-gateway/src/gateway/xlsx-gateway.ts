@@ -4,7 +4,7 @@ import { rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 import JSZip from 'jszip'
-import { assertZipInflatesWithinLimits } from '@genoffice/zip-gate'
+import { assertZipInflatesWithinLimits } from '@mifolio/zip-gate'
 
 import type {
   CellState,
@@ -18,7 +18,12 @@ import type {
   WorkbookStyleEdit,
   WorkbookVisualEdit,
 } from '../shared/edit-schemas'
-import { spillsDynamicArray, withFutureFunctionMarkers } from './future-functions'
+import {
+  spillsDynamicArray,
+  stripFutureFunctionMarkers,
+  withFutureFunctionMarkers,
+} from './future-functions'
+import { balanceFormulaParentheses, formulaXlsxUnsafeReason } from './formula-safety'
 import {
   decodeXlsxEscapes,
   decodeXmlText,
@@ -705,7 +710,7 @@ export async function readBasicWorkbook(buffer: Buffer): Promise<ImportedXlsx> {
  * merge) holds what the file last calculated. So the cell's own <v> is what
  * this reads, exactly like the pivot source reader does.
  *
- * The first sheet is read unless a sheet is named. genoffice#2097.
+ * The first sheet is read unless a sheet is named. mifolio#2097.
  */
 export async function readSheetRows(buffer: Buffer, sheetName?: string): Promise<string[][]> {
   const zip = await createBufferEntrySource(buffer)
@@ -2582,7 +2587,7 @@ export function sha256(input: Buffer | string): string {
 
 /// Package-relative form of a ZIP entry name, null when it escapes the root.
 /// '\' separators, a leading '/' and empty segments are producer quirks Excel
-/// tolerates (genoffice#196 shipped `/xl/workbook.xml`); folding them keeps
+/// tolerates (mifolio#196 shipped `/xl/workbook.xml`); folding them keeps
 /// lookups and the saved package on conformant names.
 function canonicalEntryName(raw: string): string | null {
   if (raw.includes('\0')) return null
@@ -3587,13 +3592,23 @@ function serializeStyledCell(
 ): string {
   const style = styleIndex === undefined ? '' : ` s="${styleIndex}"`
   if (cell.formula) {
-    return `<c r="${address}"${style}>${formulaXml(address, cell.formula.replace(/^=/, ''), arrayRef)}</c>`
+    const rawBody = cell.formula.replace(/^=/, '')
+    const balanced = balanceFormulaParentheses(rawBody)
+    if (formulaXlsxUnsafeReason(balanced) !== null) {
+      // Save-path safeguard: never emit an Excel-rejected formula raw into
+      // `<f>`, which would cause Excel to refuse to open the entire workbook.
+      return `<c r="${address}"${style} t="inlineStr"><is><t xml:space="preserve">${escapeCellText(cell.formula)}</t></is></c>`
+    }
+    return `<c r="${address}"${style}>${formulaXml(address, balanced, arrayRef)}</c>`
   }
   if (cell.value === null) {
     // A cleared cell keeps its formatting only if it keeps a style index.
     return styleIndex === undefined ? '' : `<c r="${address}"${style}/>`
   }
   if (typeof cell.value === 'string') {
+    if (cell.isError) {
+      return `<c r="${address}"${style} t="e"><v>${escapeXmlText(cell.value)}</v></c>`
+    }
     if (rich && rich.length > 0) {
       const runs = rich
         .map(
@@ -3823,19 +3838,28 @@ function existingArrayRef(cellXml: string): string | undefined {
 }
 
 function formulaXml(address: string, formula: string, arrayRef?: string): string {
-  const text = escapeXmlText(withFutureFunctionMarkers(formula))
+  const balanced = balanceFormulaParentheses(formula)
+  const text = escapeXmlText(withFutureFunctionMarkers(balanced))
   // An existing array extent wins over the spill heuristic, which can only
   // guess the master's own address.
-  const ref = arrayRef ?? (spillsDynamicArray(formula) ? address : undefined)
+  const ref = arrayRef ?? (spillsDynamicArray(balanced) ? address : undefined)
   return ref === undefined ? `<f>${text}</f>` : `<f t="array" ref="${ref}">${text}</f>`
 }
 
 function serializeCell(address: string, cell: CellState): string {
   if (cell.formula) {
-    return `<c r="${address}">${formulaXml(address, cell.formula.slice(1))}</c>`
+    const rawBody = cell.formula.slice(1)
+    const balanced = balanceFormulaParentheses(rawBody)
+    if (formulaXlsxUnsafeReason(balanced) !== null) {
+      return `<c r="${address}" t="inlineStr"><is><t xml:space="preserve">${escapeCellText(cell.formula)}</t></is></c>`
+    }
+    return `<c r="${address}">${formulaXml(address, balanced)}</c>`
   }
   if (cell.value === null) return ''
   if (typeof cell.value === 'string') {
+    if (cell.isError) {
+      return `<c r="${address}" t="e"><v>${escapeXmlText(cell.value)}</v></c>`
+    }
     return `<c r="${address}" t="inlineStr"><is><t xml:space="preserve">${escapeCellText(cell.value)}</t></is></c>`
   }
   if (typeof cell.value === 'boolean') {
@@ -3854,7 +3878,9 @@ function parseCell(worksheetXml: string, address: string): CellState {
   const attributes = `${match[1] ?? ''}${match[2] ?? ''}`
   const body = match[3] ?? ''
   const formula = /<f(?:\s[^>]*[^/>])?>([\s\S]*?)<\/f>/.exec(body)?.[1]
-  if (formula !== undefined) return { value: null, formula: `=${decodeXmlText(formula)}` }
+  if (formula !== undefined) {
+    return { value: null, formula: `=${stripFutureFunctionMarkers(decodeXmlText(formula))}` }
+  }
   const type = /\bt="([^"]+)"/.exec(attributes)?.[1]
   if (type === 's') throw new Error(`Shared-string cell ${address} is not writable in this PoC.`)
   if (type === 'inlineStr') {
@@ -3864,6 +3890,7 @@ function parseCell(worksheetXml: string, address: string): CellState {
   const rawValue = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/.exec(body)?.[1]
   if (rawValue === undefined) return { value: null }
   if (type === 'b') return { value: isTrueBooleanCell(rawValue) }
+  if (type === 'e') return { value: decodeXmlText(rawValue), isError: true }
   const numericValue = Number(rawValue)
   if (!Number.isFinite(numericValue))
     throw new Error(`Cell ${address} has an unsupported numeric value.`)
@@ -3884,7 +3911,10 @@ function parseWorksheetCells(
     const body = match[2] ?? ''
     const formula = /<f(?:\s[^>]*[^/>])?>([\s\S]*?)<\/f>/.exec(body)?.[1]
     if (formula !== undefined) {
-      cells[address] = { value: null, formula: `=${decodeXmlText(formula)}` }
+      cells[address] = {
+        value: null,
+        formula: `=${stripFutureFunctionMarkers(decodeXmlText(formula))}`,
+      }
       continue
     }
     const type = readXmlAttribute(attributes, 't')
@@ -3903,6 +3933,8 @@ function parseWorksheetCells(
       cells[address] = { value: sharedStrings[index] ?? '' }
     } else if (type === 'b') {
       cells[address] = { value: isTrueBooleanCell(rawValue) }
+    } else if (type === 'e') {
+      cells[address] = { value: decodeXmlText(rawValue), isError: true }
     } else if (type === 'str') {
       cells[address] = { value: decodeCellText(rawValue) }
     } else {

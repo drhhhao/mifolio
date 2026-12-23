@@ -268,7 +268,7 @@ export async function exportSlidesPdf({
   let tempDir: string | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    tempDir = await mkdtemp(join(tmpdir(), 'genoffice-slides-pdf-'))
+    tempDir = await mkdtemp(join(tmpdir(), 'mifolio-slides-pdf-'))
     const htmlPath = join(tempDir, 'slides.html')
     const html = buildPdfExportHtml(
       selectedPages,

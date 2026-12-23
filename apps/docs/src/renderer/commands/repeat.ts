@@ -5,21 +5,43 @@ import { editsDocument } from './menu-state'
 import { withCommandName } from './undo-names'
 
 /**
- * Edit > Repeat runs the last command again on the current selection. An editing
- * command is remembered when its handler changed the document before returning, and
- * stays repeatable only while the document is still the one it left behind:
- * typing, a dialog's own apply, undo or an AI edit all end it.
+ * Edit > Repeat (F4 / Ctrl+Y / Alt+Enter) runs the last editing action again
+ * on the current selection. Supports menu/ribbon/shortcut commands, custom
+ * keyboard formatting actions, and the most recent contiguous typing run.
  */
-interface LastCommand {
-  command: ActionCommandId
-  payload: string | undefined
-  /** the editors the command could have written to, each with the document it left */
+interface LastBase {
+  /** the editors the action could have written to, each with the document it left */
   docs: [Editor, PMNode][]
-  /** sub-editors opened after the command ran: any edit in one came after it */
+  /** sub-editors opened after the action ran: any edit in one came after it */
   entered: WeakSet<Editor>
 }
 
-let last: LastCommand | null = null
+interface LastCommand extends LastBase {
+  kind: 'command'
+  command: ActionCommandId
+  payload: string | undefined
+}
+
+interface LastCustom extends LastBase {
+  kind: 'custom'
+  replay: () => void
+}
+
+interface LastTyping extends LastBase {
+  kind: 'typing'
+  editor: Editor
+  text: string
+  endPos: number
+}
+
+type LastAction = LastCommand | LastCustom | LastTyping
+
+export type RepeatableAction =
+  | { kind: 'command'; command: ActionCommandId; payload: string | undefined }
+  | { kind: 'custom'; replay: () => void }
+  | { kind: 'typing'; text: string }
+
+let last: LastAction | null = null
 
 const snapshot = (editors: (Editor | null)[]): [Editor, PMNode][] =>
   editors.filter((e): e is Editor => !!e && !e.isDestroyed).map((e) => [e, e.state.doc])
@@ -40,7 +62,46 @@ export function runRecorded(
   if (last !== prior) return
   const after = snapshot(editors())
   const changed = after.some(([editor, doc]) => before.find(([e]) => e === editor)?.[1] !== doc)
-  if (changed) last = { command, payload, docs: after, entered: new WeakSet() }
+  if (changed) last = { kind: 'command', command, payload, docs: after, entered: new WeakSet() }
+}
+
+/** runs a keyboard formatting/editing action outside runMenuCommand and remembers it for F4/Alt+Enter */
+export function recordCustomRepeat(
+  editors: () => (Editor | null)[],
+  run: () => void,
+  replay: () => void,
+): void {
+  const before = snapshot(editors())
+  run()
+  const after = snapshot(editors())
+  const changed = after.some(([editor, doc]) => before.find(([e]) => e === editor)?.[1] !== doc)
+  if (changed) last = { kind: 'custom', replay, docs: after, entered: new WeakSet() }
+}
+
+/** records a contiguous typing run so F4 / Ctrl+Y / Alt+Enter can repeat the typed text */
+export function recordTypedInput(
+  editor: Editor,
+  text: string,
+  startPos: number,
+  endPos: number,
+  doc: PMNode = editor.state.doc,
+  replace = false,
+): void {
+  if (!text || editor.isDestroyed) return
+  if (!replace && last?.kind === 'typing' && last.editor === editor && startPos === last.endPos) {
+    last.text += text
+    last.endPos = endPos
+    last.docs = [[editor, doc]]
+    return
+  }
+  last = {
+    kind: 'typing',
+    editor,
+    text,
+    endPos,
+    docs: [[editor, doc]],
+    entered: new WeakSet(),
+  }
 }
 
 /**
@@ -52,10 +113,7 @@ export function repainted(editor: Editor, before: PMNode): void {
   if (seen && seen[1] === before) seen[1] = editor.state.doc
 }
 
-/** the command Repeat would run now, if the document has not moved on since it ran */
-export function repeatable(
-  editors: (Editor | null)[],
-): { command: ActionCommandId; payload: string | undefined } | null {
+function liveLastAction(editors: (Editor | null)[]): LastAction | null {
   if (!last) return null
   const recorded = last.docs
   // a text box or header entered since is a new place to repeat in, not a change
@@ -68,7 +126,27 @@ export function repeatable(
   const [main, ...boxes] = recorded
   last.docs = [main, ...boxes.filter(([editor]) => !editor.isDestroyed)]
   const same = last.docs.every(([editor, doc]) => !editor.isDestroyed && editor.state.doc === doc)
-  return same ? { command: last.command, payload: last.payload } : null
+  return same ? last : null
+}
+
+/** the action Repeat would run now (command, custom keyboard action, or typed text), or null */
+export function repeatableAction(editors: (Editor | null)[]): RepeatableAction | null {
+  const active = liveLastAction(editors)
+  if (!active) return null
+  if (active.kind === 'command')
+    return { kind: 'command', command: active.command, payload: active.payload }
+  if (active.kind === 'custom') return { kind: 'custom', replay: active.replay }
+  return { kind: 'typing', text: active.text }
+}
+
+/** the command Repeat would run now, if the document has not moved on since it ran */
+export function repeatable(
+  editors: (Editor | null)[],
+): { command: ActionCommandId; payload: string | undefined } | null {
+  const active = liveLastAction(editors)
+  return active?.kind === 'command'
+    ? { command: active.command, payload: active.payload }
+    : null
 }
 
 /**

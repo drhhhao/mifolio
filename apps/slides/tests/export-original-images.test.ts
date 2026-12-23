@@ -14,7 +14,7 @@ function jpeg(sof: number, components: number): Uint8Array {
 
 const img = (src: string) => ({ src, currentSrc: '' }) as HTMLImageElement
 const media = (id: string, mime: string) =>
-  `genoffice-slide-media://archive/${id}?mime=${encodeURIComponent(mime)}`
+  `mifolio-slide-media://archive/${id}?mime=${encodeURIComponent(mime)}`
 
 afterEach(() => vi.unstubAllGlobals())
 

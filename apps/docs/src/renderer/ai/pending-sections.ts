@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmDocNode } from '@tiptap/pm/model'
-import type { SectionInfo } from '@genoffice/docx-engine'
+import type { SectionInfo } from '@mifolio/docx-engine'
 import { topBlockSections } from '../editor/section-endnotes'
 import { markDocSeen } from './tools'
 
@@ -103,6 +103,7 @@ export function pendingSectionAt(
   owner: SectionInfo,
   afterBlock: number,
   sectPrXml: string,
+  sections: readonly SectionInfo[] = [],
 ): SectionInfo {
   let lastDocx: number | null = null
   for (let i = Math.min(afterBlock, pmDoc.childCount - 1); i >= 0; i--) {
@@ -112,12 +113,52 @@ export function pendingSectionAt(
       break
     }
   }
+  // header/footer edits are keyed by lastBlockIndex: two sections ending at the same
+  // file block (a paragraph split twice, a break next to another) stay apart by a fraction
+  let end = lastDocx ?? owner.firstBlockIndex - 1
+  while (sections.some((s) => s.lastBlockIndex === end)) end += 0.001
   return {
     ...owner,
     pendingBreak: true,
     sectPrXml,
-    lastBlockIndex: lastDocx ?? owner.firstBlockIndex - 1,
+    lastBlockIndex: end,
   }
+}
+
+/**
+ * The model with a section for every section break paragraph that came in with
+ * other content (Insert > File): generated sectPr paragraphs no modelled
+ * section closes yet. Null when there is none.
+ */
+export function modelCarriedBreaks(
+  pmDoc: PmDocNode,
+  sections: SectionInfo[],
+  read: (sectPrXml: string) => SectionInfo,
+): SectionInfo[] | null {
+  if (sections.length === 0) return null
+  let next = sections
+  for (let i = 0; i < pmDoc.childCount; i++) {
+    const node = pmDoc.child(i)
+    const genXml = node.attrs.genXml
+    if (node.type.name !== 'docProtected' || typeof genXml !== 'string') continue
+    const sectPr = /<w:sectPr\b[^>]*\/>|<w:sectPr\b[\s\S]*?<\/w:sectPr>/.exec(genXml)?.[0]
+    if (!sectPr) continue
+    const at = sectionIndexAtBlock(pmDoc, next, i)
+    const owner = next[at]
+    if (!owner || (owner.pendingBreak && genXml.includes(owner.sectPrXml))) continue
+    const shaped = read(sectPr)
+    const made = pendingSectionAt(pmDoc, owner, i - 1, sectPr, next)
+    const created: SectionInfo = {
+      ...shaped,
+      pendingBreak: true,
+      firstBlockIndex: made.firstBlockIndex,
+      lastBlockIndex: made.lastBlockIndex,
+    }
+    next = [...next]
+    next.splice(at, 0, created)
+    next[at + 1] = { ...owner, firstBlockIndex: Math.floor(created.lastBlockIndex) + 1 }
+  }
+  return next === sections ? null : next
 }
 
 /**
@@ -170,7 +211,7 @@ export function dropRemovedPendingSections(
   let carry: Pick<SectionInfo, 'firstBlockIndex' | 'startType'> | null = null
   sections.forEach((s, i) => {
     if (s.pendingBreak) {
-      const end = s.lastBlockIndex
+      const end = Math.floor(s.lastBlockIndex)
       const used = kept.get(end) ?? 0
       // a break between the halves of a split paragraph has one docxIndex on both sides
       const closes = (b: { after: number; before: number }) =>

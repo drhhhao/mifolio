@@ -9,7 +9,7 @@ import {
   setElementActions,
   type ElementActions,
   type NewElementAction,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   GuidedError,
   register,

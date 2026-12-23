@@ -114,6 +114,38 @@ export function moveCaret(editor: Editor, to: CaretTarget, extend: boolean): voi
       )
     // read back at once, as after a native caret key: the next key must find the new selection
     ;(view as unknown as { domObserver?: { flush(): void } }).domObserver?.flush()
+    // Word's Shift+End at the end of a paragraph includes the trailing paragraph
+    // mark when there is a following paragraph (only when reaching $head.end(),
+    // so wrapped lines mid-paragraph stop at the visual line end).
+    if (to === 'line-end' && extend) {
+      const nextState = view.state
+      const { $head: nextHead, anchor: nextAnchor } = nextState.selection
+      if (nextHead.parent.isTextblock && nextHead.pos === nextHead.end()) {
+        const parentDepth = nextHead.depth - 1
+        const hasNextSibling =
+          parentDepth >= 0 &&
+          nextHead.index(parentDepth) + 1 < nextHead.node(parentDepth).childCount
+        const after = hasNextSibling
+          ? Selection.findFrom(nextState.doc.resolve(nextHead.after()), 1, true)
+          : null
+        if (
+          after &&
+          after.$from.depth >= nextHead.depth &&
+          after.$from.node(parentDepth) === nextHead.node(parentDepth)
+        ) {
+          view.dispatch(
+            nextState.tr
+              .setSelection(
+                TextSelection.between(
+                  nextState.doc.resolve(nextAnchor),
+                  nextState.doc.resolve(after.from),
+                ),
+              )
+              .scrollIntoView(),
+          )
+        }
+      }
+    }
     return
   }
   const { $head, anchor } = state.selection
@@ -130,22 +162,86 @@ export function moveCaret(editor: Editor, to: CaretTarget, extend: boolean): voi
   view.dispatch(state.tr.setSelection(selection).scrollIntoView())
 }
 
+const WORD_DEL_CHAR = /[\p{L}\p{N}_]/u
+const HORIZ_SPACE = /[ \t]/
+
 /**
- * Deletes from the caret to the edge of the word, as ⌥⌫ / ⌥⌦ do. The range
- * is selected and then deleted by the Backspace handling, so a tracked
- * deletion, a list marker or a joined paragraph come out as they do when typed.
+ * Compute Word's Ctrl+Backspace (-1) or Ctrl+Delete (+1) deletion target offset
+ * within a single paragraph's text string.
+ */
+export function wordDeleteBoundary(text: string, offset: number, dir: 1 | -1): number {
+  if (dir < 0) {
+    if (offset <= 0) return 0
+    let i = offset
+    // Skip any horizontal spaces immediately before the caret
+    const hadSpaces = i > 0 && HORIZ_SPACE.test(text[i - 1]!)
+    while (i > 0 && HORIZ_SPACE.test(text[i - 1]!)) i--
+    if (i > 0) {
+      if (WORD_DEL_CHAR.test(text[i - 1]!)) {
+        while (i > 0 && WORD_DEL_CHAR.test(text[i - 1]!)) i--
+      } else {
+        // Punctuation or symbol run
+        while (i > 0 && !HORIZ_SPACE.test(text[i - 1]!) && !WORD_DEL_CHAR.test(text[i - 1]!)) i--
+      }
+    }
+    // Word collapses the preceding space when deleting a word whose tail abuts
+    // a following space (e.g. "Alpha beta| gamma" -> "Alpha| gamma").
+    if (
+      !hadSpaces &&
+      i > 0 &&
+      text[i - 1] === ' ' &&
+      offset < text.length &&
+      text[offset] === ' '
+    ) {
+      i--
+    }
+    return i
+  }
+
+  // Forward deletion (Ctrl+Delete)
+  if (offset >= text.length) return text.length
+  let i = offset
+  if (HORIZ_SPACE.test(text[i]!)) {
+    // Caret before spaces (e.g. "Alpha beta| gamma delta"): delete spaces + next word
+    while (i < text.length && HORIZ_SPACE.test(text[i]!)) i++
+    if (i < text.length) {
+      if (WORD_DEL_CHAR.test(text[i]!)) {
+        while (i < text.length && WORD_DEL_CHAR.test(text[i]!)) i++
+      } else {
+        while (i < text.length && !HORIZ_SPACE.test(text[i]!) && !WORD_DEL_CHAR.test(text[i]!)) i++
+      }
+    }
+    return i
+  }
+  if (WORD_DEL_CHAR.test(text[i]!)) {
+    const atWordStart = offset === 0 || !WORD_DEL_CHAR.test(text[offset - 1]!)
+    while (i < text.length && WORD_DEL_CHAR.test(text[i]!)) i++
+    // Deleting from the start of a word includes trailing spaces ("Alpha |beta gamma" -> "Alpha |gamma");
+    // deleting from mid-word preserves trailing spaces ("Alpha be|ta gamma" -> "Alpha be| gamma").
+    if (atWordStart) {
+      while (i < text.length && HORIZ_SPACE.test(text[i]!)) i++
+    }
+    return i
+  }
+  // Punctuation followed by optional trailing spaces ("delta|. Second" -> "delta|Second")
+  while (i < text.length && !HORIZ_SPACE.test(text[i]!) && !WORD_DEL_CHAR.test(text[i]!)) i++
+  while (i < text.length && HORIZ_SPACE.test(text[i]!)) i++
+  return i
+}
+
+/**
+ * Deletes from the caret to the edge of the word, matching Word's Ctrl+Backspace
+ * and Ctrl+Delete rules. The range is selected and then deleted by Backspace /
+ * Delete so tracked deletions, list markers and paragraph joins work identically.
  */
 export function deleteWord(editor: Editor, dir: 1 | -1): void {
   const { state, view } = editor
   const { $head, empty } = state.selection
   const edge = dir < 0 ? $head.start() : $head.end()
-  const domSelection = view.dom.ownerDocument.getSelection()
-  if (empty && $head.parent.isTextblock && $head.pos !== edge && domSelection) {
-    domSelection.modify('extend', dir < 0 ? 'backward' : 'forward', 'word')
-    const node = domSelection.focusNode
-    const found = node ? view.posAtDOM(node, domSelection.focusOffset) : $head.pos
-    // never past the paragraph: its mark goes on the next press, as in Word
-    const head = dir < 0 ? Math.max(found, edge) : Math.min(found, edge)
+  if (empty && $head.parent.isTextblock && $head.pos !== edge) {
+    const text = $head.parent.textBetween(0, $head.parent.content.size, '\ufffc', '\ufffc')
+    const targetOffset = wordDeleteBoundary(text, $head.parentOffset, dir)
+    const head = $head.start() + targetOffset
     if (head === $head.pos) return
     view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $head.pos, head)))
   }

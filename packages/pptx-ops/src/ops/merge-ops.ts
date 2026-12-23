@@ -18,7 +18,7 @@ import {
   type MergedPieceEdit,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   isConnectorPreset,
   MERGE_MODES,
@@ -28,7 +28,7 @@ import {
   type MergedShape,
   type MergeMode,
   type ShapeOutline,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import {
   GuidedError,
   register,

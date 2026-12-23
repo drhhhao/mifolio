@@ -1,5 +1,5 @@
-; Keeps the genoffice command line (resources\cli, holding genoffice.cmd and the
-; extension-less genoffice for Git Bash) on the installing user's PATH for the
+; Keeps the mifolio command line (resources\cli, holding mifolio.cmd and the
+; extension-less mifolio for Git Bash) on the installing user's PATH for the
 ; lifetime of the install. The value is read and written unexpanded
 ; (REG_EXPAND_SZ) so entries such as %USERPROFILE%\bin survive, and Explorer
 ; is told about the change so terminals opened afterwards see it.
@@ -18,11 +18,11 @@
 !ifndef SMTO_ABORTIFHUNG
   !define SMTO_ABORTIFHUNG 0x0002
 !endif
-!macro GenOfficeBroadcastEnvironmentChange
+!macro MifolioBroadcastEnvironmentChange
   System::Call 'user32::SendMessageTimeoutW(p ${HWND_BROADCAST}, i ${WM_WININICHANGE}, p 0, w "Environment", i ${SMTO_ABORTIFHUNG}, i 5000, p 0)'
 !macroend
 
-!macro GenOfficeKillHelper NAME
+!macro MifolioKillHelper NAME
   ${nsProcess::FindProcess} "${NAME}" $R0
   ${if} $R0 == 0
     ${nsProcess::KillProcess} "${NAME}" $R0
@@ -40,18 +40,18 @@
     ${if} ${isUpdated}
       ; let the app finish quitting on its own
       Sleep 1000
-      Goto genofficeStopApp
+      Goto mifolioStopApp
     ${endIf}
-    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK genofficeStopApp
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDOK mifolioStopApp
     Quit
 
-    genofficeStopApp:
+    mifolioStopApp:
     DetailPrint "$(appClosing)"
     ${nsProcess::CloseProcess} "${APP_EXECUTABLE_FILENAME}" $R0
     Sleep 300
     StrCpy $R1 0
 
-    genofficeWaitLoop:
+    mifolioWaitLoop:
       IntOp $R1 $R1 + 1
       ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
       ${if} $R0 == 0
@@ -62,36 +62,36 @@
           DetailPrint `Waiting for "${PRODUCT_NAME}" to close.`
           Sleep 2000
         ${else}
-          Goto genofficeAppClosed
+          Goto mifolioAppClosed
         ${endIf}
       ${else}
-        Goto genofficeAppClosed
+        Goto mifolioAppClosed
       ${endIf}
       ${if} $R1 > 1
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY genofficeWaitLoop
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY mifolioWaitLoop
         Quit
       ${else}
-        Goto genofficeWaitLoop
+        Goto mifolioWaitLoop
       ${endIf}
-    genofficeAppClosed:
+    mifolioAppClosed:
   ${endIf}
   ; the stock macro closed every process under $INSTDIR; a killed app can
   ; orphan its helpers, which keep their binaries locked
-  !insertmacro GenOfficeKillHelper "xlsx-sidecar.exe"
-  !insertmacro GenOfficeKillHelper "win-ocr.exe"
+  !insertmacro MifolioKillHelper "xlsx-sidecar.exe"
+  !insertmacro MifolioKillHelper "win-ocr.exe"
   ${nsProcess::Unload}
 !macroend
 
-!define GENOFFICE_PATH_MAX 7900
+!define MIFOLIO_PATH_MAX 7900
 
 ; Scope templates to our ProgIDs (electron-builder uses fileAssociations.name).
 ; A shared .ext\ShellNew would overwrite Office/WPS templates. OOXML files
 ; must be copied from valid packages, never created with NullFile.
-!macro GenOfficeRegisterShellNew EXT PROGID
+!macro MifolioRegisterShellNew EXT PROGID
   WriteRegStr SHELL_CONTEXT "Software\Classes\.${EXT}\${PROGID}\ShellNew" "FileName" "$INSTDIR\resources\shell-new\blank.${EXT}"
 !macroend
 
-!macro GenOfficeUnregisterShellNew EXT PROGID
+!macro MifolioUnregisterShellNew EXT PROGID
   ; Only remove our own registration, including when uninstalling for an update.
   ReadRegStr $0 SHELL_CONTEXT "Software\Classes\.${EXT}\${PROGID}\ShellNew" "FileName"
   ${If} $0 == "$INSTDIR\resources\shell-new\blank.${EXT}"
@@ -102,20 +102,20 @@
 
 !macro customInstall
   Push "$INSTDIR\resources\cli"
-  Call GenOfficeAddToUserPath
-  !insertmacro GenOfficeRegisterShellNew "docx" "Word Document"
-  !insertmacro GenOfficeRegisterShellNew "xlsx" "Excel Workbook"
-  !insertmacro GenOfficeRegisterShellNew "pptx" "PowerPoint Presentation"
+  Call MifolioAddToUserPath
+  !insertmacro MifolioRegisterShellNew "docx" "Word Document"
+  !insertmacro MifolioRegisterShellNew "xlsx" "Excel Workbook"
+  !insertmacro MifolioRegisterShellNew "pptx" "PowerPoint Presentation"
   !insertmacro UPDATEFILEASSOC
 !macroend
 
 !macro customUnInstall
   Push "$INSTDIR\resources\cli"
-  Call un.GenOfficeRemoveFromUserPath
+  Call un.MifolioRemoveFromUserPath
   Push $0
-  !insertmacro GenOfficeUnregisterShellNew "docx" "Word Document"
-  !insertmacro GenOfficeUnregisterShellNew "xlsx" "Excel Workbook"
-  !insertmacro GenOfficeUnregisterShellNew "pptx" "PowerPoint Presentation"
+  !insertmacro MifolioUnregisterShellNew "docx" "Word Document"
+  !insertmacro MifolioUnregisterShellNew "xlsx" "Excel Workbook"
+  !insertmacro MifolioUnregisterShellNew "pptx" "PowerPoint Presentation"
   Pop $0
   !insertmacro UPDATEFILEASSOC
 !macroend
@@ -123,7 +123,7 @@
 !ifndef BUILD_UNINSTALLER
 ${StrStr}
 
-Function GenOfficeAddToUserPath
+Function MifolioAddToUserPath
   Exch $0 ; directory
   Push $1
   Push $2
@@ -131,7 +131,7 @@ Function GenOfficeAddToUserPath
   ReadRegStr $1 HKCU "Environment" "Path"
   StrLen $2 $1
   ; leave an already oversized PATH alone rather than truncate it
-  IntCmp $2 ${GENOFFICE_PATH_MAX} done 0 done
+  IntCmp $2 ${MIFOLIO_PATH_MAX} done 0 done
   ${StrStr} $3 ";$1;" ";$0;"
   StrCmp $3 "" 0 done
   StrCmp $1 "" 0 +3
@@ -140,7 +140,7 @@ Function GenOfficeAddToUserPath
   StrCpy $1 "$1;$0"
 write:
   WriteRegExpandStr HKCU "Environment" "Path" $1
-  !insertmacro GenOfficeBroadcastEnvironmentChange
+  !insertmacro MifolioBroadcastEnvironmentChange
 done:
   Pop $3
   Pop $2
@@ -153,7 +153,7 @@ FunctionEnd
 ${UnStrStr}
 ${UnStrRep}
 
-Function un.GenOfficeRemoveFromUserPath
+Function un.MifolioRemoveFromUserPath
   Exch $0 ; directory
   Push $1
   Push $2
@@ -167,7 +167,7 @@ Function un.GenOfficeRemoveFromUserPath
   StrCpy $1 $1 -1
   StrCpy $1 $1 "" 1
   WriteRegExpandStr HKCU "Environment" "Path" $1
-  !insertmacro GenOfficeBroadcastEnvironmentChange
+  !insertmacro MifolioBroadcastEnvironmentChange
 done:
   Pop $2
   Pop $1

@@ -2,7 +2,7 @@
  * Print: the markup strip (comment and revision balloons) paints as its own
  * PDF group. pdfium decides a page's text direction from the page's top-level
  * text objects; balloons beside short body lines tipped it to vertical, and the
- * body text then read back one glyph per line (genoffice#2839). Inside a group
+ * body text then read back one glyph per line (mifolio#2839). Inside a group
  * the balloons stay out of that vote, so the body reads as it does without
  * markup. The rule is print-only and matches nothing on a page without markup.
  */

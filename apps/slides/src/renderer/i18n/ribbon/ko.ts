@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonKo } from '@genoffice/i18n'
+import { ribbonCommonKo } from '@mifolio/i18n'
 
 export const ko = {
   ...ribbonCommonKo,
@@ -1451,7 +1451,7 @@ export const ko = {
   ribbonPasteFormatHtml: 'HTML 형식',
   ribbonPasteFormatText: '서식 없는 유니코드 텍스트',
   ribbonPasteFormatPicture: '그림 (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides 개체',
+  ribbonPasteFormatObject: 'Mifolio Slides 개체',
   ribbonAnimPainter: '애니메이션 복사',
   ribbonAnimTrigger: '트리거',
   ribbonAnimTriggerOnClickOf: '클릭할 때',
@@ -1674,4 +1674,15 @@ export const ko = {
   ribbonPicStyleModerateWhite: '보통 프레임, 흰색',
   ribbonPicStyleCenterShadow: '가운데 그림자 직사각형',
   ribbonPicStyleSoftEdgeOval: '부드러운 가장자리 타원',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@mifolio/ui'
 
 import { ColorDropdown } from './ColorDropdown'
 import {

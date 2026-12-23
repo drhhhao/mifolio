@@ -36,7 +36,7 @@ import {
   type StyledParagraph,
   type TextboxDisplay,
   type XmlSeqField,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { blocksToPmDoc } from './convert'
 import { listItemRefsOf, type ListNumberingStorage } from './extensions'
 import { PAGE_FIELD_INSTR, collectFields, isFieldLocked, type FieldRange } from './field-codes'

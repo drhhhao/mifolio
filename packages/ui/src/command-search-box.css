@@ -1,5 +1,5 @@
 /* Global "Tell me what you want to do" Command Search Box (CommandSearchBox.tsx).
- * Chrome tokens only — no raw hex or rgb() values. */
+ * v3 Chrome tokens only — no raw hex or rgb() values. */
 
 .gs-cmd-search {
   position: relative;
@@ -7,7 +7,7 @@
   align-items: center;
   width: 220px;
   max-width: 100%;
-  font-family: var(--gs-font-sans, inherit);
+  font-family: var(--font-sans, inherit);
   -webkit-app-region: no-drag;
 }
 
@@ -16,27 +16,30 @@
   align-items: center;
   gap: 6px;
   width: 100%;
-  height: 24px;
-  padding: 0 7px;
-  border: 1px solid var(--toolbar-field-border);
-  border-radius: 4px;
-  background: var(--surface-subtle);
-  color: var(--text);
+  height: 28px;
+  padding-block: 0;
+  padding-inline: 10px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--input-bg);
+  color: var(--text-primary);
   transition:
-    border-color var(--transition-fast, 150ms ease),
-    background var(--transition-fast, 150ms ease);
+    border-color var(--transition-fast),
+    background var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .gs-cmd-search.is-open .gs-cmd-search-field,
 .gs-cmd-search-field:focus-within {
   background: var(--surface);
-  border-color: var(--accent, var(--sidebar-accent));
+  border-color: var(--accent);
+  box-shadow: var(--shadow-pill);
 }
 
 .gs-cmd-search-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   flex-shrink: 0;
 }
 
@@ -46,7 +49,7 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
   outline: none;
@@ -58,31 +61,31 @@
 
 .gs-cmd-search-kbd {
   flex-shrink: 0;
-  padding: 1px 4px;
+  padding-block: 1px;
+  padding-inline: 5px;
   border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--surface);
+  border-radius: 5px;
+  background: var(--kbd-bg);
   color: var(--text-tertiary);
-  font-family: inherit;
+  font-family: var(--font-mono);
   font-size: 10px;
-  line-height: 1.2;
+  line-height: 1.3;
 }
 
 .gs-cmd-search-popover {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
+  top: calc(100% + 5px);
+  inset-inline: 0;
   min-width: 280px;
   max-height: 320px;
   overflow-y: auto;
-  z-index: 120;
-  padding: 4px;
+  z-index: var(--z-popover);
+  padding: 5px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-6, 6px);
+  border-radius: var(--radius-11);
   background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-menu);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .gs-cmd-search-item {
@@ -90,23 +93,25 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 8px;
+  padding-block: 6px;
+  padding-inline: 8px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-8);
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .gs-cmd-search-item.is-active {
-  background: var(--accent-soft, var(--sidebar-accent-soft));
+  background: var(--accent-soft);
 }
 
 .gs-cmd-search-item:disabled {
-  color: var(--text-dim);
+  color: var(--text-tertiary);
   opacity: 0.45;
   cursor: default;
 }
@@ -145,12 +150,14 @@
 
 .gs-cmd-search-item-shortcut {
   flex-shrink: 0;
-  font-size: 11px;
-  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
 }
 
 .gs-cmd-search-empty {
-  padding: 12px 8px;
+  padding-block: 12px;
+  padding-inline: 8px;
   font-size: 12px;
   color: var(--text-secondary);
   text-align: center;

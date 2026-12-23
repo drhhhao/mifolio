@@ -24,7 +24,7 @@ afterEach(async () => {
   }
 })
 
-/** Lightweight schema mirroring GenOffice Docs node & mark names for deterministic unit tests. */
+/** Lightweight schema mirroring Mifolio Docs node & mark names for deterministic unit tests. */
 function createTestEditor(content: Record<string, unknown>): Editor {
   const Doc = Node.create({ name: 'doc', topNode: true, content: 'block+' })
   const Text = Node.create({ name: 'text', group: 'inline' })

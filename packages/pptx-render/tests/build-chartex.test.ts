@@ -1,6 +1,6 @@
 /** The column-like and tiled kinds of the 2014 chart extension: their statistics and where their marks go. */
 import { describe, it, expect } from 'vitest'
-import type { ChartModel } from '@genoffice/pptx-engine'
+import type { ChartModel } from '@mifolio/pptx-engine'
 import {
   boxStats,
   buildChartNode,

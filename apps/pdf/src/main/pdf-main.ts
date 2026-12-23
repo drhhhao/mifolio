@@ -27,31 +27,31 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+} from '@mifolio/electron-utils/external-sync-bus'
+import { createI18n, getUiLang } from '@mifolio/i18n'
 import { PDF_CHANNELS, PDF_READ_CHUNK_BYTES } from '../shared/ipc'
-import { printJobOptions, printOutcome } from '@genoffice/electron-utils/print-job'
+import { printJobOptions, printOutcome } from '@mifolio/electron-utils/print-job'
 import {
   printFileViaCups,
   printPdfViaCups,
   printToPdfOptionsFor,
-} from '@genoffice/electron-utils/print-cups'
+} from '@mifolio/electron-utils/print-cups'
 import {
   DRIVER_OPTION_NAMES,
   queryPrinterOptions,
   queueHasDuplex,
-} from '@genoffice/electron-utils/printer-options'
-import { copyFileExclusiveSync } from '@genoffice/electron-utils/copy-file'
+} from '@mifolio/electron-utils/printer-options'
+import { copyFileExclusiveSync } from '@mifolio/electron-utils/copy-file'
 
 /** 1-based file page positions for the lp `-P` page-list: integers within a
  * real document's reach, undefined = the whole document. Anything else is
@@ -71,7 +71,7 @@ import {
   defaultPrinterName,
   queryPaperSizes,
   standardPapers,
-} from '@genoffice/electron-utils/paper-sizes'
+} from '@mifolio/electron-utils/paper-sizes'
 import { sanitizePrintLayout } from '../shared/print-layout'
 import { buildExportImagePaths, hasValidExportPageNumbers } from './export-images'
 import type {
@@ -120,7 +120,7 @@ import type {
   SignWithCertificateResult,
   SignaturePosition,
 } from '../shared/ipc'
-import { atomicCopyFile } from '@genoffice/electron-utils/atomic-write'
+import { atomicCopyFile } from '@mifolio/electron-utils/atomic-write'
 import { writePdfAtomically } from './atomic-write'
 import {
   carriesOldVersions,
@@ -690,7 +690,7 @@ interface RuntimePaths {
   preloadPath: string
   rendererUrl?: string
   rendererFile?: string
-  /** Shell router used to open generated PDFs in a new GenOffice tab. */
+  /** Shell router used to open generated PDFs in a new Mifolio tab. */
   openGeneratedPath?: (path: string) => boolean
   /** Host-owned cross-app document creator (the shell routes DOCX into Docs). */
   createDocument?: (request: CreateDocumentRequest) => Promise<CreateDocumentResult>
@@ -747,7 +747,7 @@ async function createStandaloneDocument(
   if (request.type === 'docx') {
     return {
       ok: false,
-      error: 'Creating DOCX files requires the GenOffice shell or Docs app.',
+      error: 'Creating DOCX files requires the Mifolio shell or Docs app.',
     }
   }
   const title = sanitizeGeneratedDocumentTitle(request.title)
@@ -1343,7 +1343,7 @@ function registerPdfIpc(): void {
     // the renderer's print stylesheet already lays one rasterized page per sheet
     if (process.platform === 'darwin' && opts.silent) {
       // Chromium's silent print on macOS can drop the job outright — no queue
-      // entry, no callback error (genoffice#2347). Route through CUPS:
+      // entry, no callback error (mifolio#2347). Route through CUPS:
       // printToPDF bakes the sheets at the document's own paper size (the
       // renderer measured it), and lp spools a real, diagnosable job.
       const printed = await e.sender.printToPDF(
@@ -1435,7 +1435,7 @@ function registerPdfIpc(): void {
       // shared temp could be planted
       let dir = printDirByWc.get(id)
       if (!dir) {
-        const made = mkdtemp(join(app.getPath('temp'), 'genoffice-print-'))
+        const made = mkdtemp(join(app.getPath('temp'), 'mifolio-print-'))
         dir = made
         printDirByWc.set(id, made)
         made.catch(() => printDirByWc.delete(id))
@@ -1489,7 +1489,7 @@ function registerPdfIpc(): void {
   })
 
   // Chunked reads for the same grant: one 42 MB ArrayBuffer over IPC has
-  // killed renderers before first paint on Windows (genoffice#2366), while
+  // killed renderers before first paint on Windows (mifolio#2366), while
   // small slices deserialize fine. The size rides along so the renderer's
   // loop needs no separate stat.
   ipcMain.handle(
@@ -2318,7 +2318,7 @@ function registerPdfIpc(): void {
       }
       let kept = snapshotsByWc.get(id)
       if (!kept) {
-        const dir = mkdtemp(join(app.getPath('temp'), 'genoffice-undo-'))
+        const dir = mkdtemp(join(app.getPath('temp'), 'mifolio-undo-'))
         kept = { dir, files: new Map() }
         snapshotsByWc.set(id, kept)
         dir.catch(() => snapshotsByWc.delete(id))
@@ -2536,7 +2536,7 @@ function registerPdfIpc(): void {
     const entry = entries?.get(certId)
     if (!entry) return
     releaseCertEntry(entry)
-    // The renderer releases when its dialog closes (genoffice#2927): the id stops
+    // The renderer releases when its dialog closes (mifolio#2927): the id stops
     // resolving, so inspect and sign cannot start from it again
     entries!.delete(certId)
     if (entries!.size === 0) certEntriesByWc.delete(e.sender.id)
@@ -2677,8 +2677,12 @@ function registerPdfIpc(): void {
 
   ipcMain.on(
     PDF_CHANNELS.ackFileChangedOnDisk,
-    (e, opts?: { reloaded?: unknown; conflict?: unknown }) => {
+    (e, opts?: { reloaded?: unknown; conflict?: unknown; retry?: unknown }) => {
       const wcId = e.sender.id
+      if (opts?.retry === true) {
+        diskWatcherByWc.get(wcId)?.resetReported()
+        return
+      }
       const filePath = openPathByWc.get(wcId)
       if (opts?.conflict === true) {
         if (filePath) {
@@ -2857,7 +2861,7 @@ export function createPdfView(openPath?: string | null): WebContentsView {
   return view
 }
 
-/** Standalone window mode: `npm run dev -w @genoffice/pdf`, pdf path passed via argv */
+/** Standalone window mode: `npm run dev -w @mifolio/pdf`, pdf path passed via argv */
 export function startPdfStandalone(): void {
   registerRendererScheme()
   installNavigationGuard(app)

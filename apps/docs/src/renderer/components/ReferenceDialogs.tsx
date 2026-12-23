@@ -11,7 +11,7 @@ import {
   type Block,
   type CaptionNumbering,
   type SeqNumberFormat,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { captionLabels, collectCaptions } from '../commands/reference-commands'
 import {
   captionPreview,

@@ -8,13 +8,13 @@ import { join } from 'node:path'
 
 import { BrowserWindow, dialog } from 'electron'
 
-import { isHeadlessMode, isHiddenExport, showSaveDialogWithMemory } from '@genoffice/electron-utils'
+import { isHeadlessMode, isHiddenExport, showSaveDialogWithMemory } from '@mifolio/electron-utils'
 
 import { atomicWriteFile } from './atomic-write'
 import { joinPdfs } from './pdf-join'
 import { evenPageRanges, stitchPlan, type PageVariant } from './pdf-page-variants'
 import { printOptionsFor } from './print-options'
-import { printPdfViaCups, printToPdfOptionsFor } from '@genoffice/electron-utils/print-cups'
+import { printPdfViaCups, printToPdfOptionsFor } from '@mifolio/electron-utils/print-cups'
 
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import type { PDFDocument } from 'pdf-lib'
@@ -50,6 +50,7 @@ function dropPartsWithSender(sender: WebContents): void {
 export async function exportPdf(
   event: IpcMainInvokeEvent,
   request: WorkbookExportPdfRequest,
+  authorizedOutPath?: string,
 ): Promise<WorkbookExportPdfResult> {
   const part = request.part
   const key = part ? `${event.sender.id}:${part.id}` : ''
@@ -75,11 +76,15 @@ export async function exportPdf(
       defaultPath: request.fileName,
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     }
-    // Headless export has no dialog to authorize a path; the CLI already chose one.
-    const selection =
-      (isHeadlessMode() || isHiddenExport(event.sender.id)) && request.outPath
-        ? { canceled: false as const, filePath: request.outPath }
-        : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
+    // Headless export or Save-As PDF hand-off has already chosen an authorized path.
+    const directOutPath =
+      authorizedOutPath ??
+      ((isHeadlessMode() || isHiddenExport(event.sender.id)) && request.outPath
+        ? request.outPath
+        : undefined)
+    const selection = directOutPath
+      ? { canceled: false as const, filePath: directOutPath }
+      : await showSaveDialogWithMemory(dialog, parent, dialogOptions)
     if (selection.canceled || !selection.filePath) return { canceled: true }
     filePath = selection.filePath
   }
@@ -160,7 +165,7 @@ export async function printWorkbook(
     const printOpts = printOptionsFor(request)
     // A named printer prints silently, and Chromium's silent print on macOS
     // can drop the job outright — no queue entry, no callback error
-    // (genoffice#2347). Route through CUPS instead: printToPDF bakes the
+    // (mifolio#2347). Route through CUPS instead: printToPDF bakes the
     // pages at the request's paper size and margins (print() takes CSS
     // pixels and microns, printToPDF inches), and lp spools a real,
     // diagnosable job.

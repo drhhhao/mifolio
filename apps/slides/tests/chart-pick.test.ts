@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ChartRenderNode } from '@genoffice/pptx-render'
+import type { ChartRenderNode } from '@mifolio/pptx-render'
 import {
   chartPickAt,
   nextChartSelection,

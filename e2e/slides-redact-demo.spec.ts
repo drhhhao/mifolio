@@ -103,7 +103,7 @@ async function buildPptx(path: string): Promise<void> {
 
 test('a reader can withhold a picture from the model without losing it', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-redact-slides-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-redact-slides-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
 
@@ -116,7 +116,7 @@ test('a reader can withhold a picture from the model without losing it', async (
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   try {

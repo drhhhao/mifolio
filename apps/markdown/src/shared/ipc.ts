@@ -1,11 +1,11 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
-import type { Lang } from '@genoffice/i18n'
+import type { AiPanelPrefs } from '@mifolio/ui'
+import type { Lang } from '@mifolio/i18n'
 import type {
   AiSettings,
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
+} from '@mifolio/ai-provider'
 import type { ExportImageMime } from './export-image-mime'
 
 export const MAX_PASTED_IMAGE_BYTES = 50 * 1024 * 1024
@@ -56,7 +56,7 @@ export const MARKDOWN_CHANNELS = {
   getMarkdownPageSize: 'markdown:get-page-size',
   setMarkdownPageSize: 'markdown:set-page-size',
   uploadImage: 'markdown:upload-image',
-  viewImage: 'genoffice:view-image',
+  viewImage: 'mifolio:view-image',
   exportRequest: 'markdown:export-request',
   exportDocx: 'markdown:export-docx',
   exportPdf: 'markdown:export-pdf',
@@ -194,14 +194,14 @@ export interface WikiGraph {
 export type UiTheme = 'light' | 'dark' | 'system'
 
 /**
- * Document page theme preference (genoffice#1811): what the editors' canvas/paper does
+ * Document page theme preference (mifolio#1811): what the editors' canvas/paper does
  * relative to the UI theme. 'follow' keeps the previous single-theme behavior.
  */
 export type DocTheme = 'follow' | 'light' | 'dark'
 
 /**
  * Bring-your-own image host for pasted/dropped pictures in Markdown
- * (genoffice#388). Keys are stored plaintext in the user's own settings file,
+ * (mifolio#388). Keys are stored plaintext in the user's own settings file,
  * like every other credential in the app. The local assets/ copy stays the
  * fallback whenever the host is disabled, unconfigured or the upload fails.
  */
@@ -333,7 +333,7 @@ export interface ExportPdfRequest {
   suggestedName: string
   /** headless export mode only: write here instead of opening the save dialog */
   outPath?: string
-  /** Sheet in inches picked in the reader (genoffice#2950); absent = the stock A4 */
+  /** Sheet in inches picked in the reader (mifolio#2950); absent = the stock A4 */
   pageSize?: { width: number; height: number }
 }
 
@@ -356,7 +356,7 @@ export interface MarkdownDiskChangeEvent {
 }
 
 export type MarkdownExternalSyncCommand =
-  | { requestId: number; action: 'reload'; force?: boolean }
+  | { requestId: number; action: 'reload'; force?: boolean; path?: string; text?: string }
   | { requestId: number; action: 'keepMine' }
 
 export interface MarkdownExternalSyncResult {
@@ -453,7 +453,7 @@ export interface MarkdownApi {
   /** Another program wrote the open file; the renderer re-reads and decides whether to reload */
   onFileChangedOnDisk(handler: (event: MarkdownDiskChangeEvent) => void): () => void
   /** The renderer has read the changed file and decided; a later save is checked against this version */
-  ackFileChangedOnDisk(opts?: { reloaded?: boolean }): void
+  ackFileChangedOnDisk(opts?: { reloaded?: boolean; retry?: boolean }): void
   /** Report an external-change conflict on a dirty document so the shell can show the conflict bar */
   reportExternalConflict(path: string): void
   /** Shell conflict-bar command (reload from disk or keep mine) dispatched from main */
@@ -472,7 +472,7 @@ export interface MarkdownApi {
    */
   saveImage(data: { base64: string; ext: string }): Promise<string | null>
   /**
-   * The configured image host (genoffice#388), or null when none was ever
+   * The configured image host (mifolio#388), or null when none was ever
    * saved. Pasted/dropped images upload here first and fall back to the
    * local `assets/` copy when the upload fails or the host is disabled.
    */
@@ -540,7 +540,7 @@ export interface MarkdownApi {
   openAiModelSettings(): Promise<void>
   /** shell only: switch to Home and open Settings › Integrations (the skills list) */
   openSkillsSettings(): Promise<void>
-  /** the skills the user installed into GenOffice (userData/skills) */
+  /** the skills the user installed into Mifolio (userData/skills) */
   skillsList(): Promise<UserSkillEntry[]>
   /** the body of one installed skill, by name — the main process resolves the path */
   skillText(name: string): Promise<string>

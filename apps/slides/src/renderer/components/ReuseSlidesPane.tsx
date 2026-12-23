@@ -3,7 +3,7 @@
  * A click on a page puts it in after the current slide; Insert All takes them all.
  */
 import { useEffect, useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import { useI18n } from '../i18n/locale'
 import { SlideThumb } from '../SlideThumb'
 import { createImageLoader } from '../image-loader'

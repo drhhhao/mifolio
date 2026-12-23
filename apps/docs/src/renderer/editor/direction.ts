@@ -1,9 +1,9 @@
 import type { Editor } from '@tiptap/core'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 import { Extension } from '@tiptap/core'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
-import type { ParaFormat, Run } from '@genoffice/docx-engine'
+import type { ParaFormat, Run } from '@mifolio/docx-engine'
 
 /** paragraph-like blocks that carry the bidi attribute */
 const DIR_BLOCKS = new Set(['docParagraph', 'docHeading', 'docListItem'])
@@ -149,6 +149,22 @@ export function alignSelectionOrTable(
     (align === 'left' || align === 'center' || align === 'right')
   ) {
     return alignSelectedTable(editor, selection, align)
+  }
+  // Word toggles Center / Right / Justify / Distribute back to Left when every
+  // paragraph in the selection already carries that alignment.
+  if (align !== 'left') {
+    let touched = 0
+    let allMatch = true
+    for (const range of selection.ranges) {
+      editor.state.doc.nodesBetween(range.$from.pos, range.$to.pos, (node) => {
+        if (!DIR_BLOCKS.has(node.type.name)) return
+        touched++
+        const want = alignAttrFor(align, effectiveBidi(node.attrs))
+        const cur = (node.attrs.align as string | null | undefined) ?? null
+        if (cur !== want) allMatch = false
+      })
+    }
+    if (touched > 0 && allMatch) return setSelectionAlign(editor, 'left')
   }
   return setSelectionAlign(editor, align)
 }

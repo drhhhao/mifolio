@@ -1171,7 +1171,7 @@ describe('AgentLoop', () => {
   })
 
   it('after tools mutate, an empty final model turn still stores non-empty history for follow-ups', async () => {
-    // Regression for genoffice#12 / #22: first AI prompt mutates via tools with no
+    // Regression for mifolio#12 / #22: first AI prompt mutates via tools with no
     // prose, second prompt must not inherit an empty assistant content block.
     const transport = scriptedTransport([
       (cb) => {
@@ -2082,16 +2082,16 @@ describe('AgentLoop compaction', () => {
       invalidArgumentFields(readCells, { addresses: ['A1', 'B2'], sheetId: 'Sheet1' }),
     ).toEqual([])
     expect(invalidArgumentFields(readCells, { addresses: [] })).toEqual([])
-    expect(invalidArgumentFields(webSearch, { query: 'genoffice', maxResults: 6 })).toEqual([])
+    expect(invalidArgumentFields(webSearch, { query: 'mifolio', maxResults: 6 })).toEqual([])
     // omitted optional field, and an undeclared extra key, are both fine
-    expect(invalidArgumentFields(webSearch, { query: 'genoffice' })).toEqual([])
+    expect(invalidArgumentFields(webSearch, { query: 'mifolio' })).toEqual([])
     expect(invalidArgumentFields(webSearch, { query: 'x', page: 2 })).toEqual([])
     expect(invalidArgumentFields(loadGuides, { guides: ['writing', 'formatting'] })).toEqual([])
     // the same tools do catch a mangled argument
     expect(invalidArgumentFields(readCells, { addresses: 'A1:D20' })).toEqual([
       '"addresses" expected array',
     ])
-    expect(invalidArgumentFields(webSearch, { query: 'genoffice', maxResults: '6' })).toEqual([
+    expect(invalidArgumentFields(webSearch, { query: 'mifolio', maxResults: '6' })).toEqual([
       '"maxResults" expected integer',
     ])
   })
@@ -2722,7 +2722,7 @@ describe('AgentLoop usage', () => {
   })
 })
 
-// genspark-ai/genoffice#3161: a scoped request ("Selection only") leaves the conversation out
+// genspark-ai/mifolio#3161: a scoped request ("Selection only") leaves the conversation out
 describe('isolated runs', () => {
   /** transport recording every request's messages */
   function recordingTransport(script: Array<(cb: AgentStreamCallbacks) => void>) {

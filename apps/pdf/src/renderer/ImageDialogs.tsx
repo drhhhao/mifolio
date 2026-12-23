@@ -207,7 +207,7 @@ export function CutoutDialog({
         role="dialog"
         aria-modal="true"
         aria-label={t('imageCutout')}
-        style={{ maxWidth: PREVIEW_MAX + 48 }}
+        style={{ maxWidth: `min(${PREVIEW_MAX + 48}px, calc(100vw - 32px))` }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pdf-modal-title">{t('imageCutout')}</div>
@@ -538,7 +538,7 @@ export function CropDialog({
                 const px = (v: number, total: number) => Math.round(v * total)
                 const dim: CSSProperties = {
                   position: 'absolute',
-                  background: 'rgba(0,0,0,0.45)',
+                  background: 'var(--crop-shade-bg)',
                 }
                 return (
                   <>

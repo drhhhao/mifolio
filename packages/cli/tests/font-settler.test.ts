@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expandDeckLayout, parseDeckStyle } from '@genoffice/pipelines/slides'
+import { expandDeckLayout, parseDeckStyle } from '@mifolio/pipelines/slides'
 import { FontSettler } from '../src/formats/font-menu'
 
 const MENU = [

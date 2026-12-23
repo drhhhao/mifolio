@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RenderNode } from '@genoffice/pptx-render'
+import type { RenderNode } from '@mifolio/pptx-render'
 import { convertSource, isSmartArtLayout } from '../src/renderer/smartart-convert'
 import { CONVERT_SMARTART, SMARTART_GALLERY } from '../src/renderer/insert-presets'
 import { en as ribbonEn } from '../src/renderer/i18n/ribbon/en'

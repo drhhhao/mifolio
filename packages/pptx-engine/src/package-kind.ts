@@ -4,21 +4,24 @@
  */
 import type { PackageArchive } from './zip'
 
-export type PackageKind = 'presentation' | 'template'
+export type PackageKind = 'presentation' | 'template' | 'slideshow'
 
 const MAIN = 'application/vnd.openxmlformats-officedocument.presentationml'
 const TYPES: Record<PackageKind, string> = {
   presentation: `${MAIN}.presentation.main+xml`,
   template: `${MAIN}.template.main+xml`,
+  slideshow: `${MAIN}.slideshow.main+xml`,
 }
 const CT_PATH = '[Content_Types].xml'
 
 const kindOf = (contentTypes: string): PackageKind | null =>
   contentTypes.includes(`ContentType="${TYPES.template}"`)
     ? 'template'
-    : contentTypes.includes(`ContentType="${TYPES.presentation}"`)
-      ? 'presentation'
-      : null
+    : contentTypes.includes(`ContentType="${TYPES.slideshow}"`)
+      ? 'slideshow'
+      : contentTypes.includes(`ContentType="${TYPES.presentation}"`)
+        ? 'presentation'
+        : null
 
 export function packageKind(archive: PackageArchive): PackageKind | null {
   return kindOf(archive.readText(CT_PATH) ?? '')

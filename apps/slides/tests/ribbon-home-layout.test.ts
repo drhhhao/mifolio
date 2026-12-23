@@ -16,7 +16,7 @@ import { runRibbonCommand, type CommandHost } from '../src/renderer/commands/men
 import * as arrangeActions from '../src/renderer/arrange-actions'
 import type { ActionCtx } from '../src/renderer/action-context'
 
-vi.mock('@genoffice/ui', () => ({ WORDART_PRESETS: [] }))
+vi.mock('@mifolio/ui', () => ({ WORDART_PRESETS: [] }))
 vi.mock('../src/renderer/insert-presets', () => ({
   CHART_GALLERY: [],
   SMARTART_GALLERY: [],
@@ -199,7 +199,7 @@ describe('slides Home tab layout', () => {
     expect(ribbonSrc).toContain(
       'withRibbonMotion(el, RIBBON_MOTION, () => fitRibbon(el, steps, compactBand))',
     )
-    expect(ribbonSrc).toContain("from '@genoffice/ui/ribbon-fit-motion'")
+    expect(ribbonSrc).toContain("from '@mifolio/ui/ribbon-fit-motion'")
     const ladder = css.slice(css.indexOf('a band short of room gives up spacing before labels'))
     const tight = ladder.indexOf('.ribbon-body.rb-band-tight {')
     const snug = ladder.indexOf('.ribbon-body.rb-band-snug > .ribbon-sep {')

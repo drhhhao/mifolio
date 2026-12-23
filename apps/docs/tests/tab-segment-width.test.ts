@@ -64,7 +64,7 @@ describe('tabInlineX', () => {
     expect(tabInlineX(560, 600, 10, 2, true)).toBe(15)
   })
 
-  // genoffice#2994: unmeasured, "<tab>1" took the browser's eight-space advance
+  // mifolio#2994: unmeasured, "<tab>1" took the browser's eight-space advance
   // in a 73px RTL cell and the digit wrapped on to a second line
   it('lets a leading tab in a narrow RTL cell reach its center stop', () => {
     const paraW = 73 - 9.6

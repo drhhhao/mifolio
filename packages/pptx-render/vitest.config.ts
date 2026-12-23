@@ -9,14 +9,14 @@ export default defineConfig({
   resolve: {
     alias: {
       // Subpath before the bare name: string aliases are prefix replacements
-      '@genoffice/pptx-engine/table-grid': resolve(here, '../pptx-engine/src/table-grid.ts'),
-      '@genoffice/pptx-engine/identity': resolve(here, '../pptx-engine/src/identity.ts'),
-      '@genoffice/pptx-engine/background-promote': resolve(
+      '@mifolio/pptx-engine/table-grid': resolve(here, '../pptx-engine/src/table-grid.ts'),
+      '@mifolio/pptx-engine/identity': resolve(here, '../pptx-engine/src/identity.ts'),
+      '@mifolio/pptx-engine/background-promote': resolve(
         here,
         '../pptx-engine/src/background-promote.ts',
       ),
-      '@genoffice/pptx-engine/chart-subkind': resolve(here, '../pptx-engine/src/chart-subkind.ts'),
-      '@genoffice/pptx-engine': resolve(here, '../pptx-engine/src/index.ts'),
+      '@mifolio/pptx-engine/chart-subkind': resolve(here, '../pptx-engine/src/chart-subkind.ts'),
+      '@mifolio/pptx-engine': resolve(here, '../pptx-engine/src/index.ts'),
     },
   },
   test: {

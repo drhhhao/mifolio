@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('the look of one object is copied onto others, from the menu and the keyboard', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-copy-style-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-copy-style-'))
   const source = join(dir, 'look.whiteboard')
   const box = (id: string, x: number, extra: object = {}) => ({
     id,

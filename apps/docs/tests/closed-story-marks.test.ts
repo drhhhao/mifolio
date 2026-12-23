@@ -7,7 +7,7 @@ import {
   textModeBoxAt,
   trackTextboxEditor,
 } from '../src/renderer/editor/active-editor'
-import type { HeaderFooter } from '@genoffice/docx-engine'
+import type { HeaderFooter } from '@mifolio/docx-engine'
 import {
   closedStorySpelling,
   type ClosedStoryCopy,

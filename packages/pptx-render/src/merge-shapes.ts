@@ -12,7 +12,7 @@ import type {
   PictureSrcRect,
   SlideElement,
   TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { isConnectorPreset, isPillPreset, presetPath, presetPolygon } from './preset-geometry'
 import { ellipseRing, flattenSvgPath, roundRectRing } from './scene3d'
 

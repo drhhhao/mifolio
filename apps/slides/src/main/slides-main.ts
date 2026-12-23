@@ -1,5 +1,5 @@
 /**
- * GenOffice Slides main process — pptx parsing/render-tree building/edit application/saving all live
+ * Mifolio Slides main process — pptx parsing/render-tree building/edit application/saving all live
  * here (Node side). The renderer only gets plain-data RenderSlide; edit intents are sent back
  * here to apply. Structure mirrors apps/docs: exports embeddable configure/register/start for
  * future shell reuse.
@@ -13,6 +13,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   session as electronSession,
   shell,
   systemPreferences,
@@ -28,15 +29,29 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { cleanupExpiredGeneratedPages } from './generated-page-temp'
 import { buildExportImagePaths } from './export-images'
+import {
+  buildCloseUnsavedMessage,
+  numberedPresentationName,
+  pickNumberedUntitledPath,
+  SLIDES_SAVE_AS_FILTERS,
+} from './save-helpers'
 import { moveFile, renamedDeckPath, sameFile } from './file-move'
 import { registerVideoExportIpc } from './video-export'
 import { isSlidesScreenRecordingSource } from './display-media-gate'
 import { exportSlidesPdf } from './pdf-export'
 import { printSlidesHtml } from './print-window'
-import { loadPrintHtml } from '@genoffice/electron-utils/print-window'
-import { printOutcome, printJobOptions } from '@genoffice/electron-utils/print-job'
-import { printPdfViaCups, printToPdfOptionsFor } from '@genoffice/electron-utils/print-cups'
-import { queryPrinterOptions, DRIVER_OPTION_NAMES } from '@genoffice/electron-utils/printer-options'
+import { loadPrintHtml } from '@mifolio/electron-utils/print-window'
+import {
+  askSaveElsewhere,
+  fileProblemOfError,
+  freeSiblingPath,
+  probeWritableSettled,
+  reportDocumentOpenFailed,
+  saveBlockedLine,
+} from '@mifolio/electron-utils/file-access'
+import { printOutcome, printJobOptions } from '@mifolio/electron-utils/print-job'
+import { printPdfViaCups, printToPdfOptionsFor } from '@mifolio/electron-utils/print-cups'
+import { queryPrinterOptions, DRIVER_OPTION_NAMES } from '@mifolio/electron-utils/printer-options'
 import {
   appMenuLabels,
   appMenuTemplate,
@@ -67,17 +82,16 @@ import {
   captureScreenSource,
   listScreenSources,
   readOfficeLock,
-  acquireOfficeLock,
   releaseOfficeLock,
   type OfficeLockInfo,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   listBuiltinSlideTemplates,
   createBuiltinTemplatePptx,
   type BuiltinSlideTemplateId,
   type BuiltinSlideTemplateInfo,
 } from './builtin-templates'
-import { createMainProcessProxyDispatcher } from '@genoffice/electron-utils/main-proxy'
+import { createMainProcessProxyDispatcher } from '@mifolio/electron-utils/main-proxy'
 import {
   equationLatex,
   readDeckProperties,
@@ -88,13 +102,13 @@ import {
   type TxnRequest,
   type TxnResult,
   mapScriptOps,
-} from '@genoffice/pptx-ops'
-import { docxToText } from '@genoffice/file-parse'
+} from '@mifolio/pptx-ops'
+import { docxToText } from '@mifolio/file-parse'
 import { insertOutlineSlides } from './outline-slides'
-import { elementDurableId, matchesElementRef } from '@genoffice/pptx-engine/identity'
-import { animSchemeColors, parProgram, presetProgram } from '@genoffice/pptx-engine/anim-behaviors'
+import { elementDurableId, matchesElementRef } from '@mifolio/pptx-engine/identity'
+import { animSchemeColors, parProgram, presetProgram } from '@mifolio/pptx-engine/anim-behaviors'
 import { animBuildOf, animTextStyles, animTextVariants } from './anim-text'
-import type { SlideAnimation } from '@genoffice/pptx-engine'
+import type { SlideAnimation } from '@mifolio/pptx-engine'
 import { animRefs, diagramPartOf } from './anim-targets'
 import {
   buildPagePptx,
@@ -110,7 +124,7 @@ import {
   parsePageSpecObject,
   reviewBuiltPage,
   validSlideSize,
-} from '@genoffice/pipelines/slides'
+} from '@mifolio/pipelines/slides'
 import { convertOdpToPptx } from '../../../../packages/odf2ooxml/src'
 import { convertPptToPptx, LegacyPptError } from '../../../../packages/ppt2pptx/src'
 import {
@@ -133,8 +147,8 @@ import {
   isElementClipboardToken,
   writeElementClipboardImage,
 } from './element-clipboard'
-import { getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
-import { ProjectStore } from '@genoffice/project-store'
+import { getUiLang, normalizeLang, setUiLang } from '@mifolio/i18n'
+import { ProjectStore } from '@mifolio/project-store'
 import {
   connectorGlue,
   followConnectors,
@@ -235,6 +249,7 @@ import {
   type ThemeColorSlot,
   themePalette,
   saveTemplateToFile,
+  saveShowToFile,
   readPackageThumbnail,
   readReadOnlyRecommended,
   setPackageKind,
@@ -275,7 +290,7 @@ import {
   type Slide,
   type SlideSize,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   buildRenderSlide,
   layoutText,
@@ -285,10 +300,10 @@ import {
   formatDateField,
   type RenderSlide,
   type RenderTextLayout,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 // From its own electron-utils subpath rather than the package barrel: the
 // barrel drags Electron-only modules into headless bundles.
-import { atomicWriteFile, atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
+import { atomicWriteFile, atomicWriteVia } from '@mifolio/electron-utils/atomic-write'
 import {
   DEFAULT_PICTURE_DPI,
   pictureFrame,
@@ -571,11 +586,11 @@ import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import {
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
+} from '@mifolio/electron-utils/external-sync-bus'
 import { engineChartKind, isHorizontalBarKind } from '../shared/chart-kinds'
 import { listPrivateFontFaces, getPrivateFontData, registerEmbeddedFonts } from './fonts'
 import { listMetafileFonts } from './metafile-fonts'
@@ -641,6 +656,19 @@ interface PrefetchedOpen {
   promise: Promise<{ prepared: string | null; raw?: Buffer }>
 }
 const prefetchedOpenByWc = new Map<number, PrefetchedOpen>()
+
+/** A view created for a deck it cannot open is closed by the host, never left as a blank deck */
+function reportDeckOpenFailure(wcId: number, filePath: string, error: unknown): void {
+  if (isHeadlessMode()) return
+  const problem = error === null ? null : fileProblemOfError(error)
+  reportDocumentOpenFailed({
+    wcId,
+    filePath,
+    problem,
+    emptyView: !sessions.has(wcId),
+    ...(problem === 'unreadable' && error instanceof Error ? { note: error.message } : {}),
+  })
+}
 
 function startPrefetchOpen(wcId: number, openPath: string): void {
   const promise = (async (): Promise<{ prepared: string | null; raw?: Buffer }> => {
@@ -756,6 +784,7 @@ function trackSlidesWebContents(wc: WebContents): void {
     disposeSessionWatcherIfOrphaned(s)
     syncHandlerDisposers.get(wc.id)?.()
     syncHandlerDisposers.delete(wc.id)
+    uncommittedInputWcs.delete(wc.id)
     clearSlidesDirtyState(wc.id)
     linkedDecks.delete(wc.id)
     pendingLinkedDecks.delete(wc.id)
@@ -846,20 +875,12 @@ function acquireSessionOfficeLock(
     releaseSessionOfficeLock(session)
     return { lockedByOther: null }
   }
-  if (sessionOfficeLocks.get(session) === filePath) return { lockedByOther: null }
   releaseSessionOfficeLock(session)
+  // Passive MS Office ~$ lockfile detection only: Mifolio never creates ~$
+  // lockfiles on disk so external AI tools can freely update open decks.
   const existing = readOfficeLock(filePath)
-  if (existing && !(existing.source === 'genoffice' && existing.pid === process.pid)) {
+  if (existing && !(existing.source === 'mifolio' && existing.pid === process.pid)) {
     return { lockedByOther: existing }
-  }
-  const owner = configuredAuthorName(app) || 'GenOffice User'
-  const res = acquireOfficeLock(filePath, owner)
-  if (res.acquired) {
-    sessionOfficeLocks.set(session, filePath)
-    return { lockedByOther: null }
-  }
-  if (res.existing && !(res.existing.source === 'genoffice' && res.existing.pid === process.pid)) {
-    return { lockedByOther: res.existing }
   }
   return { lockedByOther: null }
 }
@@ -934,10 +955,18 @@ async function runSessionOwnWrite<T>(
   }
 }
 
+/** views whose renderer holds typed input the session has not received yet */
+const uncommittedInputWcs = new Set<number>()
+
+const hasLocalEdits = (session: Session): boolean =>
+  sessionDirty(session) ||
+  !!session.masterEdit ||
+  attachedIds(session).some((id) => uncommittedInputWcs.has(id))
+
 async function handleSessionExternalChange(session: Session, changedPath: string): Promise<void> {
   if (!session.path || session.path !== changedPath) return
   if (editorAttachedIds(session).length === 0) return
-  if (sessionDirty(session) || session.masterEdit) {
+  if (hasLocalEdits(session)) {
     emitSessionExternalSync(session, 'conflict', session.path)
     return
   }
@@ -945,18 +974,24 @@ async function handleSessionExternalChange(session: Session, changedPath: string
 }
 
 async function reloadSessionFromDisk(session: Session, force: boolean): Promise<boolean> {
-  if (session.externalReloading) return session.externalReloading
+  if (session.externalReloading) {
+    session.pendingExternalReload = true
+    return session.externalReloading
+  }
   const run = (async (): Promise<boolean> => {
     const targetPath = session.path
     if (!targetPath) return false
-    if (!force && (sessionDirty(session) || session.masterEdit)) {
+    if (!force && hasLocalEdits(session)) {
       emitSessionExternalSync(session, 'conflict', targetPath)
       return false
     }
     try {
       const opened = await retryOnTransientReadError(async () => {
         const raw = await readFile(targetPath)
-        let bytes: Uint8Array = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+        let bytes: Uint8Array =
+          raw.length === 0
+            ? await createBlankPptx({ lang: getUiLang(), firstSlide: 'title' })
+            : new Uint8Array(raw)
         if (isEncryptedPptx(raw)) {
           const pwd = deckDiskPassword(session)
           if (!pwd) {
@@ -968,7 +1003,7 @@ async function reloadSessionFromDisk(session: Session, force: boolean): Promise<
       })
       const allIds = attachedIds(session)
       if (allIds.length === 0 || session.path !== targetPath) return false
-      if (!force && (sessionDirty(session) || session.masterEdit)) {
+      if (!force && hasLocalEdits(session)) {
         emitSessionExternalSync(session, 'conflict', targetPath)
         return false
       }
@@ -1005,10 +1040,15 @@ async function reloadSessionFromDisk(session: Session, force: boolean): Promise<
       return true
     } catch (err) {
       console.warn('[slides] external reload failed:', err)
+      session.watcher?.resetReported()
       return false
     }
   })().finally(() => {
     session.externalReloading = undefined
+    if (session.pendingExternalReload) {
+      session.pendingExternalReload = false
+      if (session.path) void handleSessionExternalChange(session, session.path)
+    }
   })
   session.externalReloading = run
   return run
@@ -1146,7 +1186,7 @@ const AUTOSAVE_BACKOFF_TICKS = 10
 let autosaveRunning = false
 
 /**
- * Recovery drafts for never-saved decks (wcId → visible path in <Documents>/GenOffice):
+ * Recovery drafts for never-saved decks (wcId → visible path in <Documents>/Mifolio):
  * the sha1-keyed recovery copy needs session.path, so before the first save a freeze or
  * crash used to lose everything. Removed on save, explicit discard, or clean close.
  */
@@ -1262,9 +1302,12 @@ export async function requestSlidesClose(
   if (autoSavePrefByWc.get(contents.id) && sessions.get(contents.id)?.path) {
     if (await requestRendererSave(contents)) return true
   }
+  const displayName = shared?.path
+    ? basename(shared.path)
+    : numberedPresentationName(getUiLang(), 1)
   const options = {
     type: 'warning' as const,
-    message: tm('closeUnsavedMsg'),
+    message: buildCloseUnsavedMessage(getUiLang(), displayName),
     detail: tm('closeUnsavedDetail'),
     buttons: [tm('menuSave'), tm('btnDontSave'), tm('btnCancel')],
     defaultId: 0,
@@ -1522,7 +1565,10 @@ async function openAndBuild(
   } else {
     // A 0-byte .pptx is an empty deck, not a corrupt one: open the blank template
     // under the file's own path so Save writes back to it.
-    plainBytes = raw.length === 0 ? await createBlankPptx() : new Uint8Array(raw)
+    plainBytes =
+      raw.length === 0
+        ? await createBlankPptx({ lang: getUiLang(), firstSlide: 'title' })
+        : new Uint8Array(raw)
   }
   clearPendingDecrypt(wc.id)
 
@@ -1555,10 +1601,10 @@ async function openAndBuild(
     ...(recovered ? { metaDirty: true } : {}),
   }
   const { lockedByOther } = acquireSessionOfficeLock(newSession, path)
-  if (lockedByOther) {
-    newSession.readOnly = true
-    newSession.readOnlyAsked = true
-  }
+  // Do not hard-lock editing when another program holds the file or leaves a
+  // stale ~$ lockfile: the unified shell notice tells the user they can view
+  // and edit, and slides:save routes writes to Save As when the target is
+  // locked or read-only (matching Docs and Sheets).
   rememberDeckPassword(newSession, encrypted ? password! : null)
   attachSessionToWc(wc.id, newSession)
   scheduleHistoryNotify(newSession)
@@ -1579,7 +1625,7 @@ async function openAndBuild(
   }
 }
 
-/** Directory where AI-generated drafts are saved: the configurable default save folder (falls back to <Documents>/GenOffice) */
+/** Directory where AI-generated drafts are saved: the configurable default save folder (falls back to <Documents>/Mifolio) */
 function getDraftsDir(): string {
   return configuredDefaultSaveDir(app)
 }
@@ -1622,7 +1668,7 @@ function pickDraftPath(draftsDir: string, deckName?: string): string {
 }
 
 /**
- * Auto-save the draft to <Documents>/GenOffice/<name>.pptx after AI generation completes.
+ * Auto-save the draft to <Documents>/Mifolio/<name>.pptx after AI generation completes.
  * Append mode reuses the session's existing draft path (overwrite); replace mode generates a
  * new filename. On successful write, update session.path, pushRecent, slidesOpenedHook.
  * On write failure, degrade silently (console.warn) without blocking the in-memory session.
@@ -2133,7 +2179,7 @@ export function registerSlidesIpc(): void {
   // Screen recording: source dispatch for the renderer's navigator.mediaDevices.getDisplayMedia.
   // macOS prefers the system picker (with its permission flow), falling back to the first screen.
   void app.whenReady().then(() => {
-    electronSession.defaultSession.protocol.handle('genoffice-slide-media', (request) => {
+    electronSession.defaultSession.protocol.handle('mifolio-slide-media', (request) => {
       const media = readSlideMedia(request.url)
       if (!media) return new Response(null, { status: 404 })
       return new Response(media.body as BodyInit, {
@@ -2255,7 +2301,10 @@ export function registerSlidesIpc(): void {
     const prepared = await preparePresentationForOpen(r.filePaths[0])
     if (!prepared) return null
     if (await rejectLegacyPpt(prepared)) return null
-    return openAndBuild(e.sender, prepared, fitWidthPx)
+    return openAndBuild(e.sender, prepared, fitWidthPx).catch((error: unknown) => {
+      reportDeckOpenFailure(e.sender.id, prepared, error)
+      return null
+    })
   })
 
   ipcMain.handle('slides:open-path', async (e, path: string, fitWidthPx: number) => {
@@ -2263,11 +2312,14 @@ export function registerSlidesIpc(): void {
     // renderer-facing open channel: a deck this view's user put in front of
     // the app (dropped — the preload bridge records it) or opened before.
     // The channel has no renderer callers today; the check keeps it honest.
-    if (process.env.GENOFFICE_E2E !== '1' && !sharedPathGrants().has(e.sender.id, path)) return null
+    if (process.env.MIFOLIO_E2E !== '1' && !sharedPathGrants().has(e.sender.id, path)) return null
     const prepared = await preparePresentationForOpen(path)
     if (!prepared) return null
     if (await rejectLegacyPpt(prepared)) return null
-    return openAndBuild(e.sender, prepared, fitWidthPx)
+    return openAndBuild(e.sender, prepared, fitWidthPx).catch((error: unknown) => {
+      reportDeckOpenFailure(e.sender.id, prepared, error)
+      return null
+    })
   })
 
   ipcMain.handle(
@@ -2290,7 +2342,7 @@ export function registerSlidesIpc(): void {
       }
       const authorized =
         isPendingDecrypt(e.sender.id, op.path) ||
-        process.env.GENOFFICE_E2E === '1' ||
+        process.env.MIFOLIO_E2E === '1' ||
         sharedPathGrants().has(e.sender.id, op.path)
       if (!authorized) {
         return { ok: false, errorCode: 'INVALID', error: 'Path is not authorized for decryption.' }
@@ -2327,17 +2379,27 @@ export function registerSlidesIpc(): void {
       const matchedPrefetch = prefetched && prefetched.sourcePath === queued ? prefetched : null
       if (matchedPrefetch) prefetchedOpenByWc.delete(e.sender.id)
       const prefetchedData = matchedPrefetch ? await matchedPrefetch.promise : null
-      const prepared = prefetchedData
-        ? prefetchedData.prepared
-        : await preparePresentationForOpen(queued)
-      if (!prepared || (await rejectLegacyPpt(prepared))) {
+      try {
+        const prepared = prefetchedData
+          ? prefetchedData.prepared
+          : await preparePresentationForOpen(queued)
+        if (!prepared || (await rejectLegacyPpt(prepared))) {
+          dropQueued()
+          // declined or already explained: the view still must not stay blank
+          reportDeckOpenFailure(e.sender.id, queued, null)
+          return null
+        }
+        // Clear the queue only after a successful open: keep it on parse failure or a mid-flight renderer reload, so a remount can retry
+        const result = await openAndBuild(e.sender, prepared, fitWidthPx, prefetchedData?.raw)
         dropQueued()
-        return null
+        return result
+      } catch (error) {
+        reportDeckOpenFailure(e.sender.id, queued, error)
+        throw error
       }
-      // Clear the queue only after a successful open: keep it on parse failure or a mid-flight renderer reload, so a remount can retry
-      const result = await openAndBuild(e.sender, prepared, fitWidthPx, prefetchedData?.raw)
-      dropQueued()
-      return result
+    }
+    if (queued && !sessions.has(e.sender.id)) {
+      reportDeckOpenFailure(e.sender.id, queued, { code: 'ENOENT' })
     }
     // No queued path but the main process already has a session (remount after an HMR full
     // reload/crash recovery) -> restore from the session; otherwise the document is lost leaving
@@ -2833,7 +2895,7 @@ export function registerSlidesIpc(): void {
         console.log(
           `[local-slide] page generated: bytes=${bytes.length} imageFails=${imageFailures.length} ms=${Date.now() - started}`,
         )
-        const dir = join(app.getPath('temp'), 'genoffice-local-pages')
+        const dir = join(app.getPath('temp'), 'mifolio-local-pages')
         mkdirSync(dir, { recursive: true })
         const path = join(dir, `${randomUUID()}.pptx`)
         await writeFile(path, bytes)
@@ -3134,7 +3196,9 @@ export function registerSlidesIpc(): void {
   ipcMain.handle(
     'slides:new-blank',
     async (e, fitWidthPx: number, size?: unknown, grid?: unknown): Promise<OpenResult> => {
-      const opened = await openPptx(await createBlankPptx())
+      const opened = await openPptx(
+        await createBlankPptx({ lang: getUiLang(), firstSlide: 'title' }),
+      )
       // the renderer's saved default size; anything a .pptx cannot store keeps the template
       const side = (v: unknown): v is number =>
         typeof v === 'number' && Number.isInteger(v) && v >= 914400 && v <= 51206400
@@ -3186,6 +3250,7 @@ export function registerSlidesIpc(): void {
               }
             : {}),
           ...(op.bodyPr ? { bodyPr: op.bodyPr } : {}),
+          ...(op.themeStyle ? { themeStyle: true } : {}),
         },
       ],
     })
@@ -3249,7 +3314,7 @@ export function registerSlidesIpc(): void {
     },
   )
 
-  // Shim over the canonical op (see @genoffice/pptx-ops): the op owns validation/mutation/journal;
+  // Shim over the canonical op (see @mifolio/pptx-ops): the op owns validation/mutation/journal;
   // the shim keeps session lookup, undo bookkeeping, and RenderSlide rebuilding.
   ipcMain.handle('slides:delete-element', (e, op: DeleteElementOp) => {
     const session = sessions.get(e.sender.id)
@@ -3752,7 +3817,7 @@ export function registerSlidesIpc(): void {
     const pngs = op.pngs?.length === bundles.length ? op.pngs : undefined
     slideClipboard = { bundles, ...(pngs ? { pngs } : {}) }
     // Marker so plain ⌘V knows the latest copy was a slide (element copies / external copies overwrite it)
-    clipboard.writeBuffer('io.genoffice.slides.slide', Buffer.from('1'))
+    clipboard.writeBuffer('io.mifolio.slides.slide', Buffer.from('1'))
     return true
   })
 
@@ -4253,8 +4318,13 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:master-close', (e) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
+    const wasSlideMaster = !session.masterEdit?.page
     session.masterEdit = null
-    // Edits were materialized one by one; here we only fetch the full render tree
+    // Re-resolve slides against any master/layout edits (text styles, placeholder geometry,
+    // decorations, backgrounds) so the normal canvas reflects changes immediately on exit.
+    if (wasSlideMaster) {
+      session.opened.deck.slides.forEach((_, i) => materializeSlide(session.opened, i))
+    }
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
   })
 
@@ -4394,6 +4464,7 @@ export function registerSlidesIpc(): void {
           }
         : {}),
       ...(op.bodyPr ? { bodyPr: op.bodyPr } : {}),
+      ...(op.themeStyle ? { themeStyle: true } : {}),
     })
     const sourceId = r?.records?.[0]?.created?.[0]
     if (!r || !sourceId) return null
@@ -4548,6 +4619,8 @@ export function registerSlidesIpc(): void {
       if (refreshed)
         session.masterEdit = { partPath: session.masterEdit.partPath, slide: refreshed }
     }
+    // Re-parse slides so master txStyles inheritance updates immediately in opened.deck
+    session.opened.deck.slides.forEach((_, i) => materializeSlide(session.opened, i))
     markMetaDirty(session)
     return buildSlideMasterItems(session)
   })
@@ -5873,7 +5946,7 @@ export function registerSlidesIpc(): void {
     }
   }
 
-  const ownSlideCopy = () => !!slideClipboard && clipboardMarker('io.genoffice.slides.slide')
+  const ownSlideCopy = () => !!slideClipboard && clipboardMarker('io.mifolio.slides.slide')
   const ownElementCopy = () =>
     !!elementClipboard && elementClipboardMarkerMatches(elementClipboard.token)
 
@@ -7078,7 +7151,7 @@ export function registerSlidesIpc(): void {
       detail: labels.warn,
     })
     if (r.response !== 0) return true
-    const dir = join(app.getPath('temp'), 'genoffice-embedded-objects', randomUUID())
+    const dir = join(app.getPath('temp'), 'mifolio-embedded-objects', randomUUID())
     await mkdir(dir, { recursive: true })
     const file = join(dir, name)
     await writeFile(file, packed.data)
@@ -7102,7 +7175,7 @@ export function registerSlidesIpc(): void {
             if (!session.readOnly) followObjectCopy(e.sender, file, slide.path, ref, data, 'bin')
           })
         }
-        const dir = join(app.getPath('temp'), 'genoffice-embedded-objects', randomUUID())
+        const dir = join(app.getPath('temp'), 'mifolio-embedded-objects', randomUUID())
         await mkdir(dir, { recursive: true })
         const file = join(dir, `${OLE_PACKAGE_KINDS[pkg.ext].name}.${pkg.ext}`)
         await writeFile(file, pkg.bytes)
@@ -7246,6 +7319,8 @@ export function registerSlidesIpc(): void {
   ipcMain.handle('slides:apply-header-footer', (e, op: HeaderFooterOp) => {
     const session = sessions.get(e.sender.id)
     if (!session) return null
+    const slideIndexes =
+      op.scope === 'current' && op.slideIndex != null ? [op.slideIndex] : undefined
     const r = sessionTxn(session, {
       ops: [
         {
@@ -7255,7 +7330,9 @@ export function registerSlidesIpc(): void {
             slideNum: !!op.slideNum,
             date: op.date ?? null,
             ...(op.dateAuto ? { dateAuto: true } : {}),
+            ...(op.hideOnTitle ? { hideOnTitle: true } : {}),
           },
+          ...(slideIndexes ? { slideIndexes } : {}),
         },
       ],
     })
@@ -8511,7 +8588,7 @@ export function registerSlidesIpc(): void {
 
   ipcMain.handle('slides:show-character-viewer', () => {
     // a system panel cannot be driven by the e2e suite: it keeps the in-app dialog
-    if (process.env.GENOFFICE_E2E === '1') return false
+    if (process.env.MIFOLIO_E2E === '1') return false
     if (process.platform !== 'darwin' || !app.isEmojiPanelSupported()) return false
     app.showEmojiPanel()
     return true
@@ -8573,6 +8650,11 @@ export function registerSlidesIpc(): void {
     return buildAllRenderSlides(session.opened, session.fitWidthPx)
   })
 
+  ipcMain.on('slides:uncommitted-input', (e, pending: unknown) => {
+    if (pending === true) uncommittedInputWcs.add(e.sender.id)
+    else uncommittedInputWcs.delete(e.sender.id)
+  })
+
   ipcMain.handle('slides:is-dirty', (e) => {
     const session = sessions.get(e.sender.id)
     if (!session) return false
@@ -8584,10 +8666,31 @@ export function registerSlidesIpc(): void {
     )
   })
 
-  ipcMain.handle('slides:save', async (e) => {
+  ipcMain.handle('slides:save', async (e, auto?: boolean) => {
     const session = sessions.get(e.sender.id)
     if (!session) return { ok: false, error: 'no file open' }
     const hadExistingPath = Boolean(session.path)
+    // A target that cannot be written (PowerPoint holds it, read-only, no rights,
+    // folder gone) is not attempted: the user is offered a copy elsewhere
+    const blocked = hadExistingPath ? await probeWritableSettled(session.path) : null
+    if (blocked) {
+      const refused = {
+        ok: false,
+        reason: 'not-writable' as const,
+        error: saveBlockedLine(getUiLang(), session.path, blocked),
+      }
+      if (auto === true) return refused
+      const parent = dialogParent()
+      const saveElsewhere = await askSaveElsewhere(getUiLang(), session.path, blocked, (options) =>
+        parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
+      )
+      if (!saveElsewhere) return refused
+      const blockedPath = session.path
+      const saved = await saveSessionAs(e.sender.id, session, freeSiblingPath(blockedPath))
+      // the edits now live in the copy: do not offer them again over the original
+      if (saved.ok) void rm(autosavePathFor(blockedPath), { force: true }).catch(() => {})
+      return saved.ok || saved.error ? saved : refused
+    }
     // Check for unacknowledged external disk modifications before overwriting
     if (hadExistingPath && session.watcher && !(await session.watcher.isCurrent())) {
       emitSessionExternalSync(session, 'conflict', session.path)
@@ -8597,12 +8700,16 @@ export function registerSlidesIpc(): void {
           'The file was modified on disk by another process. Reload or keep your version before saving.',
       }
     }
-    // Untitled (new blank file): the first save lands silently in the drafts folder (Save As keeps its dialog)
-    let targetPath = session.path
+    // Untitled (new blank deck): align with Office/PowerPoint — first user Ctrl+S opens Save As
+    // defaulting to the configured save folder with a numbered presentation name.
+    // Background autosave never prompts.
+    const targetPath = session.path
     if (!targetPath) {
+      if (auto === true) return { ok: false, reason: 'not-writable' as const }
       const draftsDir = getDraftsDir()
       if (!existsSync(draftsDir)) mkdirSync(draftsDir, { recursive: true })
-      targetPath = pickDraftPath(draftsDir, tm('untitledDeck'))
+      const suggested = pickNumberedUntitledPath(draftsDir, getUiLang(), existsSync)
+      return saveSessionAs(e.sender.id, session, suggested)
     }
     try {
       const metaRevAtSave = session.metaRev ?? 0
@@ -8611,12 +8718,6 @@ export function registerSlidesIpc(): void {
         await writeDeckFile(session.opened, targetPath, pwdSnapshot.password)
       })
       commitDeckPasswordSave(session, pwdSnapshot)
-      if (!hadExistingPath) {
-        session.path = targetPath
-        acquireSessionOfficeLock(session, session.path)
-        await pushRecent(session.path)
-        slidesOpenedHook?.(e.sender, session.path)
-      }
       autosaveBackoff.delete(session.path)
       void rm(autosavePathFor(session.path), { force: true }).catch(() => {})
       dropUntitledRecovery(e.sender.id)
@@ -8638,16 +8739,38 @@ export function registerSlidesIpc(): void {
     }
   })
 
-  ipcMain.handle('slides:save-as', async (e, defaultName: string) => {
-    const session = sessions.get(e.sender.id)
-    if (!session) return { ok: false, error: 'no file open' }
+  async function saveSessionAs(senderId: number, session: Session, defaultPath: string) {
     const parent = dialogParent()
     const options = {
-      defaultPath: saveAsSuggestion(session.path, defaultName),
-      filters: [{ name: 'PowerPoint', extensions: ['pptx'] }],
+      defaultPath,
+      filters: SLIDES_SAVE_AS_FILTERS.map((f) => ({ name: f.name, extensions: [...f.extensions] })),
     }
     const r = await showSaveDialogWithMemory(dialog, parent, options, getDraftsDir())
-    if (r.canceled || !r.filePath) return { ok: false }
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true }
+    const ext = extname(r.filePath).toLowerCase()
+    if (ext === '.pdf') {
+      return { ok: false, exportFormat: 'pdf' as const, path: r.filePath }
+    }
+    const targetProblem = await probeWritableSettled(r.filePath)
+    if (targetProblem) {
+      return { ok: false, error: saveBlockedLine(getUiLang(), r.filePath, targetProblem) }
+    }
+    if (ext === '.potx') {
+      try {
+        await atomicWriteVia(r.filePath, (tmp) => saveTemplateToFile(session.opened, tmp))
+        return { ok: true, path: r.filePath }
+      } catch (err) {
+        return { ok: false, error: String(err) }
+      }
+    }
+    if (ext === '.ppsx') {
+      try {
+        await atomicWriteVia(r.filePath, (tmp) => saveShowToFile(session.opened, tmp))
+        return { ok: true, path: r.filePath }
+      } catch (err) {
+        return { ok: false, error: String(err) }
+      }
+    }
     try {
       const metaRevAtSave = session.metaRev ?? 0
       const pwdSnapshot = snapshotDeckPassword(session)
@@ -8658,7 +8781,7 @@ export function registerSlidesIpc(): void {
       session.path = r.filePath
       acquireSessionOfficeLock(session, r.filePath)
       autosaveBackoff.delete(r.filePath)
-      dropUntitledRecovery(e.sender.id)
+      dropUntitledRecovery(senderId)
       await pushRecent(r.filePath)
       syncAttachedPaths(session, r.filePath)
       commitSaved(session.opened)
@@ -8673,6 +8796,20 @@ export function registerSlidesIpc(): void {
     } catch (err) {
       return { ok: false, error: String(err) }
     }
+  }
+
+  ipcMain.handle('slides:save-as', async (e, defaultName: string) => {
+    const session = sessions.get(e.sender.id)
+    if (!session) return { ok: false, error: 'no file open' }
+    const suggested = session.path
+      ? saveAsSuggestion(session.path, defaultName)
+      : pickNumberedUntitledPath(getDraftsDir(), getUiLang(), existsSync)
+    return saveSessionAs(e.sender.id, session, suggested)
+  })
+
+  ipcMain.handle('slides:new-presentation', () => {
+    if (newDeckHook) newDeckHook()
+    else createSlidesWindow()
   })
 
   // ── Export (PDF / images): the renderer renders hi-res PNGs with offscreen Konva; the main process handles dialogs/writing ──
@@ -8760,7 +8897,7 @@ export function registerSlidesIpc(): void {
   })
 
   // The driver option groups one queue advertises, for the print dialog's
-  // dropdowns (same surface the PDF dialog exposes; genoffice#2347's chain).
+  // dropdowns (same surface the PDF dialog exposes; mifolio#2347's chain).
   ipcMain.handle('slides:printer-options', async (_e, queue: unknown) => {
     if (typeof queue !== 'string' || !/^[A-Za-z0-9_.+-]{1,128}$/.test(queue)) return []
     const groups = await queryPrinterOptions(queue)
@@ -8816,11 +8953,10 @@ export function registerSlidesIpc(): void {
         const win = buildWindow(false)
         let tempDir: string | null = null
         try {
-          tempDir = (await loadPrintHtml(win, html, 'slides.html', 'genoffice-slides-print-'))
-            .tempDir
+          tempDir = (await loadPrintHtml(win, html, 'slides.html', 'mifolio-slides-print-')).tempDir
           if (process.platform === 'darwin') {
             // Chromium's silent print can drop a job outright on macOS — no
-            // queue entry, no callback error (genoffice#2347). Bake the sheets
+            // queue entry, no callback error (mifolio#2347). Bake the sheets
             // at the layout's own paper and spool through lp instead.
             const size = printPageSizeIn(
               op.layout ?? 'full',
@@ -9087,16 +9223,28 @@ export async function exportSlidesPdfHeadless(
   }
 }
 
+function slidesTitleBarOverlay(dark: boolean): Electron.TitleBarOverlay {
+  return dark
+    ? { color: '#0E1014', symbolColor: '#A1A7B4', height: 40 }
+    : { color: '#EEEBE3', symbolColor: '#57534C', height: 40 }
+}
+
+function slidesWindowBackground(dark: boolean): string {
+  return dark ? '#101216' : '#FAF8F3'
+}
+
 export function createSlidesWindow(openPath?: string | null): BrowserWindow {
+  const dark = nativeTheme.shouldUseDarkColors
   const win = new BrowserWindow({
     width: 1280,
     height: 840,
-    title: 'GenOffice Slides',
+    title: 'Mifolio Slides',
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const }
       : {
+          backgroundColor: slidesWindowBackground(dark),
           titleBarStyle: 'hidden' as const,
-          titleBarOverlay: { color: '#ffffff', symbolColor: '#444444', height: 40 },
+          titleBarOverlay: slidesTitleBarOverlay(dark),
         }),
     webPreferences: {
       preload: runtime.preloadPath,
@@ -9105,10 +9253,18 @@ export function createSlidesWindow(openPath?: string | null): BrowserWindow {
       sandbox: true,
     },
   })
+  const syncTitleBarOverlay = (): void => {
+    if (process.platform === 'darwin' || win.isDestroyed()) return
+    win.setTitleBarOverlay(slidesTitleBarOverlay(nativeTheme.shouldUseDarkColors))
+  }
+  nativeTheme.on('updated', syncTitleBarOverlay)
   trackSlidesWebContents(win.webContents)
   standaloneWindows.set(win.webContents.id, win)
   const standaloneWcId = win.webContents.id
-  win.on('closed', () => standaloneWindows.delete(standaloneWcId))
+  win.on('closed', () => {
+    nativeTheme.off('updated', syncTitleBarOverlay)
+    standaloneWindows.delete(standaloneWcId)
+  })
   // The focused window owns the process-global menu-command target and the app
   // menu (the shell's tab manager re-claims both on its own window's focus)
   win.on('focus', () => {
@@ -9158,11 +9314,13 @@ const vibFlip = new Map<number, (color: string) => void>()
 function armVibrancy(view: WebContentsView): void {
   if (process.platform !== 'darwin') return
   const setColor = (c: string) => view.setBackgroundColor(c)
-  setColor('#ffffff')
+  setColor(slidesWindowBackground(nativeTheme.shouldUseDarkColors))
   // view.webContents becomes undefined after destroy, so grab the id beforehand
   const wcId = view.webContents.id
   vibFlip.set(wcId, setColor)
-  view.webContents.on('did-start-loading', () => setColor('#ffffff'))
+  view.webContents.on('did-start-loading', () =>
+    setColor(slidesWindowBackground(nativeTheme.shouldUseDarkColors)),
+  )
   view.webContents.once('destroyed', () => vibFlip.delete(wcId))
 }
 
@@ -9279,7 +9437,7 @@ export function buildSlidesMenu(): Menu {
     'new-presentation': [
       {
         label: tMenu('menuNewPresentation'),
-        ...(isMac ? { accelerator: 'Cmd+N' } : {}),
+        accelerator: 'CmdOrCtrl+N',
         click: () => (newDeckHook ? newDeckHook() : createSlidesWindow()),
       },
     ],
@@ -9373,7 +9531,7 @@ async function applyMainProcessProxy(): Promise<void> {
     try {
       const { setGlobalDispatcher } = await import('undici')
       // loopback stays direct: a Custom provider on 127.0.0.1 must not ride
-      // the proxy as an absolute-form request (genoffice#2084)
+      // the proxy as an absolute-form request (mifolio#2084)
       setGlobalDispatcher(await createMainProcessProxyDispatcher(proxyUrl))
       // strip user:pass credentials before logging
       console.log('[proxy] main-process fetch via', proxyUrl.replace(/\/\/[^@/]*@/, '//***@'))
@@ -9420,11 +9578,11 @@ export function startSlidesStandalone(): void {
     app.commandLine.appendSwitch('remote-debugging-port', process.env.SLIDES_CDP_PORT)
     app.commandLine.appendSwitch('remote-allow-origins', '*')
   }
-  // GENOFFICE_USER_DATA: test drivers point this at a scratch dir so automated
+  // MIFOLIO_USER_DATA: test drivers point this at a scratch dir so automated
   // instances get their own userData AND single-instance lock (the lock is scoped
   // to userData), allowing parallel instances alongside a normal dev run.
-  if (!app.isPackaged && process.env.GENOFFICE_USER_DATA) {
-    app.setPath('userData', process.env.GENOFFICE_USER_DATA)
+  if (!app.isPackaged && process.env.MIFOLIO_USER_DATA) {
+    app.setPath('userData', process.env.MIFOLIO_USER_DATA)
   }
   // The main process's Node fetch (undici) does not use the system proxy by default, so access
   // from mainland China to overseas LLM APIs like api.anthropic.com hits ETIMEDOUT on direct
@@ -9457,7 +9615,7 @@ export function startSlidesStandalone(): void {
 
   app.whenReady().then(async () => {
     installRendererProtocol({ slides: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(process.env.MIFOLIO_LANG ?? app.getLocale()))
     registerSlidesIpc()
     registerProjectIpc()
     Menu.setApplicationMenu(buildSlidesMenu())

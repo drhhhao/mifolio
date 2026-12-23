@@ -19,6 +19,10 @@ export default defineConfig({
           update: resolve(__dirname, 'src/preload/update.ts'),
           // dedicated preload for the PDF password prompt window
           'pdf-password': resolve(__dirname, 'src/preload/pdf-password.ts'),
+          // dedicated preload for the animated new-file popup menu
+          'new-menu': resolve(__dirname, 'src/preload/new-menu.ts'),
+          // dedicated preload for the interactive workspace switcher popup
+          'vault-menu': resolve(__dirname, 'src/preload/vault-menu.ts'),
         },
       },
     },
@@ -33,6 +37,10 @@ export default defineConfig({
           update: resolve(__dirname, 'src/renderer/update.html'),
           // PDF password prompt window (see src/main/pdf-password-dialog.ts)
           'pdf-password': resolve(__dirname, 'src/renderer/pdf-password.html'),
+          // animated new-file popup menu (see src/main/new-menu-popup.ts)
+          'new-menu': resolve(__dirname, 'src/renderer/new-menu.html'),
+          // interactive workspace switcher popup (see src/main/vault-menu-popup.ts)
+          'vault-menu': resolve(__dirname, 'src/renderer/vault-menu.html'),
         },
       },
     },

@@ -82,22 +82,42 @@ export function transformCase(s: string, mode: CaseMode): string {
 }
 
 /**
- * Word's Shift+F3 cycle: lowercase → UPPERCASE → Capitalize Each Word. Which
- * step comes next is read off the selection, so repeated presses walk the ring
- * (mixed-case text enters it at lowercase, like Word).
+ * Word's Shift+F3 cycle (verified on Word 2024): lowercase -> Title Case ->
+ * UPPERCASE -> lowercase. Which step comes next is read off the target text,
+ * so repeated presses walk the ring.
  */
 export function nextCaseMode(text: string): CaseMode {
   const letters = text.replace(/\P{L}/gu, '')
   if (!letters) return 'lower'
-  if (letters === letters.toLowerCase()) return 'upper'
-  if (letters === letters.toUpperCase()) return 'title'
-  return 'lower'
+  if (letters === letters.toLowerCase()) return 'title'
+  if (letters === letters.toUpperCase()) return 'lower'
+  return 'upper'
 }
 
-/** rewrite every text run in the selection, keeping its marks */
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u
+
+/** Target range for Shift+F3: the non-empty selection, or the word enclosing a collapsed caret. */
+function caseTargetRange(editor: Editor): { from: number; to: number; collapsed: boolean } | null {
+  const { from, to, $from } = editor.state.selection
+  if (from !== to) return { from, to, collapsed: false }
+  if (!$from.parent.isTextblock) return null
+  const text = $from.parent.textBetween(0, $from.parent.content.size, '\ufffc', '\ufffc')
+  const off = $from.parentOffset
+  let start = off
+  let end = off
+  while (start > 0 && WORD_CHAR_RE.test(text[start - 1]!)) start--
+  while (end < text.length && WORD_CHAR_RE.test(text[end]!)) end++
+  if (start === end) return null
+  const blockStart = $from.start()
+  return { from: blockStart + start, to: blockStart + end, collapsed: true }
+}
+
+/** rewrite every text run in the selection (or word at caret), keeping its marks */
 export function applyCase(editor: Editor, mode: CaseMode): boolean {
-  const { from, to } = editor.state.selection
-  if (from === to) return false
+  const range = caseTargetRange(editor)
+  if (!range) return false
+  const { from, to, collapsed } = range
+  const caretBefore = editor.state.selection.from
   return editor
     .chain()
     .focus()
@@ -116,21 +136,26 @@ export function applyCase(editor: Editor, mode: CaseMode): boolean {
           )
         }
       })
-      // Restore the range: without this, replacing the leading run pushes the
-      // anchor to its end and the next Shift+F3 only sees the tail of the
-      // phrase. Every rewrite happened inside the selection, so the document's
-      // growth is the selection's growth (ß → SS and friends lengthen it).
+      // Restore the range (or collapsed caret): without this, replacing the
+      // leading run pushes the anchor to its end and the next Shift+F3 only
+      // sees the tail of the phrase.
       if (tr.docChanged) {
-        const grew = tr.doc.content.size - state.doc.content.size
-        tr.setSelection(TextSelection.create(tr.doc, from, to + grew))
+        if (collapsed) {
+          const clamped = Math.min(caretBefore, tr.doc.content.size)
+          tr.setSelection(TextSelection.create(tr.doc, clamped))
+        } else {
+          const grew = tr.doc.content.size - state.doc.content.size
+          tr.setSelection(TextSelection.create(tr.doc, from, to + grew))
+        }
       }
       return true
     })
     .run()
 }
 
-/** the selection's text, used to decide where the Shift+F3 ring resumes */
+/** the selection's (or enclosing word's) text, used to decide where the Shift+F3 ring resumes */
 export function selectionText(editor: Editor): string {
-  const { from, to } = editor.state.selection
-  return editor.state.doc.textBetween(from, to, '\n', '\n')
+  const range = caseTargetRange(editor)
+  if (!range) return ''
+  return editor.state.doc.textBetween(range.from, range.to, '\n', '\n')
 }

@@ -21,7 +21,7 @@ export const COMMANDS = {
   open: { menuKey: 'menuOpen', accelerator: 'CmdOrCtrl+O' },
   'open-path': {},
   save: { menuKey: 'menuSave', accelerator: 'CmdOrCtrl+S' },
-  'save-as': { menuKey: 'menuSaveAs', accelerator: 'Shift+CmdOrCtrl+S' },
+  'save-as': { menuKey: 'menuSaveAs', accelerator: { mac: 'Shift+Cmd+S', other: 'F12' } },
   'name-with-ai': {},
   undo: { menuKey: 'menuUndo', accelerator: 'CmdOrCtrl+Z' },
   redo: { menuKey: 'menuRedo', accelerator: 'Shift+CmdOrCtrl+Z' },
@@ -32,7 +32,7 @@ export const COMMANDS = {
   paste: { menuKey: 'menuPaste', role: 'paste' },
   // not built as a native role item: the main process arms the renderer's
   // plain-paste flag before running the role's own paste, so the editor
-  // inserts the text literally instead of parsing it as Markdown (genoffice#2856).
+  // inserts the text literally instead of parsing it as Markdown (mifolio#2856).
   // The role still keeps the command out of the Customize Keyboard catalog
   // and out of the command ids sent to the renderer.
   'paste-match-style': { menuKey: 'menuPasteMatch', role: 'pasteAndMatchStyle' },

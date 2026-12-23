@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('the style panel sets the look of the selected object, and undo takes it back', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-style-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-style-'))
   const source = join(dir, 'style.whiteboard')
   await writeFile(
     source,

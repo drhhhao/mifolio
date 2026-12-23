@@ -701,4 +701,13 @@ export const hu = {
   dlgSizeMoveOnly: 'Mozgatás a cellákkal, méretezés nélkül',
   dlgSizeFixed: 'Mozgatás és méretezés nélkül',
   dlgSizeInvalid: 'Adj meg érvényes méretet és forgatást.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

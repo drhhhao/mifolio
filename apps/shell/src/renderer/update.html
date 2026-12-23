@@ -7,23 +7,15 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://localhost:*"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GenOffice Update</title>
+    <title>Mifolio Update</title>
     <style>
-      /* Same card as the Genspark Super App update dialog: a quiet neutral
-         hero, bare version text and the suite's black primary button. Every
-         colour comes from the theme tokens (imported by src/update.ts), and
-         the window carries no data-theme, so the tokens' prefers-color-scheme
-         branch follows nativeTheme — light, dark and system all apply. */
+      /* Mifolio v3 standalone update card (Light A+ & Dark C+).
+         All colors come from @mifolio/ui/tokens.css (imported by src/update.ts),
+         supporting both [data-theme='dark'] and prefers-color-scheme: dark
+         following nativeTheme without any light-only flash. */
       :root {
-        --upd-hero: #efefef;
-        /* one step past --color-bg-subtle, which is the dark hero itself */
-        --upd-track: color-mix(in srgb, var(--text-primary) 10%, var(--surface));
         --ui-cjk: 'Microsoft YaHei', 'PingFang SC';
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --upd-hero: var(--color-bg-subtle);
-        }
+        color-scheme: light dark;
       }
       * {
         margin: 0;
@@ -44,14 +36,12 @@
       body {
         height: 100%;
         overflow: hidden;
-        font-family: -apple-system, 'Segoe UI', var(--ui-cjk), sans-serif;
+        font-family: var(--font-sans, -apple-system, 'Segoe UI', var(--ui-cjk), sans-serif);
         color: var(--text-primary);
         background: transparent;
         user-select: none;
+        -webkit-font-smoothing: antialiased;
       }
-      /* The card is as tall as its content (22 / 18 / 18 / 20 rhythm below the
-         hero, whatever the locale's line count) and centres in the window,
-         whose spare height stays transparent. */
       body {
         display: flex;
         flex-direction: column;
@@ -63,41 +53,41 @@
         display: flex;
         flex-direction: column;
         background: var(--surface);
-        border-radius: 12px;
-        border: 1px solid var(--color-border-default);
+        border-radius: var(--radius-16, 16px);
+        border: 1px solid var(--border-strong);
+        box-shadow: var(--top-highlight);
         overflow: hidden;
       }
       #hero {
-        background: var(--upd-hero);
-        padding: 30px 0 24px;
+        background: var(--surface-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+        padding: 28px 0 22px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
       }
       #hero img {
-        width: 64px;
-        height: 64px;
-        border-radius: 14px;
-        /* keeps the black icon's edge on the dark hero */
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 14%, transparent);
+        width: 60px;
+        height: 60px;
+        border-radius: var(--radius-14, 14px);
+        box-shadow: var(--shadow-pill);
       }
       #headline {
         color: var(--text-primary);
-        font-size: 18px;
+        font-size: 17px;
         font-weight: 600;
-        letter-spacing: 0.02em;
+        letter-spacing: -0.01em;
         text-align: center;
         padding: 0 28px;
       }
-      /* bare text, coupled with the headline: the hero gap is 12, this line
-         reads as one group with the title at 8 */
       #versions {
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        margin-top: -4px;
-        font-size: 13px;
+        margin-top: -2px;
+        font-family: var(--font-mono);
+        font-size: 12.5px;
         font-variant-numeric: tabular-nums;
       }
       #versions .ver-old {
@@ -109,14 +99,14 @@
       }
       #versions .ver-new {
         color: var(--text-primary);
-        font-weight: 650;
+        font-weight: 600;
       }
       #body {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 18px;
-        padding: 22px 28px 20px;
+        gap: 16px;
+        padding: 20px 26px 20px;
       }
       #desc {
         font-size: 13px;
@@ -126,7 +116,7 @@
         text-wrap: balance;
       }
       #desc.error {
-        color: var(--danger);
+        color: var(--color-error);
       }
       #action {
         -webkit-app-region: no-drag;
@@ -134,19 +124,23 @@
         width: 100%;
         height: 40px;
         border: none;
-        border-radius: 12px;
-        background: var(--color-btn-primary);
-        color: var(--color-btn-primary-text);
+        border-radius: var(--radius-pill, 999px);
+        background: var(--cta-bg);
+        color: var(--cta-fg);
         font: inherit;
-        font-size: 15px;
+        font-size: 14px;
         font-weight: 600;
         cursor: pointer;
-        transition: background 0.15s;
+        transition:
+          background var(--transition-fast, 150ms ease),
+          transform var(--transition-fast, 150ms ease);
       }
       #action:hover {
         background: var(--color-btn-primary-hover);
       }
-      /* as tall as the button it stands in for, so the card keeps its height */
+      #action:active {
+        transform: scale(0.985);
+      }
       #progress {
         flex: none;
         width: 100%;
@@ -159,15 +153,16 @@
       #progress .track {
         width: 100%;
         height: 6px;
-        border-radius: 999px;
-        background: var(--upd-track);
+        border-radius: var(--radius-pill, 999px);
+        background: var(--seg-track-bg);
+        border: 1px solid var(--border);
         overflow: hidden;
       }
       #progress .bar {
         height: 100%;
         width: 0;
-        border-radius: 999px;
-        background: var(--color-btn-primary);
+        border-radius: var(--radius-pill, 999px);
+        background: var(--cta-bg);
         transition: width 0.2s;
       }
       #progress .label {
@@ -194,18 +189,18 @@
       }
       #action:focus-visible,
       #later:focus-visible {
-        outline: 2px solid var(--text-primary);
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
       #later:focus-visible {
-        border-radius: 4px;
+        border-radius: var(--radius-6, 6px);
       }
     </style>
   </head>
   <body>
     <div id="card">
       <div id="hero">
-        <img src="./src/assets/app-icon.png" alt="GenOffice" />
+        <img src="./src/assets/app-icon.png" alt="Mifolio" />
         <div id="headline"></div>
         <div id="versions">
           <span class="ver-old" id="ver-current"></span>

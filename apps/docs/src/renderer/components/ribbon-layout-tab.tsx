@@ -1,12 +1,19 @@
 import { useContext, useRef, useState } from 'react'
-import { type SectionSettings } from '@genoffice/docx-engine'
+import { type SectionSettings } from '@mifolio/docx-engine'
 import { MarginDialog, marginsFitPage, type PageMargins } from './MarginDialog'
 import { LengthInput } from './LengthInput'
 import { PaperSizeDialog } from './PaperSizeDialog'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { ActionCommandId } from '../../shared/commands'
 import { type PageMarginsPayload } from '../commands/menu-commands'
-import { RbCommand, RibbonCommandContext, useRibbonCommand, useRunCommand } from './ribbon-command'
+import { KeyTipBadge } from '@mifolio/ui'
+import {
+  RbCommand,
+  RibbonCommandContext,
+  useRibbonCommand,
+  useRibbonKeyTips,
+  useRunCommand,
+} from './ribbon-command'
 import { textDirectionContext } from '../commands/text-direction'
 import { ArrangeGroup } from './ribbon-arrange-group'
 import { useMeasurement } from '../use-measurement'
@@ -178,6 +185,7 @@ export function LayoutTab({
   const cellTextDirection = useContext(RibbonCommandContext)?.format.cellTextDirection ?? null
   const textDirection = textDirectionContext(editor, cellTextDirection, section)
   const runCommand = useRunCommand()
+  const kt = useRibbonKeyTips()
   /** a pick from a gallery: run the command, close the gallery */
   const pick = (id: ActionCommandId, payload?: string) => {
     runCommand(id, payload)
@@ -337,6 +345,14 @@ export function LayoutTab({
                 <IconCaret />
               </span>
               <span>{t('ribbonMargins')}</span>
+              {kt && (
+                <KeyTipBadge
+                  tip="M"
+                  visible={kt.isTipVisible('layout', 'M')}
+                  prefix={kt.prefix}
+                  position="bottom"
+                />
+              )}
             </button>
             {dropdown === 'margins' && section && (
               <div data-rb-panel="" className="layout-menu">
@@ -395,6 +411,14 @@ export function LayoutTab({
                 <IconCaret />
               </span>
               <span>{t('ribbonOrientation')}</span>
+              {kt && (
+                <KeyTipBadge
+                  tip="O"
+                  visible={kt.isTipVisible('layout', 'O')}
+                  prefix={kt.prefix}
+                  position="bottom"
+                />
+              )}
             </button>
             {dropdown === 'orient' && section && (
               <div data-rb-panel="" className="layout-menu">
@@ -405,6 +429,14 @@ export function LayoutTab({
                   }
                 >
                   <b>{t('ribbonPortrait')}</b>
+                  {kt && (
+                    <KeyTipBadge
+                      tip="P"
+                      visible={kt.isTipVisible('layout-orient', 'P')}
+                      prefix={kt.prefix}
+                      position="inline"
+                    />
+                  )}
                 </button>
                 <button
                   className={section.orientation === 'landscape' ? 'active' : ''}
@@ -413,6 +445,14 @@ export function LayoutTab({
                   }
                 >
                   <b>{t('ribbonLandscape')}</b>
+                  {kt && (
+                    <KeyTipBadge
+                      tip="L"
+                      visible={kt.isTipVisible('layout-orient', 'L')}
+                      prefix={kt.prefix}
+                      position="inline"
+                    />
+                  )}
                 </button>
               </div>
             )}
@@ -429,6 +469,14 @@ export function LayoutTab({
                 <IconCaret />
               </span>
               <span>{t('ribbonPaperSize')}</span>
+              {kt && (
+                <KeyTipBadge
+                  tip="SZ"
+                  visible={kt.isTipVisible('layout', 'SZ')}
+                  prefix={kt.prefix}
+                  position="bottom"
+                />
+              )}
             </button>
             {dropdown === 'paper' && section && (
               <div data-rb-panel="" className="layout-menu layout-menu-scroll">
@@ -468,6 +516,14 @@ export function LayoutTab({
                 <IconCaret />
               </span>
               <span>{t('ribbonColumns')}</span>
+              {kt && (
+                <KeyTipBadge
+                  tip="J"
+                  visible={kt.isTipVisible('layout', 'J')}
+                  prefix={kt.prefix}
+                  position="bottom"
+                />
+              )}
             </button>
             {dropdown === 'columns' && section && (
               <div data-rb-panel="" className="layout-menu">

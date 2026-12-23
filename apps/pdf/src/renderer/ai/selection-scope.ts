@@ -1,8 +1,8 @@
-import type { AgentToolCall, ToolExecution } from '@genoffice/agent-core'
+import type { AgentToolCall, ToolExecution } from '@mifolio/agent-core'
 import { t } from '../i18n/locale'
 
 /**
- * "Selection only" PDF runs (genspark-ai/genoffice#3161): the request is
+ * "Selection only" PDF runs (genspark-ai/mifolio#3161): the request is
  * limited to the user's selection, a text selection or a dragged region, so
  * the agent changes nothing outside the pages it covers.
  *

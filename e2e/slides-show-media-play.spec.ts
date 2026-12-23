@@ -12,7 +12,7 @@ import {
   savePptx,
   setSlideAnimations,
   type GroupElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 /**
@@ -56,7 +56,7 @@ async function clickSequenceVideoDeck(grouped = false): Promise<string> {
       mediaKind: 'video',
     },
   ])
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-media-show-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-media-show-'))
   const file = join(dir, grouped ? 'click-video-in-group.pptx' : 'click-video.pptx')
   await writeFile(file, await savePptx(opened))
   return file

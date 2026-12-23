@@ -442,4 +442,8 @@ export const zhTW = {
   appStatusSummaryZoomInserted: '已插入摘要縮放頁（{count} 個縮圖）',
   appSectionSummary: '摘要節',
   appSectionN: '第 {n} 節',
+  appPrintColorMode: "色彩",
+  appPrintColor: "彩色",
+  appPrintGrayscale: "灰階",
+  appPrintPureBW: "純黑白",
 } satisfies Record<keyof typeof zh, string>

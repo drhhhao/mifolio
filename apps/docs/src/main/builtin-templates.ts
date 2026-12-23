@@ -1,8 +1,8 @@
-import { BLANK_BULLET_NUM_ID, buildBlankDocx, docxWithBody } from '@genoffice/docx-engine'
+import { BLANK_BULLET_NUM_ID, buildBlankDocx, docxWithBody } from '@mifolio/docx-engine'
 import type { TemplateEntry } from '../shared/ipc'
 
 /**
- * Built-in starter document templates shipped with GenOffice Docs so the
+ * Built-in starter document templates shipped with Mifolio Docs so the
  * Template Gallery is always populated out of the box alongside user-saved
  * `.dotx` templates.
  */

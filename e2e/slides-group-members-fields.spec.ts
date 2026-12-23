@@ -123,7 +123,7 @@ async function open(
   name: string,
   slides: string[] | string,
 ): Promise<{ app: ElectronApplication; page: Page; dir: string; pptx: string }> {
-  const dir = await mkdtemp(join(tmpdir(), `genoffice-${name}-`))
+  const dir = await mkdtemp(join(tmpdir(), `mifolio-${name}-`))
   const pptx = join(dir, 'deck.pptx')
   if (typeof slides === 'string') await copyFile(slides, pptx)
   else await buildPptx(pptx, slides)
@@ -136,7 +136,7 @@ async function open(
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()

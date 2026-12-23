@@ -448,4 +448,8 @@ export const he = {
   appStatusSummaryZoomInserted: 'הוזנה שקופית זום סיכום עם {count} אריחים',
   appSectionSummary: 'מקטע סיכום',
   appSectionN: 'מקטע {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

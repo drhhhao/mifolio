@@ -118,7 +118,7 @@ describe('the parts of a real diagram', () => {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<dgm:dataModel xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
         '<dgm:ptLst>' +
-        '<dgm:pt modelId="{1}" type="doc"><dgm:prSet loTypeId="urn:genoffice/officeart/layout/basicProcess" loCatId="process" qsTypeId="urn:genoffice/officeart/quickstyle/simple" qsCatId="simple" csTypeId="urn:genoffice/officeart/colors/accent1" csCatId="accent1"/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr/></a:p></dgm:t></dgm:pt>' +
+        '<dgm:pt modelId="{1}" type="doc"><dgm:prSet loTypeId="urn:mifolio/officeart/layout/basicProcess" loCatId="process" qsTypeId="urn:mifolio/officeart/quickstyle/simple" qsCatId="simple" csTypeId="urn:mifolio/officeart/colors/accent1" csCatId="accent1"/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr/></a:p></dgm:t></dgm:pt>' +
         '<dgm:pt modelId="{2}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr/><a:t>A &amp; B</a:t></a:r></a:p></dgm:t></dgm:pt>' +
         '<dgm:pt modelId="{4}" type="parTrans" cxnId="{3}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr/></a:p></dgm:t></dgm:pt>' +
         '<dgm:pt modelId="{5}" type="sibTrans" cxnId="{3}"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr/></a:p></dgm:t></dgm:pt>' +
@@ -143,9 +143,9 @@ describe('the parts of a real diagram', () => {
 
   it('the layout is a definition of our own under our own id, in the layout language', () => {
     const xml = buildDgmLayoutXml('basicProcess')
-    expect(dgmLayoutId('basicProcess')).toBe('urn:genoffice/officeart/layout/basicProcess')
+    expect(dgmLayoutId('basicProcess')).toBe('urn:mifolio/officeart/layout/basicProcess')
     expect(xml).toContain('<dgm:layoutDef ')
-    expect(xml).toContain('uniqueId="urn:genoffice/officeart/layout/basicProcess"')
+    expect(xml).toContain('uniqueId="urn:mifolio/officeart/layout/basicProcess"')
     expect(xml).not.toContain('microsoft')
     // a row of steps on the middle line of the frame, each a text shape, with a connector for
     // the sibling transition after it
@@ -512,7 +512,9 @@ describe('a real diagram in the deck', () => {
     )
     expect(drawing).not.toBe(before)
     expect(drawing).toBe(
-      buildDgmDrawingXml('basicProcess', text(opened, 'ppt/diagrams/data1.xml'), 3048000, 914400),
+      buildDgmDrawingXml('basicProcess', text(opened, 'ppt/diagrams/data1.xml'), 3048000, 914400, {
+        face: slideMinorFace(opened.archive, 'ppt/slides/slide1.xml'),
+      }),
     )
     const again = await openPptx(await savePptx(opened))
     const widths = frame(again).previewShapes!.map((s) => s.transform.offset.cx)
@@ -588,7 +590,7 @@ describe('a real diagram in the deck', () => {
   it('a diagram in a layout this app has no geometry for keeps the items it has', async () => {
     const { opened } = await deck()
     const layout = text(opened, 'ppt/diagrams/layout1.xml').replace(
-      'urn:genoffice/officeart/layout/basicProcess',
+      'urn:mifolio/officeart/layout/basicProcess',
       'urn:microsoft.com/office/officeart/2005/8/layout/radial9',
     )
     opened.archive.entries.set('ppt/diagrams/layout1.xml', Buffer.from(layout, 'utf8'))
@@ -614,7 +616,9 @@ describe('a real diagram in the deck', () => {
     src.dirtyTransform = true
     duplicateSlide(opened, 0)
     expect(text(opened, 'ppt/diagrams/drawing2.xml')).toBe(
-      buildDgmDrawingXml('basicProcess', text(opened, 'ppt/diagrams/data1.xml'), 3048000, FRAME.cy),
+      buildDgmDrawingXml('basicProcess', text(opened, 'ppt/diagrams/data1.xml'), 3048000, FRAME.cy, {
+        face: slideMinorFace(opened.archive, 'ppt/slides/slide1.xml'),
+      }),
     )
     expect(text(opened, 'ppt/diagrams/drawing1.xml')).toBe(
       text(opened, 'ppt/diagrams/drawing2.xml'),
@@ -749,6 +753,7 @@ describe('a file written with the first definition', () => {
         FRAME.cy,
         {
           version: 1,
+          face: slideMinorFace(opened.archive, 'ppt/slides/slide1.xml'),
         },
       ),
     )
@@ -757,7 +762,9 @@ describe('a file written with the first definition', () => {
     expect(text(opened, 'ppt/diagrams/layout1.xml')).toBe(buildDgmLayoutXml('basicProcess'))
     expect(frame(opened).diagram?.version).toBe(2)
     expect(text(opened, 'ppt/diagrams/drawing1.xml')).toBe(
-      buildDgmDrawingXml('basicProcess', text(opened, 'ppt/diagrams/data1.xml'), 3048000, FRAME.cy),
+      buildDgmDrawingXml('basicProcess', text(opened, 'ppt/diagrams/data1.xml'), 3048000, FRAME.cy, {
+        face: slideMinorFace(opened.archive, 'ppt/slides/slide1.xml'),
+      }),
     )
     const again = await openPptx(await savePptx(opened))
     expect(frame(again).diagram?.version).toBe(2)
@@ -768,8 +775,8 @@ describe('a file written with the first definition', () => {
 })
 
 describe('a file PowerPoint saved with a number after our ids', () => {
-  const LAYOUT_ID = 'urn:genoffice/officeart/layout/basicProcess#3'
-  const COLORS_ID = 'urn:genoffice/officeart/colors/accent1#1'
+  const LAYOUT_ID = 'urn:mifolio/officeart/layout/basicProcess#3'
+  const COLORS_ID = 'urn:mifolio/officeart/colors/accent1#1'
   const ids = (o: OpenedPptx) => ({
     layout: dgmPartId(text(o, 'ppt/diagrams/layout1.xml')),
     colors: dgmPartId(text(o, 'ppt/diagrams/colors1.xml')),
@@ -824,6 +831,7 @@ describe('a file PowerPoint saved with a number after our ids', () => {
         FRAME.cy,
         {
           colorsXml: text(opened, 'ppt/diagrams/colors1.xml'),
+          face: slideMinorFace(opened.archive, 'ppt/slides/slide1.xml'),
         },
       ),
     )
@@ -875,7 +883,7 @@ describe('a file PowerPoint saved with a number after our ids', () => {
     expect(setDiagramItems(opened, 0, frame(opened).id, ['One', 'Two'])).not.toBeNull()
     expect(ids(opened)).toEqual(NUMBERED)
     expect(text(opened, 'ppt/diagrams/data1.xml')).toContain(
-      'qsTypeId="urn:genoffice/officeart/quickstyle/simple"',
+      'qsTypeId="urn:mifolio/officeart/quickstyle/simple"',
     )
     expect(readDgmItems(text(opened, 'ppt/diagrams/data1.xml')).map((i) => i.text)).toEqual([
       'One',
@@ -897,7 +905,7 @@ describe('the face a diagram is measured in', () => {
           face: slideMinorFace(opened.archive, 'ppt/slides/slide1.xml'),
         },
       )
-    expect(slideMinorFace(opened.archive, 'ppt/slides/slide1.xml')).toBe('Calibri')
+    expect(slideMinorFace(opened.archive, 'ppt/slides/slide1.xml')).toBe('Aptos')
     expect(text(opened, 'ppt/diagrams/drawing1.xml')).toBe(drawn())
     const before = text(opened, 'ppt/diagrams/drawing1.xml')
 
@@ -906,14 +914,14 @@ describe('the face a diagram is measured in', () => {
       theme,
       Buffer.from(
         text(opened, theme).replace(
+          '<a:minorFont><a:latin typeface="Aptos"/>',
           '<a:minorFont><a:latin typeface="Calibri"/>',
-          '<a:minorFont><a:latin typeface="Verdana"/>',
         ),
         'utf8',
       ),
     )
     const again = await openPptx(await savePptx(opened))
-    expect(slideMinorFace(again.archive, 'ppt/slides/slide1.xml')).toBe('Verdana')
+    expect(slideMinorFace(again.archive, 'ppt/slides/slide1.xml')).toBe('Calibri')
     const after = text(again, 'ppt/diagrams/drawing1.xml')
     expect(after).not.toBe(before)
     expect(frame(again).diagram?.drawn).toBe(after)

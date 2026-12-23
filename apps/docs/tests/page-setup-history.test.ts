@@ -5,7 +5,7 @@ import {
   sectionSettingsFromXml,
   type SectionInfo,
   type SectionSettings,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { describe, expect, it } from 'vitest'
 import { dropRemovedPendingSections } from '../src/renderer/ai/pending-sections'
 import { editorExtensions } from '../src/renderer/editor/extensions'

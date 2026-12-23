@@ -9,7 +9,7 @@ import type {
   KinsokuCustom,
   SectionInfo,
   StyleUpsert,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 
 import { EMPTY_PENDING_NUMBERING } from './doc-state'
 import type { PendingNumbering } from './doc-state'

@@ -1,14 +1,16 @@
 /* Component-local styles for EvaluateFormulaDialog.
- * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+ * Uses only semantic design tokens from @mifolio/ui/tokens.css and styles.css. */
 
-.evaluate-formula-dialog {
-  width: 460px;
+.format-cells-dialog.evaluate-formula-dialog {
+  width: min(460px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .evaluate-formula-ref-row {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 4px;
   margin-bottom: 12px;
 }
@@ -23,6 +25,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: 4px;
   font-size: 12px;
   font-family: var(--font-mono, monospace);
@@ -30,15 +33,20 @@
 }
 
 .evaluate-formula-crumb {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--surface-subtle, var(--bg-subtle));
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
   border: 1px solid var(--border);
 }
 
 .evaluate-formula-crumb.active {
-  border-color: var(--accent);
+  border-color: var(--accent-border);
   background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .evaluate-formula-box {
@@ -46,13 +54,13 @@
   max-height: 180px;
   overflow: auto;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-11);
   border: 1px solid var(--border);
-  background: var(--surface, var(--bg));
-  font-family: var(--font-mono, monospace);
+  background: var(--surface-subtle);
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.5;
-  color: var(--text);
+  color: var(--text-primary);
   white-space: pre-wrap;
   word-break: break-all;
 }

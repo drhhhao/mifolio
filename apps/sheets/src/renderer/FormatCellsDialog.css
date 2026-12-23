@@ -1,5 +1,5 @@
 /* Component-local styles for upgraded FormatCellsDialog tabs.
- * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+ * Uses only semantic design tokens from @mifolio/ui/tokens.css and styles.css. */
 
 .fc-section-group {
   display: flex;
@@ -23,7 +23,7 @@
 
 .fc-orientation-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-11);
   padding: 10px;
   background: var(--surface-subtle);
   display: flex;
@@ -88,31 +88,31 @@
 
 .fc-vertical-toggle {
   width: 100%;
-  padding: 4px 6px;
+  padding: 4px 8px;
   font-size: 11px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-6);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
 .fc-vertical-toggle.active {
   background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-dark);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 .fc-font-preview-box {
   grid-column: 1 / -1;
   border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-11);
   background: var(--surface-subtle);
   min-height: 68px;
   display: flex;
   flex-direction: column;
-  padding: 6px 12px;
+  padding: 8px 12px;
 }
 
 .fc-preview-label {
@@ -154,10 +154,10 @@
   flex: 1;
   padding: 5px 8px;
   font-size: 11px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-6);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
@@ -176,8 +176,8 @@
   width: 210px;
   height: 132px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
-  background: var(--surface);
+  border-radius: var(--radius-11);
+  background: var(--input-bg);
   cursor: pointer;
 }
 
@@ -211,10 +211,10 @@
 .fc-border-edge-btn {
   padding: 4px 6px;
   font-size: 11px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-6);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
@@ -224,38 +224,38 @@
 
 .fc-border-edge-btn.active {
   background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-dark);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 .fc-fill-mode-row {
   grid-column: 1 / -1;
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .fc-fill-mode-btn {
   padding: 5px 12px;
   font-size: 12px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
 .fc-fill-mode-btn.active {
   background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-dark);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 .fc-fill-preview {
   grid-column: 1 / -1;
   height: 44px;
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-11);
   border: 1px solid var(--border-strong);
   position: relative;
   overflow: hidden;
@@ -265,20 +265,23 @@
   max-height: 148px;
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  padding: 3px;
   display: flex;
   flex-direction: column;
+  gap: 1px;
 }
 
 .fc-custom-template-btn {
-  text-align: left;
+  text-align: start;
   padding: 4px 8px;
   font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   border: none;
+  border-radius: var(--radius-6);
   cursor: pointer;
 }
 
@@ -288,6 +291,6 @@
 
 .fc-custom-template-btn.active {
   background: var(--accent-soft);
-  color: var(--accent-dark);
+  color: var(--accent-text);
   font-weight: 600;
 }

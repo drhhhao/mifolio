@@ -10,7 +10,7 @@ const PAGE = { width: 400, height: 600 }
 const STROKE_TOPS = [80, 160]
 
 test('A freehand stroke saved in the file is deleted by click and by the eraser', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-saved-ink-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-pdf-saved-ink-'))
   const pdfPath = join(dir, 'ink.pdf')
   const doc = await PDFDocument.create()
   const first = doc.addPage([PAGE.width, PAGE.height])

@@ -8,7 +8,7 @@ import {
   type GroupElement,
   type OpenedPptx,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/index'
 
 const XFRM =

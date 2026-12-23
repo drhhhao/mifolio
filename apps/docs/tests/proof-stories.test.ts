@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
-import type { HeaderFooter } from '@genoffice/docx-engine'
+import type { HeaderFooter } from '@mifolio/docx-engine'
 import { textboxEditorsIn, trackTextboxEditor } from '../src/renderer/editor/active-editor'
 import { textboxSubExtensions } from '../src/renderer/editor/extensions'
 import { hfStoryDoc, mountHfEditor, type HfEditorHandle } from '../src/renderer/editor/hf-editor'

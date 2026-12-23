@@ -1,6 +1,6 @@
 import type { IFunctionInfo } from '@univerjs/engine-formula'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { platformShortcuts } from '@genoffice/i18n'
+import { platformShortcuts } from '@mifolio/i18n'
 import {
   ColorPicker,
   CommandSearchBox,
@@ -22,7 +22,7 @@ import {
   type PaneCycleZone,
   type QatCommand,
   type UseKeyTipsResult,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 
 import {
   BorderAllIcon,
@@ -47,11 +47,11 @@ import {
   type CustomSortSpec,
 } from './CustomSortDialog'
 import { FormatCellsDialog } from './FormatCellsDialog'
-import type { SheetPasswordHash } from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
+import type { SheetPasswordHash } from '@mifolio/xlsx-gateway/gateway/xlsx-protection-hash'
 
 import { AllowEditRangesDialog } from './AllowEditRangesDialog'
 import { ProtectSheetDialog } from './ProtectSheetDialog'
-import type { SheetProtectionAllow } from '@genoffice/xlsx-gateway/gateway/xlsx-protection'
+import type { SheetProtectionAllow } from '@mifolio/xlsx-gateway/gateway/xlsx-protection'
 import { GoToDialog, type GoToSpecialCriteria } from './GoToDialog'
 import { QueriesDialog } from './QueriesDialog'
 import { SheetTabContextMenu } from './SheetTabContextMenu'
@@ -91,7 +91,7 @@ import { stepFontSize } from './font-size-ladder'
 import { installRibbonFit } from './ribbon-fit'
 import { scrollRibbonOnWheel } from './ribbon-wheel'
 
-import type { ChartSeriesVisualState } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import type { ChartSeriesVisualState } from '@mifolio/xlsx-gateway/domain/chart-visual'
 import type {
   WorkbookConnection as QueryConnection,
   WorkbookQueriesResult,
@@ -148,6 +148,7 @@ import type { TableOptionKey } from './table-design'
 import { builtinTablePalette, tableStyleNames, type TableStyleFamily } from './table-styles'
 import { STATUS_BAR_FUNCS, type StatusBarFunc } from './status-bar-stats'
 import type { CellMode } from './cell-mode'
+import type { SelectionExtensionMode } from './selection-modes'
 import { SHEET_ZOOM_MAX, SHEET_ZOOM_MIN, clampZoomPercent } from './zoom-range'
 import { ZoomDialog } from './ZoomDialog'
 
@@ -248,6 +249,201 @@ function ToolSymbol({ symbol }: { readonly symbol: string }): React.JSX.Element 
   )
 }
 
+export interface SheetsKeyTipHandlers {
+  readonly isMac: boolean
+  readonly canSave: boolean
+  readonly canUndo: boolean
+  readonly canRedo: boolean
+  readonly onOpenFileMenu: () => void
+  readonly onSave: () => void
+  readonly onUndo: () => void
+  readonly onRedo: () => void
+  readonly onSelectTab: (tab: RibbonTab) => void
+  readonly onCommand: (cmd: string) => void
+  readonly onOpenPageSetup: () => void
+  readonly onFocusFontFamily: () => void
+  readonly onFocusFontSize: () => void
+  readonly onOpenFillColor: () => void
+  readonly onOpenFontColor: () => void
+}
+
+/**
+ * Builds Sheets' multi-level Office Alt KeyTips registry (C-H2, C-M6, C-M7, C-M8).
+ * Level 0: File + QAT + Tabs (`scope: 'root'`)
+ * Level 1: Tab controls (`scope: '<Tab>'`)
+ * Level 2: Dropdown submenus (`Home:Borders`, `Home:Format`, `PageLayout:Orientation`, `View:Freeze`)
+ */
+export function buildSheetsKeyTipItems(h: SheetsKeyTipHandlers): readonly KeyTipItem[] {
+  const run = (cmd: string) => () => h.onCommand(cmd)
+  const selectTab = (tab: RibbonTab) => () => h.onSelectTab(tab)
+  return [
+    // Level 0: File, QAT, and main ribbon tabs
+    ...(!h.isMac
+      ? [
+          {
+            id: 'tab-file',
+            tip: 'F',
+            scope: 'root',
+            onSelect: h.onOpenFileMenu,
+          },
+        ]
+      : []),
+    { id: 'qat-save', tip: '1', scope: 'root', disabled: !h.canSave, onSelect: h.onSave },
+    { id: 'qat-undo', tip: '2', scope: 'root', disabled: !h.canUndo, onSelect: h.onUndo },
+    { id: 'qat-redo', tip: '3', scope: 'root', disabled: !h.canRedo, onSelect: h.onRedo },
+    { id: 'tab-home', tip: 'H', scope: 'root', targetScope: 'Home', onSelect: selectTab('Home') },
+    {
+      id: 'tab-insert',
+      tip: 'N',
+      scope: 'root',
+      targetScope: 'Insert',
+      onSelect: selectTab('Insert'),
+    },
+    {
+      id: 'tab-page-layout',
+      tip: 'P',
+      scope: 'root',
+      targetScope: 'Page Layout',
+      onSelect: selectTab('Page Layout'),
+    },
+    {
+      id: 'tab-formulas',
+      tip: 'M',
+      scope: 'root',
+      targetScope: 'Formulas',
+      onSelect: selectTab('Formulas'),
+    },
+    { id: 'tab-data', tip: 'A', scope: 'root', targetScope: 'Data', onSelect: selectTab('Data') },
+    {
+      id: 'tab-review',
+      tip: 'R',
+      scope: 'root',
+      targetScope: 'Review',
+      onSelect: selectTab('Review'),
+    },
+    { id: 'tab-view', tip: 'W', scope: 'root', targetScope: 'View', onSelect: selectTab('View') },
+    // Level 1: Home
+    { id: 'h-paste', tip: 'V', scope: 'Home', onSelect: run('paste') },
+    { id: 'h-cut', tip: 'X', scope: 'Home', onSelect: run('cut') },
+    { id: 'h-copy', tip: 'C', scope: 'Home', onSelect: run('copy') },
+    { id: 'h-fp', tip: 'FP', scope: 'Home', onSelect: run('format-painter') },
+    { id: 'h-font-family', tip: 'FF', scope: 'Home', onSelect: h.onFocusFontFamily },
+    { id: 'h-font-size', tip: 'FS', scope: 'Home', onSelect: h.onFocusFontSize },
+    { id: 'h-bold', tip: '1', scope: 'Home', onSelect: run('bold') },
+    { id: 'h-italic', tip: '2', scope: 'Home', onSelect: run('italic') },
+    { id: 'h-underline', tip: '3', scope: 'Home', onSelect: run('underline') },
+    { id: 'h-border', tip: 'B', scope: 'Home', targetScope: 'Home:Borders' },
+    { id: 'h-fill-color', tip: 'H', scope: 'Home', onSelect: h.onOpenFillColor },
+    { id: 'h-font-color', tip: 'FC', scope: 'Home', onSelect: h.onOpenFontColor },
+    { id: 'h-align-left', tip: 'AL', scope: 'Home', onSelect: run('align:left') },
+    { id: 'h-align-center', tip: 'AC', scope: 'Home', onSelect: run('align:center') },
+    { id: 'h-align-right', tip: 'AR', scope: 'Home', onSelect: run('align:right') },
+    { id: 'h-wrap', tip: 'W', scope: 'Home', onSelect: run('wrap') },
+    { id: 'h-merge', tip: 'M', scope: 'Home', onSelect: run('merge:center') },
+    { id: 'h-percent', tip: 'P', scope: 'Home', onSelect: run(`format:${PERCENT_STYLE}`) },
+    { id: 'h-comma', tip: 'K', scope: 'Home', onSelect: run(`format:${COMMA_STYLE}`) },
+    { id: 'h-dec-inc', tip: '0', scope: 'Home', onSelect: run('decimal-inc') },
+    { id: 'h-dec-dec', tip: '9', scope: 'Home', onSelect: run('decimal-dec') },
+    { id: 'h-format', tip: 'O', scope: 'Home', targetScope: 'Home:Format' },
+    { id: 'h-format-cells', tip: 'FM', scope: 'Home', onSelect: run('format-cells') },
+    { id: 'h-find', tip: 'FD', scope: 'Home', onSelect: run('find') },
+    { id: 'h-sort', tip: 'S', scope: 'Home', onSelect: run('sort-custom-open') },
+    // Level 2: Home > Borders (Alt H B -> A/N/S/O/P/L/R)
+    { id: 'hb-all', tip: 'A', scope: 'Home:Borders', onSelect: run('border:all:#000000') },
+    { id: 'hb-none', tip: 'N', scope: 'Home:Borders', onSelect: run('border:none:#000000') },
+    { id: 'hb-outer', tip: 'S', scope: 'Home:Borders', onSelect: run('border:outer:#000000') },
+    { id: 'hb-bottom', tip: 'O', scope: 'Home:Borders', onSelect: run('border:bottom:#000000') },
+    { id: 'hb-top', tip: 'P', scope: 'Home:Borders', onSelect: run('border:top:#000000') },
+    { id: 'hb-left', tip: 'L', scope: 'Home:Borders', onSelect: run('border:left:#000000') },
+    { id: 'hb-right', tip: 'R', scope: 'Home:Borders', onSelect: run('border:right:#000000') },
+    // Level 2: Home > Format (Alt H O -> I/A/H/W/E)
+    { id: 'ho-autofit-col', tip: 'I', scope: 'Home:Format', onSelect: run('autofit-col-width') },
+    { id: 'ho-autofit-row', tip: 'A', scope: 'Home:Format', onSelect: run('autofit-row-height') },
+    { id: 'ho-row-height', tip: 'H', scope: 'Home:Format', onSelect: run('row-height-open') },
+    { id: 'ho-col-width', tip: 'W', scope: 'Home:Format', onSelect: run('col-width-open') },
+    { id: 'ho-format-cells', tip: 'E', scope: 'Home:Format', onSelect: run('format-cells') },
+    // Level 1: Insert
+    { id: 'n-pivot', tip: 'V', scope: 'Insert', onSelect: run('pivot-open') },
+    // C-M8: Alt N T opens Create Table dialog (range + headers checkbox).
+    { id: 'n-table', tip: 'T', scope: 'Insert', onSelect: run('table-create-open') },
+    { id: 'n-picture', tip: 'P', scope: 'Insert', onSelect: run('insert-picture') },
+    { id: 'n-chart', tip: 'R', scope: 'Insert', onSelect: run('recommended-charts-open') },
+    { id: 'n-link', tip: 'I', scope: 'Insert', onSelect: run('link-open') },
+    { id: 'n-comment', tip: 'C2', scope: 'Insert', onSelect: run('note-open') },
+    { id: 'n-hf', tip: 'HF', scope: 'Insert', onSelect: run('header-footer-open') },
+    { id: 'n-symbol', tip: 'U', scope: 'Insert', onSelect: run('insert-symbol') },
+    // Level 1: Page Layout
+    { id: 'p-orient', tip: 'O', scope: 'Page Layout', targetScope: 'PageLayout:Orientation' },
+    {
+      id: 'p-margins',
+      tip: 'M',
+      scope: 'Page Layout',
+      onSelect: run('page-layout:margins:normal'),
+    },
+    { id: 'p-area', tip: 'R', scope: 'Page Layout', onSelect: run('page-layout:print-area:set') },
+    {
+      id: 'p-breaks',
+      tip: 'B',
+      scope: 'Page Layout',
+      onSelect: run('page-layout:breaks:insert'),
+    },
+    { id: 'p-gridlines', tip: 'VG', scope: 'Page Layout', onSelect: run('toggle-gridlines') },
+    { id: 'p-headings', tip: 'VH', scope: 'Page Layout', onSelect: run('toggle-headings') },
+    { id: 'p-setup', tip: 'SP', scope: 'Page Layout', onSelect: h.onOpenPageSetup },
+    // Level 2: Page Layout > Orientation (Alt P O -> P/L)
+    {
+      id: 'po-portrait',
+      tip: 'P',
+      scope: 'PageLayout:Orientation',
+      onSelect: run('page-layout:orientation:portrait'),
+    },
+    {
+      id: 'po-landscape',
+      tip: 'L',
+      scope: 'PageLayout:Orientation',
+      onSelect: run('page-layout:orientation:landscape'),
+    },
+    // Level 1: Formulas
+    { id: 'm-fn', tip: 'F', scope: 'Formulas', onSelect: run('insert-function-open') },
+    { id: 'm-sum', tip: 'U', scope: 'Formulas', onSelect: run('autofn:SUM') },
+    { id: 'm-names', tip: 'N', scope: 'Formulas', onSelect: run('name-manager-open') },
+    { id: 'm-show-formulas', tip: 'H', scope: 'Formulas', onSelect: run('toggle-show-formulas') },
+    { id: 'm-err', tip: 'K', scope: 'Formulas', onSelect: run('error-checking') },
+    { id: 'm-watch', tip: 'W', scope: 'Formulas', onSelect: run('watch-window') },
+    // Excel's Calculate Now KeyTip is Alt M B (C-M7).
+    { id: 'm-calc', tip: 'B', scope: 'Formulas', onSelect: run('calculate-now') },
+    // Level 1: Data
+    { id: 'a-sort-asc', tip: 'SA', scope: 'Data', onSelect: run('sort:asc') },
+    { id: 'a-sort-desc', tip: 'SD', scope: 'Data', onSelect: run('sort:desc') },
+    { id: 'a-sort-custom', tip: 'SS', scope: 'Data', onSelect: run('sort-custom-open') },
+    { id: 'a-filter', tip: 'T', scope: 'Data', onSelect: run('filter-toggle') },
+    { id: 'a-filter-clear', tip: 'C', scope: 'Data', onSelect: run('filter-clear') },
+    { id: 'a-dedupe', tip: 'M', scope: 'Data', onSelect: run('remove-duplicates-open') },
+    { id: 'a-flash', tip: 'FF', scope: 'Data', onSelect: run('flash-fill') },
+    { id: 'a-subtotal', tip: 'B', scope: 'Data', onSelect: run('subtotal-open') },
+    // Level 1: Review
+    { id: 'r-spell', tip: 'S', scope: 'Review', onSelect: run('spell-check') },
+    { id: 'r-note', tip: 'C', scope: 'Review', onSelect: run('note-open') },
+    { id: 'r-protect', tip: 'PS', scope: 'Review', onSelect: run('sheet-protect') },
+    { id: 'r-wb-protect', tip: 'PW', scope: 'Review', onSelect: run('workbook-protect') },
+    // Level 1: View
+    { id: 'w-normal', tip: 'L', scope: 'View', onSelect: run('view-normal') },
+    { id: 'w-page-layout', tip: 'P', scope: 'View', onSelect: run('view-page-layout') },
+    { id: 'w-breaks', tip: 'I', scope: 'View', onSelect: run('view-page-break-preview') },
+    { id: 'w-gridlines', tip: 'VG', scope: 'View', onSelect: run('toggle-gridlines') },
+    { id: 'w-formula-bar', tip: 'VF', scope: 'View', onSelect: run('toggle-formula-bar') },
+    { id: 'w-headings', tip: 'VH', scope: 'View', onSelect: run('toggle-headings') },
+    { id: 'w-zoom-100', tip: 'J', scope: 'View', onSelect: run('zoom:100') },
+    { id: 'w-freeze', tip: 'F', scope: 'View', targetScope: 'View:Freeze' },
+    { id: 'w-split', tip: 'S', scope: 'View', onSelect: run('toggle-split') },
+    // Level 2: View > Freeze Panes (Alt W F -> F/R/C/U)
+    { id: 'wf-freeze', tip: 'F', scope: 'View:Freeze', onSelect: run('freeze-here') },
+    { id: 'wf-top-row', tip: 'R', scope: 'View:Freeze', onSelect: run('freeze-top-row') },
+    { id: 'wf-first-col', tip: 'C', scope: 'View:Freeze', onSelect: run('freeze-first-col') },
+    { id: 'wf-unfreeze', tip: 'U', scope: 'View:Freeze', onSelect: run('unfreeze') },
+  ]
+}
+
 const TAB_KEYTIP: Partial<Record<RibbonTab, string>> = {
   Home: 'H',
   Insert: 'N',
@@ -270,16 +466,23 @@ const DEFAULT_QAT_PINS = ['save', 'save-as', 'print'] as const
 interface ExcelShellProps {
   readonly openingWorkbook: boolean
   readonly selectionFormat: SelectionFormat | null
+  readonly defaultFontFamily?: string | null | undefined
   readonly formatPainterActive: boolean
   readonly onUndo: (steps?: number) => void
   readonly onCommand: (command: string) => void
   /// True while Univer's in-cell editor is open (Backspace must delete
   /// characters, not clear the selection).
   readonly onIsCellEditing: () => boolean
+  /// True when the current selection spans multiple cells or disjoint ranges
+  /// (Backspace on a single cell enters empty edit mode; on multi-cell clears).
+  readonly onIsMultiCellSelection?: () => boolean
+  readonly onNewWorkbook?: () => void
   /// Left side of the status bar (ready / streaming / AI progress messages).
   readonly statusMessage: string
   /// Excel's status-bar mode: Ready / Enter / Edit
   readonly cellMode?: CellMode
+  /// Excel's F8 (Extend Selection) / Shift+F8 (Add to Selection) status-bar mode.
+  readonly selectionMode?: SelectionExtensionMode
   readonly emptyCsvNotice: boolean
   readonly onOpenWorkbook: () => void
   readonly onDismissEmptyCsvNotice: () => void
@@ -514,6 +717,7 @@ const PIVOT_MODEL_ERRORS: Record<PivotModelError, StringKey> = {
 
 export function ExcelShell({
   selectionFormat,
+  defaultFontFamily,
   formatPainterActive,
   onGetCustomSortContext,
   onApplyCustomSort,
@@ -572,9 +776,12 @@ export function ExcelShell({
   onUndo,
   onCommand,
   onIsCellEditing,
+  onIsMultiCellSelection,
+  onNewWorkbook,
   openingWorkbook,
   statusMessage,
   cellMode = 'ready',
+  selectionMode = 'none',
   emptyCsvNotice,
   onOpenWorkbook,
   onDismissEmptyCsvNotice,
@@ -660,7 +867,7 @@ export function ExcelShell({
     setMiniToolbarAnchor(null)
     setMiniPopover(null)
   }, [])
-  const qatPrefs = useQatPrefs('genoffice-sheets-qat', DEFAULT_QAT_PINS)
+  const qatPrefs = useQatPrefs('mifolio-sheets-qat', DEFAULT_QAT_PINS)
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>([])
   const recordRecentCommand = useCallback((item: CommandSearchItem) => {
     setRecentCommandIds((prev) => [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 6))
@@ -750,7 +957,7 @@ export function ExcelShell({
     // right-clicking anywhere in it outside the tab strip opens our menu.
     // Everything else the decision covers is sheet-context-menu.ts's: the
     // grid right-click must cancel the DOM event or Electron's native menu
-    // stacks on top of Univer's own (genoffice#1816).
+    // stacks on top of Univer's own (mifolio#1816).
     const onContextMenu = (event: MouseEvent): void => {
       const action = sheetContextMenuAction(event.target)
       if (action.statsMenu) {
@@ -804,9 +1011,11 @@ export function ExcelShell({
   const [chartTextTarget, setChartTextTarget] = useState<ChartTextTarget | null>(null)
   const onCommandRef = useRef(onCommand)
   const onIsCellEditingRef = useRef(onIsCellEditing)
+  const onIsMultiCellSelectionRef = useRef(onIsMultiCellSelection ?? (() => false))
   const openingWorkbookRef = useRef(openingWorkbook)
   onCommandRef.current = onCommand
   onIsCellEditingRef.current = onIsCellEditing
+  onIsMultiCellSelectionRef.current = onIsMultiCellSelection ?? (() => false)
   openingWorkbookRef.current = openingWorkbook
   const dispatchCommand = (command: string): void => {
     if (command === 'format-cells') openFormatCellsAt('Number')
@@ -852,6 +1061,11 @@ export function ExcelShell({
     else if (command === 'chart-element-axis-cat') setChartTextTarget('axis-category')
     else if (command === 'chart-element-axis-val') setChartTextTarget('axis-value')
     else if (command === 'formula-bar-toggle') toggleFormulaBarExpand()
+    else if (command === 'file-new') onNewWorkbook?.()
+    else if (command === 'file-open') onOpenWorkbook()
+    else if (command === 'file-save') onSave()
+    else if (command === 'file-save-as') onSaveAs()
+    else if (command === 'file-print') onPrint?.()
     else onCommand(command)
   }
   const dispatchCommandRef = useRef(dispatchCommand)
@@ -908,7 +1122,14 @@ export function ExcelShell({
         dispatchCommandRef.current('redo-or-repeat')
         return
       }
-      if (!shouldInterceptClearSelection(event, onIsCellEditingRef.current())) return
+      if (
+        !shouldInterceptClearSelection(
+          event,
+          onIsCellEditingRef.current(),
+          onIsMultiCellSelectionRef.current(),
+        )
+      )
+        return
       event.preventDefault()
       event.stopImmediatePropagation()
       onCommandRef.current('clear-contents')
@@ -995,151 +1216,52 @@ export function ExcelShell({
     else setShowHeaderFooter(true)
   }, [onPrint])
 
-  // Office-style Alt KeyTips: level 0 (File + QAT + tabs) and level 1 (tab controls).
+  // Office-style Alt KeyTips: level 0 (File + QAT + tabs), level 1 (tab controls),
+  // and level 2 (dropdown submenus with Escape step-back, C-H2 / C-M6 / C-M7 / C-M8).
   const keyTipItems = useMemo<readonly KeyTipItem[]>(() => {
     const run = (cmd: string) => () => dispatchCommandRef.current(cmd)
     const selectTab = (tab: RibbonTab) => () => {
       setActiveTab(tab)
       if (collapse.collapsed) collapse.openPeek(tab)
     }
-    return [
-      // Level 0: File, QAT, and main ribbon tabs
-      ...(!IS_MAC
-        ? [
-            {
-              id: 'tab-file',
-              tip: 'F',
-              scope: 'root',
-              onSelect: () => setFileMenuOpen(true),
-            },
-          ]
-        : []),
-      { id: 'qat-save', tip: '1', scope: 'root', disabled: !canSave, onSelect: onSave },
-      { id: 'qat-undo', tip: '2', scope: 'root', disabled: !canUndo, onSelect: () => onUndo(1) },
-      { id: 'qat-redo', tip: '3', scope: 'root', disabled: !canRedo, onSelect: () => onRedo(1) },
-      { id: 'tab-home', tip: 'H', scope: 'root', targetScope: 'Home', onSelect: selectTab('Home') },
-      {
-        id: 'tab-insert',
-        tip: 'N',
-        scope: 'root',
-        targetScope: 'Insert',
-        onSelect: selectTab('Insert'),
-      },
-      {
-        id: 'tab-page-layout',
-        tip: 'P',
-        scope: 'root',
-        targetScope: 'Page Layout',
-        onSelect: selectTab('Page Layout'),
-      },
-      {
-        id: 'tab-formulas',
-        tip: 'M',
-        scope: 'root',
-        targetScope: 'Formulas',
-        onSelect: selectTab('Formulas'),
-      },
-      { id: 'tab-data', tip: 'A', scope: 'root', targetScope: 'Data', onSelect: selectTab('Data') },
-      {
-        id: 'tab-review',
-        tip: 'R',
-        scope: 'root',
-        targetScope: 'Review',
-        onSelect: selectTab('Review'),
-      },
-      { id: 'tab-view', tip: 'W', scope: 'root', targetScope: 'View', onSelect: selectTab('View') },
-      // Level 1: Home
-      { id: 'h-paste', tip: 'V', scope: 'Home', onSelect: run('paste') },
-      { id: 'h-cut', tip: 'X', scope: 'Home', onSelect: run('cut') },
-      { id: 'h-copy', tip: 'C', scope: 'Home', onSelect: run('copy') },
-      { id: 'h-fp', tip: 'FP', scope: 'Home', onSelect: run('format-painter') },
-      { id: 'h-bold', tip: '1', scope: 'Home', onSelect: run('bold') },
-      { id: 'h-italic', tip: '2', scope: 'Home', onSelect: run('italic') },
-      { id: 'h-underline', tip: '3', scope: 'Home', onSelect: run('underline') },
-      { id: 'h-border', tip: 'B', scope: 'Home', onSelect: run('border:all:#000000') },
-      { id: 'h-align-left', tip: 'AL', scope: 'Home', onSelect: run('align:left') },
-      { id: 'h-align-center', tip: 'AC', scope: 'Home', onSelect: run('align:center') },
-      { id: 'h-align-right', tip: 'AR', scope: 'Home', onSelect: run('align:right') },
-      { id: 'h-wrap', tip: 'W', scope: 'Home', onSelect: run('wrap') },
-      { id: 'h-merge', tip: 'M', scope: 'Home', onSelect: run('merge:center') },
-      { id: 'h-percent', tip: 'P', scope: 'Home', onSelect: run(`format:${PERCENT_STYLE}`) },
-      { id: 'h-comma', tip: 'K', scope: 'Home', onSelect: run(`format:${COMMA_STYLE}`) },
-      { id: 'h-dec-inc', tip: '0', scope: 'Home', onSelect: run('decimal-inc') },
-      { id: 'h-dec-dec', tip: '9', scope: 'Home', onSelect: run('decimal-dec') },
-      { id: 'h-format-cells', tip: 'FM', scope: 'Home', onSelect: run('format-cells') },
-      { id: 'h-find', tip: 'FD', scope: 'Home', onSelect: run('find') },
-      { id: 'h-sort', tip: 'S', scope: 'Home', onSelect: run('sort-custom-open') },
-      // Level 1: Insert
-      { id: 'n-pivot', tip: 'V', scope: 'Insert', onSelect: run('pivot-open') },
-      { id: 'n-table', tip: 'T', scope: 'Insert', onSelect: run('format-as-table') },
-      { id: 'n-picture', tip: 'P', scope: 'Insert', onSelect: run('insert-picture') },
-      { id: 'n-chart', tip: 'C', scope: 'Insert', onSelect: run('recommended-charts-open') },
-      { id: 'n-link', tip: 'I', scope: 'Insert', onSelect: run('link-open') },
-      { id: 'n-comment', tip: 'C2', scope: 'Insert', onSelect: run('note-open') },
-      { id: 'n-hf', tip: 'HF', scope: 'Insert', onSelect: run('header-footer-open') },
-      { id: 'n-symbol', tip: 'U', scope: 'Insert', onSelect: run('insert-symbol') },
-      // Level 1: Page Layout
-      {
-        id: 'p-orient',
-        tip: 'O',
-        scope: 'Page Layout',
-        onSelect: run('page-layout:orientation:landscape'),
-      },
-      {
-        id: 'p-margins',
-        tip: 'M',
-        scope: 'Page Layout',
-        onSelect: run('page-layout:margins:normal'),
-      },
-      { id: 'p-area', tip: 'R', scope: 'Page Layout', onSelect: run('page-layout:print-area:set') },
-      {
-        id: 'p-breaks',
-        tip: 'B',
-        scope: 'Page Layout',
-        onSelect: run('page-layout:breaks:insert'),
-      },
-      { id: 'p-gridlines', tip: 'VG', scope: 'Page Layout', onSelect: run('toggle-gridlines') },
-      { id: 'p-headings', tip: 'VH', scope: 'Page Layout', onSelect: run('toggle-headings') },
-      { id: 'p-setup', tip: 'SP', scope: 'Page Layout', onSelect: openPageSetupLauncher },
-      // Level 1: Formulas
-      { id: 'm-fn', tip: 'F', scope: 'Formulas', onSelect: run('insert-function-open') },
-      { id: 'm-sum', tip: 'U', scope: 'Formulas', onSelect: run('autofn:SUM') },
-      { id: 'm-names', tip: 'N', scope: 'Formulas', onSelect: run('name-manager-open') },
-      { id: 'm-show-formulas', tip: 'H', scope: 'Formulas', onSelect: run('toggle-show-formulas') },
-      { id: 'm-err', tip: 'K', scope: 'Formulas', onSelect: run('error-checking') },
-      { id: 'm-watch', tip: 'W', scope: 'Formulas', onSelect: run('watch-window') },
-      { id: 'm-calc', tip: 'J', scope: 'Formulas', onSelect: run('calculate-now') },
-      // Level 1: Data
-      { id: 'a-sort-asc', tip: 'SA', scope: 'Data', onSelect: run('sort:asc') },
-      { id: 'a-sort-desc', tip: 'SD', scope: 'Data', onSelect: run('sort:desc') },
-      { id: 'a-sort-custom', tip: 'SS', scope: 'Data', onSelect: run('sort-custom-open') },
-      { id: 'a-filter', tip: 'T', scope: 'Data', onSelect: run('filter-toggle') },
-      { id: 'a-filter-clear', tip: 'C', scope: 'Data', onSelect: run('filter-clear') },
-      { id: 'a-dedupe', tip: 'M', scope: 'Data', onSelect: run('remove-duplicates-open') },
-      { id: 'a-flash', tip: 'FF', scope: 'Data', onSelect: run('flash-fill') },
-      { id: 'a-subtotal', tip: 'B', scope: 'Data', onSelect: run('subtotal-open') },
-      // Level 1: Review
-      { id: 'r-spell', tip: 'S', scope: 'Review', onSelect: run('spellcheck-run') },
-      { id: 'r-note', tip: 'C', scope: 'Review', onSelect: run('note-open') },
-      { id: 'r-protect', tip: 'PS', scope: 'Review', onSelect: run('sheet-protect') },
-      { id: 'r-wb-protect', tip: 'PW', scope: 'Review', onSelect: run('workbook-protect') },
-      // Level 1: View
-      { id: 'w-normal', tip: 'L', scope: 'View', onSelect: run('view-normal') },
-      { id: 'w-page-layout', tip: 'P', scope: 'View', onSelect: run('view-page-layout') },
-      { id: 'w-breaks', tip: 'I', scope: 'View', onSelect: run('view-page-break-preview') },
-      { id: 'w-gridlines', tip: 'VG', scope: 'View', onSelect: run('toggle-gridlines') },
-      { id: 'w-formula-bar', tip: 'VF', scope: 'View', onSelect: run('toggle-formula-bar') },
-      { id: 'w-headings', tip: 'VH', scope: 'View', onSelect: run('toggle-headings') },
-      { id: 'w-zoom-100', tip: 'J', scope: 'View', onSelect: run('zoom:100') },
-      { id: 'w-freeze', tip: 'F', scope: 'View', onSelect: run('freeze-panes') },
-      { id: 'w-split', tip: 'S', scope: 'View', onSelect: run('toggle-split') },
-    ]
+    const focusControl = (selector: string) => () => {
+      requestAnimationFrame(() => {
+        const el = document.querySelector<HTMLElement>(selector)
+        if (!el) return
+        if (el instanceof HTMLInputElement) {
+          el.focus()
+          el.select()
+        } else {
+          el.click()
+        }
+      })
+    }
+    return buildSheetsKeyTipItems({
+      isMac: IS_MAC,
+      canSave,
+      canUndo,
+      canRedo,
+      onOpenFileMenu: () => setFileMenuOpen(true),
+      onSave,
+      onUndo: () => onUndo(1),
+      onRedo: () => onRedo(1),
+      onSelectTab: (tab) => selectTab(tab)(),
+      onCommand: (cmd) => run(cmd)(),
+      onOpenPageSetup: openPageSetupLauncher,
+      onFocusFontFamily: focusControl('.ribbon .font-name input'),
+      onFocusFontSize: focusControl('.ribbon .font-size input'),
+      onOpenFillColor: focusControl('[data-keytip-trigger="fill-color"] button:last-of-type'),
+      onOpenFontColor: focusControl('[data-keytip-trigger="font-color"] button:last-of-type'),
+    })
   }, [canSave, canUndo, canRedo, onSave, onUndo, onRedo, collapse, openPageSetupLauncher])
 
   const keyTips = useKeyTips({
     enabled: !IS_MAC && !openingWorkbook,
     items: keyTipItems,
     activeScope: activeTab,
+    onStepBack: (exitedScope) => {
+      if (exitedScope === 'root') setFileMenuOpen(false)
+    },
   })
 
   // Office-style F6 / Shift+F6 landmark pane cycling across workspace zones.
@@ -1262,7 +1384,7 @@ export function ExcelShell({
     },
     {
       id: 'new-from-template',
-      label: 'New from Template…',
+      label: t('appNewFromTemplate'),
       category: t('appTabFile'),
       disabled: !onListTemplates || !onCreateFromTemplate,
       keywords: ['template', 'new', 'budget', 'invoice', 'kpi', 'tracker', 'xltx'],
@@ -1270,7 +1392,7 @@ export function ExcelShell({
     },
     {
       id: 'save-as-template',
-      label: 'Save as Template…',
+      label: t('appSaveAsTemplate'),
       category: t('appTabFile'),
       disabled: !canSaveAs || !onSaveAsTemplate,
       keywords: ['template', 'save', 'xltx'],
@@ -1278,7 +1400,7 @@ export function ExcelShell({
     },
     {
       id: 'evaluate-formula',
-      label: 'Evaluate Formula',
+      label: t('appEvaluateFormula'),
       category: t('appTabFormulas'),
       disabled: !onGetEvaluateFormulaSeed,
       keywords: ['evaluate', 'formula', 'debug', 'step in', 'audit'],
@@ -1286,7 +1408,7 @@ export function ExcelShell({
     },
     {
       id: 'iterative-calculation',
-      label: 'Iterative Calculation…',
+      label: t('appIterativeCalc'),
       category: t('appTabFormulas'),
       keywords: ['iterative', 'circular', 'calculation', 'calc', 'iterations'],
       run: () => setShowIterativeCalc(true),
@@ -1850,6 +1972,18 @@ export function ExcelShell({
               </button>
               {fileMenuOpen && (
                 <div className="file-menu" role="menu">
+                  {onNewWorkbook && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setFileMenuOpen(false)
+                        onNewWorkbook()
+                      }}
+                    >
+                      {t('appFileNew')} <span className="file-menu-key">Ctrl+N</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -1870,7 +2004,7 @@ export function ExcelShell({
                         openTemplateGallery()
                       }}
                     >
-                      New from Template…
+                      {t('appNewFromTemplate')}
                     </button>
                   )}
                   <button
@@ -1893,7 +2027,7 @@ export function ExcelShell({
                       onSaveAs()
                     }}
                   >
-                    {t('appSaveAs')} <span className="file-menu-key">Ctrl+Shift+S</span>
+                    {t('appSaveAs')} <span className="file-menu-key">F12</span>
                   </button>
                   {onSaveAsTemplate && (
                     <button
@@ -1906,7 +2040,7 @@ export function ExcelShell({
                         void onSaveAsTemplate()
                       }}
                     >
-                      Save as Template…
+                      {t('appSaveAsTemplate')}
                     </button>
                   )}
                   <div className="file-menu-sep" role="separator" />
@@ -1971,6 +2105,12 @@ export function ExcelShell({
             labels={{
               undo: t('appUndo'),
               redo: t('appRedo'),
+              undoHistory: t('appQatUndoHistory'),
+              redoHistory: t('appQatRedoHistory'),
+              customize: t('appQatCustomize'),
+              customizeHeader: t('appQatCustomize'),
+              resetDefault: t('appQatResetDefault'),
+              toolbarAriaLabel: t('appQatToolbarAria'),
             }}
           />
           <label
@@ -2009,6 +2149,9 @@ export function ExcelShell({
           <span className="ribbon-tabs-spacer" />
           <CommandSearchBox
             commands={searchCommandsList}
+            placeholder={t('appSearchCommandsPlaceholder')}
+            emptyMessage={t('appSearchCommandsEmpty')}
+            ariaLabel={t('appSearchCommandsAria')}
             recentIds={recentCommandIds}
             onExecute={recordRecentCommand}
           />
@@ -2023,6 +2166,7 @@ export function ExcelShell({
           onOpenFormatCells={openFormatCellsAt}
           onOpenPageSetup={openPageSetupLauncher}
           selectionFormat={selectionFormat}
+          defaultFontFamily={defaultFontFamily}
           formatPainterActive={formatPainterActive}
           sheetProtected={onGetSheetProtection()?.protected ?? null}
           workbookProtected={onGetWorkbookProtection()}
@@ -2106,6 +2250,15 @@ export function ExcelShell({
           <footer className="status-bar" onContextMenu={openStatsMenu}>
             <div className="status-left">
               <span className="status-mode">{t(CELL_MODE_LABEL[cellMode])}</span>
+              {selectionMode !== 'none' && (
+                <span className="status-flag" data-testid="status-selection-mode" role="status">
+                  {t(
+                    selectionMode === 'extend'
+                      ? 'appModeExtendSelection'
+                      : 'appModeAddSelection',
+                  )}
+                </span>
+              )}
               {/* Formula view is per sheet and survives a save, so a sheet can
                   open showing formulas instead of values. Say so in the status
                   bar: the one-off toast that announced the switch is gone by
@@ -2966,6 +3119,7 @@ function Ribbon({
   onOpenFormatCells,
   onOpenPageSetup,
   selectionFormat,
+  defaultFontFamily,
   formatPainterActive,
   sheetProtected,
   workbookProtected,
@@ -2996,6 +3150,7 @@ function Ribbon({
   readonly onOpenFormatCells: (tab: FormatCellsInitialTab) => void
   readonly onOpenPageSetup: () => void
   readonly selectionFormat: SelectionFormat | null
+  readonly defaultFontFamily?: string | null | undefined
   readonly formatPainterActive: boolean
   readonly sheetProtected: boolean | null
   readonly workbookProtected: boolean | null
@@ -3041,12 +3196,13 @@ function Ribbon({
     label: string,
     symbol: string,
     title: string,
-    options: readonly { value: string; label: string }[],
+    options: readonly { value: string; label: string; keyTip?: string }[],
     // accessible name when the visible label is ambiguous (Cells › Insert
     // beside the Insert tab)
     ariaLabel = label,
+    kt?: { readonly tip: string; readonly scope: string; readonly submenuScope?: string },
   ): React.JSX.Element => (
-    <div className="ribbon-tool large" data-tip={title}>
+    <div className="ribbon-tool large" style={{ position: 'relative' }} data-tip={title}>
       <span className="tool-icon-row">
         <ToolSymbol symbol={symbol} />
         <CaretIcon />
@@ -3054,7 +3210,22 @@ function Ribbon({
       <span>
         <strong>{label}</strong>
       </span>
-      <MenuSelect cover label={ariaLabel} options={options} onPick={onCommand} />
+      {kt && (
+        <KeyTipBadge
+          tip={kt.tip}
+          visible={keyTips.isTipVisible(kt.scope, kt.tip)}
+          prefix={keyTips.prefix}
+        />
+      )}
+      <MenuSelect
+        cover
+        label={ariaLabel}
+        options={options}
+        onPick={onCommand}
+        forceOpen={Boolean(kt?.submenuScope && keyTips.active && keyTips.scope === kt.submenuScope)}
+        menuKeyTipScope={kt?.submenuScope}
+        keyTips={keyTips}
+      />
     </div>
   )
   if (activeTab === 'Chart Design') {
@@ -3463,6 +3634,9 @@ function Ribbon({
             label={t('appPivotTable')}
             detail={t('appFromSelection')}
             symbol="⊞"
+            keyTip="V"
+            keyTipScope="Insert"
+            keyTips={keyTips}
             onClick={() => onCommand('pivot-open')}
           />
           <RibbonButton
@@ -3477,7 +3651,10 @@ function Ribbon({
             label={t('appTableBtn')}
             detail={t('appRealExcelTable')}
             symbol="▦"
-            onClick={() => onCommand('format-as-table')}
+            keyTip="T"
+            keyTipScope="Insert"
+            keyTips={keyTips}
+            onClick={() => onCommand('table-create-open')}
           />
         </RibbonGroup>
         <RibbonGroup id="appGroupIllustrations" label={t('appGroupIllustrations')}>
@@ -3486,6 +3663,9 @@ function Ribbon({
             label={t('appPictures')}
             detail={t('appPictureTypes')}
             symbol="🖼"
+            keyTip="P"
+            keyTipScope="Insert"
+            keyTips={keyTips}
             onClick={() => onCommand('insert-picture')}
           />
           <div className="row-stack">
@@ -3531,6 +3711,9 @@ function Ribbon({
             label={t('appRecommendedCharts')}
             detail={t('appFromSelection')}
             symbol="📊"
+            keyTip="R"
+            keyTipScope="Insert"
+            keyTips={keyTips}
             onClick={() => onCommand('recommended-charts-open')}
           />
           <div className="chart-grid">
@@ -3645,6 +3828,9 @@ function Ribbon({
             label={t('appLink')}
             detail={t('appAtSelection')}
             symbol="🔗"
+            keyTip="I"
+            keyTipScope="Insert"
+            keyTips={keyTips}
             onClick={() => onCommand('link-open')}
           />
         </RibbonGroup>
@@ -3654,6 +3840,9 @@ function Ribbon({
             label={t('appNewComment')}
             detail={t('appAtSelection')}
             symbol="🗨"
+            keyTip="C2"
+            keyTipScope="Insert"
+            keyTips={keyTips}
             onClick={() => onCommand('note-open')}
           />
         </RibbonGroup>
@@ -3670,6 +3859,9 @@ function Ribbon({
             label={t('appHeaderFooter')}
             detail={t('appPrintedPages')}
             symbol="🗎"
+            keyTip="HF"
+            keyTipScope="Insert"
+            keyTips={keyTips}
             onClick={() => onCommand('header-footer-open')}
           />
         </RibbonGroup>
@@ -3685,11 +3877,17 @@ function Ribbon({
             </button>
             <button
               className="styles-row as-button"
+              style={{ position: 'relative' }}
               data-tip={t('appSymbol')}
               onClick={() => onCommand('insert-symbol')}
             >
               <ToolSymbol symbol="Ω" />
               {t('appSymbol')}
+              <KeyTipBadge
+                tip="U"
+                visible={keyTips.isTipVisible('Insert', 'U')}
+                prefix={keyTips.prefix}
+              />
             </button>
           </div>
         </RibbonGroup>
@@ -3786,6 +3984,8 @@ function Ribbon({
               { value: 'page-layout:margins:wide', label: t('appMarginWide') },
               { value: 'page-layout:margins:narrow', label: t('appMarginNarrow') },
             ],
+            undefined,
+            { tip: 'M', scope: 'Page Layout' },
           )}
           {largeMenu(
             t('appOrientationLabel'),
@@ -3796,9 +3996,15 @@ function Ribbon({
                 : t('appAsSavedInFile'),
             }),
             [
-              { value: 'page-layout:orientation:portrait', label: t('appPortrait') },
-              { value: 'page-layout:orientation:landscape', label: t('appLandscape') },
+              { value: 'page-layout:orientation:portrait', label: t('appPortrait'), keyTip: 'P' },
+              {
+                value: 'page-layout:orientation:landscape',
+                label: t('appLandscape'),
+                keyTip: 'L',
+              },
             ],
+            undefined,
+            { tip: 'O', scope: 'Page Layout', submenuScope: 'PageLayout:Orientation' },
           )}
           {largeMenu(t('appSizeLabel'), '▭', t('appPaperSizeTitle'), [
             { value: 'page-layout:paper:1', label: 'Letter' },
@@ -3819,12 +4025,21 @@ function Ribbon({
               { value: 'page-layout:print-area:set', label: t('appSetPrintArea') },
               { value: 'page-layout:print-area:clear', label: t('appClearPrintArea') },
             ],
+            undefined,
+            { tip: 'R', scope: 'Page Layout' },
           )}
-          {largeMenu(t('appBreaks'), '┆', t('appBreaksTitle'), [
-            { value: 'page-layout:breaks:insert', label: t('appInsertPageBreak') },
-            { value: 'page-layout:breaks:remove', label: t('appRemovePageBreak') },
-            { value: 'page-layout:breaks:reset', label: t('appResetAllPageBreaks') },
-          ])}
+          {largeMenu(
+            t('appBreaks'),
+            '┆',
+            t('appBreaksTitle'),
+            [
+              { value: 'page-layout:breaks:insert', label: t('appInsertPageBreak') },
+              { value: 'page-layout:breaks:remove', label: t('appRemovePageBreak') },
+              { value: 'page-layout:breaks:reset', label: t('appResetAllPageBreaks') },
+            ],
+            undefined,
+            { tip: 'B', scope: 'Page Layout' },
+          )}
           {largeMenu(
             t('appPrintTitlesLabel'),
             '▤',
@@ -3855,11 +4070,17 @@ function Ribbon({
             <span className="check-head">{t('appGridlines')}</span>
             <button
               className="check-item"
+              style={{ position: 'relative' }}
               data-tip={t('appGridlines')}
               onClick={() => onCommand('toggle-gridlines')}
             >
               <i className="check-box">{pageLayout.showGridlines ? '✓' : ''}</i>
               {t('appViewCheck')}
+              <KeyTipBadge
+                tip="VG"
+                visible={keyTips.isTipVisible('Page Layout', 'VG')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="check-item"
@@ -3876,11 +4097,17 @@ function Ribbon({
             <span className="check-head">{t('appHeadings')}</span>
             <button
               className="check-item"
+              style={{ position: 'relative' }}
               data-tip={t('appHeadings')}
               onClick={() => onCommand('toggle-headings')}
             >
               <i className="check-box">{pageLayout.showHeadings ? '✓' : ''}</i>
               {t('appViewCheck')}
+              <KeyTipBadge
+                tip="VH"
+                visible={keyTips.isTipVisible('Page Layout', 'VH')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="check-item"
@@ -3932,9 +4159,16 @@ function Ribbon({
             label={t('appInsertFunction')}
             detail={t('appBrowseCatalog')}
             symbol="ƒx"
+            keyTip="F"
+            keyTipScope="Formulas"
+            keyTips={keyTips}
             onClick={() => onCommand('insert-function-open')}
           />
-          <div className="ribbon-tool large" data-tip={t('appAutoSumTitle')}>
+          <div
+            className="ribbon-tool large"
+            style={{ position: 'relative' }}
+            data-tip={t('appAutoSumTitle')}
+          >
             <span className="tool-icon-row">
               <ToolSymbol symbol="Σ" />
               <CaretIcon />
@@ -3942,6 +4176,11 @@ function Ribbon({
             <span>
               <strong>{t('appAutoSum')}</strong>
             </span>
+            <KeyTipBadge
+              tip="U"
+              visible={keyTips.isTipVisible('Formulas', 'U')}
+              prefix={keyTips.prefix}
+            />
             <MenuSelect
               cover
               label="AutoSum"
@@ -3964,6 +4203,9 @@ function Ribbon({
             label={t('appNameManager')}
             detail={t('appNameManagerDetail')}
             symbol="🏷"
+            keyTip="N"
+            keyTipScope="Formulas"
+            keyTips={keyTips}
             onClick={() => onCommand('name-manager-open')}
           />
           <div className="row-stack">
@@ -4040,6 +4282,9 @@ function Ribbon({
             label={t('appShowFormulas')}
             detail={t('appShowFormulasDetail')}
             symbol="ƒ"
+            keyTip="H"
+            keyTipScope="Formulas"
+            keyTips={keyTips}
             onClick={() => onCommand('toggle-show-formulas')}
           />
           <RibbonButton
@@ -4047,12 +4292,15 @@ function Ribbon({
             label={t('appErrorChecking')}
             detail={t('appErrorCheckingDetail')}
             symbol="⚠"
+            keyTip="K"
+            keyTipScope="Formulas"
+            keyTips={keyTips}
             onClick={() => onCommand('error-checking')}
           />
           <RibbonButton
             large
-            label="Evaluate Formula"
-            detail="Step through formula"
+            label={t('appEvaluateFormula')}
+            detail={t('appEvaluateFormula')}
             symbol="ƒx"
             onClick={() => onCommand('evaluate-formula-open')}
           />
@@ -4061,6 +4309,9 @@ function Ribbon({
             label={t('appWatchWindow')}
             detail={t('appWatchWindowDetail')}
             symbol="👓"
+            keyTip="W"
+            keyTipScope="Formulas"
+            keyTips={keyTips}
             onClick={() => onCommand('watch-window')}
           />
           <RibbonButton
@@ -4087,17 +4338,23 @@ function Ribbon({
             },
             {
               value: 'calc-iterative-open',
-              label: 'Iterative Calculation…' + (iterativeCalcEnabled ? ' ✓' : ''),
+              label: t('appIterativeCalc') + (iterativeCalcEnabled ? ' ✓' : ''),
             },
           ])}
           <div className="row-stack">
             <button
               className="styles-row as-button"
+              style={{ position: 'relative' }}
               data-tip={t('appCalculateNowTitle')}
               onClick={() => onCommand('calculate-now')}
             >
               <ToolSymbol symbol="⟳" />
               {t('appCalculateNow')}
+              <KeyTipBadge
+                tip="B"
+                visible={keyTips.isTipVisible('Formulas', 'B')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="styles-row as-button"
@@ -4188,26 +4445,42 @@ function Ribbon({
           </div>
         </RibbonGroup>
         <RibbonGroup id="appGroupSortFilter" label={t('appGroupSortFilter')}>
-          {largeMenu(t('appSort'), '⇅', t('appSortSelectionTitle'), [
-            { value: 'sort:asc', label: t('appSortAToZ') },
-            { value: 'sort:desc', label: t('appSortZToA') },
-            { value: 'sort-custom-open', label: t('appCustomSort') },
-          ])}
+          {largeMenu(
+            t('appSort'),
+            '⇅',
+            t('appSortSelectionTitle'),
+            [
+              { value: 'sort:asc', label: t('appSortAToZ') },
+              { value: 'sort:desc', label: t('appSortZToA') },
+              { value: 'sort-custom-open', label: t('appCustomSort') },
+            ],
+            undefined,
+            { tip: 'SS', scope: 'Data' },
+          )}
           <RibbonButton
             large
             label={t('appFilter')}
             detail={platformShortcuts(t('appFilterToggleDetail'))}
             symbol="▽"
+            keyTip="T"
+            keyTipScope="Data"
+            keyTips={keyTips}
             onClick={() => onCommand('filter-toggle')}
           />
           <div className="row-stack">
             <button
               className="styles-row as-button"
+              style={{ position: 'relative' }}
               data-tip={t('appClearFilterTitle')}
               onClick={() => onCommand('filter-clear')}
             >
               <ToolSymbol symbol="⊘" />
               {t('appClear')}
+              <KeyTipBadge
+                tip="C"
+                visible={keyTips.isTipVisible('Data', 'C')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="styles-row as-button"
@@ -4239,6 +4512,9 @@ function Ribbon({
             label={t('appFlashFill')}
             detail={t('appFlashFillDetail')}
             symbol="⚡"
+            keyTip="FF"
+            keyTipScope="Data"
+            keyTips={keyTips}
             onClick={() => onCommand('flash-fill')}
           />
           <RibbonButton
@@ -4246,6 +4522,9 @@ function Ribbon({
             label={t('appRemoveDuplicates')}
             detail={t('appInSelection')}
             symbol="⧉"
+            keyTip="M"
+            keyTipScope="Data"
+            keyTips={keyTips}
             onClick={() => onCommand('remove-duplicates-open')}
           />
           <RibbonButton
@@ -4297,6 +4576,9 @@ function Ribbon({
             label={t('appSubtotal')}
             detail={t('appSubtotalDetail')}
             symbol="∑"
+            keyTip="B"
+            keyTipScope="Data"
+            keyTips={keyTips}
             onClick={() => onCommand('subtotal-open')}
           />
         </RibbonGroup>
@@ -4314,6 +4596,9 @@ function Ribbon({
             detail={t('appCurrentViewTitle')}
             symbol="▦"
             active={!pageLayoutView && pageLayout.pageBreakPreview !== true}
+            keyTip="L"
+            keyTipScope="View"
+            keyTips={keyTips}
             onClick={() => onCommand('view-normal')}
           />
           <RibbonButton
@@ -4322,6 +4607,9 @@ function Ribbon({
             detail={t('appPageBreakPreviewTitle')}
             symbol="┆"
             active={!pageLayoutView && pageLayout.pageBreakPreview === true}
+            keyTip="I"
+            keyTipScope="View"
+            keyTips={keyTips}
             onClick={() => onCommand('view-page-break-preview')}
           />
           <RibbonButton
@@ -4330,6 +4618,9 @@ function Ribbon({
             detail={t('appPageLayoutViewTitle')}
             symbol="▤"
             active={pageLayoutView}
+            keyTip="P"
+            keyTipScope="View"
+            keyTips={keyTips}
             onClick={() => onCommand('view-page-layout')}
           />
         </RibbonGroup>
@@ -4348,27 +4639,45 @@ function Ribbon({
             </button>
             <button
               className="check-item"
+              style={{ position: 'relative' }}
               data-tip={t('appGridlines')}
               onClick={() => onCommand('toggle-gridlines')}
             >
               <i className="check-box">{pageLayout.showGridlines ? '✓' : ''}</i>
               {t('appGridlines')}
+              <KeyTipBadge
+                tip="VG"
+                visible={keyTips.isTipVisible('View', 'VG')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="check-item"
+              style={{ position: 'relative' }}
               data-tip={t('appFormulaBar')}
               onClick={() => onCommand('toggle-formula-bar')}
             >
               <i className="check-box">{formulaBarVisible ? '✓' : ''}</i>
               {t('appFormulaBar')}
+              <KeyTipBadge
+                tip="VF"
+                visible={keyTips.isTipVisible('View', 'VF')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="check-item"
+              style={{ position: 'relative' }}
               data-tip={t('appHeadings')}
               onClick={() => onCommand('toggle-headings')}
             >
               <i className="check-box">{pageLayout.showHeadings ? '✓' : ''}</i>
               {t('appHeadings')}
+              <KeyTipBadge
+                tip="VH"
+                visible={keyTips.isTipVisible('View', 'VH')}
+                prefix={keyTips.prefix}
+              />
             </button>
             <button
               className="check-item"
@@ -4389,11 +4698,17 @@ function Ribbon({
             />
             <button
               className="styles-row as-button"
+              style={{ position: 'relative' }}
               data-tip={t('appResetZoom')}
               onClick={() => onCommand('zoom-reset')}
             >
               <ToolSymbol symbol="⊙" />
               {t('appZoomTo100')}
+              <KeyTipBadge
+                tip="J"
+                visible={keyTips.isTipVisible('View', 'J')}
+                prefix={keyTips.prefix}
+              />
             </button>
           </div>
           <RibbonButton
@@ -4405,15 +4720,23 @@ function Ribbon({
           />
         </RibbonGroup>
         <RibbonGroup id="appGroupWindow" label={t('appGroupWindow')}>
-          {largeMenu(t('appFreezePanes'), '❄', t('appFreezeTitle'), [
-            { value: 'freeze-here', label: t('appFreezeAtSelection') },
-            { value: 'freeze-top-row', label: t('appFreezeTopRow') },
-            { value: 'freeze-first-col', label: t('appFreezeFirstCol') },
-            { value: 'unfreeze', label: t('appUnfreeze') },
-          ])}
+          {largeMenu(
+            t('appFreezePanes'),
+            '❄',
+            t('appFreezeTitle'),
+            [
+              { value: 'freeze-here', label: t('appFreezeAtSelection'), keyTip: 'F' },
+              { value: 'freeze-top-row', label: t('appFreezeTopRow'), keyTip: 'R' },
+              { value: 'freeze-first-col', label: t('appFreezeFirstCol'), keyTip: 'C' },
+              { value: 'unfreeze', label: t('appUnfreeze'), keyTip: 'U' },
+            ],
+            undefined,
+            { tip: 'F', scope: 'View', submenuScope: 'View:Freeze' },
+          )}
           {/* Split as a tall button beside Freeze Panes, pressed while on */}
           <button
             className={`ribbon-tool as-button large${splitActive ? ' is-current' : ''}`}
+            style={{ position: 'relative' }}
             aria-pressed={splitActive}
             data-tip={t('appSplitTip')}
             onClick={() => onCommand('toggle-split')}
@@ -4424,6 +4747,11 @@ function Ribbon({
             <span>
               <strong>{t('appSplit')}</strong>
             </span>
+            <KeyTipBadge
+              tip="S"
+              visible={keyTips.isTipVisible('View', 'S')}
+              prefix={keyTips.prefix}
+            />
           </button>
         </RibbonGroup>
       </div>
@@ -4439,6 +4767,9 @@ function Ribbon({
             label={t('appSpellTitle')}
             detail={t('appSpellBtnDetail')}
             symbol="✓"
+            keyTip="S"
+            keyTipScope="Review"
+            keyTips={keyTips}
             onClick={() => onCommand('spell-check')}
           />
           <RibbonButton
@@ -4504,14 +4835,21 @@ function Ribbon({
           />
         </RibbonGroup>
         <RibbonGroup id="appGroupNotes" label={t('appGroupNotes')}>
-          {largeMenu(t('appGroupNotes'), '🗒', t('appNotesDetail'), [
-            { value: 'note-open', label: t('appNewNote') },
-            { value: 'note-insert-picture', label: t('appNoteInsertPicture') },
-            { value: 'note-show-toggle', label: t('appShowHideNote') },
-            { value: 'note-show-all', label: t('appShowAllNotes') },
-            { value: 'notes-convert', label: t('appConvertToNotes') },
-            { value: 'note-pictures-pane-toggle', label: t('appNotePicturesToggle') },
-          ])}
+          {largeMenu(
+            t('appGroupNotes'),
+            '🗒',
+            t('appNotesDetail'),
+            [
+              { value: 'note-open', label: t('appNewNote') },
+              { value: 'note-insert-picture', label: t('appNoteInsertPicture') },
+              { value: 'note-show-toggle', label: t('appShowHideNote') },
+              { value: 'note-show-all', label: t('appShowAllNotes') },
+              { value: 'notes-convert', label: t('appConvertToNotes') },
+              { value: 'note-pictures-pane-toggle', label: t('appNotePicturesToggle') },
+            ],
+            undefined,
+            { tip: 'C', scope: 'Review' },
+          )}
         </RibbonGroup>
         <RibbonGroup id="appGroupProtection" label={t('appGroupProtection')}>
           <RibbonButton
@@ -4519,6 +4857,9 @@ function Ribbon({
             label={t(sheetProtected ? 'appUnprotectSheet' : 'appProtectSheet')}
             detail={t(sheetProtected === null ? 'appOpenFileFirst' : 'appProtectSheetDetail')}
             symbol={sheetProtected ? '🔓' : '🔒'}
+            keyTip="PS"
+            keyTipScope="Review"
+            keyTips={keyTips}
             onClick={() => onCommand('sheet-protect')}
           />
           <RibbonButton
@@ -4551,7 +4892,7 @@ function Ribbon({
 
   const fontSizes = [9, 10, 11, 12, 14, 16, 18, 22, 26]
   const underline = underlineEcho(selectionFormat)
-  const echoFamily = selectionFormat?.fontFamily ?? 'Aptos'
+  const echoFamily = selectionFormat?.fontFamily ?? defaultFontFamily ?? 'Calibri'
   const echoSize = selectionFormat?.fontSize ?? 11
   const fontGroups = fontFamilyGroups(lang, systemFontFamilies, echoFamily)
   const familyOptions = [
@@ -4666,30 +5007,44 @@ function Ribbon({
       >
         <div className="ribbon-rows">
           <div className="inline-tools">
-            <EditableMenuSelect
-              className="select-like font-name"
-              label="Font family"
-              data-tip={t('appFontFamilyTip')}
-              value={echoFamily}
-              options={familyOptions}
-              onOpen={loadSystemFonts}
-              onPick={(value) => onCommand(`font-family:${value}`)}
-              commit={(text) => onCommand(`font-family:${text}`)}
-            />
-            <EditableMenuSelect
-              className="select-like font-size"
-              label="Font size"
-              data-tip={t('appFontSizeTip')}
-              value={String(echoSize)}
-              options={sizeOptions.map((size) => ({ value: String(size), label: String(size) }))}
-              onPick={(value) => onCommand(`font-size:${value}`)}
-              commit={(text) => {
-                const size = Number(text.replace(',', '.'))
-                // Excel's font-size bounds
-                if (Number.isFinite(size) && size >= 1 && size <= 409)
-                  onCommand(`font-size:${size}`)
-              }}
-            />
+            <span style={{ position: 'relative', display: 'inline-flex' }}>
+              <EditableMenuSelect
+                className="select-like font-name"
+                label="Font family"
+                data-tip={t('appFontFamilyTip')}
+                value={echoFamily}
+                options={familyOptions}
+                onOpen={loadSystemFonts}
+                onPick={(value) => onCommand(`font-family:${value}`)}
+                commit={(text) => onCommand(`font-family:${text}`)}
+              />
+              <KeyTipBadge
+                tip="FF"
+                visible={keyTips.isTipVisible('Home', 'FF')}
+                prefix={keyTips.prefix}
+              />
+            </span>
+            <span style={{ position: 'relative', display: 'inline-flex' }}>
+              <EditableMenuSelect
+                className="select-like font-size"
+                label="Font size"
+                data-tip={t('appFontSizeTip')}
+                value={String(echoSize)}
+                options={sizeOptions.map((size) => ({ value: String(size), label: String(size) }))}
+                onPick={(value) => onCommand(`font-size:${value}`)}
+                commit={(text) => {
+                  const size = Number(text.replace(',', '.'))
+                  // Excel's font-size bounds
+                  if (Number.isFinite(size) && size >= 1 && size <= 409)
+                    onCommand(`font-size:${size}`)
+                }}
+              />
+              <KeyTipBadge
+                tip="FS"
+                visible={keyTips.isTipVisible('Home', 'FS')}
+                prefix={keyTips.prefix}
+              />
+            </span>
             <button
               data-tip={t('appIncreaseFontSize')}
               aria-label={t('appIncreaseFontSize')}
@@ -4769,19 +5124,39 @@ function Ribbon({
               label={t('appBorders')}
               data-tip={t('appBorders')}
               display={<ToolSymbol symbol="⊡" />}
+              triggerKeyTip="B"
+              triggerScope="Home"
+              forceOpen={keyTips.active && keyTips.scope === 'Home:Borders'}
+              menuKeyTipScope="Home:Borders"
+              keyTips={keyTips}
               options={[
-                { value: 'all', label: t('appBorderAll'), icon: <BorderAllIcon /> },
-                { value: 'outer', label: t('appBorderOuter'), icon: <BorderOuterIcon /> },
+                { value: 'all', label: t('appBorderAll'), icon: <BorderAllIcon />, keyTip: 'A' },
+                {
+                  value: 'outer',
+                  label: t('appBorderOuter'),
+                  icon: <BorderOuterIcon />,
+                  keyTip: 'S',
+                },
                 {
                   value: 'thick-outer',
                   label: t('appBorderThickOuter'),
                   icon: <BorderThickOuterIcon />,
                 },
-                { value: 'top', label: t('appBorderTop'), icon: <BorderTopIcon /> },
-                { value: 'bottom', label: t('appBorderBottom'), icon: <BorderBottomIcon /> },
-                { value: 'left', label: t('appBorderLeft'), icon: <BorderLeftIcon /> },
-                { value: 'right', label: t('appBorderRight'), icon: <BorderRightIcon /> },
-                { value: 'none', label: t('appBorderNone'), icon: <BorderNoneIcon /> },
+                { value: 'top', label: t('appBorderTop'), icon: <BorderTopIcon />, keyTip: 'P' },
+                {
+                  value: 'bottom',
+                  label: t('appBorderBottom'),
+                  icon: <BorderBottomIcon />,
+                  keyTip: 'O',
+                },
+                { value: 'left', label: t('appBorderLeft'), icon: <BorderLeftIcon />, keyTip: 'L' },
+                {
+                  value: 'right',
+                  label: t('appBorderRight'),
+                  icon: <BorderRightIcon />,
+                  keyTip: 'R',
+                },
+                { value: 'none', label: t('appBorderNone'), icon: <BorderNoneIcon />, keyTip: 'N' },
               ]}
               onPick={(value) => onCommand(`border:${value}:${borderColor}`)}
             />
@@ -4800,39 +5175,59 @@ function Ribbon({
               }}
             />
             <span className="inline-sep" aria-hidden="true" />
-            <ColorDropdown
-              label="Fill color"
-              data-tip={t('appFillColor')}
-              split
-              display={
-                <span className="swatch-letter">
-                  <ToolSymbol symbol="◧" />
-                  <i style={{ background: fillColor }} />
-                </span>
-              }
-              value={fillColor}
-              auto={t('dlgFcNoFill')}
-              onPick={(hex) => {
-                if (hex) setFillColor(hex)
-                onCommand(hex ? `fill:${hex}` : 'fill:none')
-              }}
-            />
-            <ColorDropdown
-              label="Font color"
-              data-tip={t('appFontColor')}
-              split
-              display={
-                <span className="swatch-letter">
-                  A<i style={{ background: fontColor }} />
-                </span>
-              }
-              value={fontColor}
-              auto={t('appAutomaticColor')}
-              onPick={(hex) => {
-                setFontColor(hex ?? '#000000')
-                onCommand(hex ? `font-color:${hex}` : 'font-color:auto')
-              }}
-            />
+            <span
+              style={{ position: 'relative', display: 'inline-flex' }}
+              data-keytip-trigger="fill-color"
+            >
+              <ColorDropdown
+                label="Fill color"
+                data-tip={t('appFillColor')}
+                split
+                display={
+                  <span className="swatch-letter">
+                    <ToolSymbol symbol="◧" />
+                    <i style={{ background: fillColor }} />
+                  </span>
+                }
+                value={fillColor}
+                auto={t('dlgFcNoFill')}
+                onPick={(hex) => {
+                  if (hex) setFillColor(hex)
+                  onCommand(hex ? `fill:${hex}` : 'fill:none')
+                }}
+              />
+              <KeyTipBadge
+                tip="H"
+                visible={keyTips.isTipVisible('Home', 'H')}
+                prefix={keyTips.prefix}
+              />
+            </span>
+            <span
+              style={{ position: 'relative', display: 'inline-flex' }}
+              data-keytip-trigger="font-color"
+            >
+              <ColorDropdown
+                label="Font color"
+                data-tip={t('appFontColor')}
+                split
+                display={
+                  <span className="swatch-letter">
+                    A<i style={{ background: fontColor }} />
+                  </span>
+                }
+                value={fontColor}
+                auto={t('appAutomaticColor')}
+                onPick={(hex) => {
+                  setFontColor(hex ?? '#000000')
+                  onCommand(hex ? `font-color:${hex}` : 'font-color:auto')
+                }}
+              />
+              <KeyTipBadge
+                tip="FC"
+                visible={keyTips.isTipVisible('Home', 'FC')}
+                prefix={keyTips.prefix}
+              />
+            </span>
           </div>
         </div>
       </RibbonGroup>
@@ -5129,13 +5524,20 @@ function Ribbon({
           ],
           t('appDeleteCells'),
         )}
-        {largeMenu(t('appFormatMenu'), '▥', t('appFormatMenu'), [
-          { value: 'row-height-open', label: `${t('appRowHeight')}…` },
-          { value: 'autofit-row-height', label: t('appAutoFitRowHeight') },
-          { value: 'col-width-open', label: `${t('appColWidth')}…` },
-          { value: 'autofit-col-width', label: t('appAutoFitColWidth') },
-          { value: 'format-cells', label: `${t('appFormatCells')}…` },
-        ])}
+        {largeMenu(
+          t('appFormatMenu'),
+          '▥',
+          t('appFormatMenu'),
+          [
+            { value: 'row-height-open', label: `${t('appRowHeight')}…`, keyTip: 'H' },
+            { value: 'autofit-row-height', label: t('appAutoFitRowHeight'), keyTip: 'A' },
+            { value: 'col-width-open', label: `${t('appColWidth')}…`, keyTip: 'W' },
+            { value: 'autofit-col-width', label: t('appAutoFitColWidth'), keyTip: 'I' },
+            { value: 'format-cells', label: `${t('appFormatCells')}…`, keyTip: 'E' },
+          ],
+          undefined,
+          { tip: 'O', scope: 'Home', submenuScope: 'Home:Format' },
+        )}
       </RibbonGroup>
       <RibbonGroup id="appGroupEditing" label={t('appGroupEditing')} icon="🔍">
         <div className="inline-tools mini-stack">
@@ -5308,6 +5710,11 @@ function MenuSelect({
   value = '',
   options,
   onPick,
+  forceOpen = false,
+  triggerKeyTip,
+  triggerScope,
+  menuKeyTipScope,
+  keyTips,
 }: {
   /// aria-label (mirrors the old select's aria-label)
   readonly label: string
@@ -5320,10 +5727,21 @@ function MenuSelect({
   readonly display?: React.ReactNode
   /// currently applied value, highlighted in the open panel ('' = none)
   readonly value?: string
-  readonly options: readonly { value: string; label: string; icon?: React.ReactNode }[]
+  readonly options: readonly {
+    value: string
+    label: string
+    icon?: React.ReactNode
+    keyTip?: string
+  }[]
   readonly onPick: (value: string) => void
+  readonly forceOpen?: boolean | undefined
+  readonly triggerKeyTip?: string | undefined
+  readonly triggerScope?: string | undefined
+  readonly menuKeyTipScope?: string | undefined
+  readonly keyTips?: UseKeyTipsResult | undefined
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const isOpen = open || forceOpen
   const wrapRef = useRef<HTMLDivElement>(null)
   // outside press / window blur / shell chrome press — the shared hook
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
@@ -5332,11 +5750,12 @@ function MenuSelect({
     <div ref={wrapRef} className={`menu-select${cover ? ' menu-select-cover' : ''}`}>
       <button
         type="button"
+        style={triggerKeyTip ? { position: 'relative' } : undefined}
         className={cover ? 'cover-select' : className}
         data-tip={tip}
         aria-label={label}
         aria-haspopup="listbox"
-        aria-expanded={open}
+        aria-expanded={isOpen}
         onClick={() => setOpen((v) => !v)}
       >
         {!cover && (
@@ -5345,8 +5764,15 @@ function MenuSelect({
             <CaretIcon />
           </>
         )}
+        {triggerKeyTip && triggerScope && keyTips && (
+          <KeyTipBadge
+            tip={triggerKeyTip}
+            visible={keyTips.isTipVisible(triggerScope, triggerKeyTip)}
+            prefix={keyTips.prefix}
+          />
+        )}
       </button>
-      {open && (
+      {isOpen && (
         <div className="menu-select-drop" role="listbox" aria-label={label}>
           {options.map((option) => (
             <button
@@ -5362,6 +5788,14 @@ function MenuSelect({
             >
               {option.icon && <span className="menu-option-icon">{option.icon}</span>}
               {option.label}
+              {option.keyTip && menuKeyTipScope && keyTips && (
+                <KeyTipBadge
+                  tip={option.keyTip}
+                  visible={keyTips.isTipVisible(menuKeyTipScope, option.keyTip)}
+                  prefix={keyTips.prefix}
+                  position="inline"
+                />
+              )}
             </button>
           ))}
         </div>
@@ -5844,6 +6278,9 @@ function RibbonButton({
   large = false,
   active = false,
   disabled = false,
+  keyTip,
+  keyTipScope,
+  keyTips,
   onClick,
 }: {
   readonly label: string
@@ -5858,10 +6295,14 @@ function RibbonButton({
   /** Pressed-state echo (e.g. highlighting the current chart type). */
   readonly active?: boolean
   readonly disabled?: boolean
+  readonly keyTip?: string
+  readonly keyTipScope?: string
+  readonly keyTips?: UseKeyTipsResult
   readonly onClick: () => void
 }): React.JSX.Element {
   return (
     <button
+      style={keyTip ? { position: 'relative' } : undefined}
       className={`ribbon-tool as-button ${accent ? 'accent' : ''} ${compact ? 'compact-icon' : ''} ${large ? 'large' : ''} ${active ? 'active' : ''}`}
       onClick={onClick}
       disabled={disabled}
@@ -5885,6 +6326,13 @@ function RibbonButton({
         </strong>
         <small>{detail}</small>
       </span>
+      {keyTip && keyTipScope && keyTips && (
+        <KeyTipBadge
+          tip={keyTip}
+          visible={keyTips.isTipVisible(keyTipScope, keyTip)}
+          prefix={keyTips.prefix}
+        />
+      )}
     </button>
   )
 }
@@ -5930,11 +6378,11 @@ function TemplateGalleryDialog({
         className="format-cells-dialog sheet-tab-dialog"
         role="dialog"
         {...modal}
-        aria-label="New from Template"
+        aria-label={t('appNewFromTemplateTitle')}
         data-testid="template-gallery-dialog"
         onClick={(event) => event.stopPropagation()}
       >
-        <header>New from Template</header>
+        <header>{t('appNewFromTemplateTitle')}</header>
         <section className="dialog-body">
           {loading ? (
             <p className="dialog-note">Loading templates…</p>

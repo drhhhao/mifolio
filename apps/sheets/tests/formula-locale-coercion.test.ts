@@ -1,5 +1,5 @@
 /**
- * genoffice#2883: text numbers coerce by the session's separators, like Excel. The
+ * mifolio#2883: text numbers coerce by the session's separators, like Excel. The
  * reporter's workbook stores "15,68"-shaped text cells (pt-BR data), and
  * "=C6/5" refuses to compute — the en-US engine semantics leave the comma
  * shape at #VALUE! (the value the engine produces today, pinned below), and
@@ -64,7 +64,7 @@ async function session(lang: 'en' | 'pt'): Promise<Session> {
   }
 }
 
-describe('text numbers coerce by the session separators (genoffice#2883)', () => {
+describe('text numbers coerce by the session separators (mifolio#2883)', () => {
   let en: Session
   let pt: Session
   let coercion: { dispose(): void }

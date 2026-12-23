@@ -1,4 +1,4 @@
-import { BUILTIN_AI_ENABLED } from '@genoffice/electron-utils'
+import { BUILTIN_AI_ENABLED } from '@mifolio/electron-utils'
 import { isPlanned, type CommandId } from './commands'
 
 /**

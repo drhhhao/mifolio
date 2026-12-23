@@ -1,18 +1,18 @@
 /** Home tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import { Fragment, useState } from 'react'
-import { platformShortcuts } from '@genoffice/i18n'
+import { platformShortcuts } from '@mifolio/i18n'
 import {
   ColorPicker,
   isSymbolFontFamily,
   partitionFontFamilies,
   useScrollWindow,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import { saveEditSelection } from '../TextEditOverlay'
 import { armColorInput } from '../color-input'
 import { displayFontFamily } from '../konva-adapter'
 import { useSystemFontFamilies } from '../system-fonts'
 import { useFontCatalog } from '../font-manager'
-import { parseLengthEmu } from '@genoffice/ui/measurement'
+import { parseLengthEmu } from '@mifolio/ui/measurement'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import {
   IconArrange,
@@ -184,6 +184,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
     sizeOpen,
     slideShowFromStart,
     slideShowOpen,
+    renderKeyTip,
     t,
   } = rb
   const [hangDraft, setHangDraft] = useState('')
@@ -293,6 +294,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               </span>
             </span>
             <span>{t('ribbonPaste')}</span>
+            {renderKeyTip?.('home', 'V')}
           </button>
           {homeDrop === 'paste' && (
             <div
@@ -330,6 +332,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             aria-label={t('ribbonCutTip')}
           >
             <IconCut size={14} />
+            {renderKeyTip?.('home', 'X')}
           </button>
           <div className="rb-drop-wrap rb-clip-split">
             <button
@@ -340,6 +343,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               aria-label={t('ribbonCopyTip')}
             >
               <IconCopy size={14} />
+              {renderKeyTip?.('home', 'C')}
             </button>
             <button
               className={`rb-icon rb-clip-caret${homeDrop === 'copy' ? ' active' : ''}`}
@@ -517,6 +521,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               </span>
             </span>
             <span>{t('ribbonNewSlide')}</span>
+            {renderKeyTip?.('home', 'I')}
           </button>
           {layoutOpen && (
             <div className="rb-drop rb-layout-panel" onMouseDown={(e) => e.stopPropagation()}>
@@ -524,6 +529,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <LayoutList
                 layouts={layouts}
                 size={layoutSize}
+                keyTipScope="home-new-slide"
+                renderKeyTip={renderKeyTip}
                 onPick={(path) => {
                   setLayoutOpen(false)
                   onAddSlideWithLayout(path)
@@ -554,6 +561,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <IconSlideLayout size={STACK_ICON} />
               <span>{t('ribbonLayout')}</span>
               <RbCaret />
+              {renderKeyTip?.('home', 'L')}
             </button>
             {layoutPickOpen && (
               <div className="rb-drop rb-layout-drop" onMouseDown={(e) => e.stopPropagation()}>
@@ -561,6 +569,8 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 <LayoutList
                   layouts={layouts}
                   size={layoutSize}
+                  keyTipScope="home-layout"
+                  renderKeyTip={renderKeyTip}
                   onPick={(path) => {
                     setLayoutPickOpen(false)
                     onSetLayout(path)
@@ -695,6 +705,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 >
                   <RbCaret />
                 </button>
+                {renderKeyTip?.('home', 'FF')}
               </div>
               {fontOpen && (
                 <div
@@ -868,6 +879,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 >
                   <RbCaret />
                 </button>
+                {renderKeyTip?.('home', 'FS')}
               </div>
               {sizeOpen && (
                 <div
@@ -890,17 +902,23 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </div>
               )}
             </div>
-            {fmtBtn('fontSizeUp', <IconGrowFont size={18} />, t('ribbonGrowFont'))}
-            {fmtBtn('fontSizeDown', <IconShrinkFont size={18} />, t('ribbonShrinkFont'))}
+            {fmtBtn('fontSizeUp', <IconGrowFont size={18} />, t('ribbonGrowFont'), undefined, {
+              scope: 'home',
+              tip: 'FG',
+            })}
+            {fmtBtn('fontSizeDown', <IconShrinkFont size={18} />, t('ribbonShrinkFont'), undefined, {
+              scope: 'home',
+              tip: 'FK',
+            })}
           </div>
           <div className="rb-row">
             {(
               [
-                ['bold', <b key="b">B</b>, t('ribbonBold')],
-                ['italic', <i key="i">I</i>, t('ribbonItalic')],
-                ['underline', <u key="u">U</u>, t('ribbonUnderline')],
+                ['bold', <b key="b">B</b>, t('ribbonBold'), '1'],
+                ['italic', <i key="i">I</i>, t('ribbonItalic'), '2'],
+                ['underline', <u key="u">U</u>, t('ribbonUnderline'), '3'],
               ] as const
-            ).map(([kind, label, title]) => (
+            ).map(([kind, label, title, tip]) => (
               <button
                 key={kind}
                 className="rb-icon"
@@ -915,6 +933,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 }}
               >
                 {label}
+                {renderKeyTip?.('home', tip)}
               </button>
             ))}
             <button
@@ -952,6 +971,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 <span className="rb-font-caret">
                   <RbCaret />
                 </span>
+                {renderKeyTip?.('home', 'FC')}
               </button>
               {colorOpen && (
                 /* data-keep-edit: interacting with the palette (incl. the native
@@ -1010,6 +1030,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               }}
             >
               <IconBullets size={18} />
+              {renderKeyTip?.('home', 'U')}
             </button>
             <button
               className={`rb-icon ${curBulletChar?.startsWith('#num:') ? 'active' : ''}`}
@@ -1023,6 +1044,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               }}
             >
               <IconNumbered size={18} />
+              {renderKeyTip?.('home', 'N')}
             </button>
             <button
               className="rb-icon"
@@ -1133,12 +1155,12 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
           <div className="rb-row">
             {(
               [
-                ['left', <IconAlignLeft key="l" size={18} />, t('ribbonAlignLeft')],
-                ['center', <IconAlignCenter key="c" size={18} />, t('ribbonAlignCenter')],
-                ['right', <IconAlignRight key="r" size={18} />, t('ribbonAlignRight')],
-                ['justify', <IconAlignJustify key="j" size={18} />, t('ribbonAlignJustify')],
+                ['left', <IconAlignLeft key="l" size={18} />, t('ribbonAlignLeft'), 'AL'],
+                ['center', <IconAlignCenter key="c" size={18} />, t('ribbonAlignCenter'), 'AC'],
+                ['right', <IconAlignRight key="r" size={18} />, t('ribbonAlignRight'), 'AR'],
+                ['justify', <IconAlignJustify key="j" size={18} />, t('ribbonAlignJustify'), 'AJ'],
               ] as const
-            ).map(([align, icon, label]) => (
+            ).map(([align, icon, label, tip]) => (
               <button
                 key={align}
                 className={`rb-icon ${curAlign === align ? 'active' : ''}`}
@@ -1152,6 +1174,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 }}
               >
                 {icon}
+                {renderKeyTip?.('home', tip)}
               </button>
             ))}
             <span className="rb-mini-sep" />
@@ -1573,10 +1596,13 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <IconShapes size={STACK_ICON} />
               <span>{t('ribbonShapes')}</span>
               <RbCaret />
+              {renderKeyTip?.('home', 'SH')}
             </button>
             {homeDrop === 'shapes' && (
               <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                 <InsertShapeGallery
+                  keyTipScope="home-shapes"
+                  renderKeyTip={renderKeyTip}
                   onPick={(kind) => {
                     setInsertDrop(null)
                     onPickShape(kind)
@@ -1667,6 +1693,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 <IconFind size={BIG} />
               </span>
               <span>{t('ribbonFindReplace')}</span>
+              {renderKeyTip?.('home', 'FD')}
             </button>
           </Group>
         </>

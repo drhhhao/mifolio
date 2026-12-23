@@ -11,7 +11,7 @@ import type { EffectPaneSection } from './effect-presets'
 import type { NarrationTake } from './narration/use-recording'
 import type { PathCmd } from './edit-points'
 import type React from 'react'
-import type { GroupRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode, RenderSlide } from '@mifolio/pptx-render'
 import type {
   AnimationItem,
   GetLayoutsResult,
@@ -246,6 +246,8 @@ export interface ActionCtx {
   setBrushFormat: Set<BrushFormat | null>
   brushMode: 'once' | 'continuous' | null
   setBrushMode: Set<'once' | 'continuous' | null>
+  /** Whether the deck history has a redo step available (Ctrl+Y redoes if true, else repeats last action) */
+  canRedo?: boolean
   /** Freehand ink tool ('select' = not drawing); Esc drops back to select */
   inkTool: InkTool
   setInkTool: Set<InkTool>

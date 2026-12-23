@@ -42,7 +42,12 @@ import {
   numfmtDisplayLocale,
   onNumberSeparatorsChange,
 } from './number-separators'
-import { regionalDisplayPattern } from './regional-format'
+import {
+  excelEnglishDateNames,
+  regionalDisplayPattern,
+  regionalLongDatePattern,
+} from './regional-format'
+import { formatExcelDisplay } from './excel-parity/format-codes'
 import { isSubstitutedCellFamily } from './cell-font-fallback'
 import type { UniverRuntime } from './univer-state'
 
@@ -65,7 +70,10 @@ export function generalCharBudget(columnWidthPx: number): number {
 }
 
 function toScientific(value: number, decimals: number): string {
-  const [mantissa, exponent = '+0'] = value.toExponential(decimals).split('e')
+  const [rawMantissa, exponent = '+0'] = value.toExponential(decimals).split('e')
+  const mantissa = rawMantissa!.includes('.')
+    ? rawMantissa!.replace(/0+$/, '').replace(/\.$/, '')
+    : rawMantissa!
   const sign = exponent.startsWith('-') ? '-' : '+'
   return `${mantissa}E${sign}${exponent.replace(/[+-]/, '').padStart(2, '0')}`
 }
@@ -80,6 +88,8 @@ export function formatGeneral(value: number, budget: number): string {
   const decimal = getNumberSeparators().decimal
   const local = (text: string): string => (decimal === '.' ? text : text.replace('.', decimal))
   const base = local(numfmt.format('General', value))
+  // Excel's General never exceeds 11 characters, three-digit exponents included.
+  if (base.includes('E')) budget = Math.min(budget, value < 0 ? 12 : 11)
   if (base.length <= budget) return base
   const abs = Math.abs(value)
   const intLen = (abs < 1 ? 1 : Math.floor(Math.log10(abs)) + 1) + (value < 0 ? 1 : 0)
@@ -182,8 +192,21 @@ export function canonicalNumfmtText(pattern: unknown, raw: unknown, shown: unkno
   }
 }
 
+/// Chinese format codes and names that numfmt renders unlike Excel.
+function excelText(pattern: string, value: number | string): string | null {
+  // A canonical read wants the stored English text.
+  if (isCanonicalDisplay()) return null
+  return formatExcelDisplay(pattern, value, {
+    englishNames: excelEnglishDateNames(),
+    longDate: regionalLongDatePattern(),
+    locale: numfmtDisplayLocale(),
+  })
+}
+
 function safeFormat(pattern: string, value: number | string): string | null {
   try {
+    const excel = excelText(pattern, value)
+    if (excel !== null) return excel
     return numfmt.format(displayPattern(pattern), value, {
       nbsp: true,
       throws: false,
@@ -197,6 +220,8 @@ function safeFormat(pattern: string, value: number | string): string | null {
 /// A formatted number shown beside the grid (chart labels, the copied picture
 /// of a range): the region's separators, like the cells.
 export function formatNumberForDisplay(pattern: string, value: number): string {
+  const excel = excelText(pattern, value)
+  if (excel !== null) return excel
   return String(
     numfmt.format(displayPattern(pattern), value, {
       throws: false,
@@ -715,6 +740,8 @@ export function fixFormattedValue(
   displayed: string | number | boolean | undefined,
 ): string | null {
   const pattern = dropEmptyCurrency(rawPattern)
+  const excel = excelText(pattern, raw)
+  if (excel !== null) return excel === String(displayed ?? '') ? null : excel
   if (typeof raw === 'string') {
     // Excel applies number formats to numbers only, but Univer's NUMFMT
     // coerces numeric-looking text (checkCellValueType lets isRealNum win
@@ -859,6 +886,10 @@ export function installNumberFormatFix(
             hasGdiDigitCalibration(style?.ff ?? undefined),
           )
           if (hashes !== null) return next({ ...cell, v: hashes, t: CellValueType.NUMBER })
+        }
+        // A Chinese Excel names this one error in Chinese; the value is unchanged.
+        if (nonTextLabel === '#SPILL!' && excelEnglishDateNames() && !isCanonicalDisplay()) {
+          return next({ ...cell, v: '#溢出!' })
         }
         return next(cell)
       }

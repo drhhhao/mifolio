@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+import type { PivotDefinition } from '@mifolio/xlsx-gateway/gateway/xlsx-pivot'
 
 import {
   workbookCalcOptionsSchema,

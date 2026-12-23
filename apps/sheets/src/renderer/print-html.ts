@@ -7,8 +7,8 @@
 /// several sheets with different paper or orientation.
 
 import { BorderStyleTypes } from '@univerjs/core'
-import { htmlLang, type Lang } from '@genoffice/i18n'
-import { columnIndex, columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { htmlLang, type Lang } from '@mifolio/i18n'
+import { columnIndex, columnLabel } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 import type { WorkbookExportPdfRequest } from '../shared/desktop-api'
 import { MAX_PRINT_HTML_CHARS } from '../shared/ipc-channels'
@@ -358,7 +358,7 @@ export function layoutSheetPrint(
   }
   const pages = planPrintPages(plan)
 
-  // Cell values are read per page, when its body is built (genoffice#2788):
+  // Cell values are read per page, when its body is built (mifolio#2788):
   // printing one page of a long sheet no longer reads the whole print area.
   const areaData = areas.map((area) => {
     return {
@@ -485,7 +485,7 @@ export function layoutSheetPrint(
 
   if (pages.some((page) => !areaData[page.area])) throw new PrintError(t('appPrintNothing'))
   /// One page's table and overlays, built only when the page is printed or
-  /// previewed: a selection of pages builds just those (genoffice#2788).
+  /// previewed: a selection of pages builds just those (mifolio#2788).
   const pageBody = (page: PrintPage): string => {
     const data = areaData[page.area]!
     const values = pageValues(page)
@@ -1116,7 +1116,7 @@ function offsets(
 /// Merge anchors, and the cells each merge covers. Only covered cells inside
 /// `area` are recorded: the layout looks cells up within it alone, so a
 /// one-cell print inside a 400 x 400 merge stays one entry instead of 159,999
-/// (genoffice#2788).
+/// (mifolio#2788).
 export function mergeMaps(worksheet: PrintWorksheet, area: PrintArea) {
   const anchors = new Map<string, { rows: number; columns: number }>()
   const covered = new Map<string, readonly [number, number]>()

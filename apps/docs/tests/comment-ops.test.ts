@@ -11,7 +11,7 @@ import {
   nextCommentId,
   removeCommentFromDoc,
 } from '../src/renderer/editor/comments'
-import { generateTableModelXml } from '@genoffice/docx-engine'
+import { generateTableModelXml } from '@mifolio/docx-engine'
 import {
   pmDocToSavePlan,
   pmTableToModel,

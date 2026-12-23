@@ -9,7 +9,7 @@
  * localized override dictionaries covering all visible Univer UI labels.
  */
 import { LocaleService, LocaleType, mergeLocales, type ILocales } from '@univerjs/core'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 
 import { translateFor } from './i18n/locale'
 import type { UniverRuntime } from './univer-state'

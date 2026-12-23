@@ -1,5 +1,5 @@
 {
-  "name": "@genoffice/electron-utils",
+  "name": "@mifolio/electron-utils",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -12,6 +12,7 @@
     "./copy-file": "./src/copy-file.ts",
     "./disk-watch": "./src/disk-watch.ts",
     "./external-sync-bus": "./src/external-sync-bus.ts",
+    "./file-access": "./src/file-access.ts",
     "./drop-open": "./src/drop-open.ts",
     "./font-catalog": "./src/font-catalog.ts",
     "./font-store": "./src/font-store.ts",

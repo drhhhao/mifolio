@@ -9,8 +9,8 @@ import {
   parseAddress,
   rangeCellCount,
   type RangeBounds,
-} from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
+} from '@mifolio/xlsx-gateway/domain/cell-address'
+import type { CellScalar } from '@mifolio/xlsx-gateway/domain/workbook.types'
 import { isSheetRemoved, journalEntriesInRange } from '../edit-journal'
 import { withCanonicalNumbers } from '../number-separators'
 import { createRangeAggregator, type RangeAggregate } from './aggregate'

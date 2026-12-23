@@ -55,7 +55,7 @@ import {
   setActiveSlidesWebContents,
   slidesIsDirty,
 } from '../../../slides/src/main/slides-main'
-import { rendererUrl, safeExternalUrl } from '@genoffice/electron-utils'
+import { rendererUrl, safeExternalUrl } from '@mifolio/electron-utils'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect } from '../shared/tab-drag-geometry'
 import { computeScaledContentBounds } from './ui-scale'
@@ -119,7 +119,7 @@ const SPARE_SHEETS_WARM_MS = 3000
  */
 export class TabManager {
   private readonly tabs: TabRecord[] = [
-    { id: HOME_ID, kind: 'home', view: null, title: 'GenOffice', lastActiveAt: Date.now() },
+    { id: HOME_ID, kind: 'home', view: null, title: 'Mifolio', lastActiveAt: Date.now() },
   ]
   private activeId: string = HOME_ID
   private nextId = 1
@@ -150,7 +150,7 @@ export class TabManager {
     /** localized placeholder title for a tab that has no file yet */
     private readonly untitledTitleFor?: (kind: TabKind) => string,
     /**
-     * The live interface scale (genoffice#1913). A getter rather than a value so a change
+     * The live interface scale (mifolio#1913). A getter rather than a value so a change
      * made from the View menu reaches the next layout without rebuilding this.
      */
     private readonly uiScale: () => number = () => 1,
@@ -161,7 +161,7 @@ export class TabManager {
     // then once more on the next tick. On Linux/X11, `resize` fires before the
     // window manager applies the new size, so getContentBounds() is still the
     // pre-maximize size inside the handler and a follow-up layout is required.
-    // See https://github.com/genspark-ai/genoffice/issues/15
+    // See https://github.com/genspark-ai/mifolio/issues/15
     shellWindow.on('resize', () => {
       this.layout()
       setImmediate(() => this.layout())
@@ -188,7 +188,7 @@ export class TabManager {
 
   /** Pre-warm idle editor views once the shell window has finished initial load. */
   warmSpareViews(): void {
-    if (process.env.GENOFFICE_NO_SPARE_VIEW || this.shellWindow.isDestroyed()) return
+    if (process.env.MIFOLIO_NO_SPARE_VIEW || this.shellWindow.isDestroyed()) return
     this.scheduleSpareView('markdown', SPARE_WARM_MARKDOWN_MS)
     this.scheduleSpareView('docs', SPARE_WARM_DOCS_MS)
   }
@@ -213,7 +213,7 @@ export class TabManager {
 
   private scheduleSpareView(kind: SpareKind, delayMs: number): void {
     if (
-      process.env.GENOFFICE_NO_SPARE_VIEW ||
+      process.env.MIFOLIO_NO_SPARE_VIEW ||
       this.spareTimers.has(kind) ||
       this.spareViews.has(kind) ||
       this.spareViews.size >= MAX_SPARE_VIEWS ||
@@ -548,7 +548,7 @@ export class TabManager {
       id,
       kind: 'help',
       view,
-      title: this.untitled('help', 'GenOffice Help'),
+      title: this.untitled('help', 'Mifolio Help'),
       lastActiveAt: Date.now(),
     })
     this.activateTab(id)
@@ -591,7 +591,7 @@ export class TabManager {
       lastActiveAt: Date.now(),
       kind: 'docs',
       view,
-      title: openPath ? basename(openPath) : this.untitled('docs', 'GenOffice Docs'),
+      title: openPath ? basename(openPath) : this.untitled('docs', 'Mifolio Docs'),
       filePath: openPath,
     })
     if (spare) this.scheduleSpareView('docs', SPARE_REPLENISH_MS)
@@ -599,7 +599,10 @@ export class TabManager {
     return id
   }
 
-  openSheetsTab(openPath?: string, options?: { newBlank?: boolean }): string {
+  openSheetsTab(
+    openPath?: string,
+    options?: { newBlank?: boolean; displayTitle?: string; unsavedNew?: boolean },
+  ): string {
     if (options?.newBlank) setSheetsNewBlank()
     const spare = this.takeSpareView('sheets', false)
     const view =
@@ -619,13 +622,16 @@ export class TabManager {
       view.setVisible(false)
     }
     this.trackHtmlFullScreen(view)
+    const isUnsavedNew = options?.unsavedNew === true
     this.tabs.push({
       id,
       lastActiveAt: Date.now(),
       kind: 'sheets',
       view,
-      title: openPath ? basename(openPath) : this.untitled('sheets', 'Sheets'),
-      filePath: openPath,
+      title:
+        options?.displayTitle ??
+        (openPath && !isUnsavedNew ? basename(openPath) : this.untitled('sheets', 'Sheets')),
+      filePath: isUnsavedNew ? undefined : openPath,
     })
     if (spare) this.scheduleSpareView('sheets', SPARE_REPLENISH_MS)
     this.activateTab(id)
@@ -672,7 +678,7 @@ export class TabManager {
 
   /**
    * Add a tab for `filePath` without showing it (Home's "Stay on Home when
-   * opening a document", genoffice#2990): it waits dormant, with no renderer,
+   * opening a document", mifolio#2990): it waits dormant, with no renderer,
    * and loads when it is first shown, the way a tab woken from sleep does.
    */
   addBackgroundTab(kind: TabKind, filePath: string): string {
@@ -1187,9 +1193,9 @@ export class TabManager {
   startSleepSweeper(enabled: () => boolean): () => void {
     const policy: SleepPolicy = {
       maxLiveTabs:
-        envNumber('GENOFFICE_TAB_SLEEP_MAX_LIVE') ??
+        envNumber('MIFOLIO_TAB_SLEEP_MAX_LIVE') ??
         defaultMaxLiveTabs(process.getSystemMemoryInfo().total * 1024),
-      idleMs: envNumber('GENOFFICE_TAB_SLEEP_IDLE_MS') ?? DEFAULT_IDLE_MS,
+      idleMs: envNumber('MIFOLIO_TAB_SLEEP_IDLE_MS') ?? DEFAULT_IDLE_MS,
     }
     let running = false
     const timer = setInterval(
@@ -1200,7 +1206,7 @@ export class TabManager {
           running = false
         })
       },
-      envNumber('GENOFFICE_TAB_SLEEP_SWEEP_MS') ?? SLEEP_SWEEP_INTERVAL_MS,
+      envNumber('MIFOLIO_TAB_SLEEP_SWEEP_MS') ?? SLEEP_SWEEP_INTERVAL_MS,
     )
     timer.unref?.()
     return () => clearInterval(timer)

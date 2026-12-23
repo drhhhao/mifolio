@@ -20,7 +20,7 @@ import {
   readSections,
   type ParsedDoc,
   type SectionSettings,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   applyBlockMeta,
   pageCutDiffs,

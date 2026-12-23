@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { inlineSegments } from '../src/renderer/text-layout/inline-segments'
 import { Editor } from '@tiptap/core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { Run } from '@genoffice/docx-engine'
+import type { Run } from '@mifolio/docx-engine'
 import { editorExtensions, paragraphInlineSegments } from '../src/renderer/editor/extensions'
 import {
   renderTableSpec,
@@ -19,7 +19,7 @@ import {
   setStaticAsciiResolver,
 } from '../src/renderer/editor/protected-render'
 import { DOMSerializer } from '@tiptap/pm/model'
-import type { TableModel, TextboxDisplay } from '@genoffice/docx-engine'
+import type { TableModel, TextboxDisplay } from '@mifolio/docx-engine'
 import {
   autospacePadScale,
   codePointLengthAt,
@@ -292,11 +292,11 @@ describe('balanced-space advance', () => {
 
   it('draws the wrapped space from the fixed half-width (0.5em) space face', () => {
     const rule = /\.doc-balanced-space\s*\{([^}]*)\}/.exec(read('../src/renderer/styles.css'))
-    expect(rule?.[1]).toContain("font-family: 'GenOffice Balanced Space'")
-    const face = /font-family: 'GenOffice Balanced Space';([^}]*)\}/.exec(
+    expect(rule?.[1]).toContain("font-family: 'Mifolio Balanced Space'")
+    const face = /font-family: 'Mifolio Balanced Space';([^}]*)\}/.exec(
       read('../src/renderer/fonts/fonts.css'),
     )
-    expect(face?.[1]).toContain('GenOfficeBalancedSpace.woff2')
+    expect(face?.[1]).toContain('MifolioBalancedSpace.woff2')
     expect(face?.[1]).toContain('unicode-range: U+0020;')
   })
 })

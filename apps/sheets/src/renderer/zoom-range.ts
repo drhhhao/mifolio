@@ -1,4 +1,4 @@
-import { officeZoomStepPct } from '@genoffice/ui'
+import { officeZoomStepPct } from '@mifolio/ui'
 
 /**
  * Excel's zoom range, in the percent the user sees. Univer's facade

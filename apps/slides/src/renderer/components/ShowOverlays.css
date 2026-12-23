@@ -36,13 +36,16 @@
 
 .ss-grid-close {
   height: 30px;
-  padding: 0 12px;
+  padding-block: 0;
+  padding-inline: 14px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-6);
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text-primary);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  box-shadow: var(--top-highlight), var(--shadow-pill);
 }
 
 .ss-grid-close:hover {
@@ -65,25 +68,29 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border-radius: var(--radius-8);
-  border: 2px solid var(--border);
+  border-radius: var(--radius-11);
+  border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--text-primary);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
-  text-align: left;
+  text-align: start;
   transition:
     border-color var(--transition-fast),
-    transform var(--transition-fast);
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast);
 }
 
 .ss-grid-card:hover {
-  border-color: var(--sidebar-accent);
+  border-color: var(--accent);
   transform: translateY(-2px);
 }
 
 .ss-grid-card.current {
-  border-color: var(--object-select);
-  box-shadow: var(--shadow-btn-hover);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent-soft),
+    var(--shadow-card);
 }
 
 .ss-grid-thumb {
@@ -140,10 +147,12 @@
 .ss-floating-btn {
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-6);
+  border-radius: var(--radius-8);
   border: 1px solid var(--border-strong);
-  background: var(--surface);
+  background: var(--surface-glass);
+  backdrop-filter: blur(10px);
   color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -152,13 +161,13 @@
 }
 
 .ss-floating-btn:hover {
-  background: var(--hover);
+  background: var(--surface);
 }
 
 .ss-floating-btn.on {
-  border-color: var(--object-select);
-  background: var(--sidebar-accent-soft);
-  color: var(--sidebar-accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .ss-zoom-viewport {

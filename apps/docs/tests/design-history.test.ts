@@ -8,7 +8,7 @@ import {
   readDocxStylesXml,
   styleSetUpserts,
   upsertStyleXml,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { afterEach, describe, expect, it } from 'vitest'
 import { themedDocx } from '../../../packages/docx-engine/tests/helpers/themed-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'

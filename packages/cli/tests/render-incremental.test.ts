@@ -1,5 +1,5 @@
 /**
- * genoffice#2788: `render` writes each page's PNG as soon as it is rendered
+ * mifolio#2788: `render` writes each page's PNG as soon as it is rendered
  * instead of holding the whole document's PNGs, and the files are the same.
  */
 import { existsSync, readFileSync } from 'node:fs'

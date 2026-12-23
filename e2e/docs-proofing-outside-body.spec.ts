@@ -163,7 +163,7 @@ async function open(docPath: string) {
 
 test('a header being edited marks its own misspelled words, and its right-click items act on them', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-proofing-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-proofing-outside-')))
   const docPath = join(dir, 'header.docx')
   writeFileSync(docPath, await docxWithHeader('A hedder with plmokn in it', para('A clean line')))
   const { launched, page } = await open(docPath)
@@ -245,7 +245,7 @@ test('a header being edited marks its own misspelled words, and its right-click 
 
 test('Spelling… goes on from the body through the header and the text box, and Ignore Once in the header holds after it closes', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-proofing-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-proofing-outside-')))
   const docPath = join(dir, 'stories.docx')
   writeFileSync(
     docPath,
@@ -307,7 +307,7 @@ test('Spelling… goes on from the body through the header and the text box, and
 
 test('Next Misspelling goes from the body into the header, on to the text box and round to the body', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-proofing-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-proofing-outside-')))
   const docPath = join(dir, 'next.docx')
   writeFileSync(
     docPath,
@@ -371,7 +371,7 @@ test('Next Misspelling goes from the body into the header, on to the text box an
 
 test("Hyphenation's Manual… goes on into the header once the body has no word left to ask about", async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-proofing-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-proofing-outside-')))
   const docPath = join(dir, 'manual.docx')
   const long =
     'lower internationalization of organizational responsibilities demonstrates characteristically ' +
@@ -417,7 +417,7 @@ test("Hyphenation's Manual… goes on into the header once the body has no word 
 
 test('New Comment is live at a caret that touches no word, and holds on to the word before it', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-proofing-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-proofing-outside-')))
   const docPath = join(dir, 'comment.docx')
   writeFileSync(
     docPath,

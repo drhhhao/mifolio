@@ -701,4 +701,13 @@ export const ko = {
   dlgSizeMoveOnly: '셀에 맞춰 위치만 변경',
   dlgSizeFixed: '위치와 크기 변경 안 함',
   dlgSizeInvalid: '유효한 크기와 회전 각도를 입력하세요.',
+  dlgPrintPageOrder: "페이지 순서",
+  dlgPrintDownThenOver: "행 우선",
+  dlgPrintOverThenDown: "열 우선",
+  dlgPrintTitleRows: "반복할 행",
+  dlgPrintTitleCols: "반복할 열",
+  dlgPrintCenterH: "가로 가운데 맞춤",
+  dlgPrintCenterV: "세로 가운데 맞춤",
+  dlgPrintBlackAndWhite: "흑백으로",
+  dlgPrintDraftQuality: "간단하게 인쇄",
 } satisfies Record<keyof typeof zh, string>

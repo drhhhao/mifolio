@@ -146,7 +146,7 @@ const blocksInWindow = (page: Page): Promise<number[]> =>
 
 const scrollTop = (page: Page) => page.locator('.editor-scroll').evaluate((el) => el.scrollTop)
 
-const userData = () => realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-')))
+const userData = () => realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-')))
 
 async function open(docPath: string, userDataDir: string) {
   const launched = await launchShell({
@@ -168,7 +168,7 @@ async function open(docPath: string, userDataDir: string) {
 }
 
 async function newDoc(body: string) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-word-keys-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-word-keys-')))
   const docPath = join(dir, 'keys.docx')
   writeFileSync(docPath, await docxWith(body))
   return { dir, docPath }

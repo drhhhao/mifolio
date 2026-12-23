@@ -92,7 +92,7 @@ describe('Right to Left', () => {
       ).exec(d.data())
       expect(pres, d.data().slice(-900)).not.toBeNull()
       expect(d.data()).toContain(
-        `type="presOf" srcId="${doc}" destId="${pres![1]}" srcOrd="0" destOrd="0" presId="urn:genoffice/officeart/layout/${layout}"`,
+        `type="presOf" srcId="${doc}" destId="${pres![1]}" srcOrd="0" destOrd="0" presId="urn:mifolio/officeart/layout/${layout}"`,
       )
       const now = d.frame().diagram!
       expect(now.rtl).toBe(true)

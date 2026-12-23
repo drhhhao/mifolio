@@ -1,34 +1,58 @@
-/* Block-level markdown in AI chat bubbles (tables, fenced code); inline chips stay per-app */
+/* Block-level markdown presentation (tables, fenced code); inline chips stay per-app.
+ * Uses only semantic v3 tokens from tokens.css. */
+
+.ai-md {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.ai-md-img {
+  max-width: 100%;
+  height: auto;
+}
+
 .ai-md-table-wrap {
   overflow-x: auto;
-  margin: 0 0 16px;
+  margin-block: 0 var(--space-4);
+  margin-inline: 0;
 }
+
 .ai-md-table {
   border-collapse: collapse;
   font-size: 0.95em;
   line-height: 1.45;
 }
+
 .ai-md-table th,
 .ai-md-table td {
   border: 1px solid var(--border);
-  padding: 4px 10px;
-  text-align: left;
+  padding-block: 5px;
+  padding-inline: 10px;
+  text-align: start;
   vertical-align: top;
 }
+
 .ai-md-table th {
   background: var(--surface-subtle);
+  color: var(--text-primary);
   font-weight: 600;
 }
+
 .ai-md-pre {
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border-radius: 6px;
-  background: var(--color-bg-subtle);
+  margin-block: 0 var(--space-4);
+  margin-inline: 0;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-8);
+  background: var(--surface-subtle);
   overflow-x: auto;
   line-height: 1.5;
-  font-size: 13px;
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: var(--text-body);
+  font-family: var(--font-mono);
 }
+
 .ai-md .ai-md-pre code {
   padding: 0;
   border-radius: 0;

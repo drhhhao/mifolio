@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonDe } from '@genoffice/i18n'
+import { ribbonCommonDe } from '@mifolio/i18n'
 
 export const de = {
   ...ribbonCommonDe,
@@ -1454,7 +1454,7 @@ export const de = {
   ribbonPasteFormatHtml: 'HTML-Format',
   ribbonPasteFormatText: 'Unformatierter Unicode-Text',
   ribbonPasteFormatPicture: 'Grafik (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides-Objekt',
+  ribbonPasteFormatObject: 'Mifolio Slides-Objekt',
   ribbonAnimPainter: 'Animation übertragen',
   ribbonAnimTrigger: 'Trigger',
   ribbonAnimTriggerOnClickOf: 'Beim Klicken auf',
@@ -1677,4 +1677,15 @@ export const de = {
   ribbonPicStyleModerateWhite: 'Mittlerer Rahmen, weiß',
   ribbonPicStyleCenterShadow: 'Rechteck mit zentriertem Schatten',
   ribbonPicStyleSoftEdgeOval: 'Oval mit weichen Kanten',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

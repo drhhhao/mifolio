@@ -4,9 +4,10 @@ import {
   docxAutoTextEntries,
   docxRootNamespaces,
   parseDocx,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { insertFileBody, type InsertFileNotes } from './insert-file'
 import { pastePayload } from './paste-actions'
+import { withoutSmartCutPaste } from './smart-cut-paste'
 
 const KEY = 'aidocs.autoText'
 
@@ -83,7 +84,9 @@ export function deleteAutoText(name: string): void {
 
 /** Put an entry in at the selection, the way pasting it would */
 export function insertAutoText(editor: Editor, entry: AutoTextEntry): boolean {
-  return pastePayload(editor, { html: entry.html, text: entry.text, image: null })
+  return withoutSmartCutPaste(() =>
+    pastePayload(editor, { html: entry.html, text: entry.text, image: null }),
+  )
 }
 
 /** the AutoText entries the document's own glossary part holds (a document made from a template keeps the template's) */

@@ -17,7 +17,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const VIDEO_DIR = 'builtin-ai-offloaded'
 const SIMPLE_DOCX = resolve(__dirname, '../fixtures/generated/simple.docx')
-const CLEAN_SHOT_DIR = process.env.GENOFFICE_CLEAN_SHOT_DIR
+const CLEAN_SHOT_DIR = process.env.MIFOLIO_CLEAN_SHOT_DIR
 
 async function writeMinimalPptx(path: string, slideText: string): Promise<void> {
   const R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -113,7 +113,7 @@ async function captureCompositeWindow(app: ElectronApplication, filename: string
 
 test('Built-in AI is completely absent across Shell and all 7 editors while external Integrations remain', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-no-ai-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-no-ai-'))
   const mdPath = join(dir, 'notes.md')
   const docxPath = join(dir, 'spec.docx')
   const csvPath = join(dir, 'table.csv')

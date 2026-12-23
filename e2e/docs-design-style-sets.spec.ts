@@ -11,7 +11,7 @@ const styled = (style: string, text: string) =>
 
 test('Design > style sets: a card gives the document that look, on the page and in the saved file', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-style-sets-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-style-sets-')))
   const docPath = join(dir, 'report.docx')
   writeFileSync(
     docPath,

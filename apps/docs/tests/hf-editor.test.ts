@@ -9,7 +9,7 @@ import {
   TOTAL_PAGES_MARK,
   type HeaderFooter,
   type SaveBlock,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { closeFieldCodes, insertFieldChars } from '../src/renderer/editor/field-chars'
 import { hfPageNumberOnly } from '../src/renderer/editor/hf-dom'
 import {

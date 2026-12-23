@@ -196,7 +196,7 @@ const ROTATE = ['Rotate Right 90°', 'Rotate Left 90°', 'Flip Vertical', 'Flip 
 
 test('the Arrange group is on Picture Format and Shape Format for every kind of object, and what it does is saved', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-tabs-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-tabs-')))
   const docPath = join(dir, 'objects.docx')
   writeFileSync(
     docPath,
@@ -472,7 +472,7 @@ const near = (a: number, b: number) => Math.abs(a - b) <= 2
 
 test('Position takes a picture out of its line of text to the preset place, on the page, in the file and after reopening', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-position-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-position-')))
   const docPath = join(dir, 'position.docx')
   const filler = 'The quick brown fox jumps over the lazy dog. '.repeat(5)
   const among = (id: number, lead: string) =>
@@ -598,7 +598,7 @@ test('Position takes a picture out of its line of text to the preset place, on t
 
 test('Undo puts a picture that Position took out of its line back where it was, and Redo places it again', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-position-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-position-undo-')))
   const docPath = join(dir, 'undo.docx')
   writeFileSync(
     docPath,

@@ -16,7 +16,7 @@ import type {
   RenderTextLayout,
   ShapeRenderNode,
   TableRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { SlideUpdate } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
 
@@ -749,6 +749,9 @@ export function SpellingDialog({
     fontWeight: primary ? 600 : 500,
     cursor: busy ? 'default' : 'pointer',
     whiteSpace: 'nowrap',
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   })
 
   return (
@@ -992,6 +995,8 @@ export function SpellingDialog({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: 8,
+                    width: '100%',
+                    minWidth: 0,
                     padding: '4px 6px',
                     borderRadius: 'var(--radius-6)',
                     border: 'none',
@@ -1002,8 +1007,21 @@ export function SpellingDialog({
                     textAlign: 'left',
                   }}
                 >
-                  <span style={{ fontWeight: 600, color: 'var(--danger)' }}>{f.word}</span>
-                  <span style={{ color: 'var(--text-dim)' }}>{locationLabel(f)}</span>
+                  <span
+                    style={{
+                      fontWeight: 600,
+                      color: 'var(--danger)',
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {f.word}
+                  </span>
+                  <span style={{ color: 'var(--text-dim)', flexShrink: 0 }}>
+                    {locationLabel(f)}
+                  </span>
                 </button>
               ))}
             </div>

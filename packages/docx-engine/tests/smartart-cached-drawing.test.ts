@@ -89,7 +89,7 @@ async function parseShapes() {
   return diagram!.shapes
 }
 
-describe('cached SmartArt drawing (genoffice#2994)', () => {
+describe('cached SmartArt drawing (mifolio#2994)', () => {
   it('a gradient-filled shape keeps a fill', async () => {
     const [wedge] = await parseShapes()
     expect(wedge.prst).toBe('pieWedge')

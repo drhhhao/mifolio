@@ -11,6 +11,24 @@ interface Props {
   onDismiss: () => void
 }
 
+const SLASH_META: Record<string, { ico: string; hint: string }> = {
+  h1: { ico: 'H1', hint: '#' },
+  h2: { ico: 'H2', hint: '##' },
+  h3: { ico: 'H3', hint: '###' },
+  bullet: { ico: '•', hint: '-' },
+  ordered: { ico: '1.', hint: '1.' },
+  task: { ico: '☑', hint: '[]' },
+  quote: { ico: '❝', hint: '>' },
+  code: { ico: '</>', hint: '```' },
+  diagram: { ico: '◇', hint: 'mermaid' },
+  waveform: { ico: '∿', hint: 'clk' },
+  math: { ico: '∑', hint: '$$' },
+  table: { ico: '⊞', hint: 'table' },
+  image: { ico: '▣', hint: 'img' },
+  hr: { ico: '—', hint: '---' },
+  footnote: { ico: '¹', hint: '[^1]' },
+}
+
 export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu(
   { state, onDismiss },
   ref,
@@ -54,27 +72,36 @@ export const SlashMenu = forwardRef<SlashMenuHandle, Props>(function SlashMenu(
 
   if (!state || !state.clientRect) return null
   const rect = state.clientRect
+  const edgePad = 8
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 320 + edgePad * 2
+  const menuMaxW = Math.min(320, Math.max(0, vw - edgePad * 2))
+  const left = Math.max(edgePad, Math.min(rect.left, vw - menuMaxW - edgePad))
 
   return (
     <div
       className="slash-menu"
-      style={{ position: 'fixed', top: rect.bottom + 4, left: rect.left }}
+      style={{ position: 'fixed', top: rect.bottom + 4, left }}
       onMouseDown={(e) => e.preventDefault()}
     >
       {state.items.length === 0 ? (
         <div className="slash-empty">{t('slashNoResults')}</div>
       ) : (
-        state.items.map((item, i) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`slash-item${i === index ? ' active' : ''}`}
-            onMouseEnter={() => setIndex(i)}
-            onClick={() => state.command(item)}
-          >
-            {t(item.labelKey)}
-          </button>
-        ))
+        state.items.map((item, i) => {
+          const meta = SLASH_META[item.id]
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`slash-item${i === index ? ' active' : ''}`}
+              onMouseEnter={() => setIndex(i)}
+              onClick={() => state.command(item)}
+            >
+              {meta && <span className="slash-item-ico">{meta.ico}</span>}
+              <span className="slash-item-label">{t(item.labelKey)}</span>
+              {meta && <span className="slash-item-hint">{meta.hint}</span>}
+            </button>
+          )
+        })
       )}
     </div>
   )

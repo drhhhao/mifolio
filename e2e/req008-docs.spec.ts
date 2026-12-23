@@ -313,7 +313,7 @@ test.describe('REQ-008 Docs E2E Suite', () => {
       onboardingSeen: true,
       openFile: nestedDocxPath,
       videoDir: 'req008-docs-t1',
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
     const { app } = launched
 
@@ -467,7 +467,7 @@ test.describe('REQ-008 Docs E2E Suite', () => {
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'req008-docs-t2',
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
     const { app, page } = launched
 
@@ -750,7 +750,7 @@ test.describe('REQ-008 Docs E2E Suite', () => {
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'req008-docs-t3',
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
     const { app, page } = launched
 
@@ -928,7 +928,7 @@ test.describe('REQ-008 Docs E2E Suite', () => {
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'req008-docs-t4',
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
     const { app, page } = launched
 

@@ -4,7 +4,7 @@ import type {
   TableCell,
   TableModel,
   TableParagraph,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 
 // Word's Insert Table look (Table Grid style): single 0.5pt borders on every
 // edge and cell paragraphs at single spacing with no space after, so a one-line
@@ -43,7 +43,7 @@ export function wordTableCell(paras: string[], style?: Partial<TableCell>): Tabl
   }
 }
 
-/** a freshly inserted table laid out like Word's: full-width autofit grid with equal columns */
+/** a freshly inserted table laid out like Word's: Table Grid style, full-width autofit grid with equal columns */
 export function wordTableModel(rows: TableCell[][], cols: number): TableModel {
   return {
     rows,
@@ -51,5 +51,8 @@ export function wordTableModel(rows: TableCell[][], cols: number): TableModel {
     widthPct: 100,
     autoFit: 'window',
     borders: WORD_TABLE_BORDERS,
+    // the lines come from the style, as Word's Insert Table: none are saved as direct borders
+    tblStyleId: 'TableGrid',
+    bordersFromStyle: true,
   }
 }

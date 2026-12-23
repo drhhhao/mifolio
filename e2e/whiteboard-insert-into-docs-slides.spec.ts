@@ -7,12 +7,12 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('the whiteboard inserts a picture of the board into a new document and a new presentation', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-insert-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-insert-'))
   const boardPath = join(dir, 'plan.whiteboard')
   await writeFile(
     boardPath,
     JSON.stringify({
-      format: 'genoffice-whiteboard',
+      format: 'mifolio-whiteboard',
       version: 1,
       title: 'Plan',
       shapes: [

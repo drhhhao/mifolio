@@ -16,7 +16,7 @@ import {
   setElementTextBodyProps,
   type PictureElement,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   accentColors,
   PRESETS,

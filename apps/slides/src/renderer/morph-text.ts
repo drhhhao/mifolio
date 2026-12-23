@@ -7,7 +7,7 @@ import type {
   RenderNode,
   RenderTextLayout,
   ShapeRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 
 import {
   textPieces,

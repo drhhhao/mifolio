@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@mifolio/ui'
 import type {
   PivotAggregation,
   PivotShowDataAs,
-} from '@genoffice/xlsx-gateway/domain/pivot-value-modes'
+} from '@mifolio/xlsx-gateway/domain/pivot-value-modes'
 
 import { useI18n, type StringKey, type TFunc } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
@@ -329,7 +329,7 @@ export function PivotFieldPane({
         }}
       >
         <span className="pivot-chip-label" title={label}>
-          {label}
+          <span className="pivot-chip-text">{label}</span>
           {page !== undefined && (
             <small>{page.item === null ? t('dlgPivotAllItems') : page.item}</small>
           )}

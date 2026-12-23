@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('text is edited where the shape shows it, with the shape still drawn', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-edit-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-edit-'))
   const source = join(dir, 'edit.whiteboard')
   const base = { x: 100, y: 100, width: 240, height: 120, color: '#fde68a' }
   await writeFile(

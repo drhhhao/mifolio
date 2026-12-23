@@ -7,8 +7,8 @@ import {
   savePptx,
   type OpenedPptx,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import { equationLatex, equationRun, listSlideAnimations, runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { equationLatex, equationRun, listSlideAnimations, runTxn } from '@mifolio/pptx-ops'
 
 let opened: OpenedPptx
 let titleId: string

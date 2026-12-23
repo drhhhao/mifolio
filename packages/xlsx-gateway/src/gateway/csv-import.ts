@@ -376,12 +376,18 @@ export function csvGridShape(
 export function* worksheetXmlChunks(
   rows: Iterable<readonly string[]>,
   shape: CsvGridShape,
-  options?: { readonly onRow?: (rowsWritten: number) => void },
+  options?: {
+    readonly onRow?: (rowsWritten: number) => void
+    readonly defaultRowHeightPt?: number | undefined
+  },
 ): Generator<string> {
   yield '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
   yield '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
   const lastColumn = columnLabel(Math.max(shape.columns, 1) - 1)
   yield `<dimension ref="A1:${lastColumn}${Math.max(shape.rows, 1)}"/>`
+  if (options?.defaultRowHeightPt !== undefined) {
+    yield `<sheetFormatPr defaultRowHeight="${options.defaultRowHeightPt}"/>`
+  }
   yield '<sheetData>'
   let rowIndex = 0
   for (const row of rows) {

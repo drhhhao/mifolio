@@ -6,7 +6,7 @@ import type {
   TextGlow,
   TextReflection,
   TextShadow,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { textHasCjk } from '../line-metrics'
 import { darkPageBorderCss, darkPageColor, dkBackgroundImage } from './dark-page'
 

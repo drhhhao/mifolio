@@ -163,7 +163,7 @@ async function accept(dialog: Locator) {
 
 test('text taken off the character grid keeps its natural advances, saves and reads back', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-font-snap-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-font-snap-')))
   const docPath = join(dir, 'snap.docx')
   writeFileSync(docPath, await docx())
   const first = await openDocs(docPath)

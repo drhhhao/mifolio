@@ -8,7 +8,7 @@ import {
   type TableLook,
   type TableStyleDisplay,
   type ThemeColors,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { styledCellWithLines } from '../editor/table-style-apply'
 import { loadBuiltInTableStyleInfos } from '../editor/built-in-table-style-infos'
 import { useI18n, type StringKey } from '../i18n/locale'

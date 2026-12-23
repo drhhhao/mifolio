@@ -31,7 +31,7 @@ import {
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { json } from '@codemirror/lang-json'
 import { tags } from '@lezer/highlight'
-import type { FindTarget } from '@genoffice/ui'
+import type { FindTarget } from '@mifolio/ui'
 import type { TextMode } from '../../shared/text-mode'
 import { buildFindTarget, findHighlight } from './plain-find'
 
@@ -57,36 +57,38 @@ interface Props {
   spellcheck: boolean
 }
 
-/** Colors come from the app's own tokens so the source view follows the light/dark theme */
+/** Colors come from the app's v3 tokens so the source view follows light/dark themes */
 const highlight = HighlightStyle.define([
-  { tag: tags.propertyName, color: 'var(--accent)' },
-  { tag: tags.string, color: 'var(--success)' },
-  { tag: tags.number, color: 'var(--danger)' },
-  { tag: tags.bool, color: 'var(--danger)' },
-  { tag: tags.null, color: 'var(--text-muted)' },
-  { tag: tags.bracket, color: 'var(--text-muted)' },
-  { tag: tags.punctuation, color: 'var(--text-muted)' },
-  { tag: tags.invalid, color: 'var(--danger)' },
+  { tag: tags.propertyName, color: 'var(--md-cm-key)' },
+  { tag: tags.string, color: 'var(--md-cm-str)' },
+  { tag: tags.number, color: 'var(--md-cm-num)' },
+  { tag: tags.bool, color: 'var(--md-cm-bool)' },
+  { tag: tags.null, color: 'var(--md-cm-punct)' },
+  { tag: tags.bracket, color: 'var(--md-cm-punct)' },
+  { tag: tags.punctuation, color: 'var(--md-cm-punct)' },
+  { tag: tags.comment, color: 'var(--md-cm-comment)' },
+  { tag: tags.invalid, color: 'var(--color-error)' },
 ])
 
 const theme = EditorView.theme({
-  '&': { height: '100%', backgroundColor: 'var(--surface)', color: 'var(--text)' },
+  '&': { height: '100%', backgroundColor: 'var(--md-cm-bg)', color: 'var(--text-primary)' },
   '.cm-scroller': {
-    fontFamily: "'SF Mono', Menlo, Consolas, monospace",
+    fontFamily: 'var(--font-mono)',
     fontSize: '13px',
     lineHeight: '1.6',
   },
-  '.cm-content': { caretColor: 'var(--text)' },
-  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+  '.cm-content': { caretColor: 'var(--text-primary)' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text-primary)' },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground':
     { backgroundColor: 'var(--accent-soft)' },
   '.cm-activeLine': { backgroundColor: 'var(--hover)' },
   '.cm-gutters': {
-    backgroundColor: 'var(--surface)',
-    color: 'var(--text-muted)',
-    borderRight: '1px solid var(--border)',
+    backgroundColor: 'var(--md-cm-gutter)',
+    color: 'var(--text-tertiary)',
+    borderRight: '1px solid var(--border-subtle)',
+    fontVariantNumeric: 'tabular-nums',
   },
-  '.cm-activeLineGutter': { backgroundColor: 'var(--hover)' },
+  '.cm-activeLineGutter': { backgroundColor: 'var(--hover)', color: 'var(--text-secondary)' },
 })
 
 function extensionsFor(mode: Props['mode']) {

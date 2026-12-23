@@ -65,7 +65,7 @@ test.describe('Sheets PDF export in parts', () => {
   test.setTimeout(240_000)
 
   test('Export PDF of an 84,000-cell sheet writes one PDF of every page from several parts', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-pdf-parts-e2e-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-pdf-parts-e2e-'))
     const workbook = join(scratch, 'large.xlsx')
     const target = join(scratch, 'large.pdf')
     await largeWorkbook(workbook)

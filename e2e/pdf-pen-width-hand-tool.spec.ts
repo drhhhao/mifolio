@@ -6,7 +6,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber } from 'pdf-lib'
 import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
 
 test('The hand tool pans by drag, and the pen thickness is chosen, saved and remembered', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-hand-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-pdf-hand-'))
   const pdfPath = join(dir, 'pages.pdf')
   const doc = await PDFDocument.create()
   for (let i = 0; i < 4; i++) doc.addPage([400, 600])
@@ -67,7 +67,7 @@ test('The hand tool pans by drag, and the pen thickness is chosen, saved and rem
     await page.mouse.up()
     await page.keyboard.press('ControlOrMeta+s')
     await expect.poll(savedInkWidth).toBe(5)
-    expect(await page.evaluate(() => localStorage.getItem('genoffice-pdf-draw-width'))).toBe('5')
+    expect(await page.evaluate(() => localStorage.getItem('mifolio-pdf-draw-width'))).toBe('5')
   } finally {
     await closeAndSaveVideo(launched, 'pdf-pen-width-hand-tool')
   }

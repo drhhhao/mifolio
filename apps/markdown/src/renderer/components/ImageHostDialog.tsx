@@ -5,7 +5,7 @@ import { setImageHostConfigCache } from '../imageHostCache'
 
 /**
  * Configure the bring-your-own image host for pasted/dropped pictures
- * (genoffice#388): pick a kind, fill its credentials, and pastes upload there
+ * (mifolio#388): pick a kind, fill its credentials, and pastes upload there
  * first with the local assets/ copy as the fallback. Keys stay in the user's
  * own settings file, like every other credential in the app.
  */
@@ -108,6 +108,14 @@ export function ImageHostDialog({
     </label>
   )
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   return (
     <div className="image-host-backdrop" onClick={onClose}>
       <div
@@ -117,45 +125,70 @@ export function ImageHostDialog({
         aria-label={t('imageHostTitle')}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="image-host-title">{t('imageHostTitle')}</h3>
-        <p className="image-host-sub">{t('imageHostSub')}</p>
+        <div className="image-host-head">
+          <div>
+            <h3 className="image-host-title">{t('imageHostTitle')}</h3>
+            <p className="image-host-sub">{t('imageHostSub')}</p>
+          </div>
+          <button
+            type="button"
+            className="image-host-close"
+            aria-label={t('closeEsc')}
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
         {!loaded ? null : (
           <>
-            <label className="image-host-row">
-              <span className="image-host-label">{t('imageHostKind')}</span>
-              <select
-                className="image-host-input"
-                value={kind}
-                onChange={(e) => setKind(e.target.value as ImageHostKind)}
-              >
-                <option value="s3">{t('imageHostKindS3')}</option>
-                <option value="smms">SM.MS</option>
-                <option value="github">GitHub</option>
-              </select>
-            </label>
-            {kind === 's3' && (
-              <>
-                {textRow('endpoint', 'imageHostEndpoint')}
-                {textRow('region', 'imageHostRegion', { placeholder: 'auto' })}
-                {textRow('bucket', 'imageHostBucket')}
-                {textRow('accessKeyId', 'imageHostAccessKeyId')}
-                {textRow('secretAccessKey', 'imageHostSecretKey')}
-                {textRow('prefix', 'imageHostPrefix', { placeholder: 'notes/' })}
-                {textRow('publicBase', 'imageHostPublicBase')}
-              </>
-            )}
-            {kind === 'smms' && textRow('token', 'imageHostToken')}
-            {kind === 'github' && (
-              <>
-                {textRow('token', 'imageHostToken')}
-                {textRow('owner', 'imageHostOwner')}
-                {textRow('repo', 'imageHostRepo')}
-                {textRow('branch', 'imageHostBranch', { placeholder: 'main' })}
-                {textRow('dir', 'imageHostDir', { placeholder: 'images/' })}
-                {textRow('urlPrefix', 'imageHostUrlPrefix')}
-              </>
-            )}
-            {error && <div className="image-host-error">{error}</div>}
+            <div className="image-host-body">
+              <div className="image-host-row image-host-kind-row">
+                <span className="image-host-label">{t('imageHostKind')}</span>
+                <div className="md-seg-track" role="radiogroup" aria-label={t('imageHostKind')}>
+                  {(
+                    [
+                      { id: 's3', label: 'S3' },
+                      { id: 'smms', label: 'SM.MS' },
+                      { id: 'github', label: 'GitHub' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={kind === opt.id}
+                      className={`md-seg-item${kind === opt.id ? ' active' : ''}`}
+                      onClick={() => setKind(opt.id)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {kind === 's3' && (
+                <>
+                  {textRow('endpoint', 'imageHostEndpoint')}
+                  {textRow('region', 'imageHostRegion', { placeholder: 'auto' })}
+                  {textRow('bucket', 'imageHostBucket')}
+                  {textRow('accessKeyId', 'imageHostAccessKeyId')}
+                  {textRow('secretAccessKey', 'imageHostSecretKey')}
+                  {textRow('prefix', 'imageHostPrefix', { placeholder: 'notes/' })}
+                  {textRow('publicBase', 'imageHostPublicBase')}
+                </>
+              )}
+              {kind === 'smms' && textRow('token', 'imageHostToken')}
+              {kind === 'github' && (
+                <>
+                  {textRow('token', 'imageHostToken')}
+                  {textRow('owner', 'imageHostOwner')}
+                  {textRow('repo', 'imageHostRepo')}
+                  {textRow('branch', 'imageHostBranch', { placeholder: 'main' })}
+                  {textRow('dir', 'imageHostDir', { placeholder: 'images/' })}
+                  {textRow('urlPrefix', 'imageHostUrlPrefix')}
+                </>
+              )}
+              {error && <div className="image-host-error">{error}</div>}
+            </div>
             <div className="image-host-actions">
               <button type="button" className="image-host-btn" onClick={onClose}>
                 {t('aiCancel')}

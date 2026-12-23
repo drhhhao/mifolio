@@ -6,7 +6,7 @@ import {
   openPptx,
   setTableCellVert,
   type TableCellVert,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { buildRenderSlide } from '../src/index'
 import type { TableRenderNode } from '../src/render-tree'
 

@@ -4,6 +4,19 @@
 
 export type DedupeValue = string | number | boolean | null
 
+/// A booleans-aware read of a range: getValues reports TRUE as 1, which Excel
+/// keeps apart from the number.
+export function typedDedupeValues(
+  values: ReadonlyArray<ReadonlyArray<unknown>>,
+  isBoolean: (row: number, column: number) => boolean,
+): DedupeValue[][] {
+  return values.map((row, r) =>
+    row.map((value, c) =>
+      isBoolean(r, c) ? Boolean(Number(value)) : ((value ?? null) as DedupeValue),
+    ),
+  )
+}
+
 export function dedupeRows(
   rows: ReadonlyArray<ReadonlyArray<DedupeValue>>,
   hasHeader: boolean,

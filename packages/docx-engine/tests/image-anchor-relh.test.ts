@@ -63,7 +63,7 @@ describe('page-relative anchor horizontal offsets', () => {
   })
 })
 
-describe('side-margin strip anchors (genoffice#2994)', () => {
+describe('side-margin strip anchors (mifolio#2994)', () => {
   // default test page: A4 with 1440-twip margins -> column 5731510 EMU, strips 914400 EMU
   const COL_EMU = 5731510
   const STRIP_EMU = 914400

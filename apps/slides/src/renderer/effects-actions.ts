@@ -1,5 +1,5 @@
 /** Text Effects, Merge Shapes and Reroute Connectors: what the selection offers and the requests they send. */
-import type { RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, ShapeRenderNode } from '@mifolio/pptx-render'
 import type { ElementTarget, MergeShapesMode, TextEffectsPatch } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
 import { isInkNode } from './ink'

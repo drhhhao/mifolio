@@ -19,7 +19,7 @@ import {
   type Paragraph,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   elementDurableId,
   equationLatex,
@@ -29,8 +29,8 @@ import {
   type AnimationEntry,
   type Op,
   type TxnResult,
-} from '@genoffice/pptx-ops'
-import { formatDateField } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-ops'
+import { formatDateField } from '@mifolio/pptx-render'
 import { CliError, EXIT } from '../result'
 import { clipText } from '../preview'
 import { fromEmu, type ReadUnit } from '../length-units'

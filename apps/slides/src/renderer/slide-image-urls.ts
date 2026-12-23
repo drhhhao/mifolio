@@ -1,4 +1,4 @@
-import type { RenderFill, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderFill, RenderNode, RenderSlide } from '@mifolio/pptx-render'
 
 /**
  * Every image a deck draws: pictures, picture fills, picture bullets and

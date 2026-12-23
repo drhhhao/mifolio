@@ -27,7 +27,7 @@ import type {
   SchemeFillSpec,
   TransitionKind,
 } from '../../shared/ipc'
-import type { ChartStyleInfo } from '@genoffice/pptx-render'
+import type { ChartStyleInfo } from '@mifolio/pptx-render'
 import {
   CommandSearchBox,
   KeyTipBadge,
@@ -49,7 +49,7 @@ import {
   type QatCommand,
   type ThemeColorPick,
   type ThemePaletteCell,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import {
   createRecentColorSession,
   getRecentColors,
@@ -234,7 +234,7 @@ import {
   PictureStylesMenu,
   TransparencyMenu,
 } from './RibbonPictureMenus'
-import { RibbonInsertTab } from './RibbonInsertTab'
+import { RibbonInsertTab, SHAPE_SUBMENU_KEYTIPS } from './RibbonInsertTab'
 import { RibbonSmartArtTab } from './RibbonSmartArtTab'
 import {
   DEFAULT_MEDIA_PLAYBACK_CONFIG,
@@ -249,7 +249,7 @@ import {
   type ContextTab,
 } from './context-tabs'
 import { MODEL3D_VIEWS } from '../model3d/views'
-import { withRibbonMotion, type RibbonMotionSpec } from '@genoffice/ui/ribbon-fit-motion'
+import { withRibbonMotion, type RibbonMotionSpec } from '@mifolio/ui/ribbon-fit-motion'
 import { FIT_ATTR, fitRibbon, type FitStep } from './ribbon-fit'
 import {
   defaultNewSlideSize,
@@ -258,7 +258,7 @@ import {
   presetSize,
   saveDefaultNewSlideSize,
 } from '../slide-size'
-import { NO_ROTATION } from '@genoffice/pptx-engine/model3d'
+import { NO_ROTATION } from '@mifolio/pptx-engine/model3d'
 
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
 /** shell tab mode: the tab strip above owns traffic lights / caption buttons */
@@ -854,7 +854,7 @@ const FIT_ORDER: Record<string, readonly FitStep[]> = {
 }
 
 /** what slides to its new place when the band takes or gives back a fit step
- * (@genoffice/ui ribbon-fit-motion); open drop-down panels are left alone */
+ * (@mifolio/ui ribbon-fit-motion); open drop-down panels are left alone */
 const RIBBON_MOTION: RibbonMotionSpec = {
   parts:
     'button, input, label, select, .rb-font-btn, .rb-trans-row, .rb-label, .ribbon-sep, .rb-mini-sep',
@@ -878,12 +878,14 @@ function RbCheck({
   disabled,
   title,
   onClick,
+  keyTipBadge,
 }: {
   label: string
   on: boolean
   disabled?: boolean
   title?: string
   onClick: () => void
+  keyTipBadge?: ReactNode
 }) {
   return (
     <button
@@ -892,6 +894,7 @@ function RbCheck({
       data-tip={title}
       onClick={onClick}
     >
+      {keyTipBadge}
       <span className="rb-check-box">
         {on && (
           <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
@@ -1834,7 +1837,7 @@ export function Ribbon({
   }, [hasSmartArt])
 
   // Quick Access Toolbar customizable pins persisted per app
-  const qatPrefs = useQatPrefs('genoffice-slides-qat', ['save', 'play-from-start'])
+  const qatPrefs = useQatPrefs('mifolio-slides-qat', ['save', 'play-from-start'])
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>([])
 
   const openFontLauncher = useCallback(() => {
@@ -1997,14 +2000,74 @@ export function Ribbon({
       disabled: !hasDoc,
       onSelect: () => onSlideShow(true),
     },
-    // Home level-1 KeyTips
+    // Home level-1 KeyTips (with level-2 targetScopes on dropdown controls)
     {
       id: 'home-new-slide',
       tip: 'I',
       scope: 'home',
+      ...(layouts?.length ? { targetScope: 'home-new-slide' } : {}),
       disabled: !hasDoc || locked,
-      onSelect: onAddSlide,
+      onSelect: () => {
+        if (layouts?.length) {
+          closePanels(['layout'])
+          setLayoutOpen(true)
+        } else {
+          onAddSlide()
+        }
+      },
     },
+    ...(layouts ?? []).slice(0, 9).map((lay, idx) => ({
+      id: `home-new-slide-${idx + 1}`,
+      tip: String(idx + 1),
+      scope: 'home-new-slide',
+      disabled: !hasDoc || locked,
+      onSelect: () => {
+        setLayoutOpen(false)
+        onAddSlideWithLayout(lay.path)
+      },
+    })),
+    {
+      id: 'home-layout',
+      tip: 'L',
+      scope: 'home',
+      targetScope: 'home-layout',
+      disabled: !hasDoc || locked || !(layouts?.length),
+      onSelect: () => {
+        closePanels(['layoutPick'])
+        setLayoutPickOpen(true)
+      },
+    },
+    ...(layouts ?? []).slice(0, 9).map((lay, idx) => ({
+      id: `home-layout-${idx + 1}`,
+      tip: String(idx + 1),
+      scope: 'home-layout',
+      disabled: !hasDoc || locked,
+      onSelect: () => {
+        setLayoutPickOpen(false)
+        onSetLayout(lay.path)
+      },
+    })),
+    {
+      id: 'home-shapes',
+      tip: 'SH',
+      scope: 'home',
+      targetScope: 'home-shapes',
+      disabled: !hasDoc || locked,
+      onSelect: () => {
+        closePanels(['insert'])
+        setInsertDrop('shapes')
+      },
+    },
+    ...SHAPE_SUBMENU_KEYTIPS.map((item) => ({
+      id: `home-shape-${item.prst}`,
+      tip: item.tip,
+      scope: 'home-shapes',
+      disabled: !hasDoc || locked,
+      onSelect: () => {
+        setInsertDrop(null)
+        onPickShape(item.prst)
+      },
+    })),
     {
       id: 'home-paste',
       tip: 'V',
@@ -2014,6 +2077,36 @@ export function Ribbon({
     },
     { id: 'home-cut', tip: 'X', scope: 'home', disabled: !hasSelection || locked, onSelect: onCut },
     { id: 'home-copy', tip: 'C', scope: 'home', disabled: !hasSelection, onSelect: onCopy },
+    {
+      id: 'home-font-family',
+      tip: 'FF',
+      scope: 'home',
+      disabled: !editing && !hasTextSelection,
+      onSelect: () => {
+        closePanels(['font'])
+        setFontOpen(true)
+      },
+    },
+    {
+      id: 'home-font-size',
+      tip: 'FS',
+      scope: 'home',
+      disabled: !editing && !hasTextSelection,
+      onSelect: () => {
+        closePanels(['size'])
+        setSizeOpen(true)
+      },
+    },
+    {
+      id: 'home-font-color',
+      tip: 'FC',
+      scope: 'home',
+      disabled: !editing && !hasSelection,
+      onSelect: () => {
+        closePanels(['color'])
+        setColorOpen(true)
+      },
+    },
     {
       id: 'home-bold',
       tip: '1',
@@ -2057,6 +2150,13 @@ export function Ribbon({
       onSelect: () => onParagraphFormat({ bullet: curBulletChar ? 'none' : 'char' }),
     },
     {
+      id: 'home-numbering',
+      tip: 'N',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onParagraphFormat({ bullet: 'number' }),
+    },
+    {
       id: 'home-align-l',
       tip: 'AL',
       scope: 'home',
@@ -2076,6 +2176,13 @@ export function Ribbon({
       scope: 'home',
       disabled: !hasSelection && !editing,
       onSelect: () => onAlign('right'),
+    },
+    {
+      id: 'home-align-j',
+      tip: 'AJ',
+      scope: 'home',
+      disabled: !hasSelection && !editing,
+      onSelect: () => onAlign('justify'),
     },
     { id: 'home-find', tip: 'FD', scope: 'home', disabled: !hasDoc, onSelect: onFindReplace },
     {
@@ -2105,7 +2212,10 @@ export function Ribbon({
       tip: 'T',
       scope: 'insert',
       disabled: !hasDoc || locked,
-      onSelect: () => onInsertTable(3, 3),
+      onSelect: () => {
+        closePanels(['table'])
+        setTableOpen(true)
+      },
     },
     {
       id: 'insert-picture',
@@ -2115,6 +2225,27 @@ export function Ribbon({
       onSelect: onInsertImage,
     },
     {
+      id: 'insert-shapes',
+      tip: 'SH',
+      scope: 'insert',
+      targetScope: 'insert-shapes',
+      disabled: !hasDoc || locked,
+      onSelect: () => {
+        closePanels(['insert'])
+        setInsertDrop('shapes')
+      },
+    },
+    ...SHAPE_SUBMENU_KEYTIPS.map((item) => ({
+      id: `insert-shape-${item.prst}`,
+      tip: item.tip,
+      scope: 'insert-shapes',
+      disabled: !hasDoc || locked,
+      onSelect: () => {
+        setInsertDrop(null)
+        onPickShape(item.prst)
+      },
+    })),
+    {
       id: 'insert-textbox',
       tip: 'X',
       scope: 'insert',
@@ -2122,11 +2253,25 @@ export function Ribbon({
       onSelect: () => onPickShape('textbox'),
     },
     {
+      id: 'insert-header-footer',
+      tip: 'H',
+      scope: 'insert',
+      disabled: !hasDoc || locked,
+      onSelect: onOpenHeaderFooter,
+    },
+    {
       id: 'insert-equation',
       tip: 'E',
       scope: 'insert',
       disabled: !hasDoc || locked,
       onSelect: onOpenEquation,
+    },
+    {
+      id: 'insert-symbol',
+      tip: 'U',
+      scope: 'insert',
+      disabled: !hasDoc || locked || !editing,
+      onSelect: () => onCommand('insert-symbol'),
     },
     {
       id: 'insert-video',
@@ -2218,6 +2363,13 @@ export function Ribbon({
       onSelect: onToggleScreenRecord,
     },
     {
+      id: 'review-spelling',
+      tip: 'S',
+      scope: 'review',
+      disabled: !hasDoc || locked,
+      onSelect: () => onCommand('spelling'),
+    },
+    {
       id: 'review-comment',
       tip: 'C',
       scope: 'review',
@@ -2269,12 +2421,41 @@ export function Ribbon({
     },
     { id: 'view-ruler', tip: 'R', scope: 'view', disabled: !hasDoc, onSelect: onToggleRuler },
     { id: 'view-grid', tip: 'G', scope: 'view', disabled: !hasDoc, onSelect: onToggleGrid },
+    {
+      id: 'view-zoom',
+      tip: 'Q',
+      scope: 'view',
+      disabled: !hasDoc,
+      onSelect: () => onCommand('zoom-dialog'),
+    },
   ]
 
   const keyTips = useKeyTips({
     items: keyTipItems,
     activeScope: tab,
+    onStepBack: (exitedScope) => {
+      if (exitedScope === 'home-shapes' || exitedScope === 'insert-shapes') {
+        setInsertDrop(null)
+      } else if (exitedScope === 'home-new-slide') {
+        setLayoutOpen(false)
+      } else if (exitedScope === 'home-layout') {
+        setLayoutPickOpen(false)
+      }
+    },
   })
+
+  const renderKeyTip: RibbonTabCtx['renderKeyTip'] = (
+    scope,
+    tip,
+    position = 'bottom-right',
+  ) => (
+    <KeyTipBadge
+      tip={tip}
+      visible={keyTips.isTipVisible(scope, tip)}
+      prefix={keyTips.prefix}
+      position={position}
+    />
+  )
 
   // Global Alt+Q Tell Me command search registry across Slides commands
   const searchCommandItems: CommandSearchItem[] = [
@@ -2350,36 +2531,36 @@ export function Ribbon({
     },
     {
       id: 'bold',
-      label: 'Bold',
+      label: t('ribbonBold'),
       category: t('ribbonTabHome'),
       shortcut: IS_MAC ? '⌘B' : 'Ctrl+B',
-      keywords: ['font', 'weight'],
+      keywords: ['font', 'weight', 'bold'],
       disabled: !hasSelection && !editing,
       run: () => (editing ? onFormat('bold') : onTextToggle('bold')),
     },
     {
       id: 'italic',
-      label: 'Italic',
+      label: t('ribbonItalic'),
       category: t('ribbonTabHome'),
       shortcut: IS_MAC ? '⌘I' : 'Ctrl+I',
-      keywords: ['font', 'slant'],
+      keywords: ['font', 'slant', 'italic'],
       disabled: !hasSelection && !editing,
       run: () => (editing ? onFormat('italic') : onTextToggle('italic')),
     },
     {
       id: 'underline',
-      label: 'Underline',
+      label: t('ribbonUnderline'),
       category: t('ribbonTabHome'),
       shortcut: IS_MAC ? '⌘U' : 'Ctrl+U',
-      keywords: ['font'],
+      keywords: ['font', 'underline'],
       disabled: !hasSelection && !editing,
       run: () => (editing ? onFormat('underline') : onTextToggle('underline')),
     },
     {
       id: 'bullets',
-      label: 'Bullets',
+      label: t('ribbonBullets'),
       category: t('ribbonTabHome'),
-      keywords: ['list', 'paragraph'],
+      keywords: ['list', 'paragraph', 'bullets'],
       disabled: !hasSelection && !editing,
       run: () => onParagraphFormat({ bullet: curBulletChar ? 'none' : 'char' }),
     },
@@ -2621,6 +2802,7 @@ export function Ribbon({
     disabled = !hasDoc,
     /** one of the tall buttons PowerPoint lays out as a small row when space runs out (ribbon-fit.ts) */
     fitRow = false,
+    keyTip?: { scope: string; tip: string },
   ) => (
     <div className="rb-drop-wrap">
       <button
@@ -2639,6 +2821,7 @@ export function Ribbon({
           <RbCaret />
         </span>
         <span>{label}</span>
+        {keyTip && renderKeyTip(keyTip.scope, keyTip.tip)}
       </button>
       {insertDrop === key && (
         <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
@@ -2765,7 +2948,13 @@ export function Ribbon({
   }
 
   // Format buttons use onMouseDown+preventDefault, avoiding stealing contentEditable focus and triggering a commit
-  const fmtBtn = (cmd: FormatCmd, label: ReactNode, title: string, className?: string) => (
+  const fmtBtn = (
+    cmd: FormatCmd,
+    label: ReactNode,
+    title: string,
+    className?: string,
+    keyTip?: { scope: string; tip: string },
+  ) => (
     <button
       className={`rb-icon${className ? ` ${className}` : ''}`}
       disabled={!editing}
@@ -2777,6 +2966,7 @@ export function Ribbon({
       }}
     >
       {label}
+      {keyTip && renderKeyTip(keyTip.scope, keyTip.tip)}
     </button>
   )
 
@@ -3173,6 +3363,7 @@ export function Ribbon({
     fontDraft,
     setFontDraft,
     fmtBtn,
+    renderKeyTip,
     fontOpen,
     iconColor,
     lastBulletColor,
@@ -3342,6 +3533,14 @@ export function Ribbon({
           labels={{
             undo: t('ribbonUndo'),
             redo: t('ribbonRedo'),
+            undoHistory: t('ribbonQatUndoHistory'),
+            redoHistory: t('ribbonQatRedoHistory'),
+            undoActions: (n) => t('ribbonQatUndoActions', { n }),
+            redoActions: (n) => t('ribbonQatRedoActions', { n }),
+            customize: t('ribbonQatCustomize'),
+            customizeHeader: t('ribbonQatCustomize'),
+            resetDefault: t('ribbonQatResetDefault'),
+            toolbarAriaLabel: t('ribbonQatToolbar'),
           }}
         />
         <label
@@ -3358,46 +3557,55 @@ export function Ribbon({
         </label>
         <span className="qa-sep" aria-hidden="true" />
         <div className="ribbon-tab-scroller" ref={tabScrollRef}>
-          {TABS.filter((tb) => tb !== 'file').map((tb) => (
-            <button
-              key={tb}
-              className={`ribbon-tab ${collapse.tabClass(tab === tb)}`}
-              data-tip={collapse.tabTip(tab === tb)}
-              // a tab never takes focus: the text or cell being edited stays open
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                collapse.onTabClick(tb, tab, setTab)
-                setFileOpen(false)
-              }}
-            >
-              {tabDisplayLabel(tb, t)}
-              <KeyTipBadge
-                tip={MAIN_TAB_KEYTIPS[tb]}
-                visible={keyTips.isTipVisible('root', MAIN_TAB_KEYTIPS[tb])}
-                prefix={keyTips.prefix}
-              />
-            </button>
-          ))}
-          {contextTabs.map((ctxTab) => (
-            <button
-              key={ctxTab}
-              className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(tab === ctxTab)}`}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                collapse.onTabClick(ctxTab, tab, setTab)
-                setFileOpen(false)
-              }}
-              data-tip={collapse.tabTip(tab === ctxTab) ?? tabDisplayLabel(ctxTab, t)}
-            >
-              {tabDisplayLabel(ctxTab, t)}
-            </button>
-          ))}
+          <div className="ribbon-seg-track">
+            {TABS.filter((tb) => tb !== 'file').map((tb) => (
+              <button
+                key={tb}
+                className={`ribbon-tab ${collapse.tabClass(tab === tb)}`}
+                data-tip={collapse.tabTip(tab === tb)}
+                // a tab never takes focus: the text or cell being edited stays open
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  collapse.onTabClick(tb, tab, setTab)
+                  setFileOpen(false)
+                }}
+              >
+                {tabDisplayLabel(tb, t)}
+                <KeyTipBadge
+                  tip={MAIN_TAB_KEYTIPS[tb]}
+                  visible={keyTips.isTipVisible('root', MAIN_TAB_KEYTIPS[tb])}
+                  prefix={keyTips.prefix}
+                />
+              </button>
+            ))}
+          </div>
+          {contextTabs.length > 0 && (
+            <div className="ribbon-ctx-track">
+              {contextTabs.map((ctxTab) => (
+                <button
+                  key={ctxTab}
+                  className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(tab === ctxTab)}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    collapse.onTabClick(ctxTab, tab, setTab)
+                    setFileOpen(false)
+                  }}
+                  data-tip={collapse.tabTip(tab === ctxTab) ?? tabDisplayLabel(ctxTab, t)}
+                >
+                  {tabDisplayLabel(ctxTab, t)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <span className="ribbon-tabs-spacer" />
         <div className="ribbon-search-wrap" onMouseDown={(e) => e.stopPropagation()}>
           <CommandSearchBox
             commands={searchCommandItems}
             recentIds={recentCommandIds}
+            placeholder={t('ribbonSearchPlaceholder')}
+            emptyMessage={t('ribbonSearchEmpty')}
+            ariaLabel={t('ribbonSearchPlaceholder')}
             onExecute={(item) =>
               setRecentCommandIds((prev) =>
                 [item.id, ...prev.filter((id) => id !== item.id)].slice(0, 8),
@@ -3405,6 +3613,16 @@ export function Ribbon({
             }
           />
         </div>
+        <button
+          className="ribbon-cta-btn"
+          disabled={!hasDoc}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onSlideShow(true)}
+          data-tip={t('ribbonFromBeginningTip')}
+        >
+          <IconPlayFromStart size={14} />
+          <span>{t('ribbonFromBeginning')}</span>
+        </button>
       </div>
 
       <div className="ribbon-body" data-ribbon-body="" ref={bodyRef} inert={locked}>
@@ -3524,6 +3742,7 @@ export function Ribbon({
                     <RbCaret />
                   </span>
                   <span>{t('ribbonSlideSize')}</span>
+                  {renderKeyTip('design', 'S')}
                 </button>
                 {slideSizeOpen && (
                   <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
@@ -3611,6 +3830,7 @@ export function Ribbon({
                   <IconPageColor size={BIG} />
                 </span>
                 <span>{t('ribbonFormatBackground')}</span>
+                {renderKeyTip('design', 'B')}
               </button>
             </Group>
           </>
@@ -3806,6 +4026,7 @@ export function Ribbon({
                   <IconApplyAll size={BIG} />
                 </span>
                 <span>{t('ribbonApplyToAll')}</span>
+                {renderKeyTip('transitions', 'T')}
               </button>
             </Group>
           </>
@@ -3840,6 +4061,7 @@ export function Ribbon({
                     </span>
                   </span>
                   <span>{t('ribbonPreview')}</span>
+                  {renderKeyTip('animations', 'P')}
                 </button>
                 {insertDrop === 'animPreview' && (
                   <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
@@ -4148,6 +4370,7 @@ export function Ribbon({
                   <IconNavPane size={BIG} />
                 </span>
                 <span>{t('ribbonAnimPane')}</span>
+                {renderKeyTip('animations', 'C')}
               </button>
               {dropBig(
                 'animTrigger',
@@ -4272,6 +4495,7 @@ export function Ribbon({
                   <IconPlayFromStart size={BIG} />
                 </span>
                 <span>{t('ribbonFromBeginning')}</span>
+                {renderKeyTip('slideShow', 'B')}
               </button>
               <button
                 className="rb-big"
@@ -4283,6 +4507,7 @@ export function Ribbon({
                   <IconPlayCurrent size={BIG} />
                 </span>
                 <span>{t('ribbonFromCurrent')}</span>
+                {renderKeyTip('slideShow', 'C')}
               </button>
               <button
                 className="rb-big"
@@ -4333,6 +4558,7 @@ export function Ribbon({
                   <IconHideSlide size={BIG} />
                 </span>
                 <span>{t('ribbonHideSlide')}</span>
+                {renderKeyTip('slideShow', 'H')}
               </button>
               <button
                 className="rb-big"
@@ -4345,6 +4571,7 @@ export function Ribbon({
                   <IconRehearse size={BIG} />
                 </span>
                 <span>{t('ribbonRehearse')}</span>
+                {renderKeyTip('slideShow', 'T')}
               </button>
               <div className="rb-drop-wrap">
                 <button
@@ -4429,6 +4656,7 @@ export function Ribbon({
                 <IconPlayCurrent size={BIG} />
               </span>
               <span>{t('ribbonRecFromCurrent')}</span>
+              {renderKeyTip('record', 'R')}
             </button>
             {dropBig(
               'clearRecording',
@@ -4468,6 +4696,7 @@ export function Ribbon({
                   <IconSpellcheck size={BIG} />
                 </span>
                 <span>{t('ribbonSpellCheck')}</span>
+                {renderKeyTip('review', 'S')}
               </button>
               <button
                 className="rb-big"
@@ -4511,6 +4740,7 @@ export function Ribbon({
                   <IconComment size={BIG} />
                 </span>
                 <span>{t('ribbonNewComment')}</span>
+                {renderKeyTip('review', 'C')}
               </button>
               <button
                 className={`rb-big ${commentsOpen ? 'active' : ''}`}
@@ -4609,33 +4839,38 @@ export function Ribbon({
                     <IconPrintLayout key="n" size={BIG} />,
                     t('ribbonViewNormal'),
                     t('ribbonViewNormalTip'),
+                    'N',
                   ],
                   [
                     'outline',
                     <IconOutlineView key="o" size={BIG} />,
                     t('ribbonViewOutline'),
                     t('ribbonViewOutlineTip'),
+                    'O',
                   ],
                   [
                     'sorter',
                     <IconArrangeAll key="s" size={BIG} />,
                     t('ribbonViewSorter'),
                     t('ribbonViewSorterTip'),
+                    'D',
                   ],
                   [
                     'notes',
                     <IconNotesPage key="p" size={BIG} />,
                     t('ribbonViewNotesPage'),
                     t('ribbonViewNotesPageTip'),
+                    'P',
                   ],
                   [
                     'reading',
                     <IconReadMode key="r" size={BIG} />,
                     t('ribbonViewReading'),
                     t('ribbonViewReadingTip'),
+                    'V',
                   ],
                 ] as const
-              ).map(([mode, icon, label, title]) => (
+              ).map(([mode, icon, label, title, tip]) => (
                 <button
                   key={mode}
                   className={`rb-big ${viewMode === mode ? 'active' : ''}`}
@@ -4645,6 +4880,7 @@ export function Ribbon({
                 >
                   <span className="rb-big-icon">{icon}</span>
                   <span>{label}</span>
+                  {renderKeyTip('view', tip)}
                 </button>
               ))}
             </Group>
@@ -4660,6 +4896,7 @@ export function Ribbon({
                   <IconSlideMaster size={BIG} />
                 </span>
                 <span>{t('ribbonViewMaster')}</span>
+                {renderKeyTip('view', 'M')}
               </button>
               <button
                 className="rb-big"
@@ -4693,6 +4930,7 @@ export function Ribbon({
                   disabled={!hasDoc}
                   title={t('ribbonRulerTip')}
                   onClick={onToggleRuler}
+                  keyTipBadge={renderKeyTip('view', 'R')}
                 />
                 <RbCheck
                   label={t('ribbonGridlines')}
@@ -4700,6 +4938,7 @@ export function Ribbon({
                   disabled={!hasDoc}
                   title={t('ribbonGridlinesTip')}
                   onClick={onToggleGrid}
+                  keyTipBadge={renderKeyTip('view', 'G')}
                 />
                 <RbCheck
                   label={t('ribbonGuides')}
@@ -4734,6 +4973,7 @@ export function Ribbon({
                   <IconZoomIn size={BIG} />
                 </span>
                 <span>{t('ribbonGroupZoom')}</span>
+                {renderKeyTip('view', 'Q')}
               </button>
               {/* where no menu bar shows, these are the only visible zoom steps */}
               {!IS_MAC && (
@@ -6342,23 +6582,6 @@ export function Ribbon({
           launcherTargets.drawing,
         )}
       <RibbonEdgeScroll />
-      {keyTips.active && keyTips.level === 1 && (
-        <div className="ribbon-keytips-bar" role="status" aria-live="polite">
-          {keyTipItems
-            .filter((item) => item.scope === keyTips.scope && !item.disabled)
-            .map((item) => (
-              <span key={item.id} className="ribbon-keytips-chip">
-                <KeyTipBadge
-                  tip={item.tip}
-                  visible={keyTips.isTipVisible(item.scope, item.tip)}
-                  prefix={keyTips.prefix}
-                  position="inline"
-                />
-                <span>{item.id.replace(/^[a-z]+-/, '').replace(/-/g, ' ')}</span>
-              </span>
-            ))}
-        </div>
-      )}
     </div>
   )
 }

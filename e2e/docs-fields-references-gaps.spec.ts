@@ -124,7 +124,7 @@ const savedFields = (xml: string) =>
 
 test('Cross-reference refers to a numbered heading by its number, and AutoCaption carries the chapter number of its label', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-fields-refs-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-fields-refs-')))
   const docPath = join(dir, 'chapters.docx')
   writeFileSync(
     docPath,

@@ -14,12 +14,12 @@ vi.mock('electron', () => ({
   webContents: {},
 }))
 
-vi.mock('@genoffice/file-parse', () => ({
+vi.mock('@mifolio/file-parse', () => ({
   parseFileToText: vi.fn(async () => ({ ok: false, error: 'mocked' })),
 }))
-vi.mock('@genoffice/cli/agent-skills', () => ({}))
-vi.mock('@genoffice/cli/install', () => ({}))
-vi.mock('@genoffice/electron-utils', () => ({
+vi.mock('@mifolio/cli/agent-skills', () => ({}))
+vi.mock('@mifolio/cli/install', () => ({}))
+vi.mock('@mifolio/electron-utils', () => ({
   showOpenDialogWithMemory: vi.fn(),
   isBesideDocument: () => false,
   sharedPathGrants: () => ({ grant: grantPaths, has: () => false }),

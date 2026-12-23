@@ -7,7 +7,7 @@
  * re-applies the current slide's background to every slide.
  */
 import { useEffect, useRef, useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import { useI18n } from '../i18n/locale'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'

@@ -3,7 +3,7 @@ import { HeuristicMetrics, type FontMetricsProvider, type GlyphOutline } from '.
 import { layoutEquation, restyledEquationXml } from '../src/equation'
 import { layoutText } from '../src/text-layout'
 import { makeViewport } from '../src/coords'
-import type { TextBody, TextRun } from '@genoffice/pptx-engine'
+import type { TextBody, TextRun } from '@mifolio/pptx-engine'
 
 const vp = makeViewport({ cx: 9525 * 1000, cy: 9525 * 1000 }, 1000)
 const M = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'

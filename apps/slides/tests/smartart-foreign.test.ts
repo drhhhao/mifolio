@@ -1,8 +1,8 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { openPptx, type PassthroughElement } from '@genoffice/pptx-engine'
-import { buildRenderSlide, type GroupRenderNode } from '@genoffice/pptx-render'
+import { openPptx, type PassthroughElement } from '@mifolio/pptx-engine'
+import { buildRenderSlide, type GroupRenderNode } from '@mifolio/pptx-render'
 import { foreignDiagramDeck } from '../../../packages/pptx-engine/tests/dgm-foreign-fixture'
 vi.mock('react-konva', () => {
   const stub = () => null

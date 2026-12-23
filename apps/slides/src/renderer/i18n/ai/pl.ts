@@ -16,9 +16,9 @@ export const pl = {
   aiQcPageFailed: 'Strona {n}: sprawdzanie nie powiodło się ({error})',
   aiQcPageSkipped: 'Strona {n}: pominięto automatyczne sprawdzanie układu',
   aiQcStopped: 'Sprawdzanie układu zatrzymane',
-  aiGskLoginBtn: 'Zaloguj się do Genspark',
-  aiGskLoginOk: 'Zalogowano do Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Zaloguj się do Mifolio',
+  aiGskLoginOk: 'Zalogowano do Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'Otwórz asystenta AI',
   aiFactCheckBtn: 'Weryfikacja AI',
   aiFactCheckPrompt:
@@ -118,7 +118,7 @@ export const pl = {
   aiErrNetwork:
     'Problem z siecią: nie można połączyć się z usługą AI. Sprawdź połączenie i spróbuj ponownie',
   aiCreditsExhausted:
-    'Twoje kredyty Genspark wyczerpały się. Doładuj konto na genspark.ai/pricing i spróbuj ponownie',
+    'Twoje kredyty Mifolio wyczerpały się. Doładuj konto na genspark.ai/pricing i spróbuj ponownie',
   aiErrRequestFailed: 'Wysłanie żądania nie powiodło się: {msg}',
   aiErrGenerateFailed: 'Generowanie nie powiodło się',
   aiErrRegenFailed: 'Ponowne wygenerowanie slajdu nie powiodło się',

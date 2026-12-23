@@ -1,10 +1,10 @@
 /**
- * A style-level atLeast line is a minimum, not a cap (genoffice#2806). Runs must
+ * A style-level atLeast line is a minimum, not a cap (mifolio#2806). Runs must
  * keep their natural font-relative boxes like they do under a direct atLeast
  * rule; inheriting the paragraph's absolute line-height made a 14pt minimum
  * render shorter than the same rule declared directly.
  */
-import type { DocDefaults, ParsedDocFull, StyleInfo } from '@genoffice/docx-engine'
+import type { DocDefaults, ParsedDocFull, StyleInfo } from '@mifolio/docx-engine'
 import { describe, expect, it } from 'vitest'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 

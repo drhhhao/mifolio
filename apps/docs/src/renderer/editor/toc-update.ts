@@ -11,7 +11,7 @@ import {
   type FieldTableLine,
   type StyleInfo,
   type TocEntry,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { collectHeadings } from './headings'
 import { documentStyleId } from './table-formats'
 import { tableLeaderOf, tocEntryField, tocPlan, type TableSpec, type TocPlan } from './index-tables'
@@ -126,6 +126,27 @@ export function planEntriesWithPages(
     : entries
 }
 
+const BOOKMARK_HOSTS = new Set(['docParagraph', 'docHeading', 'docListItem'])
+
+/**
+ * The `_Toc` bookmark each entry's paragraph carries, adding the missing ones
+ * in `tr`: the entry's line links to it and reads its page through it. An entry
+ * on a block that cannot hold a bookmark stays unlinked.
+ */
+export function anchorTocEntries(tr: Transaction, entries: PlannedEntry[]): PlannedEntry[] {
+  return entries.map((entry) => {
+    const node = tr.doc.nodeAt(entry.pos)
+    if (!node || !BOOKMARK_HOSTS.has(node.type.name)) return entry
+    const names = (node.attrs.hiddenBookmarks as string[] | null | undefined) ?? []
+    let anchor = names.find((name) => name.startsWith('_Toc'))
+    if (!anchor) {
+      anchor = `_Toc${Math.floor(1e8 + Math.random() * 9e8)}`
+      tr.setNodeAttribute(entry.pos, 'hiddenBookmarks', [...names, anchor])
+    }
+    return { ...entry, anchor }
+  })
+}
+
 /** PM nodes for the lines of a generated TOC / TOA / INDEX field (one docProtected per line) */
 export function fieldTableNodes(
   lines: Array<FieldTableLine & { level: number }>,
@@ -191,6 +212,7 @@ export function tocFieldNodes(
         level: e.level,
         style: `TOC${Math.min(Math.max(e.level, 1), 9)}`,
         noPage: plan.noPage(e.level),
+        ...(e.anchor && plan.hyperlinks ? { anchor: e.anchor } : {}),
       }))
     return fieldTableNodes(
       lines,
@@ -519,7 +541,12 @@ export function updateTocField(
     return false
   }
 
-  const nodes = tocFieldNodes(entries, own ?? undefined, !!own, editorStyles(editor))
+  const linkTr = editor.state.tr
+  const anchored =
+    own && tocPlan(own.instr).hyperlinks
+      ? anchorTocEntries(linkTr, entries as PlannedEntry[])
+      : entries
+  const nodes = tocFieldNodes(anchored, own ?? undefined, !!own, editorStyles(editor))
   if (nodes.length === 0) {
     window.alert(t('ribbonTocNoHeadings'))
     return false
@@ -540,6 +567,11 @@ export function updateTocField(
   editor
     .chain()
     .focus()
+    // one undo step with the table: the bookmarks only move attributes
+    .command(({ tr }) => {
+      for (const step of linkTr.steps) tr.step(step)
+      return true
+    })
     .deleteRange({ from: range.from, to: range.to })
     .insertContentAt(range.from, nodes as never)
     .run()

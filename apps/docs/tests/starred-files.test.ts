@@ -58,7 +58,7 @@ describe('parseStarredItems (the migration boundary)', () => {
 
 describe('file round-trip', () => {
   it('writes the versioned shape and reads it back', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'genoffice-starred-')), 'starred.json')
+    const file = join(mkdtempSync(join(tmpdir(), 'mifolio-starred-')), 'starred.json')
     writeStarredItems(file, [{ path: LEGACY[0], group: '\u5408\u540c' }, { path: LEGACY[1] }])
     const onDisk = JSON.parse(readFileSync(file, 'utf-8')) as { version: number; items: unknown[] }
     expect(onDisk.version).toBe(1)
@@ -70,7 +70,7 @@ describe('file round-trip', () => {
   })
 
   it('migrates a legacy file on read; the next write persists the new shape', () => {
-    const file = join(mkdtempSync(join(tmpdir(), 'genoffice-starred-')), 'starred.json')
+    const file = join(mkdtempSync(join(tmpdir(), 'mifolio-starred-')), 'starred.json')
     writeFileSync(file, JSON.stringify(LEGACY), 'utf-8')
     expect(readStarredItems(file)).toEqual([{ path: LEGACY[0] }, { path: LEGACY[1] }])
     const next = toggleStarredItem(readStarredItems(file), '/c/new.md')
@@ -153,7 +153,7 @@ describe('groups', () => {
   })
 })
 
-// genoffice#3167: Home's "Star all files in this folder"
+// mifolio#3167: Home's "Star all files in this folder"
 describe('addStarredItems', () => {
   it('appends the paths not starred yet, keeping the existing entries and their groups', () => {
     const items = [{ path: '/a/x.docx', group: 'Work' }, { path: '/a/y.pdf' }]

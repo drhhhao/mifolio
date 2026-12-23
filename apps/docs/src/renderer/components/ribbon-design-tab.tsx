@@ -9,7 +9,7 @@ import {
   type StyleSetId,
   type ThemeColors,
   type ThemeFonts,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { useI18n, type StringKey } from '../i18n/locale'
 import type { ActionCommandId } from '../../shared/commands'
 import { CUSTOM_STYLE_SET, CUSTOM_THEME, NONE } from '../commands/menu-commands'

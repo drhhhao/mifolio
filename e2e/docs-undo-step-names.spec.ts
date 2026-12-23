@@ -41,7 +41,7 @@ const button = (page: Page, label: string) => page.locator(`.qa-btn[aria-label="
 
 test('Undo and Redo name typing, a formatting command and a deletion, in the menu and on the buttons', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-undo-names-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-undo-names-')))
   const docPath = join(dir, 'names.docx')
   writeFileSync(docPath, await docxWith(para('alpha one') + para('beta two') + para('gamma three')))
   const launched = await launchShell({
@@ -127,7 +127,7 @@ test('Undo and Redo name typing, a formatting command and a deletion, in the men
 
 test("a dialog's own Apply and typing in a text box name their step", async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-undo-names-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-undo-names-')))
   const docPath = join(dir, 'dialogs.docx')
   writeFileSync(docPath, await docxWith(para('alpha one') + para('beta two') + para('gamma three')))
   const launched = await launchShell({

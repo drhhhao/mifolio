@@ -3,8 +3,8 @@
  * multilevel libraries, the number-style catalogue with samples, the recently
  * used presets (localStorage) and the "lists in this document" scan.
  */
-import { formatNumber, type CustomNumberingLevel, type NumberingDef } from '@genoffice/docx-engine'
-import { customLevelFromNumberingLevel } from '@genoffice/docx-engine'
+import { formatNumber, type CustomNumberingLevel, type NumberingDef } from '@mifolio/docx-engine'
+import { customLevelFromNumberingLevel } from '@mifolio/docx-engine'
 
 export const TWIPS_PER_CM = 567
 
@@ -24,7 +24,10 @@ export function bulletPresetLevels(
   }))
 }
 
-/** Numbering library: the same format continues per level (%1 in the pattern becomes each level's counter); the extras land on the caret's level */
+/** the formats of the levels under a library pick, as Word rotates them: 1. a. i. */
+const LEVEL_ROTATION = ['decimal', 'lowerLetter', 'lowerRoman']
+
+/** Numbering library: the picked format lands on the caret's level (%1 in the pattern becomes its counter) with the extras; the other levels rotate 1. / a. / i. */
 export function numberPresetLevels(
   numFmt: string,
   pattern: string,
@@ -32,8 +35,8 @@ export function numberPresetLevels(
   extraLevel = 0,
 ): CustomNumberingLevel[] {
   return Array.from({ length: 9 }, (_, i) => ({
-    numFmt,
-    lvlText: pattern.replace('%1', `%${i + 1}`),
+    numFmt: i === extraLevel ? numFmt : LEVEL_ROTATION[i % 3],
+    lvlText: i === extraLevel ? pattern.replace('%1', `%${i + 1}`) : `%${i + 1}.`,
     indentLeft: 720 * (i + 1),
     hanging: 360,
     ...(i === extraLevel ? extra : {}),

@@ -6,8 +6,8 @@ import { reducePictures } from '../src/renderer/reduce-pictures'
 
 // the TIFF decoder needs a real canvas: here a TIFF decodes to a PNG that names its own size
 const tiffAsPng = vi.hoisted(() => ({ decode: (_tiff: Uint8Array): Uint8Array | null => null }))
-vi.mock('@genoffice/docx-engine', async (original) => ({
-  ...(await original<typeof import('@genoffice/docx-engine')>()),
+vi.mock('@mifolio/docx-engine', async (original) => ({
+  ...(await original<typeof import('@mifolio/docx-engine')>()),
   tiffToDataUrlAsync: async (bytes: ArrayBuffer | Uint8Array) => {
     const png = tiffAsPng.decode(new Uint8Array(bytes as ArrayBuffer))
     return png && `data:image/png;base64,${Buffer.from(png).toString('base64')}`
@@ -240,7 +240,7 @@ describe('reducing the pictures of a document', () => {
     const { bytes, outcome } = await reducePictures(source, {
       ppi: 96,
       deleteCropped: false,
-      only: ['genoffice-media://doc/word/media/other.jpeg', `data:image/jpeg;base64,${jpeg}`],
+      only: ['mifolio-media://doc/word/media/other.jpeg', `data:image/jpeg;base64,${jpeg}`],
     })
     expect(decodes).toBe(0)
     expect(bytes).toBeNull()

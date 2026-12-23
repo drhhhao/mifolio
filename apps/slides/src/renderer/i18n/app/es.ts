@@ -470,4 +470,8 @@ export const es = {
   appStatusSummaryZoomInserted: 'Diapositiva de zoom de resumen insertada con {count} mosaicos',
   appSectionSummary: 'Sección de resumen',
   appSectionN: 'Sección {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

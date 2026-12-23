@@ -66,7 +66,7 @@ interface Opened {
 }
 
 async function openDeck(name: string): Promise<Opened> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-object-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-object-'))
   const pptx = join(dir, 'deck.pptx')
   await writeFile(pptx, await createBlankPptx())
   const launched = await launchShell({ onboardingSeen: true, videoDir: name, openFile: pptx })

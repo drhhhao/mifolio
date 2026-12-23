@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Dropdown } from '@genoffice/ui'
-import type { KinsokuCustom } from '@genoffice/docx-engine'
+import { Dropdown } from '@mifolio/ui'
+import type { KinsokuCustom } from '@mifolio/docx-engine'
 import type { SpacingControl } from '../editor/cjk-punct-shrink'
 import {
   KINSOKU_LANGS,

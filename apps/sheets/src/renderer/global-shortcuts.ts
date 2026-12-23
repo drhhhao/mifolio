@@ -68,6 +68,11 @@ const GO_TO: GlobalShortcutAction = { kind: 'dialog', dialog: 'goTo' }
 const PASTE_SPECIAL = command('paste-special-open')
 
 const BINDINGS: readonly Binding[] = [
+  { code: 'KeyN', chord: { mod: true }, gate: 'idle', action: command('file-new') },
+  { code: 'F12', chord: {}, gate: 'idle', action: command('file-save-as') },
+  { code: 'F12', chord: { shift: true }, gate: 'idle', action: command('file-save') },
+  { code: 'F12', chord: { mod: true }, gate: 'idle', action: command('file-open') },
+  { code: 'F12', chord: { mod: true, shift: true }, gate: 'idle', action: command('file-print') },
   { code: 'Digit1', chord: { mod: true }, gate: 'grid', action: FORMAT_CELLS },
   { code: 'KeyG', chord: { mod: true }, gate: 'grid', action: GO_TO },
   { code: 'F5', chord: {}, gate: 'grid', action: GO_TO },
@@ -94,11 +99,12 @@ const BINDINGS: readonly Binding[] = [
   },
   { code: 'Digit5', chord: { mod: true }, gate: 'sheet', action: command('strike') },
   { code: 'Equal', chord: { alt: true }, gate: 'sheet', action: command('autofn:SUM') },
-  { code: 'Semicolon', chord: { mod: true }, gate: 'sheet', action: command('insert-now:date') },
+  // Excel's Ctrl+; and Ctrl+Shift+; work in Ready state AND while editing (I-M10).
+  { code: 'Semicolon', chord: { mod: true }, gate: 'formulaBar', action: command('insert-now:date') },
   {
     code: 'Semicolon',
     chord: { mod: true, shift: true },
-    gate: 'sheet',
+    gate: 'formulaBar',
     action: command('insert-now:time'),
   },
   { code: 'F11', chord: { shift: true }, gate: 'sheet', action: command('insert-sheet') },

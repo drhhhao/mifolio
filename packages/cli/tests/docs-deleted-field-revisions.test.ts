@@ -7,7 +7,7 @@ import { run, tempDir } from './helpers'
 
 const DATE = '2026-01-01T00:00:00Z'
 
-/** genoffice#2808: a field (here the usual HYPERLINK) deleted with track changes —
+/** mifolio#2808: a field (here the usual HYPERLINK) deleted with track changes —
  *  Word wraps the field's runs in one w:del: fldChar begin, delInstrText,
  *  fldChar separate, the w:delText result runs, fldChar end. */
 const deletedFieldRuns =
@@ -69,7 +69,7 @@ async function apply(source: string, out: string, op: Record<string, unknown>) {
   return run(['docs', 'apply', source, '--ops', ops, '--out', out, '--json'])
 }
 
-describe('deleted fields through the real Docs CLI (genoffice#2808)', () => {
+describe('deleted fields through the real Docs CLI (mifolio#2808)', () => {
   it('a deleted field is one deletion revision and accept removes it with the wrapper', async () => {
     const dir = tempDir(),
       out = join(dir, 'accepted.docx')
@@ -175,7 +175,7 @@ describe('deleted fields through the real Docs CLI (genoffice#2808)', () => {
   })
 })
 
-describe('tracked deletions inside field results (genoffice#3095)', () => {
+describe('tracked deletions inside field results (mifolio#3095)', () => {
   it.each([false, true])(
     'removes only the deleted result text (tracked field: %s)',
     async (tracked) => {

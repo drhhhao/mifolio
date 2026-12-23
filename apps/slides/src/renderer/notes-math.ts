@@ -1,5 +1,5 @@
-import { ommlToMathML } from '@genoffice/docx-engine/math'
-import type { NotesEquation } from '@genoffice/pptx-engine'
+import { ommlToMathML } from '@mifolio/docx-engine/math'
+import type { NotesEquation } from '@mifolio/pptx-engine'
 import type { NotesMath } from '../shared/notes-math'
 
 /** The equations of a page's notes as MathML set in the line (not on a line of their own). */

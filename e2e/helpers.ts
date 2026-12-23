@@ -2,7 +2,7 @@
  * Shared launcher for Electron E2E tests.
  *
  * Each test boots the built shell (`apps/shell/out`) against a scratch
- * userData dir (via GENOFFICE_USER_DATA) so runs never touch real settings
+ * userData dir (via MIFOLIO_USER_DATA) so runs never touch real settings
  * and never collide with a running install's single-instance lock.
  * Build first: `npm run build:all`.
  */
@@ -23,7 +23,7 @@ const SHELL_MAIN = join(SHELL_DIR, 'out/main/index.js')
 interface LaunchOptions {
   /** reuse a previous scratch dir to simulate a second launch */
   userDataDir?: string
-  /** UI language override (GENOFFICE_LANG); defaults to English for stable assertions */
+  /** UI language override (MIFOLIO_LANG); defaults to English for stable assertions */
   lang?: string
   /** pre-seed app-settings.json with onboardingSeen=true to start at the home screen */
   onboardingSeen?: boolean
@@ -47,7 +47,7 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
   if (!existsSync(SHELL_MAIN)) {
     throw new Error(`Missing build output at ${SHELL_MAIN} — run \`npm run build:all\` first`)
   }
-  const userDataDir = options.userDataDir ?? (await mkdtemp(join(tmpdir(), 'genoffice-e2e-')))
+  const userDataDir = options.userDataDir ?? (await mkdtemp(join(tmpdir(), 'mifolio-e2e-')))
   if (options.onboardingSeen || options.settings) {
     await writeFile(
       join(userDataDir, 'app-settings.json'),
@@ -71,19 +71,19 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
   if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu')
   args.push(SHELL_DIR)
   if (options.openFile) args.push(options.openFile)
-  const silentE2e = (options.env?.GENOFFICE_E2E_SILENT ?? hostEnv.GENOFFICE_E2E_SILENT) === '1'
+  const silentE2e = (options.env?.MIFOLIO_E2E_SILENT ?? hostEnv.MIFOLIO_E2E_SILENT) === '1'
   const app = await electron.launch({
     executablePath,
     args,
     env: {
       ...hostEnv,
-      GENOFFICE_USER_DATA: userDataDir,
-      GENOFFICE_NO_SPARE_VIEW: '1',
+      MIFOLIO_USER_DATA: userDataDir,
+      MIFOLIO_NO_SPARE_VIEW: '1',
       // e2e drives open-path channels with fixture paths that were never
       // picked or listed: production read/open checks key off this flag
-      GENOFFICE_E2E: '1',
-      ...(silentE2e ? { GENOFFICE_E2E_SILENT: '1' } : {}),
-      GENOFFICE_LANG: options.lang ?? 'en',
+      MIFOLIO_E2E: '1',
+      ...(silentE2e ? { MIFOLIO_E2E_SILENT: '1' } : {}),
+      MIFOLIO_LANG: options.lang ?? 'en',
       ...(options.env ?? {}),
       ...(process.platform === 'linux' ? { ELECTRON_DISABLE_SANDBOX: '1' } : {}),
     },
@@ -259,8 +259,8 @@ export function screenshotPath(name: string): string {
 }
 
 function wrapSilentScreenshot(app: ElectronApplication, page: Page, urlPart: string): Page {
-  if (process.env.GENOFFICE_E2E_SILENT !== '1') return page
-  const marker = '__genofficeSilentScreenshotWrapped'
+  if (process.env.MIFOLIO_E2E_SILENT !== '1') return page
+  const marker = '__mifolioSilentScreenshotWrapped'
   if ((page as unknown as Record<string, unknown>)[marker]) return page
   ;(page as unknown as Record<string, unknown>)[marker] = true
   const orig = page.screenshot.bind(page)

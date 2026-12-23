@@ -61,11 +61,16 @@ export interface ClearSelectionKeyEvent {
 export function shouldInterceptClearSelection(
   event: ClearSelectionKeyEvent,
   isCellEditing: boolean,
+  isMultiCellSelection = false,
 ): boolean {
   if (!isClearSelectionHotkey(event)) return false
   if (event.defaultPrevented) return false
   if (event.isComposing) return false
   if (isCellEditing) return false
+  // Excel parity (I-H4): Backspace on a single cell clears and enters edit mode
+  // (so Escape restores the original value). Only multi-cell selections clear
+  // directly on Backspace; Delete always clears directly.
+  if (event.key === 'Backspace' && !isMultiCellSelection) return false
   return isGridKeyTarget(event.target)
 }
 

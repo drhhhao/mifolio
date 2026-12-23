@@ -18,12 +18,13 @@ import type {
   WorkbookCellImageAdd,
   WorkbookCellImageRemoval,
 } from '../shared/desktop-api'
-import { columnLabel, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { fillDisplayColor, resolveStyleColor } from '@genoffice/xlsx-gateway/domain/style-color'
-import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import { columnLabel, parseRange } from '@mifolio/xlsx-gateway/domain/cell-address'
+import { fillDisplayColor, resolveStyleColor } from '@mifolio/xlsx-gateway/domain/style-color'
+import { splitSheetRef } from '@mifolio/xlsx-gateway/domain/chart-visual'
 import { CHART_CATEGORY_WIRE_MAX, CHART_TEXT_WIRE_MAX } from '../shared/desktop-api'
-import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
+import { ADDABLE_SHAPE_TYPES } from '@mifolio/xlsx-gateway/shared/shape-types'
 import { INDENT_STEP_PX } from './selection-format'
+import { ERROR_LITERAL_CUSTOM_KEY } from './excel-input-parity'
 import type { SharedFormulaResolver } from './shared-formula-journal'
 import type { SheetProtectionInfo } from './sheet-protection'
 import { fileToScreen } from './view-transform'
@@ -38,6 +39,8 @@ export interface JournalEntry {
   readonly hasValue: boolean
   readonly value: string | number | boolean | null
   readonly formula?: string
+  /// True when a non-formula string value represents an Excel error cell (`t="e"`).
+  readonly isError?: boolean
   readonly style?: WorkbookStyleEdit
   /// Per-run styling of a rich-text cell; value holds the concatenated text.
   readonly rich?: readonly WorkbookRichRun[]
@@ -2235,6 +2238,7 @@ export function recordSetRangeValues(
   sheetId: string,
   cellValue: unknown,
   resolveSharedFormula?: SharedFormulaResolver,
+  resolveCellType?: (row: number, column: number) => number | undefined,
 ): JournalEntry[] {
   if (typeof cellValue !== 'object' || cellValue === null) return []
   const recorded: JournalEntry[] = []
@@ -2246,12 +2250,21 @@ export function recordSetRangeValues(
       const column = Number(columnKey)
       if (!Number.isInteger(column) || column < 0) continue
       let ingest = cell
-      if (resolveSharedFormula && typeof cell === 'object' && cell !== null) {
-        const data = cell as { f?: unknown; si?: unknown }
+      if (typeof cell === 'object' && cell !== null) {
+        const data = cell as { f?: unknown; si?: unknown; t?: unknown; v?: unknown }
         const hasFormula = typeof data.f === 'string' && data.f.length > 0
-        if (!hasFormula && typeof data.si === 'string' && data.si.length > 0) {
+        if (resolveSharedFormula && !hasFormula && typeof data.si === 'string' && data.si.length > 0) {
           const materialized = resolveSharedFormula(row, column, data.si)
           if (materialized) ingest = { ...cell, f: materialized }
+        }
+        // Univer's SetRangeValuesMutation often omits `t` in params and infers
+        // `CellValueType.BOOLEAN` inside the worksheet matrix; consult the live
+        // cell type so typed TRUE/FALSE journal as booleans, not strings.
+        if (resolveCellType && data.t === undefined && data.v !== undefined && !hasFormula) {
+          const liveType = resolveCellType(row, column)
+          if (liveType === CellValueType.BOOLEAN) {
+            ingest = { ...(ingest as Record<string, unknown>), t: liveType }
+          }
         }
       }
       const entry = mergeIntoJournal(journal, sheetId, row, column, ingest)
@@ -2406,6 +2419,7 @@ function mergeCellIntoEntry(
   let hasValue = previous?.hasValue ?? false
   let value: JournalEntry['value'] = previous?.value ?? null
   let formula = previous?.formula
+  let isError = previous?.isError
   const formulaText =
     typeof data.f === 'string' && data.f.length > 0
       ? data.f.startsWith('=')
@@ -2414,15 +2428,23 @@ function mergeCellIntoEntry(
       : undefined
   let rich = previous?.rich
   const richText = extractRichText(data.p)
+  const isExplicitBoolean =
+    data.t === CellValueType.BOOLEAN || (typeof data.v === 'boolean' && !formulaText)
+  const hasErrorLiteralMarker =
+    typeof data.custom === 'object' &&
+    data.custom !== null &&
+    (data.custom as Record<string, unknown>)[ERROR_LITERAL_CUSTOM_KEY] === true
   if (formulaText) {
     hasValue = true
     value = null
     formula = formulaText
+    isError = undefined
     rich = undefined
-  } else if (richText !== undefined) {
+  } else if (richText !== undefined && !isExplicitBoolean) {
     hasValue = true
     value = richText.text
     formula = undefined
+    isError = undefined
     rich = richText.runs
   } else if ('v' in data) {
     // The formula engine writes calculation results as bare `{v}` mutations;
@@ -2436,6 +2458,7 @@ function mergeCellIntoEntry(
       hasValue = true
       value = null
       formula = undefined
+      isError = undefined
       rich = undefined
     } else if (
       typeof raw === 'string' ||
@@ -2445,6 +2468,7 @@ function mergeCellIntoEntry(
       hasValue = true
       value = raw
       formula = undefined
+      isError = hasErrorLiteralMarker && typeof raw === 'string' ? true : undefined
       rich = undefined
     }
   }
@@ -2456,6 +2480,7 @@ function mergeCellIntoEntry(
     hasValue,
     value,
     ...(formula === undefined ? {} : { formula }),
+    ...(isError ? { isError: true } : {}),
     ...(style === undefined ? {} : { style }),
     ...(rich === undefined ? {} : { rich }),
     ...(styleReset ? { styleReset: true } : {}),
@@ -3041,6 +3066,7 @@ export function toSaveEdits(journal: EditJournal): WorkbookCellEdit[] {
         writeValue: entry.hasValue,
         value: entry.value,
         ...(entry.formula === undefined ? {} : { formula: entry.formula }),
+        ...(entry.isError ? { isError: true } : {}),
         ...(entry.style === undefined ? {} : { style: entry.style }),
         ...(entry.rich === undefined ? {} : { rich: [...entry.rich] }),
         ...(entry.styleReset ? { styleReset: true } : {}),

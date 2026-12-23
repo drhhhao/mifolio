@@ -54,6 +54,12 @@ export interface NewElementOptions {
   fillColor?: string
   /** Shape stroke (solid color, width in EMU) */
   stroke?: { color: string; widthEmu: number }
+  /**
+   * Draw the shape or line as PowerPoint's Insert > Shapes does: the theme's accent through
+   * <p:style>, with shape text centred. An explicit fill or stroke still wins. Ignored by
+   * text boxes, which have no style of their own.
+   */
+  themeStyle?: boolean
   /** body geometry overrides; absent = `wrap="square" rtlCol="0"` as before */
   bodyPr?: NewElementBodyPr
   /** State `<a:noFill/>` (PowerPoint's text box for an equation does); ignored with fillColor */
@@ -156,6 +162,7 @@ function buildCxnSpXml(
         : 'Straight Connector'
   } ${id}`
   const o = opts.offset
+  const styled = opts.themeStyle === true && !opts.stroke
   const stroke = opts.stroke ?? DEFAULT_LINE_STROKE
   const color = hex6(stroke.color)
   const head = def.head ? '<a:headEnd type="triangle" w="med" len="med"/>' : ''
@@ -165,11 +172,29 @@ function buildCxnSpXml(
     '<p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>' +
     `<p:spPr>${generateXfrmXml({ offset: o, rot: 0, flipH: opts.flipH === true, flipV: opts.flipV === true })}` +
     `<a:prstGeom prst="${def.prst}">${buildAvLstXml(opts.adjustments)}</a:prstGeom>` +
-    `<a:ln w="${lineWidthEmu(stroke.widthEmu)}" cap="flat">` +
-    `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${head}${tail}</a:ln>` +
-    '</p:spPr></p:cxnSp>'
+    (styled
+      ? head || tail
+        ? `<a:ln>${head}${tail}</a:ln>`
+        : ''
+      : `<a:ln w="${lineWidthEmu(stroke.widthEmu)}" cap="flat">` +
+        `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill>${head}${tail}</a:ln>`) +
+    `</p:spPr>${styled ? LINE_STYLE_XML : ''}</p:cxnSp>`
   )
 }
+
+/** The <p:style> PowerPoint gives a new shape: accent 1 fill, darker outline, light text. */
+const SHAPE_STYLE_XML =
+  '<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="15000"/></a:schemeClr></a:lnRef>' +
+  '<a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef>' +
+  '<a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef>' +
+  '<a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>'
+
+/** The same for a new line or connector. */
+const LINE_STYLE_XML =
+  '<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef>' +
+  '<a:fillRef idx="0"><a:schemeClr val="accent1"/></a:fillRef>' +
+  '<a:effectRef idx="1"><a:schemeClr val="accent1"/></a:effectRef>' +
+  '<a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef></p:style>'
 
 /** Max cNvPr id used in the slide (including new elements); new elements take max+1 */
 export function nextCNvPrId(slide: Slide): number {
@@ -208,14 +233,19 @@ export function buildSpXml(slide: Slide, opts: NewElementOptions): string {
   const ln = opts.stroke
     ? `<a:ln w="${lineWidthEmu(opts.stroke.widthEmu)}"><a:solidFill>${srgbClrXml(opts.stroke.color)}</a:solidFill></a:ln>`
     : ''
-  const paras = (opts.paragraphs?.length ? opts.paragraphs : [{ runs: [{ text: '' }] }])
-    .map((p) => generateParagraphXml(p))
+  const styled = opts.themeStyle === true && !isTextbox
+  const source = opts.paragraphs?.length ? opts.paragraphs : [{ runs: [{ text: '' }] }]
+  const paras = source
+    .map((p: Paragraph) =>
+      generateParagraphXml(styled && !p.align ? { ...p, align: 'center' } : p),
+    )
     .join('')
+  const bodyPr = styled ? { anchor: 'ctr' as const, ...opts.bodyPr } : opts.bodyPr
   return (
     `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${escapeXmlAttr(name)}">${creationIdXml()}</p:cNvPr>` +
     `<p:cNvSpPr${isTextbox ? ' txBox="1"' : ''}/><p:nvPr/></p:nvSpPr>` +
-    `<p:spPr>${xfrm}${geom}${fill}${ln}</p:spPr>` +
-    `<p:txBody>${buildBodyPrXml(opts.bodyPr, isTextbox)}<a:lstStyle/>${paras}</p:txBody></p:sp>`
+    `<p:spPr>${xfrm}${geom}${fill}${ln}</p:spPr>${styled ? SHAPE_STYLE_XML : ''}` +
+    `<p:txBody>${buildBodyPrXml(bodyPr, isTextbox)}<a:lstStyle/>${paras}</p:txBody></p:sp>`
   )
 }
 

@@ -3,7 +3,7 @@
  * thumbnail/section/canvas/element menus from the latest App state (ActionCtx);
  * item callbacks dispatch into the extracted action modules.
  */
-import { BUILTIN_AI_ENABLED } from '@genoffice/ui/builtin-ai'
+import { BUILTIN_AI_ENABLED } from '@mifolio/ui/builtin-ai'
 import { canMergeRange } from './table-range'
 import { flushActiveEdit } from './active-edit'
 import { canEditPoints } from './edit-points'

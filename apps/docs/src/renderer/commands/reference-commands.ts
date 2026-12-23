@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { NodeSelection } from '@tiptap/pm/state'
+import { NodeSelection, type Transaction } from '@tiptap/pm/state'
 import {
   docxWithBody,
   fieldSwitchArg,
@@ -9,7 +9,7 @@ import {
   parseSeqInstruction,
   seqFieldsOfXml,
   unlinkFieldsXml,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type {
   Block,
   CitationStyleId,
@@ -17,15 +17,15 @@ import type {
   FieldTablePageRun,
   FieldTextRun,
   SourceInfo,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   bibliographyFieldNodes,
   bibliographyRange,
   restyleCitations,
 } from '../editor/source-citations'
 import {
+  anchorTocEntries,
   collectPlanEntries,
-  collectTocEntriesWithPages,
   editorStyles,
   fieldTableNodes,
   findFieldRange,
@@ -73,23 +73,27 @@ import { t } from '../i18n/locale'
  * caption just inserted) they go below it: inserting over a node selection
  * would replace the block.
  */
-function insertBlocks(editor: Editor, nodes: Array<Record<string, unknown>>): void {
+function insertBlocks(
+  editor: Editor,
+  nodes: Array<Record<string, unknown>>,
+  /** changes that leave positions alone, undone together with the insertion */
+  before?: Transaction,
+): void {
   const { selection } = editor.state
+  const chain = editor
+    .chain()
+    .focus()
+    .command(({ tr }) => {
+      for (const step of before?.steps ?? []) tr.step(step)
+      return true
+    })
   if (selection instanceof NodeSelection) {
     // below the top-level block that holds the selection
     const below = selection.$to.depth > 0 ? selection.$to.after(1) : selection.to
-    editor
-      .chain()
-      .focus()
-      .insertContentAt(below, nodes as never)
-      .run()
+    chain.insertContentAt(below, nodes as never).run()
     return
   }
-  editor
-    .chain()
-    .focus()
-    .insertContent(nodes as never)
-    .run()
+  chain.insertContent(nodes as never).run()
 }
 
 /** the page each top-level block starts on, or with `bottom` the page it ends on */
@@ -174,19 +178,22 @@ export function insertToc(
     updateTocField(editor, blocks, headingPages, spec, replace, pagesOf)
     return
   }
-  const entries = spec
-    ? planEntriesWithPages(
-        editor,
-        tocPlan(spec.instr),
-        pagesOf ?? headingPagesAt(editor, headingPages),
-      )
-    : collectTocEntriesWithPages(editor, headingPages)
-  const nodes = entries.length > 0 ? tocFieldNodes(entries, spec, !!spec, editorStyles(editor)) : []
+  // without switches of its own it is Word's default table: levels 1-3, linked
+  const used = spec ?? DEFAULT_SPECS.toc
+  const plan = tocPlan(used.instr)
+  const planned = planEntriesWithPages(
+    editor,
+    plan,
+    pagesOf ?? headingPagesAt(editor, headingPages),
+  )
+  const tr = editor.state.tr
+  const entries = plan.hyperlinks ? anchorTocEntries(tr, planned) : planned
+  const nodes = entries.length > 0 ? tocFieldNodes(entries, used, true, editorStyles(editor)) : []
   if (nodes.length === 0) {
     window.alert(t('ribbonTocNoHeadings'))
     return
   }
-  insertBlocks(editor, nodes)
+  insertBlocks(editor, nodes, tr)
 }
 
 /**

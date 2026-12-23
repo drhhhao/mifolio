@@ -704,4 +704,13 @@ export const hi = {
   dlgSizeMoveOnly: 'कक्षों के साथ स्थानांतरित करें पर आकार न बदलें',
   dlgSizeFixed: 'कक्षों के साथ न स्थानांतरित करें न आकार बदलें',
   dlgSizeInvalid: 'मान्य आकार और घुमाव दर्ज करें।',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

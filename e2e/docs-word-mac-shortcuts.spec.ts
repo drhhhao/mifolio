@@ -104,7 +104,7 @@ async function openDoc(docPath: string, userDataDir?: string) {
 }
 
 function tempDoc(body: Buffer): { dir: string; docPath: string } {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-word-mac-shortcuts-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-word-mac-shortcuts-')))
   const docPath = join(dir, 'shortcuts.docx')
   writeFileSync(docPath, body)
   return { dir, docPath }
@@ -236,7 +236,7 @@ test('a chord the user gave to another command wins over the Word default', asyn
   test.skip(!IS_MAC, 'these chords are Word for Mac’s; other platforms keep their own')
   test.setTimeout(180_000)
   const { dir, docPath } = tempDoc(await docxWith(BODY))
-  const userDataDir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-')))
+  const userDataDir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-')))
   // as Customize Keyboard stores it: Word Count takes Shift+Cmd+G, which Find Previous gives up
   writeFileSync(
     join(userDataDir, 'docs-keyboard.json'),

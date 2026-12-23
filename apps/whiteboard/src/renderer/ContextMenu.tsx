@@ -81,7 +81,7 @@ export function ContextMenu({
           <div className="menu-section" role="none" key={index}>
             {rows.map((row) => (
               <button
-                className="panel-row"
+                className={row.key === 'delete' ? 'panel-row danger' : 'panel-row'}
                 role="menuitem"
                 type="button"
                 key={row.key}

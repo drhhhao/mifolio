@@ -2,8 +2,8 @@
 import { Fragment } from 'react'
 import type { InsertKind } from '../../shared/ipc'
 import { FREEFORM_SCRIBBLE_KIND, FREEFORM_SHAPE_KIND } from '../draw-shape'
-import { platformShortcuts } from '@genoffice/i18n'
-import { WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
+import { platformShortcuts } from '@mifolio/i18n'
+import { WORDART_PRESETS, wordArtStrokePx } from '@mifolio/ui'
 import {
   CHART_CATEGORIES,
   EQUATION_GALLERY,
@@ -62,24 +62,51 @@ const ZOOM_LABEL = {
   slide: 'ribbonZoomSlide',
 } as const
 
-export function InsertShapeGallery({ onPick }: { onPick: (kind: InsertKind) => void }) {
+/** Level-2 KeyTip codes for common shapes inside the Shapes dropdown gallery. */
+export const SHAPE_SUBMENU_KEYTIPS: ReadonlyArray<{ prst: InsertKind; tip: string }> = [
+  { prst: 'rect', tip: 'R' },
+  { prst: 'ellipse', tip: 'O' },
+  { prst: 'line', tip: 'L' },
+  { prst: 'rightArrow', tip: 'A' },
+  { prst: 'roundRect', tip: 'U' },
+  { prst: 'triangle', tip: 'T' },
+  { prst: 'star5', tip: 'S' },
+]
+
+const SHAPE_TIP_BY_PRST = new Map<string, string>(
+  SHAPE_SUBMENU_KEYTIPS.map((item) => [item.prst, item.tip]),
+)
+
+export function InsertShapeGallery({
+  onPick,
+  keyTipScope,
+  renderKeyTip,
+}: {
+  onPick: (kind: InsertKind) => void
+  keyTipScope?: string
+  renderKeyTip?: RibbonTabCtx['renderKeyTip']
+}) {
   return (
     <div className="rb-shape-gallery">
       {SHAPE_GALLERY.map((group) => (
         <div key={group.group}>
           <div className="rb-drop-title">{group.group}</div>
           <div className="rb-shape-grid">
-            {group.shapes.map((s) => (
-              <button
-                key={s.prst}
-                className="rb-shape-cell"
-                data-tip={s.label}
-                aria-label={s.label}
-                onClick={() => onPick(s.prst as InsertKind)}
-              >
-                <ShapePreview prst={s.prst} size={18} />
-              </button>
-            ))}
+            {group.shapes.map((s) => {
+              const tip = SHAPE_TIP_BY_PRST.get(s.prst)
+              return (
+                <button
+                  key={s.prst}
+                  className="rb-shape-cell"
+                  data-tip={s.label}
+                  aria-label={s.label}
+                  onClick={() => onPick(s.prst as InsertKind)}
+                >
+                  <ShapePreview prst={s.prst} size={18} />
+                  {keyTipScope && tip && renderKeyTip?.(keyTipScope, tip, 'bottom-right')}
+                </button>
+              )
+            })}
           </div>
         </div>
       ))}
@@ -174,6 +201,7 @@ export function RibbonInsertTab({
     setTableDialogOpen,
     setTableHover,
     setTableOpen,
+    renderKeyTip,
     t,
     tableDialogOpen,
     tableHover,
@@ -250,6 +278,7 @@ export function RibbonInsertTab({
               <RbCaret />
             </span>
             <span>{t('ribbonGroupTable')}</span>
+            {renderKeyTip?.('insert', 'T')}
           </button>
           {tableOpen && (
             <div className="rb-drop rb-table-picker" onMouseDown={(e) => e.stopPropagation()}>
@@ -307,6 +336,7 @@ export function RibbonInsertTab({
             <IconPicture size={BIG} />
           </span>
           <span>{t('ribbonPicture')}</span>
+          {renderKeyTip?.('insert', 'P')}
         </button>
         <button
           className="rb-big"
@@ -328,11 +358,16 @@ export function RibbonInsertTab({
           t('ribbonShapes'),
           t('ribbonShapesTip'),
           <InsertShapeGallery
+            keyTipScope="insert-shapes"
+            renderKeyTip={renderKeyTip}
             onPick={(kind) => {
               setInsertDrop(null)
               onPickShape(kind)
             }}
           />,
+          undefined,
+          undefined,
+          { scope: 'insert', tip: 'SH' },
         )}
         {onOpenIconsDialog ? (
           <button
@@ -549,6 +584,7 @@ export function RibbonInsertTab({
             <IconTextBox size={BIG} />
           </span>
           <span>{t('ribbonTextBox')}</span>
+          {renderKeyTip?.('insert', 'X')}
         </button>
         <button
           className="rb-big"
@@ -560,6 +596,7 @@ export function RibbonInsertTab({
             <IconFooter size={BIG} />
           </span>
           <span>{t('ribbonHeaderFooter')}</span>
+          {renderKeyTip?.('insert', 'H')}
         </button>
         {dropBig(
           'wordart',
@@ -660,6 +697,9 @@ export function RibbonInsertTab({
                 {t('ribbonInsertNewEquation')}
               </button>
             </div>,
+            undefined,
+            undefined,
+            { scope: 'insert', tip: 'E' },
           )}
         </span>
         <button
@@ -673,6 +713,7 @@ export function RibbonInsertTab({
             <IconSymbol size={BIG} />
           </span>
           <span>{t('ribbonSymbol')}</span>
+          {renderKeyTip?.('insert', 'U')}
         </button>
       </Group>
       <div className="ribbon-sep" />
@@ -687,6 +728,7 @@ export function RibbonInsertTab({
             <IconVideo size={BIG} />
           </span>
           <span>{t('ribbonVideo')}</span>
+          {renderKeyTip?.('insert', 'V')}
         </button>
         {dropBig(
           'audio',
@@ -713,6 +755,9 @@ export function RibbonInsertTab({
               {t('ribbonRecordAudio')}
             </button>
           </div>,
+          undefined,
+          undefined,
+          { scope: 'insert', tip: 'O' },
         )}
         <button
           className={`rb-big ${recording ? 'active rb-recording' : ''}`}

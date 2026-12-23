@@ -1,6 +1,6 @@
 import { numfmt } from '@univerjs/core'
 
-import { getSystemShortDate } from '@genoffice/xlsx-gateway/shared/short-date'
+import { getSystemShortDate } from '@mifolio/xlsx-gateway/shared/short-date'
 
 import { numfmtDisplayLocale } from './number-separators'
 import {

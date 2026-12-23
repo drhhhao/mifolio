@@ -1,4 +1,4 @@
-/** Page geometry the reader can pick (genoffice#2950): the view width follows the
+/** Page geometry the reader can pick (mifolio#2950): the view width follows the
     paper, and the PDF export prints on the same sheet. 'auto' keeps the
     fixed reading width and the exporter's stock A4. */
 export type MarkdownPageSize = 'auto' | 'a4' | 'a4-landscape' | 'letter' | 'letter-landscape'

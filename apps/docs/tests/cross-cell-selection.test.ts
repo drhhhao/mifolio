@@ -1,6 +1,6 @@
 /**
  * Word-style continuous text selection across table cells
- * (genspark-ai/genoffice#2329): the boundary classification, the per-cell
+ * (genspark-ai/mifolio#2329): the boundary classification, the per-cell
  * deletion spans, and the delete/type paths that clear the covered text while
  * every cell the selection crossed survives.
  */
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { CellSelection, deleteColumn, deleteRow, mergeCells, setCellAttr } from '@tiptap/pm/tables'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@mifolio/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -303,7 +303,7 @@ describe('Enter, Cut and Paste over a cross-cell selection', () => {
   })
 })
 
-// genspark-ai/genoffice#3152: on Windows `contextmenu` follows mouseup, after the
+// genspark-ai/mifolio#3152: on Windows `contextmenu` follows mouseup, after the
 // editor has already moved the caret to the press, so the press itself keeps the cells
 describe('right-press on selected cells', () => {
   /** the first row as a CellSelection, the way a row pick selects it */

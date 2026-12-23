@@ -163,7 +163,7 @@ const menuItem = (app: ElectronApplication, path: string[]) =>
   }, path)
 
 async function openDoc(userDataDir: string) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-word-mac-keys-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-word-mac-keys-')))
   const docPath = join(dir, 'keys.docx')
   writeFileSync(docPath, await docxWith(BODY))
   const launched = await launchShell({
@@ -182,7 +182,7 @@ async function openDoc(userDataDir: string) {
   return { launched, page, dir }
 }
 
-const userData = () => realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-')))
+const userData = () => realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-')))
 
 async function close(launched: LaunchedApp, ...dirs: string[]) {
   await closeAndSaveVideo(launched, VIDEO_DIR)

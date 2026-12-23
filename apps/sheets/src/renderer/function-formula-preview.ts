@@ -1,6 +1,6 @@
 /**
  * While Insert Function / Function Arguments is open, the target cell shows
- * the formula being built, as Excel and WPS do (genspark-ai/genoffice#3172):
+ * the formula being built, as Excel and WPS do (genspark-ai/mifolio#3172):
  * `=` as soon as the catalog opens, then `=SUM(A1:A3)` as the arguments are
  * filled. It is drawn only: a cell-content interceptor replaces what the cell
  * displays, so the stored cell, its formula and the undo history are

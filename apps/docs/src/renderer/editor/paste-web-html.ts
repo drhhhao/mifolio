@@ -105,6 +105,48 @@ export function pushDownWebInlineStyles(html: string): string {
   }
 }
 
+const CSS_RULE = /([^{}]+)\{([^{}]*)\}/g
+
+/**
+ * Spreadsheets (and Word) shade cells through a class rule in a `<style>`
+ * block, which the parser never sees: put each cell's shading on the cell.
+ * Returns the input unchanged when there is nothing to move.
+ */
+export function inlineCellFills(html: string): string {
+  if (!/<style/i.test(html) || !/<t[dh]/i.test(html)) return html
+  try {
+    const doc = new window.DOMParser().parseFromString(html, 'text/html')
+    const rules: Array<{ selector: string; color: string }> = []
+    for (const sheet of doc.querySelectorAll('style')) {
+      const css = (sheet.textContent ?? '').replace(/<!--|-->|\/\*[\s\S]*?\*\//g, '')
+      for (const [, selectors, body] of css.matchAll(CSS_RULE)) {
+        const probe = doc.createElement('div')
+        probe.style.cssText = body
+        const color = probe.style.backgroundColor
+        if (!color) continue
+        for (const selector of selectors.split(',')) {
+          const simple = selector.trim()
+          // a cell class or element rule; page and list rules are no cell's
+          if (/^(?:t[dh])?\.[\w-]+$|^t[dh]$/.test(simple)) rules.push({ selector: simple, color })
+        }
+      }
+    }
+    let changed = false
+    // class rules win over element rules, as in the cascade
+    rules.sort((a, b) => Number(a.selector.includes('.')) - Number(b.selector.includes('.')))
+    for (const cell of doc.body.querySelectorAll<HTMLElement>('td, th')) {
+      if (cell.style.backgroundColor) continue
+      const rule = rules.filter((r) => cell.matches(r.selector)).pop()
+      if (!rule) continue
+      cell.style.backgroundColor = rule.color
+      changed = true
+    }
+    return changed ? doc.body.innerHTML : html
+  } catch {
+    return html
+  }
+}
+
 const FONT_SLOT_ATTRS = ['font', 'fontAscii', 'csFont', 'eaSlotEmpty'] as const
 
 /** The docTextStyle font-slot attrs of the insertion point, or null when the

@@ -14,7 +14,7 @@ import type {
   RenderNode,
   RenderSlide,
   ShapeRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { ShapeKey } from '../shared/ipc'
 
 export interface MorphPlan {

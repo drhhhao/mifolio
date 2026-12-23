@@ -1,6 +1,6 @@
 /** A picture's camera, depth and bevel: the plane map agrees with the shape pass, the warp pieces agree with the map, and the render node carries both. */
 import { describe, expect, it } from 'vitest'
-import type { Slide } from '@genoffice/pptx-engine'
+import type { Slide } from '@mifolio/pptx-engine'
 import { buildRenderSlide } from '../src/build-slide'
 import { pictureProjection, warpTriangles } from '../src/picture-3d'
 import type { PictureRenderNode } from '../src/render-tree'

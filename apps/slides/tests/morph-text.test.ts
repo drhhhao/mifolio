@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GlyphRun, RenderNode, RenderTextLayout } from '@genoffice/pptx-render'
+import type { GlyphRun, RenderNode, RenderTextLayout } from '@mifolio/pptx-render'
 import {
   enteringOpacity,
   leavingOpacity,

@@ -13,8 +13,8 @@ import {
   readViewSettings,
   savePptx,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide } from '@mifolio/pptx-render'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

@@ -2,8 +2,8 @@
  * insertEquation: an equation typed as LaTeX, as a paragraph of an existing
  * text body or in a text box of its own.
  */
-import { latexToOmml } from '@genoffice/docx-engine/math'
-import { addElement, type Paragraph, type TextElement } from '@genoffice/pptx-engine'
+import { latexToOmml } from '@mifolio/docx-engine/math'
+import { addElement, type Paragraph, type TextElement } from '@mifolio/pptx-engine'
 import { equationRun } from '../equation-run'
 import {
   GuidedError,

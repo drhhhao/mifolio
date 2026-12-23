@@ -4,7 +4,7 @@ import type {
   RenderNode,
   RenderTextLayout,
   SmartArtTextItem,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import {
   DGM_COLOR_CHOICES,
   type DgmColorChoice,

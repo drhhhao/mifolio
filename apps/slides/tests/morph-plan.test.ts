@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@mifolio/pptx-render'
 import type { ShapeKey } from '../src/shared/ipc'
 import {
   TURN_CAMERA,

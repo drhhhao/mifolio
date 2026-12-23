@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The page boxes a pagination pass leaves, what reading them costs, and the gridlines and snapping laid page by page from them. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SectionSettings } from '@genoffice/docx-engine'
+import type { SectionSettings } from '@mifolio/docx-engine'
 import type { PageCut, PageGapFacts } from '../src/renderer/pagination-cuts'
 import {
   latestPageBoxes,

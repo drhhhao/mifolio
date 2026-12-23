@@ -53,7 +53,7 @@ function drawing(): Promise<Uint8Array> {
 
 test('a Visio drawing opens as an unsaved whiteboard of editable objects', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-vsdx-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-vsdx-'))
   const source = join(dir, 'approval.vsdx')
   const bytes = await drawing()
   await writeFile(source, bytes)
@@ -121,7 +121,7 @@ test('a Visio drawing opens as an unsaved whiteboard of editable objects', async
 
 test('a legacy binary Visio file says what to do instead of opening blank', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-vsd-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-vsd-'))
   const source = join(dir, 'legacy.vsdx')
   await writeFile(
     source,
@@ -148,7 +148,7 @@ test('a legacy binary Visio file says what to do instead of opening blank', asyn
 
 test('a Visio drawing dropped on the window opens, and a dropped .vsd says what to do', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-drop-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-drop-'))
   const source = join(dir, 'dropped.vsdx')
   await writeFile(source, await drawing())
   const legacy = join(dir, 'old.vsd')

@@ -7,7 +7,7 @@ import type {
   TextOutline,
   TextReflection,
   TextShadow,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   glowAndShadowDecl,
   liveTextFill,

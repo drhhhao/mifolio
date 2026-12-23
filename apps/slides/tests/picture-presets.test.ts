@@ -15,7 +15,7 @@ import {
   TONE_STEPS,
   TRANSPARENCY_STEPS,
 } from '../src/renderer/picture-presets'
-import { ARTISTIC_EFFECTS, isPresetShapeType } from '@genoffice/pptx-engine'
+import { ARTISTIC_EFFECTS, isPresetShapeType } from '@mifolio/pptx-engine'
 
 describe('Color, Artistic Effects and Crop presets', () => {
   it('Saturation and Tone are the seven steps PowerPoint offers, with the unchanged one among them', () => {

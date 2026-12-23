@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { RenderNode } from '@genoffice/pptx-render'
+import type { RenderNode } from '@mifolio/pptx-render'
 import {
   defaultShapeStyle,
   defaultTextBoxStyle,
@@ -45,8 +45,8 @@ describe('default shape style', () => {
     ).toBeUndefined()
   })
 
-  it('round-trips through localStorage and falls back to the factory fill', () => {
-    expect(defaultShapeStyle()).toEqual({ fillColor: '#C43E1C' })
+  it('round-trips through localStorage and falls back to the theme style default', () => {
+    expect(defaultShapeStyle()).toEqual({ themeStyle: true })
     saveDefaultShapeStyle({ fillColor: '#11223380' })
     expect(defaultShapeStyle()).toEqual({ fillColor: '#11223380' })
   })
@@ -74,6 +74,6 @@ describe('default shape style', () => {
     expect(defaultTextBoxStyle()).toEqual({})
     saveDefaultTextBoxStyle({ fillColor: '#112233' })
     expect(defaultTextBoxStyle()).toEqual({ fillColor: '#112233' })
-    expect(defaultShapeStyle()).toEqual({ fillColor: '#C43E1C' })
+    expect(defaultShapeStyle()).toEqual({ themeStyle: true })
   })
 })

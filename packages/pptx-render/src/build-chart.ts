@@ -9,7 +9,7 @@
  * independent right-side range + tick labels). Unrecognized types fall back to a
  * placeholder chip upstream.
  */
-import type { ChartModel, ChartWall, Fill } from '@genoffice/pptx-engine'
+import type { ChartModel, ChartWall, Fill } from '@mifolio/pptx-engine'
 import type { ChartRenderNode } from './render-tree'
 import type { PlacedBox } from './coords'
 import { emuToPx, ptToPx, type Viewport } from './coords'

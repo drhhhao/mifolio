@@ -98,7 +98,7 @@ const sameAsStart = async (page: Page, start: Rect[]) =>
   (await boxRects(page)).map((r, i) => near(r, start[i]))
 
 async function openShared(prst: string, name: string) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), `genoffice-e2e-shared-${name}-`)))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), `mifolio-e2e-shared-${name}-`)))
   const docPath = join(dir, 'shared.docx')
   writeFileSync(docPath, await docxWithShared(prst))
   const original = await anchorsOf(docPath)

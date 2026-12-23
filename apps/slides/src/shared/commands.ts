@@ -98,7 +98,10 @@ export const COMMANDS = {
   'zoom-dialog': { menuKey: 'menuZoomDialog' },
 
   'new-slide': { menuKey: 'menuNewSlide', accelerator: { mac: 'Shift+Cmd+N', other: 'Ctrl+M' } },
-  'duplicate-slide': { menuKey: 'menuDuplicateSlide', accelerator: { mac: 'Shift+Cmd+D' } },
+  'duplicate-slide': {
+    menuKey: 'menuDuplicateSlide',
+    accelerator: { mac: 'Shift+Cmd+D', other: 'Ctrl+Shift+D' },
+  },
   'reuse-slides': { menuKey: 'menuReuseSlides' },
   'import-outline': { menuKey: 'menuOutline' },
   'add-section': { menuKey: 'menuSection' },
@@ -241,7 +244,7 @@ export const COMMANDS = {
     accelerator: { mac: 'Cmd+Enter', other: 'Shift+F5' },
   },
   'custom-shows': { menuKey: 'menuCustomShows' },
-  'presenter-view': { menuKey: 'menuPresenterView' },
+  'presenter-view': { menuKey: 'menuPresenterView', accelerator: { other: 'Alt+F5' } },
   'rehearse-timings': { menuKey: 'menuRehearseTimings' },
   'record-slide-show': { menuKey: 'menuRecordSlideShow' },
   'hide-slide': { menuKey: 'menuHideSlide', toggle: true },

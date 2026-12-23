@@ -244,7 +244,7 @@ export function BookmarksPanel({
                         }}
                       >
                         <span className="ws-file-icon">
-                          <FileBadge ext={entry.ext} size={15} />
+                          <FileBadge ext={entry.ext} size={20} />
                         </span>
                         <span className="ws-row-label">{entry.name}</span>
                         {isConflict ? (

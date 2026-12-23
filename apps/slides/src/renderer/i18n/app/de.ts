@@ -479,4 +479,8 @@ export const de = {
   appStatusSummaryZoomInserted: 'Zusammenfassungszoom-Folie mit {count} Kacheln eingefügt',
   appSectionSummary: 'Zusammenfassungsabschnitt',
   appSectionN: 'Abschnitt {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

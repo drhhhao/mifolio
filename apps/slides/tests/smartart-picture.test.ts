@@ -6,9 +6,9 @@ import {
   setDiagramPicture,
   solidPng,
   type PassthroughElement,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide } from '@genoffice/pptx-render'
-import type { GroupRenderNode } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide } from '@mifolio/pptx-render'
+import type { GroupRenderNode } from '@mifolio/pptx-render'
 import type { ActionCtx } from '../src/renderer/action-context'
 import { renderSlideToSvg } from '../src/renderer/export-svg'
 import { diagramOf, emptySmartArtNodes, smartArtNodeAt } from '../src/renderer/smartart-design'

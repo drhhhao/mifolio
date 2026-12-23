@@ -6,7 +6,14 @@
  * as disabled, i.e. hidden). Click-to-copy and the streamed-file recompute
  * are untouched: both go through the same wrapped setState.
  */
-import { IStatusBarService } from '@univerjs/sheets-ui'
+import {
+  IUniverInstanceService,
+  RANGE_TYPE,
+  UniverInstanceType,
+  type IRange,
+  type Workbook,
+} from '@univerjs/core'
+import { IStatusBarService, StatusBarController } from '@univerjs/sheets-ui'
 
 import type { UniverRuntime } from './univer-state'
 
@@ -109,13 +116,109 @@ export function applyStatusBarVisibilityRules(
   }
 }
 
+export interface PopulatedBounds {
+  readonly startRow: number
+  readonly endRow: number
+  readonly startColumn: number
+  readonly endColumn: number
+}
+
+/**
+ * Clamps selection ranges (including RANGE_TYPE.ALL / COLUMN / ROW on a
+ * 1,048,576 x 16,384 sheet) to the sheet's sparse populated bounds so
+ * StatusBarController never runs dense billion-cell scans on empty areas.
+ */
+export function clampSelectionsToPopulatedBounds(
+  selections: readonly IRange[],
+  bounds: PopulatedBounds | null,
+  rowCount: number,
+  colCount: number,
+): IRange[] {
+  if (!bounds || selections.length === 0) return []
+  const clamped: IRange[] = []
+  for (const sel of selections) {
+    const rawStartRow =
+      sel.rangeType === RANGE_TYPE.ALL || sel.rangeType === RANGE_TYPE.COLUMN ? 0 : sel.startRow
+    const rawEndRow =
+      sel.rangeType === RANGE_TYPE.ALL || sel.rangeType === RANGE_TYPE.COLUMN
+        ? rowCount - 1
+        : sel.endRow
+    const rawStartCol =
+      sel.rangeType === RANGE_TYPE.ALL || sel.rangeType === RANGE_TYPE.ROW ? 0 : sel.startColumn
+    const rawEndCol =
+      sel.rangeType === RANGE_TYPE.ALL || sel.rangeType === RANGE_TYPE.ROW
+        ? colCount - 1
+        : sel.endColumn
+    const startRow = Math.max(rawStartRow, bounds.startRow)
+    const endRow = Math.min(rawEndRow, bounds.endRow)
+    const startColumn = Math.max(rawStartCol, bounds.startColumn)
+    const endColumn = Math.min(rawEndCol, bounds.endColumn)
+    if (startRow <= endRow && startColumn <= endColumn) {
+      clamped.push({
+        startRow,
+        endRow,
+        startColumn,
+        endColumn,
+        rangeType: RANGE_TYPE.NORMAL,
+      })
+    }
+  }
+  return clamped
+}
+
+function resolveSheetPopulatedBounds(
+  sheet: {
+    getCellMatrix(): {
+      getLength(): number
+      getDataRange(): PopulatedBounds
+    }
+  },
+  arrayFormulaMap: Record<number, Record<number, unknown>> | undefined,
+): PopulatedBounds | null {
+  let startRow = Infinity
+  let endRow = -1
+  let startColumn = Infinity
+  let endColumn = -1
+
+  const matrix = sheet.getCellMatrix()
+  if (matrix.getLength() > 0) {
+    const dr = matrix.getDataRange()
+    if (dr.endRow >= dr.startRow && dr.endColumn >= dr.startColumn) {
+      startRow = Math.min(startRow, dr.startRow)
+      endRow = Math.max(endRow, dr.endRow)
+      startColumn = Math.min(startColumn, dr.startColumn)
+      endColumn = Math.max(endColumn, dr.endColumn)
+    }
+  }
+
+  if (arrayFormulaMap) {
+    for (const rKey of Object.keys(arrayFormulaMap)) {
+      const r = Number(rKey)
+      const cols = arrayFormulaMap[r]
+      if (!cols || !Number.isFinite(r)) continue
+      for (const cKey of Object.keys(cols)) {
+        const c = Number(cKey)
+        if (!Number.isFinite(c)) continue
+        startRow = Math.min(startRow, r)
+        endRow = Math.max(endRow, r)
+        startColumn = Math.min(startColumn, c)
+        endColumn = Math.max(endColumn, c)
+      }
+    }
+  }
+
+  if (endRow < startRow || endColumn < startColumn) return null
+  return { startRow, endRow, startColumn, endColumn }
+}
+
 export function installStatusBarStatsFilter(
   runtime: UniverRuntime,
   getEnabled: () => readonly StatusBarFunc[],
 ): StatusBarStatsFilter {
+  const injector = runtime.univer.__getInjector()
   // Univer's status types are not exported; the service's `pattern` is a
   // wider Nullable, so the cast has to go through unknown.
-  const service = runtime.univer.__getInjector().get(IStatusBarService) as unknown as {
+  const service = injector.get(IStatusBarService) as unknown as {
     setState(state: StatusBarState | null): void
     getFunctions?(): StatusBarServiceFunction[]
   }
@@ -133,11 +236,68 @@ export function installStatusBarStatsFilter(
     lastState = state
     publish(state)
   }
+
+  // Clamp StatusBarController._calculateSelection to sparse populated bounds so
+  // Ctrl+A / Ctrl+Space / Shift+Space on a 1,048,576 x 16,384 sheet stay O(data).
+  let restoreCalc: (() => void) | null = null
+  try {
+    const controller = injector.get(StatusBarController) as unknown as {
+      _calculateSelection?: (selections: IRange[], primary?: unknown) => void
+      _clearResult?: () => void
+      _formulaDataModel?: {
+        getArrayFormulaCellData?: () => Record<
+          string,
+          Record<string, Record<number, Record<number, unknown>>>
+        >
+      }
+    }
+    const instanceService = injector.get(IUniverInstanceService)
+    if (controller && typeof controller._calculateSelection === 'function') {
+      const originalCalc = controller._calculateSelection.bind(controller)
+      controller._calculateSelection = (selections: IRange[], primary?: unknown) => {
+        if (!selections?.length) {
+          controller._clearResult?.()
+          return
+        }
+        const workbook = instanceService.getCurrentUnitOfType<Workbook>(
+          UniverInstanceType.UNIVER_SHEET,
+        )
+        const sheet = workbook?.getActiveSheet()
+        if (!workbook || !sheet) {
+          controller._clearResult?.()
+          return
+        }
+        const arrayFormulaMap =
+          controller._formulaDataModel?.getArrayFormulaCellData?.()?.[workbook.getUnitId()]?.[
+            sheet.getSheetId()
+          ]
+        const bounds = resolveSheetPopulatedBounds(sheet, arrayFormulaMap)
+        const clamped = clampSelectionsToPopulatedBounds(
+          selections,
+          bounds,
+          sheet.getRowCount(),
+          sheet.getColumnCount(),
+        )
+        if (clamped.length === 0) {
+          controller._clearResult?.()
+          return
+        }
+        originalCalc(clamped, primary)
+      }
+      restoreCalc = () => {
+        controller._calculateSelection = originalCalc
+      }
+    }
+  } catch {
+    // StatusBarController may not be registered in minimal unit-test harnesses.
+  }
+
   return {
     refresh() {
       publish(lastState)
     },
     dispose() {
+      restoreCalc?.()
       service.setState = upstreamSetState
       for (const entry of entries) entry.filter = rules.get(entry.func)
     },

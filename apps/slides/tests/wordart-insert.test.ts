@@ -76,6 +76,7 @@ describe('insertWordArt', () => {
       wPx: 473,
       hPx: 97,
       fitWidthPx: 1280,
+      themeStyle: true,
       bodyPr: { wrap: 'none', autoFit: 'resize' },
       paragraphs: [
         {

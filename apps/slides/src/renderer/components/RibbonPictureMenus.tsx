@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { formatLength, parseLengthEmu } from '@genoffice/ui/measurement'
+import { formatLength, parseLengthEmu } from '@mifolio/ui/measurement'
 
 import type { PictureFormatPatch, PictureImageEffects } from '../../shared/ipc'
 import {

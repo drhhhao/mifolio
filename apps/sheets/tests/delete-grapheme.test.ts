@@ -1,4 +1,4 @@
-// genoffice#3166: Backspace/Delete remove one character in connected scripts
+// mifolio#3166: Backspace/Delete remove one character in connected scripts
 import { describe, expect, it } from 'vitest'
 
 import {

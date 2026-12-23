@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** PDF → editable accuracy bench (invoice / report class).
  *
- *  Converts a deterministic corpus (banded e-invoice, the genoffice#2669 redacted
- *  real sample, bordered + borderless reports) with BOTH the genoffice
+ *  Converts a deterministic corpus (banded e-invoice, the mifolio#2669 redacted
+ *  real sample, bordered + borderless reports) with BOTH the mifolio
  *  pipeline and LibreOffice, scores every ground-truth field's survival
  *  (intact in one cell / split across cells / missing) plus the detail
  *  band's column count, and writes a markdown scorecard:

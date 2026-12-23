@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { addElement, createBlankPptx, groupElements, openPptx } from '@genoffice/pptx-engine'
-import type { GroupElement, TextElement } from '@genoffice/pptx-engine'
+import { addElement, createBlankPptx, groupElements, openPptx } from '@mifolio/pptx-engine'
+import type { GroupElement, TextElement } from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

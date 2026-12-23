@@ -2,7 +2,7 @@
 /// with exact character spans, underlines the innermost next-to-evaluate node,
 /// and supports Evaluate, Step In, Step Out, and Restart.
 
-import { columnLabel, parseAddress, parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnLabel, parseAddress, parseRange } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 export type FormulaScalar = number | string | boolean | null
 

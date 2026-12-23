@@ -1,12 +1,12 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
-import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
+import type { AiPanelPrefs } from '@mifolio/ui'
+import { MEASUREMENT_UNIT_CHANNELS } from '@mifolio/ui/measurement'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { toCommandMenuState, type CommandMenuState } from '../shared/commands'
 import { CREATE_DOCUMENT_CHANNEL } from '../shared/create-document'
 import type { PictureAlternates } from '../shared/picture-alternates'
-import type { ProjectApi } from '@genoffice/project-store'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+import type { ProjectApi } from '@mifolio/project-store'
+import { installDropOpenBridge } from '@mifolio/electron-utils/drop-open'
 import type {
   DeckChange,
   AddChartOp,
@@ -213,6 +213,7 @@ const api: SlidesApi = {
     ipcRenderer.send('slides:headless-export-done', result),
   newBlank: (fitWidthPx, size, grid) =>
     ipcRenderer.invoke('slides:new-blank', fitWidthPx, size, grid),
+  newPresentation: () => ipcRenderer.invoke('slides:new-presentation'),
   landGeneratedPages: (
     pageMarkers: string[],
     fitWidthPx: number,
@@ -624,6 +625,7 @@ const api: SlidesApi = {
     })
   },
   save: () => ipcRenderer.invoke('slides:save'),
+  autoSave: () => ipcRenderer.invoke('slides:save', true),
   saveAs: (defaultName: string) => ipcRenderer.invoke('slides:save-as', defaultName),
   onCloseSaveRequest: (handler: () => void) => {
     const listener = () => handler()
@@ -644,6 +646,7 @@ const api: SlidesApi = {
   reportCloseSaveResult: (ok: boolean) => ipcRenderer.send('slides:close-save-result', ok === true),
   setAutoSavePref: (on: boolean) => ipcRenderer.send('slides:autosave-pref', on === true),
   isDirty: () => ipcRenderer.invoke('slides:is-dirty'),
+  setUncommittedInput: (pending) => ipcRenderer.send('slides:uncommitted-input', pending === true),
   getRecentFiles: () => ipcRenderer.invoke('slides:recent'),
   onMenuCommand: (handler: (command: MenuCommand, payload?: string, viaKey?: boolean) => void) => {
     const listener = (_e: IpcRendererEvent, cmd: MenuCommand, payload?: string, viaKey?: boolean) =>

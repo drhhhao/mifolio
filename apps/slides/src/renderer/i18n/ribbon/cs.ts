@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonCs } from '@genoffice/i18n'
+import { ribbonCommonCs } from '@mifolio/i18n'
 
 export const cs = {
   ...ribbonCommonCs,
@@ -1438,7 +1438,7 @@ export const cs = {
   ribbonPasteFormatHtml: 'Formát HTML',
   ribbonPasteFormatText: 'Neformátovaný text Unicode',
   ribbonPasteFormatPicture: 'Obrázek (PNG)',
-  ribbonPasteFormatObject: 'Objekt GenOffice Slides',
+  ribbonPasteFormatObject: 'Objekt Mifolio Slides',
   ribbonAnimPainter: 'Kopírovat animaci',
   ribbonAnimTrigger: 'Aktivační událost',
   ribbonAnimTriggerOnClickOf: 'Při kliknutí na',
@@ -1661,4 +1661,15 @@ export const cs = {
   ribbonPicStyleModerateWhite: 'Střední rámeček, bílý',
   ribbonPicStyleCenterShadow: 'Obdélník se stínem uprostřed',
   ribbonPicStyleSoftEdgeOval: 'Ovál s měkkými okraji',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_DECK_PAGES } from '@genoffice/pipelines/slides/outline'
+import { MAX_DECK_PAGES } from '@mifolio/pipelines/slides/outline'
 import { generateOutline } from '../src/renderer/ai/outline-generate'
 
 const page = (over: object = {}) => ({

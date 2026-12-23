@@ -4,7 +4,7 @@
  * text is not a number at all. Univer's engine parses text numbers with the
  * en-US rules only — a comma never reads as a decimal separator, so a
  * comma-decimal workbook's formulas refuse to compute at all ("15,68" →
- * #VALUE! everywhere; genoffice#2883).
+ * #VALUE! everywhere; mifolio#2883).
  *
  * The wrap re-parses the strict comma-decimal shapes by the app language's
  * decimal separator before the engine sees the value. A lone "1,234" is part
@@ -16,7 +16,7 @@
  */
 import { NumberValueObject, StringValueObject } from '@univerjs/engine-formula'
 
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 
 /** languages whose number formatting uses a comma decimal separator (Excel's
     locale table; conservative — ar/he conventions vary by region and stay out) */

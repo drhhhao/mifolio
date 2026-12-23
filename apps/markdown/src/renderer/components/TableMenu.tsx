@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
@@ -59,6 +59,7 @@ function Btn({
 export function TableMenu({ editor, scrollRef, zoom }: Props) {
   const { t } = useI18n()
   const [rect, setRect] = useState<{ top: number; left: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
 
   const inTable = useEditorState({
     editor,
@@ -80,7 +81,14 @@ export function TableMenu({ editor, scrollRef, zoom }: Props) {
         return
       }
       const r = table.getBoundingClientRect()
-      setRect({ top: r.top - 40, left: Math.max(8, r.right - 8) })
+      const pad = 8
+      const vw = window.innerWidth
+      // The toolbar uses translateX(-100%), so `left` anchors its right edge.
+      const menuWidth = Math.min(menuRef.current?.offsetWidth || 240, Math.max(0, vw - pad * 2))
+      const minLeft = Math.min(vw - pad, menuWidth + pad)
+      const maxLeft = Math.max(pad, vw - pad)
+      const left = Math.min(maxLeft, Math.max(minLeft, r.right - pad))
+      setRect({ top: r.top - 40, left })
     }
     reposition()
     editor.on('selectionUpdate', reposition)
@@ -103,6 +111,7 @@ export function TableMenu({ editor, scrollRef, zoom }: Props) {
 
   return (
     <div
+      ref={menuRef}
       className="table-menu"
       style={{ position: 'fixed', top: rect.top, left: rect.left, transform: 'translateX(-100%)' }}
       onMouseDown={(e) => e.preventDefault()}

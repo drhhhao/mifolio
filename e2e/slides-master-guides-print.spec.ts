@@ -38,7 +38,7 @@ interface Deck {
 }
 
 async function openDeck(): Promise<Deck> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-master-guides-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-master-guides-'))
   const pptx = join(dir, 'deck.pptx')
   await writeFile(pptx, await readFile(FIXTURE))
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -50,7 +50,7 @@ async function openDeck(): Promise<Deck> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()

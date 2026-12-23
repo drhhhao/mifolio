@@ -58,17 +58,17 @@ afterEach(() => {
 
 describe('linux-appimage-update-info', () => {
   it('names the zsync asset of the matching arch', () => {
-    expect(updateInformationFor('GenOffice-0.14.835.AppImage')).toBe(
-      'gh-releases-zsync|genspark-ai|genoffice|latest|GenOffice-*.AppImage.zsync',
+    expect(updateInformationFor('Mifolio-0.14.835.AppImage')).toBe(
+      'gh-releases-zsync|genspark-ai|mifolio|latest|Mifolio-*.AppImage.zsync',
     )
-    expect(updateInformationFor('GenOffice-0.14.835-arm64.AppImage')).toBe(
-      'gh-releases-zsync|genspark-ai|genoffice|latest|GenOffice-*-arm64.AppImage.zsync',
+    expect(updateInformationFor('Mifolio-0.14.835-arm64.AppImage')).toBe(
+      'gh-releases-zsync|genspark-ai|mifolio|latest|Mifolio-*-arm64.AppImage.zsync',
     )
   })
 
   it('writes the section and leaves a block map that matches the final file', async () => {
-    const { file, feed: before, bodySize } = await fakeAppImage('GenOffice-1.2.3.AppImage')
-    const info = updateInformationFor('GenOffice-1.2.3.AppImage')
+    const { file, feed: before, bodySize } = await fakeAppImage('Mifolio-1.2.3.AppImage')
+    const info = updateInformationFor('Mifolio-1.2.3.AppImage')
     const feed = await embedUpdateInformation(file, info, buildBlockMap)
 
     expect(readUpdateInformation(file)).toBe(info)
@@ -92,8 +92,8 @@ describe('linux-appimage-update-info', () => {
   })
 
   it('is stable when run twice', async () => {
-    const { file } = await fakeAppImage('GenOffice-1.2.3.AppImage')
-    const info = updateInformationFor('GenOffice-1.2.3.AppImage')
+    const { file } = await fakeAppImage('Mifolio-1.2.3.AppImage')
+    const info = updateInformationFor('Mifolio-1.2.3.AppImage')
     const first = await embedUpdateInformation(file, info, buildBlockMap)
     const second = await embedUpdateInformation(file, info, buildBlockMap)
     expect(second).toEqual(first)
@@ -101,7 +101,7 @@ describe('linux-appimage-update-info', () => {
   })
 
   it('refuses a file without an embedded block map or with a short section', async () => {
-    const { file } = await fakeAppImage('GenOffice-1.2.3.AppImage', fakeRuntime(16))
+    const { file } = await fakeAppImage('Mifolio-1.2.3.AppImage', fakeRuntime(16))
     await expect(
       embedUpdateInformation(file, updateInformationFor('x.AppImage'), buildBlockMap),
     ).rejects.toThrow(/does not fit/)
@@ -114,19 +114,19 @@ describe('linux-appimage-update-info', () => {
     const yml = [
       'version: 1.2.3',
       'files:',
-      '  - url: GenOffice-1.2.3.AppImage',
+      '  - url: Mifolio-1.2.3.AppImage',
       '    sha512: OLD',
       '    size: 10',
       '    blockMapSize: 2',
-      '  - url: genoffice_1.2.3_amd64.deb',
+      '  - url: mifolio_1.2.3_amd64.deb',
       '    sha512: DEB',
       '    size: 20',
-      'path: GenOffice-1.2.3.AppImage',
+      'path: Mifolio-1.2.3.AppImage',
       'sha512: OLD',
       "releaseDate: '2026-01-01T00:00:00.000Z'",
       '',
     ].join('\n')
-    const out = refreshAppImageFeedEntry(yml, 'GenOffice-1.2.3.AppImage', {
+    const out = refreshAppImageFeedEntry(yml, 'Mifolio-1.2.3.AppImage', {
       sha512: 'NEW',
       size: 11,
       blockMapSize: 3,

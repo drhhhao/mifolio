@@ -16,9 +16,9 @@ export const vi = {
   aiQcPageFailed: 'Trang {n}: kiểm tra thất bại ({error})',
   aiQcPageSkipped: 'Trang {n}: đã bỏ qua kiểm tra bố cục tự động',
   aiQcStopped: 'Đã dừng kiểm tra bố cục',
-  aiGskLoginBtn: 'Đăng nhập Genspark',
-  aiGskLoginOk: 'Đã đăng nhập Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Đăng nhập Mifolio',
+  aiGskLoginOk: 'Đã đăng nhập Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'Mở trợ lý AI',
   aiFactCheckBtn: 'Kiểm chứng thông tin AI',
   aiFactCheckPrompt:
@@ -118,7 +118,7 @@ export const vi = {
   aiErrNetwork:
     'Sự cố mạng: không thể kết nối tới dịch vụ AI. Vui lòng kiểm tra kết nối và thử lại',
   aiCreditsExhausted:
-    'Tín dụng Genspark của bạn đã hết. Truy cập genspark.ai/pricing để nạp thêm, sau đó thử lại',
+    'Tín dụng Mifolio của bạn đã hết. Truy cập genspark.ai/pricing để nạp thêm, sau đó thử lại',
   aiErrRequestFailed: 'Gửi yêu cầu thất bại: {msg}',
   aiErrGenerateFailed: 'Tạo thất bại',
   aiErrRegenFailed: 'Tạo lại trang chiếu thất bại',

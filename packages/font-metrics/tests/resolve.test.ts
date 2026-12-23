@@ -201,7 +201,7 @@ describe('resolveFace', () => {
   })
 
   it('an installed Han-lettered name lays out as itself where Word matches localized names', () => {
-    // Windows matches the registry's localized family name (issue genoffice#3044): the
+    // Windows matches the registry's localized family name (issue mifolio#3044): the
     // installed face must draw as itself, not be substituted to SimSun
     const installed = { '\u65b9\u6b63\u5c0f\u6807\u5b8b\u7b80\u4f53': 1.3 }
     expect(

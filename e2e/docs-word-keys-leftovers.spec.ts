@@ -22,7 +22,7 @@ const PAGE =
   '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>'
 
 const scratch = (name: string) =>
-  realpathSync(mkdtempSync(join(tmpdir(), `genoffice-e2e-${name}-`)))
+  realpathSync(mkdtempSync(join(tmpdir(), `mifolio-e2e-${name}-`)))
 
 async function open(docPath: string, shows: string) {
   const launched = await launchShell({

@@ -10,7 +10,7 @@ import { openSync, readSync, closeSync, statSync, unlinkSync, writeFileSync } fr
  * stems Word may drop only the first character), whereas Excel prepends `~$` to
  * the full filename. Reading inspects all candidate lock paths so locks created
  * by Word, Excel, PowerPoint, LibreOffice-style full-name `~$` tools, or
- * GenOffice itself are reliably detected.
+ * Mifolio itself are reliably detected.
  */
 
 const EXCEL_LOCK_EXTENSIONS = new Set([
@@ -28,20 +28,20 @@ const EXCEL_LOCK_EXTENSIONS = new Set([
 
 const MAX_LOCKFILE_READ_BYTES = 8192
 
-export type OfficeLockSource = 'ms-office' | 'genoffice'
+export type OfficeLockSource = 'ms-office' | 'mifolio'
 
 export interface OfficeLockInfo {
   /** Absolute path to the lockfile that was found. */
   lockPath: string
   /** Display name of the user holding the lock (empty string if unreadable). */
   owner: string
-  /** Whether the lockfile carries GenOffice JSON metadata or MS Office binary bytes. */
+  /** Whether the lockfile carries Mifolio JSON metadata or MS Office binary bytes. */
   source: OfficeLockSource
-  /** Process id recorded in a GenOffice lockfile. */
+  /** Process id recorded in a Mifolio lockfile. */
   pid?: number
-  /** Hostname recorded in a GenOffice lockfile. */
+  /** Hostname recorded in a Mifolio lockfile. */
   host?: string
-  /** Creation timestamp (ms) recorded in a GenOffice lockfile. */
+  /** Creation timestamp (ms) recorded in a Mifolio lockfile. */
   createdAt?: number
   /** Lockfile modification timestamp on disk (ms). */
   mtimeMs?: number
@@ -66,7 +66,7 @@ export interface AcquireOfficeLockResult {
 }
 
 export interface ReleaseOfficeLockOptions {
-  /** Only release a GenOffice lock whose stored pid matches this pid (unless `force` is true). */
+  /** Only release a Mifolio lock whose stored pid matches this pid (unless `force` is true). */
   pid?: number
   /** Remove any matching lockfile regardless of source or pid. */
   force?: boolean
@@ -150,7 +150,7 @@ function readSingleByteLengthPrefixed(buf: Buffer, offset: number): string {
 }
 
 /**
- * Parse the raw bytes of a `~$` lockfile (either GenOffice JSON metadata or an
+ * Parse the raw bytes of a `~$` lockfile (either Mifolio JSON metadata or an
  * MS Office binary owner file) into a structured owner record.
  */
 export function parseOfficeLockBuffer(buf: Buffer): {
@@ -164,7 +164,7 @@ export function parseOfficeLockBuffer(buf: Buffer): {
     return { owner: '', source: 'ms-office' }
   }
 
-  // Check for GenOffice JSON lockfile first.
+  // Check for Mifolio JSON lockfile first.
   const trimmedUtf8 = buf.toString('utf8').trim()
   if (trimmedUtf8.startsWith('{')) {
     try {
@@ -181,7 +181,7 @@ export function parseOfficeLockBuffer(buf: Buffer): {
             : undefined
         return {
           owner: cleanOwnerText(parsed.owner),
-          source: 'genoffice',
+          source: 'mifolio',
           ...(pid !== undefined ? { pid } : {}),
           ...(host !== undefined ? { host } : {}),
           ...(createdAt !== undefined ? { createdAt } : {}),
@@ -240,15 +240,42 @@ function readCappedFile(filePath: string): { buf: Buffer; mtimeMs: number } | nu
   }
 }
 
+function isProcessAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code
+    return code === 'EPERM'
+  }
+}
+
 /**
  * Inspect disk for an active `~$` advisory lockfile beside `filePath`.
- * Returns null if no lockfile exists.
+ * Automatically cleans up stale Mifolio lockfiles left behind by dead local PIDs.
+ * Returns null if no active lockfile exists.
  */
 export function readOfficeLock(filePath: string): OfficeLockInfo | null {
+  const localHost = hostname()
   for (const candidate of officeLockCandidates(filePath)) {
     const read = readCappedFile(candidate)
     if (!read) continue
     const parsed = parseOfficeLockBuffer(read.buf)
+    if (
+      parsed.source === 'mifolio' &&
+      parsed.host === localHost &&
+      parsed.pid !== undefined &&
+      parsed.pid !== process.pid &&
+      !isProcessAlive(parsed.pid)
+    ) {
+      try {
+        unlinkSync(candidate)
+      } catch {
+        // Ignore stale lock cleanup errors.
+      }
+      continue
+    }
     return {
       lockPath: candidate,
       owner: parsed.owner,
@@ -274,7 +301,7 @@ function isReadOnlyFsError(err: unknown): boolean {
 }
 
 /**
- * Create a GenOffice `~$` advisory lockfile beside `filePath`.
+ * Create a Mifolio `~$` advisory lockfile beside `filePath`.
  *
  * - Never overwrites an existing lock held by MS Office or another process.
  * - Fails softly (returns `acquired: false, readOnly: true`) on read-only or
@@ -292,15 +319,15 @@ export function acquireOfficeLock(
 
   const existing = readOfficeLock(filePath)
   if (existing) {
-    if (existing.source === 'genoffice' && existing.pid === pid && existing.host === host) {
+    if (existing.source === 'mifolio' && existing.pid === pid && existing.host === host) {
       return { acquired: true, lockPath: existing.lockPath }
     }
     return { acquired: false, lockPath: existing.lockPath, existing }
   }
 
   const payload = JSON.stringify({
-    app: 'genoffice',
-    owner: cleanOwnerText(owner) || 'GenOffice User',
+    app: 'mifolio',
+    owner: cleanOwnerText(owner) || 'Mifolio User',
     pid,
     host,
     createdAt,
@@ -328,10 +355,10 @@ export function acquireOfficeLock(
 }
 
 /**
- * Remove a GenOffice `~$` advisory lockfile beside `filePath`.
+ * Remove a Mifolio `~$` advisory lockfile beside `filePath`.
  *
  * By default refuses to delete MS Office lockfiles or locks belonging to a
- * different PID so GenOffice never clobbers another application's lock.
+ * different PID so Mifolio never clobbers another application's lock.
  */
 export function releaseOfficeLock(filePath: string, options?: ReleaseOfficeLockOptions): boolean {
   const force = options?.force === true
@@ -339,7 +366,7 @@ export function releaseOfficeLock(filePath: string, options?: ReleaseOfficeLockO
   if (!existing) return false
 
   if (!force) {
-    if (existing.source !== 'genoffice') return false
+    if (existing.source !== 'mifolio') return false
     if (options?.pid !== undefined && existing.pid !== undefined && existing.pid !== options.pid) {
       return false
     }

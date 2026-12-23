@@ -1,14 +1,15 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
-import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
+import type { AiPanelPrefs } from '@mifolio/ui'
+import { MEASUREMENT_UNIT_CHANNELS } from '@mifolio/ui/measurement'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
+import { stripFutureFunctionMarkers } from '@mifolio/xlsx-gateway/gateway/future-functions'
 
 import type {
   AiChatResponse,
   AiSettings,
   AiStreamChunk,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-import type { ProjectApi } from '@genoffice/project-store'
+} from '@mifolio/ai-provider'
+import type { ProjectApi } from '@mifolio/project-store'
 import type {
   AttachmentAddResult,
   AttachmentImageResult,
@@ -87,7 +88,7 @@ import {
   MAX_SAVE_EDITS_TOTAL,
   SAVE_EDITS_CHUNK_JSON_MAX,
 } from '../shared/ipc-channels'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+import { installDropOpenBridge } from '@mifolio/electron-utils/drop-open'
 
 let pendingCalcOptions: WorkbookCalcOptions | null = null
 
@@ -700,6 +701,7 @@ const desktopApi: DesktopApi = {
   onMenuAction(callback) {
     const listener = (_event: unknown, action: unknown): void => {
       if (
+        action === 'new' ||
         action === 'open' ||
         action === 'save' ||
         action === 'save-as' ||
@@ -1004,6 +1006,10 @@ const desktopApi: DesktopApi = {
     if (!Array.isArray(result)) throw new Error('Invalid workbook templates list.')
     return result.map(parseWorkbookTemplateInfo)
   },
+  async createBlankWorkbook() {
+    const result: unknown = await ipcRenderer.invoke('sheets:create-blank')
+    return parseWorkbookFile(result)
+  },
   async createFromTemplate(templateId) {
     if (typeof templateId !== 'string' || templateId.length === 0 || templateId.length > 255) {
       throw new Error('Invalid template id.')
@@ -1182,11 +1188,11 @@ const projectApi: ProjectApi = {
 }
 contextBridge.exposeInMainWorld('projectApi', projectApi)
 
-// Off by default. e2e drivers launch the BUILT app with GENOFFICE_DEBUG_HOOKS=1
-// so the renderer exposes window.__genofficeDebug (see App.tsx) — the dev-only
+// Off by default. e2e drivers launch the BUILT app with MIFOLIO_DEBUG_HOOKS=1
+// so the renderer exposes window.__mifolioDebug (see App.tsx) — the dev-only
 // __univerAPI hook does not exist in production bundles.
-if (process.env.GENOFFICE_DEBUG_HOOKS === '1') {
-  contextBridge.exposeInMainWorld('__genofficeDebugHooks', true)
+if (process.env.MIFOLIO_DEBUG_HOOKS === '1') {
+  contextBridge.exposeInMainWorld('__mifolioDebugHooks', true)
 }
 
 // open documents dragged from the OS onto this tab as a new shell tab
@@ -1250,7 +1256,7 @@ function parseWorkbookFile(input: unknown): WorkbookFile {
     }
     return {
       name: entry.name,
-      formula: entry.formula,
+      formula: stripFutureFunctionMarkers(entry.formula),
       ...(entry.sheetIndex === undefined ? {} : { sheetIndex: entry.sheetIndex }),
     }
   })
@@ -1639,7 +1645,9 @@ function parseCellRecord(cell: unknown): WorkbookRangeResult['cells'][number] {
     row: cell.row,
     column: cell.column,
     value: cell.value,
-    ...(cell.formula === undefined ? {} : { formula: cell.formula }),
+    ...(cell.formula === undefined
+      ? {}
+      : { formula: `=${stripFutureFunctionMarkers(cell.formula.replace(/^=/, ''))}` }),
     ...(cell.arrayRef === undefined ? {} : { arrayRef: cell.arrayRef }),
     ...(cell.styleIndex === undefined ? {} : { styleIndex: cell.styleIndex }),
     ...(rich === undefined ? {} : { rich }),
@@ -2606,7 +2614,7 @@ function parseRichRuns(input: unknown): WorkbookRichRun[] {
     ) {
       throw new Error('Invalid workbook rich text response.')
     }
-    // The variant beyond single rides along (genoffice#2912); a foreign token outside
+    // The variant beyond single rides along (mifolio#2912); a foreign token outside
     // the OOXML enum degrades to plain single instead of failing the load.
     const underlineStyle =
       run.underlineStyle === 'double' ||
@@ -3413,6 +3421,7 @@ function parseSaveRequest(input: WorkbookSaveRequest): WorkbookSaveRequest {
         (typeof edit.formula !== 'string' ||
           edit.formula.length === 0 ||
           edit.formula.length > 8_192)) ||
+      (edit.isError !== undefined && typeof edit.isError !== 'boolean') ||
       (edit.style !== undefined && !isStyleEdit(edit.style)) ||
       (edit.styleReset !== undefined && typeof edit.styleReset !== 'boolean') ||
       (!edit.writeValue && edit.style === undefined && edit.styleReset !== true)
@@ -3817,6 +3826,12 @@ function parseSaveResult(input: unknown): WorkbookSaveResult {
       }
       return { canceled: true, csvSaveAsPath: input.csvSaveAsPath }
     }
+    if (input.pdfSaveAsPath !== undefined) {
+      if (typeof input.pdfSaveAsPath !== 'string' || input.pdfSaveAsPath.length === 0) {
+        throw new Error('Invalid workbook save response.')
+      }
+      return { canceled: true, pdfSaveAsPath: input.pdfSaveAsPath }
+    }
     return { canceled: true }
   }
   if (
@@ -4198,7 +4213,7 @@ function parseCellStyle(input: unknown): WorkbookCellStyle {
   }
   // Only the OOXML variants beyond single survive; an unexpected <u val>
   // (a foreign writer's token) degrades to plain single instead of failing
-  // the whole load (genoffice#2912).
+  // the whole load (mifolio#2912).
   const underlineStyle =
     input.underlineStyle === 'double' ||
     input.underlineStyle === 'singleAccounting' ||

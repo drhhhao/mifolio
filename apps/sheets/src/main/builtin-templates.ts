@@ -696,7 +696,7 @@ export function parseOfficeLockOwner(bytes: Buffer): string | null {
 }
 
 function encodeOfficeLockRecord(ownerName: string): Buffer {
-  const clean = (ownerName.trim() || 'GenOffice').slice(0, 52)
+  const clean = (ownerName.trim() || 'Mifolio').slice(0, 52)
   const ascii = Buffer.from(clean, 'utf8')
   const len = Math.min(ascii.length, 52)
   const record = Buffer.alloc(165, 0)

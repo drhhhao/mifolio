@@ -469,4 +469,8 @@ export const pt = {
   appStatusSummaryZoomInserted: 'Slide de zoom de resumo inserido com {count} blocos',
   appSectionSummary: 'Seção de resumo',
   appSectionN: 'Seção {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

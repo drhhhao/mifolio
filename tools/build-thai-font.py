@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the GenOffice Thai faces from upstream Noto Sans Thai, metric-fitted to
+"""Build the Mifolio Thai faces from upstream Noto Sans Thai, metric-fitted to
 the Thai faces Word for Mac lays out with.
 
 Word ships Cordia New and TH SarabunPSK in its DFonts; a declared Thai family
@@ -29,8 +29,8 @@ The legacy Thai forms of U+F700-F71A map to the matching Noto variants
 already built.
 
 Usage: python3 tools/build-thai-font.py <NotoSansThai-*.ttf> <word-face.ttf|ttc[#index]> <family> [Regular|Bold] [out.woff2]
-  e.g. build-thai-font.py NotoSansThai-Regular.ttf cordia.ttc#0 "GenOffice Cordia"
-       build-thai-font.py NotoSansThai-Bold.ttf cordia.ttc#1 "GenOffice Cordia" Bold
+  e.g. build-thai-font.py NotoSansThai-Regular.ttf cordia.ttc#0 "Mifolio Cordia"
+       build-thai-font.py NotoSansThai-Bold.ttf cordia.ttc#1 "Mifolio Cordia" Bold
 """
 
 import re

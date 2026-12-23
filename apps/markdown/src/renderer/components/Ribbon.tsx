@@ -9,7 +9,7 @@ import {
   RibbonExpandButton,
   useDismissablePopover,
   useRibbonCollapse,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import { MARKDOWN_THEME_IDS, type MarkdownTheme } from '../../shared/markdown-theme'
 import type { MarkdownPageSize } from '../../shared/markdown-page'
@@ -52,7 +52,7 @@ interface Props {
   onToggleAutoSave: (on: boolean) => void
   imageEnabled: boolean
   onInsertImage: () => void
-  /** open the image host configuration (genoffice#388) */
+  /** open the image host configuration (mifolio#388) */
   onImageHost: () => void
   frontmatterOpen: boolean
   onToggleFrontmatter: () => void
@@ -66,6 +66,7 @@ interface Props {
   tagsOpen: boolean
   onToggleTags: () => void
   onToggleBacklinks: () => void
+  graphOpen?: boolean
   onOpenGraph: () => void
   /** put a `[[Note#^id]]` for the block at the caret on the clipboard */
   onCopyBlockLink: () => void
@@ -179,7 +180,7 @@ function ThemePicker({
   )
 }
 
-/** Page geometry (genoffice#2950): the reading width follows the picked sheet and the
+/** Page geometry (mifolio#2950): the reading width follows the picked sheet and the
     PDF export prints on it. 'auto' keeps the stock reading width. */
 function PageSizePicker({
   mdPageSize,
@@ -288,6 +289,7 @@ export function Ribbon({
   tagsOpen,
   onToggleTags,
   onToggleBacklinks,
+  graphOpen = false,
   onOpenGraph,
   onCopyBlockLink,
   spellcheck,
@@ -370,82 +372,132 @@ export function Ribbon({
     setLinkOpen(false)
   }
 
-  // 20px inline-row rendering, same as the docs toolbar these icons come from
-  // (pinned stroke paints 1.5px at this size per the suite-wide icon rules)
-  const ICON = 20
+  // 16px inline-row rendering inside the compact v3 glass command strip
+  const ICON = 16
 
   return (
     <div className={`ribbon ${collapse.rootClass}`} ref={collapse.rootRef}>
-      {/* quick-access row above the toolbar (save / undo / redo / autosave), same as the docs QAT row */}
+      {/* quick-access row above the toolbar (QAT tray + v3 Orbit mode switcher) */}
       <div className="ribbon-tabs">
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('save')}
-          aria-label={t('save')}
-          disabled={disabled || !dirty}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={onSave}
-        >
-          <IconSave size={16} />
-        </button>
-        <button
-          type="button"
-          className="qa-btn qa-save-as"
-          data-tip={t('saveAs')}
-          aria-label={t('saveAs')}
-          disabled={disabled}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={onSaveAs}
-        >
-          {t('saveAs')}
-        </button>
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('undo')}
-          aria-label={t('undo')}
-          disabled={sourceHistory ? !sourceHistory.canUndo : off || !state?.canUndo}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() =>
-            sourceHistory ? sourceHistory.undo() : editor?.chain().focus().undo().run()
-          }
-        >
-          <IconUndo size={16} />
-        </button>
-        <button
-          type="button"
-          className="qa-btn"
-          data-tip={t('redo')}
-          aria-label={t('redo')}
-          disabled={sourceHistory ? !sourceHistory.canRedo : off || !state?.canRedo}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() =>
-            sourceHistory ? sourceHistory.redo() : editor?.chain().focus().redo().run()
-          }
-        >
-          <IconRedo size={16} />
-        </button>
-        <button
-          type="button"
-          className="qa-btn qa-find"
-          data-tip={t('findTip')}
-          aria-label={t('findTip')}
-          disabled={findOff}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={onFind}
-        >
-          <IconSearch size={16} />
-        </button>
-        <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
-          <span className="autosave-knob" />
-          <span className="autosave-text">{t('autoSave')}</span>
-          <input
-            type="checkbox"
-            checked={autoSave}
-            onChange={(e) => onToggleAutoSave(e.target.checked)}
-          />
-        </label>
+        <div className="md-ribbon-top-left">
+          <div className="md-qat-bar">
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('save')}
+              aria-label={t('save')}
+              disabled={disabled || !dirty}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onSave}
+            >
+              <IconSave size={15} />
+            </button>
+            <button
+              type="button"
+              className="qa-btn qa-save-as"
+              data-tip={t('saveAs')}
+              aria-label={t('saveAs')}
+              disabled={disabled}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onSaveAs}
+            >
+              {t('saveAs')}
+            </button>
+            <span className="md-qat-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('undo')}
+              aria-label={t('undo')}
+              disabled={sourceHistory ? !sourceHistory.canUndo : off || !state?.canUndo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                sourceHistory ? sourceHistory.undo() : editor?.chain().focus().undo().run()
+              }
+            >
+              <IconUndo size={15} />
+            </button>
+            <button
+              type="button"
+              className="qa-btn"
+              data-tip={t('redo')}
+              aria-label={t('redo')}
+              disabled={sourceHistory ? !sourceHistory.canRedo : off || !state?.canRedo}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() =>
+                sourceHistory ? sourceHistory.redo() : editor?.chain().focus().redo().run()
+              }
+            >
+              <IconRedo size={15} />
+            </button>
+            <button
+              type="button"
+              className="qa-btn qa-find"
+              data-tip={t('findTip')}
+              aria-label={t('findTip')}
+              disabled={findOff}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onFind}
+            >
+              <IconSearch size={15} />
+            </button>
+            <span className="md-qat-sep" aria-hidden="true" />
+            <label
+              className={`autosave-toggle${autoSave ? ' on' : ''}`}
+              data-tip={t('autoSaveTip')}
+            >
+              <span className="autosave-knob" />
+              <span className="autosave-text">{t('autoSave')}</span>
+              <input
+                type="checkbox"
+                checked={autoSave}
+                onChange={(e) => onToggleAutoSave(e.target.checked)}
+              />
+            </label>
+          </div>
+
+          {!sourceMode && (
+            <div className="md-seg-track md-mode-orbit" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!sourceViewOpen && !graphOpen}
+                className={`md-seg-item${!sourceViewOpen && !graphOpen ? ' active' : ''}`}
+                disabled={disabled}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (sourceViewOpen) onToggleSource()
+                }}
+              >
+                {t('modeRich')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sourceViewOpen && !graphOpen}
+                className={`md-seg-item${sourceViewOpen && !graphOpen ? ' active' : ''}`}
+                disabled={disabled}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  if (!sourceViewOpen) onToggleSource()
+                }}
+              >
+                {t('sourceView')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={graphOpen}
+                className={`md-seg-item${graphOpen ? ' active' : ''}`}
+                disabled={disabled}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onOpenGraph}
+              >
+                {t('graph')}
+              </button>
+            </div>
+          )}
+        </div>
         <RibbonExpandButton state={collapse} label={t('ribbonExpand')} />
       </div>
 

@@ -1,30 +1,40 @@
-/* Office-style ScreenTip — themed via the shared tokens (light/dark automatic).
+/* Office-style ScreenTip — themed via the shared v3 tokens (light/dark automatic).
  * The element is a singleton created by installScreenTips(); visibility is
  * driven inline by the script, everything visual lives here. */
 
 .ui-screentip {
   position: fixed;
   z-index: 100000;
-  max-width: 280px;
-  padding: 5px 10px;
-  border-radius: var(--radius-6);
+  max-width: min(280px, calc(100vw - 16px));
+  padding-block: 7px;
+  padding-inline: 11px;
+  border-radius: var(--radius-11);
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text-primary);
-  font: 12px/1.45 var(--gs-font-sans);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  font: 12px/1.45 var(--font-sans);
+  box-shadow: var(--top-highlight), var(--shadow-screentip);
   pointer-events: none;
   visibility: hidden;
-  /* some tips carry embedded newlines (e.g. pdf note pins: contents + hint) */
+  /* Some tips carry embedded newlines (e.g. pdf note pins: contents + hint) */
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .ui-screentip-kbd {
-  margin-left: 6px;
+  margin-inline-start: 6px;
+  padding-block: 1px;
+  padding-inline: 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--kbd-bg);
   color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
 }
 
 .ui-screentip-detail {
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-secondary);
+  font-size: 11.5px;
 }

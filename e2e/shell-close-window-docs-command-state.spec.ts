@@ -1,7 +1,7 @@
 /**
  * Closing the shell window clears every tab's view while a Docs tab stays the
  * active one. A menu-state report the Docs renderer sends during the close
- * still reaches the main process, which must not throw on it (genoffice#3138).
+ * still reaches the main process, which must not throw on it (mifolio#3138).
  */
 import { test, expect } from '@playwright/test'
 import { mkdtempSync, readdirSync, realpathSync } from 'node:fs'
@@ -18,7 +18,7 @@ interface DocsWindow {
 }
 
 test('closing the window over a saved Docs tab raises no main-process error', async () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-close-docs-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-close-docs-')))
   const launched = await launchShell({
     onboardingSeen: true,
     videoDir: 'shell-close-window-docs-command-state',

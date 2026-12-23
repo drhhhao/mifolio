@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { defaultAiSettings, resolveCustomEndpoints } from '@genoffice/ai-provider'
+import { defaultAiSettings, resolveCustomEndpoints } from '@mifolio/ai-provider'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 import {
   docxWith,
@@ -191,7 +191,7 @@ test('a grammar check marks the page; suggestions, Ignore Once, Grammar… and H
   test.setTimeout(240_000)
   const asked: Sent[][] = []
   const server = await startModelStub(asked)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-grammar-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-grammar-')))
   const userDataDir = join(dir, 'user-data')
   const docPath = join(dir, 'grammar.docx')
   writeFileSync(docPath, await docxWith(BODY))
@@ -375,7 +375,7 @@ async function spellCheckerKnows(page: Page, word: string): Promise<boolean> {
 
 test('without an AI provider the dialog says grammar was not checked and spelling still works', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-grammar-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-grammar-')))
   const userDataDir = join(dir, 'user-data')
   const docPath = join(dir, 'spelling.docx')
   writeFileSync(docPath, await docxWith(para('They is going to recieve the parcel.')))
@@ -430,7 +430,7 @@ test('without an AI provider the dialog says grammar was not checked and spellin
 
 test('an occurrence the dialog was told to Ignore Once is not offered again by the next check', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-spelling-once-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-spelling-once-')))
   const userDataDir = join(dir, 'user-data')
   const docPath = join(dir, 'once.docx')
   writeFileSync(docPath, await docxWith(para('One plmokn here and one plmokn there.')))
@@ -470,7 +470,7 @@ test('an occurrence the dialog was told to Ignore Once is not offered again by t
 
 test('Hide Grammar Errors belongs to the document: read from the file, and saved with it', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-grammar-hide-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-grammar-hide-')))
   const docPath = join(dir, 'hidden.docx')
   writeFileSync(
     docPath,
@@ -569,7 +569,7 @@ test('the grammar check goes on into the header and the text box: marks, right-c
   test.setTimeout(240_000)
   const asked: Sent[][] = []
   const server = await startModelStub(asked)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-grammar-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-grammar-')))
   const userDataDir = join(dir, 'user-data')
   const docPath = join(dir, 'stories.docx')
   const HEADER = 'They is in the header, which is more better.'

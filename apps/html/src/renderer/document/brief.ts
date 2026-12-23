@@ -37,9 +37,9 @@ export interface Brief {
   version: 1
 }
 
-export const BRIEF_META_NAME = 'genoffice:brief'
+export const BRIEF_META_NAME = 'mifolio:brief'
 
-const META_RE = /<meta\s+[^>]*name\s*=\s*["']genoffice:brief["'][^>]*>/i
+const META_RE = /<meta\s+[^>]*name\s*=\s*["']mifolio:brief["'][^>]*>/i
 
 function decodeAttr(value: string): string {
   return value
@@ -59,7 +59,7 @@ function encodeAttr(value: string): string {
 }
 
 export function parseBrief(html: string): Brief | null {
-  if (!html.includes(BRIEF_META_NAME) && !/genoffice:brief/i.test(html)) return null
+  if (!html.includes(BRIEF_META_NAME) && !/mifolio:brief/i.test(html)) return null
   const tag = META_RE.exec(html)?.[0]
   if (!tag) return null
   const content = /content\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag)
@@ -93,7 +93,7 @@ export function briefMetaTag(brief: Brief): string {
 export function briefPinEdit(html: string, brief: Brief): { old: string; new: string } | null {
   const tag = briefMetaTag(brief)
   const existing =
-    html.includes(BRIEF_META_NAME) || /genoffice:brief/i.test(html)
+    html.includes(BRIEF_META_NAME) || /mifolio:brief/i.test(html)
       ? META_RE.exec(html)?.[0]
       : undefined
   if (existing) return existing === tag ? null : { old: existing, new: tag }

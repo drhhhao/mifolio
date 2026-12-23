@@ -8,8 +8,8 @@ import {
   type GroupElement,
   type OpenedPptx,
   type PictureElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
 import JSZip from 'jszip'
 
 const PNG =

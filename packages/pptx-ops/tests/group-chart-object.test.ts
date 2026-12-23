@@ -11,13 +11,13 @@ import {
   type ChartElement,
   type GroupElement,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   buildRenderSlide,
   type ChartRenderNode,
   type GroupRenderNode,
   type PictureRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { runTxn } from '../src/ops/index'
 
 const M = 914400

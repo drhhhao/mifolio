@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { buildDocx } from '../../docx-engine/tests/helpers/build-docx'
 import { run, tempDir } from './helpers'
 
-/** genoffice#3021: findReplace reaches headers, footers and comments when its target names them. */
+/** mifolio#3021: findReplace reaches headers, footers and comments when its target names them. */
 
 const ZW = '\u200b'
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
@@ -311,7 +311,7 @@ it('refuses what it cannot do instead of skipping it', async () => {
     'after',
   )
   expect(after.result.code).toBe(1)
-  expect(after.result.json().message).toContain('separate `genoffice docs apply` runs')
+  expect(after.result.json().message).toContain('separate `mifolio docs apply` runs')
   const beforeOp = await apply(
     dir,
     input,
@@ -319,7 +319,7 @@ it('refuses what it cannot do instead of skipping it', async () => {
     'before',
   )
   expect(beforeOp.result.code).toBe(1)
-  expect(beforeOp.result.json().message).toContain('separate `genoffice docs apply` runs')
+  expect(beforeOp.result.json().message).toContain('separate `mifolio docs apply` runs')
 })
 
 it('a header whose relationship target is written ./header1.xml is reached', async () => {

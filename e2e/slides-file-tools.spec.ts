@@ -98,7 +98,7 @@ async function launch(dir: string, pptx: string): Promise<Deck> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()
@@ -107,7 +107,7 @@ async function launch(dir: string, pptx: string): Promise<Deck> {
 }
 
 async function openDeck(): Promise<Deck> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-file-tools-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-file-tools-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   return launch(dir, pptx)

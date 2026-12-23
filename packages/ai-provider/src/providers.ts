@@ -15,11 +15,11 @@ export const GENSPARK_LLM_BASE_URLS = {
 } as const
 
 /**
- * Splits GenOffice usage out of the proxy's default "Claw" billing bucket
+ * Splits Mifolio usage out of the proxy's default "Claw" billing bucket
  * (the backend attributes gsk-key traffic by X-Agent-Type). Only sent to the
  * Genspark proxy — never to direct vendor APIs.
  */
-export const GENSPARK_AGENT_TYPE = 'genoffice'
+export const GENSPARK_AGENT_TYPE = 'mifolio'
 
 export function gensparkAttributionHeaders(baseUrl?: string): Record<string, string> {
   return baseUrl?.startsWith('https://www.genspark.ai')
@@ -29,7 +29,7 @@ export function gensparkAttributionHeaders(baseUrl?: string): Record<string, str
 
 /**
  * OpenCode Zen / Go route and cache per conversation and answer 400
- * MissingSessionID without this header (genoffice#331). The renderer's
+ * MissingSessionID without this header (mifolio#331). The renderer's
  * transport id is stable for a chat; a one-shot call is its own conversation.
  */
 export function opencodeSessionHeaders(
@@ -142,7 +142,7 @@ export const AI_PROVIDERS: AiProviderMeta[] = [
     id: 'openai',
     label: 'OpenAI',
     // Settings also lists the other chat models the key can reach (GET /v1/models,
-    // filtered by liveModelList); these stay first as the tuned set (genoffice#3038).
+    // filtered by liveModelList); these stay first as the tuned set (mifolio#3038).
     liveModels: true,
     // Tier names: astra/sol = flagship, terra = balanced cost/intelligence,
     // luna = high-volume. GPT-5.4+ and GPT-6 run on the Responses API (see

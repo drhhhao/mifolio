@@ -14,10 +14,10 @@ import {
   isWideChar,
   SCRIPT_SIZE_RATIO,
   SMALL_CAP_SCALE,
-} from '@genoffice/pptx-render'
-import type { GlyphRun, ShapeRenderNode, TextLine } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
+import type { GlyphRun, ShapeRenderNode, TextLine } from '@mifolio/pptx-render'
 import type { EditParagraph, EditRun, LinkTargetOp } from '../shared/ipc'
-import type { ThemeColorPick } from '@genoffice/ui'
+import type { ThemeColorPick } from '@mifolio/ui'
 import { decodeLinkTarget, encodeLinkTarget } from '../shared/run-link'
 import { displayFontFamily, konvaBaselineDrop } from './konva-adapter'
 import { ZOOM_PREVIEW_EVENT } from './zoom-preview'
@@ -25,7 +25,7 @@ import {
   applyFontSizeStep,
   DEFAULT_FONT_SIZE_PT,
   type FontSizeStep,
-} from '@genoffice/pptx-ops/font-size'
+} from '@mifolio/pptx-ops/font-size'
 import { bulletRunText } from './bullet-presets'
 import {
   autocorrectEdit,
@@ -634,6 +634,7 @@ export function populateEditorDom(
       }
     }
     if (!p.childNodes.length) p.appendChild(document.createElement('br')) // Empty paragraph placeholder
+    else if (p.textContent?.endsWith('\n')) p.appendChild(softBreakFiller())
     div.appendChild(p)
   })
 }
@@ -1262,10 +1263,19 @@ export function TextEditOverlay({
               return
             }
           }
+          if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === ' ' || e.code === 'Space')) {
+            e.preventDefault()
+            e.stopPropagation()
+            clearSelectionCharFormat()
+            return
+          }
           if (e.key === 'Escape' || e.key === 'F2') {
             // Esc / F2 = commit the text and return to shape-selected state (input not lost);
-            // when unchanged, commit internally goes through onCancel and produces no history step
+            // when unchanged, commit internally goes through onCancel and produces no history step.
+            // Stop propagation so the window-level Escape handler does not also deselect the shape.
             e.preventDefault()
+            e.stopPropagation()
+            e.nativeEvent.stopPropagation()
             commit()
           } else if (e.key === 'Enter' && e.ctrlKey && onNextPlaceholder) {
             e.preventDefault()
@@ -1305,10 +1315,7 @@ export function TextEditOverlay({
               withEditorUndo(ref.current, () => {
                 const range = sel.getRangeAt(0)
                 range.deleteContents()
-                const tn = document.createTextNode('\n')
-                range.insertNode(tn)
-                range.setStartAfter(tn)
-                range.collapse(true)
+                insertSoftBreak(ref.current!, range)
                 sel.removeAllRanges()
                 sel.addRange(range)
               })
@@ -1384,6 +1391,45 @@ export function TextEditOverlay({
   )
 }
 
+/**
+ * A newline that ends a pre-wrap block has no line box of its own, so Chromium moves a caret
+ * placed after it back in front of it and the next keystroke lands before the break. A
+ * trailing <br> gives the new line somewhere to be; extraction skips it.
+ */
+function softBreakFiller(): HTMLBRElement {
+  const br = document.createElement('br')
+  br.dataset.softFiller = '1'
+  return br
+}
+
+/** The paragraph block holding the node (the root itself when the text sits outside any block). */
+function paragraphBlockOf(root: HTMLElement, node: Node): Node {
+  let at: Node = node
+  while (at !== root && at.parentNode && !/^(DIV|P)$/.test((at as Element).tagName ?? ''))
+    at = at.parentNode
+  return at
+}
+
+/** Nothing shows after `node` inside its paragraph block. */
+function endsParagraph(root: HTMLElement, node: Node): boolean {
+  const block = paragraphBlockOf(root, node)
+  for (let at: Node | null = node; at && at !== block; at = at.parentNode) {
+    for (let next = at.nextSibling; next; next = next.nextSibling) {
+      if (next.textContent || (next as Element).tagName === 'IMG') return false
+    }
+  }
+  return true
+}
+
+/** Shift+Enter: put a "\n" at the range and leave the range on the line it opens. */
+export function insertSoftBreak(root: HTMLElement, range: Range): void {
+  const tn = document.createTextNode('\n')
+  range.insertNode(tn)
+  if (endsParagraph(root, tn)) tn.parentNode!.insertBefore(softBreakFiller(), tn.nextSibling)
+  range.setStartAfter(tn)
+  range.collapse(true)
+}
+
 /** css text-align → paragraph align (start/empty treated as unspecified, main process falls back to the original value). */
 function cssAlign(v: string): EditParagraph['align'] | undefined {
   if (v === 'left' || v === 'center' || v === 'right' || v === 'justify') return v
@@ -1420,6 +1466,7 @@ function sameRunFormat(a: EditRun, b: EditRun): boolean {
     a.lang === b.lang &&
     a.noProof === b.noProof &&
     a.field === b.field &&
+    a.clearFormat === b.clearFormat &&
     (a.redact ?? null) === (b.redact ?? null) &&
     (a.link ? encodeLinkTarget(a.link) : '') === (b.link ? encodeLinkTarget(b.link) : '')
   )
@@ -1523,6 +1570,7 @@ export function extractParagraphs(root: HTMLElement, norm: number): EditParagrap
           ...(inherited.baselinePct != null ? { baselinePct: inherited.baselinePct } : {}),
           ...(inherited.eaFont ? { eaFont: inherited.eaFont } : {}),
           ...(inherited.field !== undefined ? { field: inherited.field } : {}),
+          ...(inherited.clearFormat ? { clearFormat: true } : {}),
           ...(inherited.equation ? { equation: inherited.equation } : {}),
           ...(inherited.equationXml ? { equationXml: inherited.equationXml } : {}),
           // explicit null = not withheld (the DOM is authoritative here, exactly as for `link`):
@@ -1537,6 +1585,9 @@ export function extractParagraphs(root: HTMLElement, norm: number): EditParagrap
     if (node.nodeType !== Node.ELEMENT_NODE) return
     const el = node as HTMLElement
     if (el.tagName === 'BR') {
+      // The line a trailing soft break opens is drawn by a <br> (ours, or the one Chromium
+      // adds when the text after the break is deleted): not a paragraph break
+      if (cur[cur.length - 1]?.text.endsWith('\n') && endsParagraph(root, el)) return
       pushPara()
       return
     }
@@ -1601,6 +1652,26 @@ export function extractParagraphs(root: HTMLElement, norm: number): EditParagrap
     // bold/colour/underline are. Inherited like them, so a wrapper inside a run container
     // (what applySelectionRedaction creates) marks the text under it without touching srcRun.
     if (el.dataset?.fieldText) next.field = null
+    if (el.dataset?.clearFormat === '1') {
+      next.clearFormat = true
+      next.bold = false
+      next.italic = false
+      next.underline = false
+      next.strike = false
+      next.baseline = 0
+      delete next.fontSize
+      delete next.fontFamily
+      delete next.color
+      delete next.colorScheme
+      delete next.cap
+      delete next.letterSpacing
+      delete next.kern
+      delete next.underlineStyle
+      delete next.underlineColor
+      delete next.strikeStyle
+      delete next.baselinePct
+      delete next.eaFont
+    }
     const redactLabel = el.dataset?.redact
     if (redactLabel) next.redact = redactLabel
     if (el.tagName === 'A') {
@@ -1887,7 +1958,12 @@ function editorRootOf(range: Range): HTMLElement | null {
     range.startContainer instanceof HTMLElement
       ? range.startContainer
       : range.startContainer.parentElement
-  return startEl?.closest('[contenteditable="true"]') ?? null
+  const byAttr = startEl?.closest<HTMLElement>('[contenteditable="true"]')
+  if (byAttr) return byAttr
+  for (let el: HTMLElement | null = startEl ?? null; el; el = el.parentElement) {
+    if (el.isContentEditable) return el
+  }
+  return null
 }
 
 /**
@@ -2556,64 +2632,125 @@ export function liveAlign(): 'left' | 'center' | 'right' | 'justify' | null | un
   return found.size === 1 ? [...found][0]! : null
 }
 
-/**
- * Font size increase/decrease while editing: execCommand('fontSize', 7) wraps the selection as a
- * placeholder, then <font size="7"> is replaced with a span whose size steps along the PowerPoint
- * ladder (or by one point) from the original px (inherited from the parent computed style) —
- * extractParagraphs reads back style.fontSize.
- */
-export function resizeSelectionFont(dir: 1 | -1, mode: FontSizeStep['mode'] = 'ladder'): void {
-  const root = document.activeElement
-  if (!(root instanceof HTMLElement) || !root.isContentEditable) return
-  withEditorUndo(root, () => {
-    const norm = parseFloat(root.dataset.norm ?? '') || 1
-    // When the selection exactly covers a sized span (our own product from the
-    // previous click), execCommand replaces that span with the <font> wrapper —
-    // the current size is gone before we can read it, and the parent computed
-    // style still holds the pre-step size, so every further click would restep
-    // from the same base. Snapshot each selected text node's size first: the
-    // wrap moves text nodes intact, so they key the snapshot across the reflow.
-    const selRange = (() => {
-      const sel = window.getSelection()
-      return sel && sel.rangeCount ? sel.getRangeAt(0) : null
-    })()
-    const preSizes = new Map<Node, number>()
-    if (selRange) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-      while (walker.nextNode()) {
-        const node = walker.currentNode
-        if (!selRange.intersectsNode(node) || !node.parentElement) continue
-        const px = parseFloat(window.getComputedStyle(node.parentElement).fontSize)
-        if (Number.isFinite(px)) preSizes.set(node, px)
+/** Read a text node's effective font size in viewport px, preferring inline styles over computed fallback. */
+function textNodeFontSizePx(node: Node, root: HTMLElement, norm: number): number {
+  for (let el = node.parentElement; el && root.contains(el); el = el.parentElement) {
+    if (el.style.fontSize) {
+      const shown = parseFloat(el.style.fontSize)
+      if (Number.isFinite(shown) && shown > 0) {
+        return el.dataset?.scriptSize === el.style.fontSize ? shown / SCRIPT_SIZE_RATIO : shown
       }
     }
-    document.execCommand('styleWithCSS', false, 'false')
-    document.execCommand('fontSize', false, '7')
-    const spans: HTMLElement[] = []
-    root.querySelectorAll('font[size="7"]').forEach((f) => {
-      const font = f as HTMLElement
-      let basePx: number | undefined
-      const walker = document.createTreeWalker(font, NodeFilter.SHOW_TEXT)
-      while (walker.nextNode()) {
-        const snap = preSizes.get(walker.currentNode)
-        if (snap !== undefined) {
-          basePx = snap
-          break
-        }
-      }
-      basePx ??=
-        parseFloat(window.getComputedStyle(font.parentElement ?? root).fontSize) ||
-        (DEFAULT_FONT_SIZE_PT * 96) / 72
-      const pt = applyFontSizeStep(pxToPt(basePx, norm), { dir, mode })
-      const span = document.createElement('span')
-      span.style.fontSize = `${(pt * 96 * norm) / 72}px`
-      while (font.firstChild) span.appendChild(font.firstChild)
-      font.replaceWith(span)
-      // The resized text's canvas-measured advances are stale: free the enclosing/contained fragments
+    if (el === root) break
+  }
+  const csPx = parseFloat(window.getComputedStyle(node.parentElement ?? root).fontSize)
+  if (Number.isFinite(csPx) && csPx > 0) return csPx
+  return (DEFAULT_FONT_SIZE_PT * 96 * norm) / 72
+}
+
+/**
+ * Ctrl+Space while editing text: clear direct character formatting (bold, italic, underline,
+ * strike, size, font, color, baseline, caps, spacing) on the selected run(s) back to inherited
+ * layout/master/default style.
+ */
+export function clearSelectionCharFormat(): boolean {
+  const sel = window.getSelection()
+  const liveRange = sel && sel.rangeCount ? sel.getRangeAt(0) : null
+  const range =
+    liveRange && editorRootOf(liveRange)
+      ? liveRange
+      : savedSel?.root.isConnected
+        ? savedSel.range
+        : null
+  const root = range ? editorRootOf(range) : null
+  if (!root || !range || range.collapsed) return false
+  return withEditorUndo(root, () => {
+    const spans = wrapRangeText(range, (span) => {
+      span.dataset.clearFormat = '1'
+      span.style.fontWeight = 'normal'
+      span.style.fontStyle = 'normal'
+      span.style.textDecoration = 'none'
+      span.style.verticalAlign = 'baseline'
+      span.style.fontVariantCaps = 'normal'
+      span.style.textTransform = 'none'
+      span.style.letterSpacing = 'normal'
+    })
+    if (!spans.length) return false
+    spans.forEach((span) => {
       releaseFragment(span.closest('[data-layout-fragment]'))
       span.querySelectorAll<HTMLElement>('[data-layout-fragment]').forEach(releaseFragment)
-      spans.push(span)
     })
+    reselectSpans(spans)
+    return true
+  })
+}
+
+/**
+ * Font size increase/decrease while editing: wraps each selected text stretch directly in an
+ * innermost span whose size steps along the PowerPoint ladder (or by one point) from its
+ * current px size — avoiding execCommand('fontSize', '7') which can wrap outside existing
+ * styled spans and be shadowed on extraction.
+ */
+export function resizeSelectionFont(dir: 1 | -1, mode: FontSizeStep['mode'] = 'ladder'): void {
+  const sel = window.getSelection()
+  const liveRange = sel && sel.rangeCount ? sel.getRangeAt(0) : null
+  const range =
+    liveRange && editorRootOf(liveRange)
+      ? liveRange
+      : savedSel?.root.isConnected
+        ? savedSel.range
+        : null
+  const root = range ? editorRootOf(range) : null
+  if (!root || !range || range.collapsed) return
+  withEditorUndo(root, () => {
+    const norm = parseFloat(root.dataset.norm ?? '') || 1
+    // Snapshot each covered text node's size before splitting/wrapping.
+    const texts: Text[] = []
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n as Text
+      if (!text.data.length) continue
+      if (text === range.startContainer || text === range.endContainer) continue
+      if (range.intersectsNode(text)) texts.push(text)
+    }
+    for (const endpoint of [range.startContainer, range.endContainer]) {
+      if (endpoint instanceof Text && endpoint.data.length && range.intersectsNode(endpoint)) {
+        if (!texts.includes(endpoint)) texts.push(endpoint)
+      }
+    }
+    const spans: HTMLElement[] = []
+    for (const text of texts) {
+      const from = text === range.startContainer ? range.startOffset : 0
+      const to = text === range.endContainer ? range.endOffset : text.data.length
+      if (to <= from) continue
+      const basePx = textNodeFontSizePx(text, root, norm)
+      const pt = applyFontSizeStep(pxToPt(basePx, norm), { dir, mode })
+      const nextCss = `${(pt * 96 * norm) / 72}px`
+      const parent = text.parentElement
+      // Reuse an existing dedicated font-size span when the entire text node is selected
+      if (
+        from === 0 &&
+        to === text.data.length &&
+        parent &&
+        parent.dataset.fontSizeSpan === '1' &&
+        parent.childNodes.length === 1
+      ) {
+        parent.style.fontSize = nextCss
+        releaseFragment(parent.closest('[data-layout-fragment]'))
+        spans.push(parent)
+        continue
+      }
+      if (to < text.data.length) text.splitText(to)
+      let target = text
+      if (from > 0) target = target.splitText(from)
+      const span = document.createElement('span')
+      span.dataset.fontSizeSpan = '1'
+      span.style.fontSize = nextCss
+      target.parentNode?.insertBefore(span, target)
+      span.appendChild(target)
+      releaseFragment(span.closest('[data-layout-fragment]'))
+      spans.push(span)
+    }
     reselectSpans(spans)
   })
 }
@@ -2748,7 +2885,7 @@ function nodeOffsetToLinear(root: HTMLElement, targetNode: Node, targetOffset: n
       return
     }
     if (node instanceof HTMLElement && node.tagName === 'BR') {
-      acc += 1
+      if (!node.dataset.softFiller) acc += 1
       return
     }
     const children = node.childNodes
@@ -2789,6 +2926,7 @@ function linearToPoint(root: HTMLElement, target: number): { node: Node; offset:
         }
       }
       if (node.tagName === 'BR') {
+        if (node.dataset.softFiller) return
         if (target <= acc) {
           const parent = node.parentNode ?? root
           const idx = Array.prototype.indexOf.call(parent.childNodes, node)

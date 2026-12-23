@@ -5,8 +5,8 @@ export type DrawRgb = [number, number, number]
 /** Pen / shape stroke widths offered on the Annotate tab (PDF pt) */
 export const STROKE_WIDTHS = [1, 2, 3, 5, 8] as const
 
-const COLOR_KEY = 'genoffice-pdf-draw-color'
-const WIDTH_KEY = 'genoffice-pdf-draw-width'
+const COLOR_KEY = 'mifolio-pdf-draw-color'
+const WIDTH_KEY = 'mifolio-pdf-draw-width'
 
 const read = (key: string): string | null => {
   try {

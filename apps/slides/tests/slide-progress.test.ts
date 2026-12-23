@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type { AgentToolCall } from '../src/shared/ipc'
 
 /** Minimal mock: page generation + landing that tracks the page count. */
@@ -65,7 +65,7 @@ const deckCall = (n: number, insertMode?: 'replace' | 'append'): AgentToolCall =
 })
 
 describe('generation progress checklist reminds the AI to fill gaps', () => {
-  it('caps the unfinished-page list injected into context (genoffice#1100)', async () => {
+  it('caps the unfinished-page list injected into context (mifolio#1100)', async () => {
     const { access } = makeAccess({ failPages: Array.from({ length: 150 }, (_, i) => i + 1) })
     const skill = createSlidesSkill(access)
     expect(skill.buildContext?.()).not.toContain('generation-progress')

@@ -17,8 +17,9 @@ import {
   selectionLink,
 } from './TextEditOverlay'
 import { FIT_WIDTH } from './app-constants'
+import { recordRepeatableAction } from './repeat-action'
 import { fileExt } from '../shared/media-kinds'
-import type { WordArtPreset } from '@genoffice/ui'
+import type { WordArtPreset } from '@mifolio/ui'
 import {
   chartInsertDefaults,
   chartSampleData,
@@ -73,7 +74,7 @@ export async function insertShapeAt(
       wPx: Math.round(rect.w),
       hPx: Math.round(rect.h),
       fitWidthPx: FIT_WIDTH,
-      ...(isLine ? { stroke: { color: '#000000', widthPt: 1 } } : defaultShapeStyle()),
+      ...(isLine ? { themeStyle: true } : defaultShapeStyle()),
     })
     if (!r) return
     let updated = r.slide
@@ -105,6 +106,9 @@ export async function insertShapeAt(
     }
     ctx.applySlide(current, updated)
     ctx.setSelectedIds([sourceId])
+    recordRepeatableAction((nextCtx) =>
+      insertShapeAt(nextCtx, kind, { ...rect, x: rect.x + 16, y: rect.y + 16 }),
+    )
     if (button) {
       ctx.setActionDialog({
         sourceId,
@@ -292,6 +296,7 @@ export async function insertTextBoxAt(ctx: ActionCtx, rect: DrawRect): Promise<v
     hPx: spec.h,
     fitWidthPx: FIT_WIDTH,
     bodyPr: spec.bodyPr,
+    themeStyle: true,
     ...defaultTextBoxStyle(),
   })
   if (!r) return
@@ -435,6 +440,7 @@ export async function insertWordArt(ctx: ActionCtx, preset: WordArtPreset): Prom
     wPx: spec.w,
     hPx: spec.h,
     fitWidthPx: FIT_WIDTH,
+    themeStyle: true,
     bodyPr: spec.bodyPr,
     paragraphs: [
       {
@@ -475,6 +481,7 @@ export async function insertField(ctx: ActionCtx, type: 'datetime' | 'slidenum')
     wPx: w,
     hPx: h,
     fitWidthPx: FIT_WIDTH,
+    themeStyle: true,
     paragraphs: [
       {
         align: 'center',
@@ -558,10 +565,27 @@ export async function applyPageHf(ctx: ActionCtx, settings: PageHeaderFooter): P
 
 export async function applyHf(
   ctx: ActionCtx,
-  opts: { footer: string | null; slideNum: boolean; date: string | null; dateAuto: boolean },
+  opts: {
+    footer: string | null
+    slideNum: boolean
+    date: string | null
+    dateAuto: boolean
+    hideOnTitle?: boolean
+    scope?: 'current' | 'all'
+  },
 ): Promise<void> {
   ctx.setHfDialog(null)
-  const updated = await window.slidesApi.applyHeaderFooter({ ...opts, fitWidthPx: FIT_WIDTH })
+  const scope = opts.scope ?? 'all'
+  const updated = await window.slidesApi.applyHeaderFooter({
+    footer: opts.footer,
+    slideNum: opts.slideNum,
+    date: opts.date,
+    dateAuto: opts.dateAuto,
+    ...(opts.hideOnTitle ? { hideOnTitle: true } : {}),
+    scope,
+    ...(scope === 'current' ? { slideIndex: ctx.current } : {}),
+    fitWidthPx: FIT_WIDTH,
+  })
   if (updated) {
     ctx.setSlides(updated)
     ctx.setSelectedIds([])

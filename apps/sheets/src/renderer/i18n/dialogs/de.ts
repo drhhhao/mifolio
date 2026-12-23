@@ -715,4 +715,13 @@ export const de = {
   dlgSizeMoveOnly: 'Von Zellposition abhängig',
   dlgSizeFixed: 'Von Zellposition und -größe unabhängig',
   dlgSizeInvalid: 'Geben Sie eine gültige Größe und Drehung ein.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

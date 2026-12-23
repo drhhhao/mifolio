@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildShapeParagraphXml, parseDocx } from '@genoffice/docx-engine'
+import { buildShapeParagraphXml, parseDocx } from '@mifolio/docx-engine'
 import {
   buildChartDocx,
   buildDocx,

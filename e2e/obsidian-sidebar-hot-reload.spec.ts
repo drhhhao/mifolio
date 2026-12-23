@@ -10,7 +10,7 @@ import { test, expect, type ElectronApplication, type Page } from '@playwright/t
 import JSZip from 'jszip'
 import { PDFDocument } from 'pdf-lib'
 import { PNG } from 'pngjs'
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { blankBoard, type Board } from '../apps/whiteboard/src/shared/board'
@@ -19,7 +19,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 const VIDEO_DIR = 'obsidian-sidebar-hot-reload'
 const SIMPLE_DOCX = resolve(__dirname, '../fixtures/generated/simple.docx')
 const KITCHEN_DOCX = resolve(__dirname, '../fixtures/generated/kitchen-sink.docx')
-const LIVE_SHOT_DIR = process.env.GENOFFICE_LIVE_SHOT_DIR
+const LIVE_SHOT_DIR = process.env.MIFOLIO_LIVE_SHOT_DIR
 
 async function writeMinimalPptx(path: string, slideText: string): Promise<void> {
   const R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
@@ -76,6 +76,48 @@ async function writeMinimalPdf(path: string, pageCount: number): Promise<void> {
     doc.addPage([612, 792])
   }
   await writeFile(path, await doc.save({ useObjectStreams: false }))
+}
+
+async function writeMinimalXlsx(path: string, cellValue: string): Promise<void> {
+  const zip = new JSZip()
+  zip.file(
+    '[Content_Types].xml',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '</Types>',
+  )
+  zip.file(
+    '_rels/.rels',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>',
+  )
+  zip.file(
+    'xl/workbook.xml',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  )
+  zip.file(
+    'xl/_rels/workbook.xml.rels',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '</Relationships>',
+  )
+  zip.file(
+    'xl/worksheets/sheet1.xml',
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      `<row r="1"><c r="A1" t="inlineStr"><is><t>${cellValue}</t></is></c></row>` +
+      '</sheetData></worksheet>',
+  )
+  await writeFile(path, await zip.generateAsync({ type: 'nodebuffer' }))
 }
 
 async function captureCompositeWindow(app: ElectronApplication, filename: string): Promise<void> {
@@ -138,7 +180,7 @@ async function openFileFromShell(page: Page, filePath: string): Promise<void> {
 
 test('Obsidian sidebar UI, alignment, collapse, search, bookmarks & markdown hot-reload', async () => {
   test.setTimeout(240_000)
-  const workspaceDir = await mkdtemp(join(tmpdir(), 'genoffice-obsidian-ws-'))
+  const workspaceDir = await mkdtemp(join(tmpdir(), 'mifolio-obsidian-ws-'))
   const archDir = join(workspaceDir, '01-architecture')
   const specDir = join(workspaceDir, '02-specs')
   await mkdir(archDir, { recursive: true })
@@ -386,15 +428,15 @@ test('Obsidian sidebar UI, alignment, collapse, search, bookmarks & markdown hot
 
 test('Real external hot-reload across Docs, Sheets, Slides, Whiteboard, and PDF', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-hot-reload-all-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-hot-reload-all-'))
   const docxPath = join(dir, 'report.docx')
-  const csvPath = join(dir, 'metrics.csv')
+  const xlsxPath = join(dir, 'metrics.xlsx')
   const pptxPath = join(dir, 'deck.pptx')
   const wbPath = join(dir, 'canvas.whiteboard')
   const pdfPath = join(dir, 'manual.pdf')
 
   await copyFile(SIMPLE_DOCX, docxPath)
-  await writeFile(csvPath, 'Metric,Value\nAlpha,111\n', 'utf8')
+  await writeMinimalXlsx(xlsxPath, 'INITIAL_SHEET_V1')
   await writeMinimalPptx(pptxPath, 'Deck Version One')
   const initialBoard = blankBoard('Canvas V1')
   await writeFile(wbPath, JSON.stringify(initialBoard), 'utf8')
@@ -454,11 +496,11 @@ test('Real external hot-reload across Docs, Sheets, Slides, Whiteboard, and PDF'
     await expect(pdfView.locator('.pdf-page')).toHaveCount(3, { timeout: 15_000 })
     await expect(pdfView.locator('.external-reload-toast')).toBeVisible({ timeout: 5_000 })
 
-    // 4. Sheets (.csv) live hot-reload
-    await openFileFromShell(page, csvPath)
+    // 4. Sheets (.xlsx) live hot-reload without creating ~$ lockfiles or turning read-only
+    await openFileFromShell(page, xlsxPath)
     const sheetsView = await waitForPageWithUrl(app, '://sheets/')
     await expect(sheetsView.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
-    await writeFile(csvPath, 'Metric,Value\nAlpha,111\nBetaExternalAI,999\n', 'utf8')
+    await writeMinimalXlsx(xlsxPath, 'AI_UPDATED_SHEET_V2')
     await expect(sheetsView.locator('.external-reload-toast')).toBeVisible({ timeout: 15_000 })
 
     // 5. Slides (.pptx) live hot-reload
@@ -467,6 +509,10 @@ test('Real external hot-reload across Docs, Sheets, Slides, Whiteboard, and PDF'
     await expect(slidesView.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
     await writeMinimalPptx(pptxPath, 'Deck Version Two Updated By AI')
     await expect(slidesView.locator('.external-reload-toast')).toBeVisible({ timeout: 15_000 })
+
+    // 6. Verify Mifolio never created ~$ advisory lockfiles beside open Office documents
+    const entries = await readdir(dir)
+    expect(entries.filter((name) => name.startsWith('~$'))).toEqual([])
   } finally {
     await closeAndSaveVideo(launched, `${VIDEO_DIR}-formats`)
     await rm(dir, { recursive: true, force: true })

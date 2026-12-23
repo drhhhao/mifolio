@@ -87,7 +87,7 @@ export interface RawFormAnnotation {
   options?: { exportValue?: unknown; displayValue?: unknown }[]
   contents?: string
   contentsObj?: { str?: string }
-  genOfficeFormField?: string
+  mifolioFormField?: string
   actions?: unknown
 }
 
@@ -282,7 +282,7 @@ export async function buildFormCatalog(
 }
 
 function visualSignatureFieldName(annotation: RawFormAnnotation): string | null {
-  if (annotation.genOfficeFormField) return annotation.genOfficeFormField
+  if (annotation.mifolioFormField) return annotation.mifolioFormField
   const contents = annotation.contentsObj?.str ?? annotation.contents
   return contents?.startsWith(VISUAL_SIGNATURE_CONTENT_PREFIX)
     ? contents.slice(VISUAL_SIGNATURE_CONTENT_PREFIX.length)

@@ -155,7 +155,7 @@ interface Defaults {
 // taken by the system or the window before a document command could see them
 const RESERVED = {
   mac: ['Cmd+Q', 'Cmd+H', 'Alt+Cmd+H', 'Cmd+M', 'Cmd+,', 'Ctrl+Cmd+F', 'Cmd+`', 'Cmd+Tab'],
-  other: ['Alt+F4', 'Ctrl+Tab', 'Ctrl+Shift+Tab'],
+  other: ['Alt+F4', 'Ctrl+Shift+Tab'],
 }
 
 function buildDefaults(isMac: boolean): Defaults {

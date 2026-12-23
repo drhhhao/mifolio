@@ -10,13 +10,14 @@ describe('createBlankPptx', () => {
     expect(opened.deck.slides[0]!.elements.length).toBe(0)
   })
 
-  it('theme default fonts: Calibri latin + empty ea carried by per-script entries', async () => {
+  it('theme default fonts: Aptos latin + empty ea carried by per-script entries', async () => {
     const opened = await openPptx(await createBlankPptx())
     const theme = opened.archive.readText('ppt/theme/theme1.xml')!
-    expect(theme).toContain('<a:latin typeface="Calibri"/>')
+    expect(theme).toContain('<a:latin typeface="Aptos"/>')
+    expect(theme).toContain('<a:latin typeface="Aptos Display"/>')
     expect(theme.match(/<a:ea typeface=""\/>/g)?.length).toBe(2)
-    // the per-script faces PowerPoint's own blank Office theme ships: Jpan/Hang/Hans/Hant
-    expect(theme.match(/<a:font script=/g)?.length).toBe(8)
+    // 12 per-script entries per major/minor font (24 total)
+    expect(theme.match(/<a:font script=/g)?.length).toBe(24)
   })
 
   it('a theme ea ref resolves per script instead of a Windows-only pin', async () => {
@@ -24,11 +25,11 @@ describe('createBlankPptx', () => {
     const theme = parseTheme(opened.archive.readText('ppt/theme/theme1.xml')!)
     expect(theme.majorEaFont).toBeUndefined()
     expect(theme.minorEaFont).toBeUndefined()
-    expect(resolveFontRef('+mj-ea', theme, 'sc')).toBe('\u7b49\u7ebf')
+    expect(resolveFontRef('+mj-ea', theme, 'sc')).toBe('\u7b49\u7ebf Light')
     expect(resolveFontRef('+mj-ea', theme, 'tc')).toBe('\u65b0\u7d30\u660e\u9ad4')
-    expect(resolveFontRef('+mj-ea', theme, 'ja')).toBe('ＭＳ ゴシック')
+    expect(resolveFontRef('+mj-ea', theme, 'ja')).toBe('游ゴシック Light')
     expect(resolveFontRef('+mj-ea', theme, 'ko')).toBe('맑은 고딕')
-    expect(resolveFontRef('+mn-ea', theme, 'ja')).toBe('ＭＳ Ｐゴシック')
+    expect(resolveFontRef('+mn-ea', theme, 'ja')).toBe('游ゴシック')
     expect(resolveFontRef('+mn-ea', theme, 'sc')).toBe('\u7b49\u7ebf')
   })
 

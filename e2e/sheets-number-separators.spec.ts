@@ -6,17 +6,17 @@ import { join } from 'node:path'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
 /**
- * genoffice#2883: in a decimal-comma region `5,47` was stored as text, so every
+ * mifolio#2883: in a decimal-comma region `5,47` was stored as text, so every
  * formula over it returned #VALUE!. The grid and the editors follow the
  * region's separators like Excel; the saved file stays canonical.
  */
 test.describe('sheets: region number separators', () => {
   test('a decimal-comma region types 5,47 and =SUM(A1;A2) and saves canonical values', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-separators-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-sheets-separators-'))
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'sheets-number-separators',
-      env: { GENOFFICE_NUMBER_LOCALE: 'pt-BR' },
+      env: { MIFOLIO_NUMBER_LOCALE: 'pt-BR' },
     })
     try {
       const { app, page } = launched

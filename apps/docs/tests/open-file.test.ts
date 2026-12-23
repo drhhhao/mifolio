@@ -18,30 +18,30 @@ import {
 describe('findOpenableDocPath', () => {
   it('finds Finder and Explorer document arguments case-insensitively', () => {
     expect(
-      findOpenableDocPath(['/Applications/GenOffice Docs.app', '/tmp/Quarterly Plan.docx']),
+      findOpenableDocPath(['/Applications/Mifolio Docs.app', '/tmp/Quarterly Plan.docx']),
     ).toBe('/tmp/Quarterly Plan.docx')
-    expect(findOpenableDocPath(['GenOffice Docs.exe', 'C:\\Users\\Me\\REPORT.DOCX'])).toBe(
+    expect(findOpenableDocPath(['Mifolio Docs.exe', 'C:\\Users\\Me\\REPORT.DOCX'])).toBe(
       'C:\\Users\\Me\\REPORT.DOCX',
     )
     // macro-enabled OOXML packages open directly without executing macros
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/budget.docm'])).toBe('/tmp/budget.docm')
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/MACRO.DOTM'])).toBe('/tmp/MACRO.DOTM')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/budget.docm'])).toBe('/tmp/budget.docm')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/MACRO.DOTM'])).toBe('/tmp/MACRO.DOTM')
     // .rtf routes through the RTF -> DOCX importer
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/memo.RTF'])).toBe('/tmp/memo.RTF')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/memo.RTF'])).toBe('/tmp/memo.RTF')
     // an .odt argument routes through the import filter like the shell open
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/notes.odt'])).toBe('/tmp/notes.odt')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/notes.odt'])).toBe('/tmp/notes.odt')
     // and so do the .ott template and legacy Word .doc/.dot, in either case
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/letter.ott'])).toBe('/tmp/letter.ott')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/letter.ott'])).toBe('/tmp/letter.ott')
     // .hwpx (Hancom) joins too, as a converted .docx copy
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/report.HWPX'])).toBe('/tmp/report.HWPX')
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/LETTER.OTT'])).toBe('/tmp/LETTER.OTT')
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/legacy.doc'])).toBe('/tmp/legacy.doc')
-    expect(findOpenableDocPath(['GenOffice Docs', '/tmp/TEMPLATE.DOT'])).toBe('/tmp/TEMPLATE.DOT')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/report.HWPX'])).toBe('/tmp/report.HWPX')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/LETTER.OTT'])).toBe('/tmp/LETTER.OTT')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/legacy.doc'])).toBe('/tmp/legacy.doc')
+    expect(findOpenableDocPath(['Mifolio Docs', '/tmp/TEMPLATE.DOT'])).toBe('/tmp/TEMPLATE.DOT')
   })
 
   it('ignores Electron switches and unrelated files', () => {
     expect(
-      findOpenableDocPath(['GenOffice Docs', '--inspect=document.docx', '/tmp/notes.txt']),
+      findOpenableDocPath(['Mifolio Docs', '--inspect=document.docx', '/tmp/notes.txt']),
     ).toBeNull()
   })
 })
@@ -174,10 +174,24 @@ describe('the open dialog, same-doc New Window, lockfile check and templates in 
     expect(source).toContain('notifySameDocWindowsOnSave(event.sender.id, filePath)')
   })
 
-  it('wires MS Office ~$ lock check on open and release on close', () => {
-    expect(source).toContain('readOfficeLock(filePath)')
-    expect(source).toContain('acquireOfficeLock(wcId, filePath)')
-    expect(source).toContain('releaseOfficeLock(wcId)')
+  it('never creates ~$ lockfiles and never leaves a new tab blank when its file cannot open', () => {
+    // Office ignores a foreign owner file, so writing one would protect nothing
+    expect(source).not.toContain('acquireOfficeLock(')
+    expect(source).toContain('openForView(wcId, openPath, hostWindowFor(wc), true)')
+    expect(source).toContain('openForView(event.sender.id, queued, dialogParent(event), true)')
+    expect(source).toContain('reportDocumentOpenFailed({ wcId, filePath, problem, emptyView })')
+  })
+
+  it('offers a copy instead of attempting a save that cannot land', () => {
+    const save = source.slice(
+      source.indexOf("'docs:save',"),
+      source.indexOf("'docs:write-recovery'"),
+    )
+    expect(save.indexOf('probeWritableSettled(filePath)')).toBeGreaterThan(-1)
+    expect(save.indexOf('probeWritableSettled(filePath)')).toBeLessThan(
+      save.indexOf('atomicWriteFile('),
+    )
+    expect(save).toContain('saveDocAs(event')
   })
 
   it('serves built-in starter templates in docs:list-templates and docs:open-template', () => {

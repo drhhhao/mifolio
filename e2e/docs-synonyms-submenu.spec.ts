@@ -9,7 +9,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { defaultAiSettings, resolveCustomEndpoints } from '@genoffice/ai-provider'
+import { defaultAiSettings, resolveCustomEndpoints } from '@mifolio/ai-provider'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const POLL = { timeout: 15_000, intervals: [250, 500, 1000] }
@@ -59,7 +59,7 @@ test('Synonyms opens a submenu of candidates and a pick replaces the word', asyn
   test.setTimeout(120_000)
   const asked: string[] = []
   const server = await startModelStub(asked)
-  const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-e2e-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'mifolio-e2e-'))
   const settings = defaultAiSettings()
   settings.provider = 'custom'
   settings.providers.custom = {

@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { realizedPath } from './fs'
 import { CliError, EXIT } from './result'
 
-/** The shell's Electron userData directory, located without Electron (GENOFFICE_USER_DATA overrides). */
-export function genofficeUserDataDir(env: NodeJS.ProcessEnv): string {
-  if (env.GENOFFICE_USER_DATA) return env.GENOFFICE_USER_DATA
+/** The shell's Electron userData directory, located without Electron (MIFOLIO_USER_DATA overrides). */
+export function mifolioUserDataDir(env: NodeJS.ProcessEnv): string {
+  if (env.MIFOLIO_USER_DATA) return env.MIFOLIO_USER_DATA
   // Resolve the home from the env we were given (as os.homedir() does with process.env.HOME), so
   // an in-process caller with a substituted HOME never lands in the real user directories.
   const home = env.HOME || homedir()
@@ -16,28 +16,28 @@ export function genofficeUserDataDir(env: NodeJS.ProcessEnv): string {
       : process.platform === 'win32'
         ? env.APPDATA || join(home, 'AppData', 'Roaming')
         : env.XDG_CONFIG_HOME || join(home, '.config')
-  return join(base, 'GenOffice')
+  return join(base, 'Mifolio')
 }
 
 /**
- * Every directory a live GenOffice may have published its registries under: the
+ * Every directory a live Mifolio may have published its registries under: the
  * packaged profile, then the dev profiles.
  *
  * The dev profile has been spelled two ways. It was `<name> Dev` until
- * genoffice#1879 moved the shell to `<name>-Dev` — a space breaks XDG config
- * entries, which are meant to be one token (genoffice#1817) — and the shell renames the
+ * mifolio#1879 moved the shell to `<name>-Dev` — a space breaks XDG config
+ * entries, which are meant to be one token (mifolio#1817) — and the shell renames the
  * old directory on first run after that. Both spellings are scanned here, new
  * first, because a profile that was never migrated still has to be reachable:
- * a custom `GENOFFICE_USER_DATA`, a checkout whose shell has not run since the
+ * a custom `MIFOLIO_USER_DATA`, a checkout whose shell has not run since the
  * rename, or a migration that could not move a busy directory.
  *
- * Both readers used to spell this list out on their own, and genoffice#1879
+ * Both readers used to spell this list out on their own, and mifolio#1879
  * changed the shell without either of them, so the CLI went on looking for a
  * directory nothing wrote to any more.
  */
-export function genofficeUserDataDirs(env: NodeJS.ProcessEnv): string[] {
-  if (env.GENOFFICE_USER_DATA) return [env.GENOFFICE_USER_DATA]
-  const packaged = genofficeUserDataDir(env)
+export function mifolioUserDataDirs(env: NodeJS.ProcessEnv): string[] {
+  if (env.MIFOLIO_USER_DATA) return [env.MIFOLIO_USER_DATA]
+  const packaged = mifolioUserDataDir(env)
   return [packaged, `${packaged}-Dev`, `${packaged} Dev`]
 }
 
@@ -49,13 +49,13 @@ export interface GuiOpenDocuments {
 }
 
 /**
- * Files the running GenOffice shell has open, from the registries it publishes
+ * Files the running Mifolio shell has open, from the registries it publishes
  * on every tab change (apps/shell/src/main/open-documents.ts). Empty when no
  * shell is running: a registry whose pid is gone is a crash leftover.
  */
 export function guiOpenDocuments(
   env: NodeJS.ProcessEnv,
-  dirs = genofficeUserDataDirs(env),
+  dirs = mifolioUserDataDirs(env),
 ): GuiOpenDocuments[] {
   const live: GuiOpenDocuments[] = []
   for (const dir of dirs) {
@@ -92,19 +92,24 @@ function processAlive(pid: number): boolean {
   }
 }
 
+function normalizeGuiPath(abs: string): string {
+  const real = realizedPath(abs)
+  return process.platform === 'win32' ? real.toLowerCase() : real
+}
+
 /** Refuses to write a document the editor is showing; `--force` skips this. */
 export function assertNotOpenInGui(abs: string, env: NodeJS.ProcessEnv): void {
-  const target = realizedPath(abs)
+  const target = normalizeGuiPath(abs)
   for (const open of guiOpenDocuments(env)) {
     const supportsHotReload = open.hotReloadSupported === true && Array.isArray(open.dirtyPaths)
     const blockingPaths = supportsHotReload ? open.dirtyPaths! : open.paths
-    if (!blockingPaths.some((p) => realizedPath(p) === target)) continue
+    if (!blockingPaths.some((p) => normalizeGuiPath(p) === target)) continue
     const message = supportsHotReload
-      ? `GenOffice has unsaved edits in this file: ${abs}`
-      : `GenOffice has this file open: ${abs}`
+      ? `Mifolio has unsaved edits in this file: ${abs}`
+      : `Mifolio has this file open: ${abs}`
     const suggestion = supportsHotReload
-      ? 'save or close the tab in GenOffice first, or pass --force to write anyway (GenOffice will show a conflict banner so you can reload or keep local edits)'
-      : 'close the tab in GenOffice first, or pass --force to write anyway (the editor may overwrite your change on its next save)'
+      ? 'save or close the tab in Mifolio first, or pass --force to write anyway (Mifolio will show a conflict banner so you can reload or keep local edits)'
+      : 'close the tab in Mifolio first, or pass --force to write anyway (the editor may overwrite your change on its next save)'
     throw new CliError(
       EXIT.file,
       message,

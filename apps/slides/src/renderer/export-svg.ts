@@ -26,8 +26,8 @@ import type {
   ShapeRenderNode,
   TableCellRender,
   TableRenderNode,
-} from '@genoffice/pptx-render'
-import { SHADE_FILL, extrusionShadowCaster } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
+import { SHADE_FILL, extrusionShadowCaster } from '@mifolio/pptx-render'
 import { projectionOverhang } from './picture-projection'
 import { textTilt } from './text-warp'
 import { textMirrorsBack } from '../shared/text-flip'

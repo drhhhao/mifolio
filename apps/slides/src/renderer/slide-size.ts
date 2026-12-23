@@ -1,10 +1,10 @@
 /**
- * Slide size presets and units for Design › Slide Size (genoffice#2191).
+ * Slide size presets and units for Design › Slide Size (mifolio#2191).
  * Sizes are EMU, the unit of `<p:sldSz>`; the paper presets are the real sheet
  * sizes so a deck prints edge to edge on that paper.
  */
 
-import { DECIMALS, type MeasurementUnit } from '@genoffice/ui/measurement'
+import { DECIMALS, type MeasurementUnit } from '@mifolio/ui/measurement'
 
 export type SizeUnit = MeasurementUnit
 /** listed in the order the Units menu shows them */

@@ -6,7 +6,7 @@ import {
   getSlideAnimations,
   openPptx,
   savePptx,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import { listSlideAnimations } from '../src/ops/animation-ops'
 import '../src/ops/index'

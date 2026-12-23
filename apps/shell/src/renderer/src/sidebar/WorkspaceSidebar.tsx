@@ -366,11 +366,18 @@ export function WorkspaceSidebar({
             nonce: ++nonceRef.current,
           })
           break
-        case 'start-new-folder':
-          onUpdateStateRef.current({ open: true, activePanel: 'files' })
+        case 'start-new-folder': {
+          const cur = stateRef.current
+          const patch: Partial<SidebarState> = { open: true, activePanel: 'files' }
+          if (cur.activeRootPath && !isPathUnder(cur.activeRootPath, action.dir)) {
+            const ownerRoot = rootsRef.current.find((r) => isPathUnder(r.path, action.dir))
+            if (ownerRoot) patch.activeRootPath = ownerRoot.path
+          }
+          onUpdateStateRef.current(patch)
           handleExpandDirs([action.dir])
           setNewFolderRequest({ dir: action.dir, nonce: ++nonceRef.current })
           break
+        }
         case 'new-file': {
           const opts = { dir: action.dir }
           if (action.kind === 'markdown') void window.aiOffice.newMarkdown(opts)

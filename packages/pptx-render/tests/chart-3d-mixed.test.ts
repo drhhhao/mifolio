@@ -1,6 +1,6 @@
 /** The 3-D stage with more than one chart type, gradient series, crowded labels and a data table. */
 import { describe, expect, it } from 'vitest'
-import { buildChartSpaceXml, parseChartXml, type ChartModel } from '@genoffice/pptx-engine'
+import { buildChartSpaceXml, parseChartXml, type ChartModel } from '@mifolio/pptx-engine'
 import { buildChartNode } from '../src/build-chart'
 import {
   gradientBandCount,

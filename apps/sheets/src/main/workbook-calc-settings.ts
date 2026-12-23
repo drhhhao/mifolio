@@ -6,7 +6,7 @@ import { inflateRawSync } from 'node:zlib'
  * open (`<calcPr fullCalcOnLoad="1"/>`).
  *
  * That flag is the file saying its own cached `<v>` values are stale: Excel
- * recalculates before it paints a cell. genoffice writes the flag on every
+ * recalculates before it paints a cell. mifolio writes the flag on every
  * save (xlsx-gateway's calcPr maintenance), so a workbook saved while a
  * dependent cache went unrefreshed reopens here showing the old number, while
  * the same file in Excel shows the recalculated one.

@@ -1,23 +1,29 @@
-/* Word for Mac "Collapse ribbon" (see ribbon-collapse.tsx for the markup contract) */
+/* Collapsible Ribbon (see ribbon-collapse.tsx for the markup contract).
+ * Uses v3 chrome tokens and glass elevation for peeking bands. */
+
 .ribbon-collapsible {
   position: relative;
 }
+
 .ribbon-collapsible [data-ribbon-body] {
   anchor-name: --ribbon-body;
 }
+
 .ribbon-collapsible.ribbon-collapsed:not(.ribbon-peeking) [data-ribbon-body] {
   display: none;
 }
+
 .ribbon-collapsible.ribbon-collapsed.ribbon-peeking [data-ribbon-body] {
   position: absolute;
-  left: 0;
-  right: 0;
+  inset-inline: 0;
   top: 100%;
-  z-index: 90;
-  background: var(--chrome-bg);
+  z-index: var(--z-ribbon);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-float);
 }
+
 .ribbon-collapse-btn {
   position: absolute;
   position-anchor: --ribbon-body;
@@ -25,26 +31,32 @@
   right: calc(anchor(right) + 4px);
   z-index: 61;
 }
+
 .ribbon-collapse-btn,
 .ribbon-expand-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 18px;
+  width: 22px;
+  height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--radius-6);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   cursor: pointer;
   -webkit-app-region: no-drag;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
+
 .ribbon-collapse-btn:hover,
 .ribbon-expand-btn:hover {
   background: var(--hover);
-  color: var(--text);
+  color: var(--text-primary);
 }
+
 .ribbon-expand-btn {
-  margin-left: 4px;
+  margin-inline-start: 4px;
 }

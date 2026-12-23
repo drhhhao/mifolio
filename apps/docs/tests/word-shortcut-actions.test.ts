@@ -41,10 +41,10 @@ const press = (editor: Editor, init: KeyboardEventInit): boolean => {
 }
 
 describe('Shift+F3 case ring', () => {
-  it('walks lowercase → UPPERCASE → Capitalize Each Word', () => {
-    expect(nextCaseMode('hello world')).toBe('upper')
-    expect(nextCaseMode('HELLO WORLD')).toBe('title')
-    expect(nextCaseMode('Hello World')).toBe('lower')
+  it('walks lowercase -> Title Case -> UPPERCASE -> lowercase (Word 2024)', () => {
+    expect(nextCaseMode('hello world')).toBe('title')
+    expect(nextCaseMode('Hello World')).toBe('upper')
+    expect(nextCaseMode('HELLO WORLD')).toBe('lower')
     // digits and punctuation alone never move the ring off its entry point
     expect(nextCaseMode('123')).toBe('lower')
   })
@@ -53,9 +53,11 @@ describe('Shift+F3 case ring', () => {
     const editor = makeEditor(['hello world'])
     selectAll(editor, 1, 12)
     applyCase(editor, nextCaseMode(selectionText(editor)))
+    expect(editor.state.doc.textContent).toBe('Hello World')
+    applyCase(editor, nextCaseMode(selectionText(editor)))
     expect(editor.state.doc.textContent).toBe('HELLO WORLD')
     applyCase(editor, nextCaseMode(selectionText(editor)))
-    expect(editor.state.doc.textContent).toBe('Hello World')
+    expect(editor.state.doc.textContent).toBe('hello world')
     editor.destroy()
   })
 
@@ -82,6 +84,8 @@ describe('Shift+F3 case ring', () => {
     // the selection has to survive intact, or the next press only re-cases the tail
     expect([editor.state.selection.from, editor.state.selection.to]).toEqual([1, 12])
     applyCase(editor, nextCaseMode(selectionText(editor)))
+    expect(editor.state.doc.textContent).toBe('hello world')
+    applyCase(editor, nextCaseMode(selectionText(editor)))
     expect(editor.state.doc.textContent).toBe('Hello World')
     editor.destroy()
   })
@@ -94,15 +98,19 @@ describe('Shift+F3 case ring', () => {
     expect(editor.state.doc.textContent).toBe('STRASSE HELL')
     expect(selectionText(editor)).toBe('STRASSE HELL')
     applyCase(editor, nextCaseMode(selectionText(editor)))
+    expect(editor.state.doc.textContent).toBe('strasse hell')
+    applyCase(editor, nextCaseMode(selectionText(editor)))
     expect(editor.state.doc.textContent).toBe('Strasse Hell')
     editor.destroy()
   })
 
-  it('leaves a collapsed caret alone', () => {
+  it('operates on the word enclosing a collapsed caret and keeps caret position', () => {
     const editor = makeEditor(['hello world'])
     selectAll(editor, 3, 3)
-    expect(applyCase(editor, 'upper')).toBe(false)
-    expect(editor.state.doc.textContent).toBe('hello world')
+    expect(applyCase(editor, 'upper')).toBe(true)
+    expect(editor.state.doc.textContent).toBe('HELLO world')
+    expect(editor.state.selection.empty).toBe(true)
+    expect(editor.state.selection.from).toBe(3)
     editor.destroy()
   })
 })

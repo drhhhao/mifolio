@@ -1,6 +1,6 @@
 {
-  "name": "@genoffice/docs",
-  "productName": "GenOffice Docs",
+  "name": "@mifolio/docs",
+  "productName": "Mifolio Docs",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -19,14 +19,14 @@
   },
   "devDependencies": {
     "@fluentui/svg-icons": "1.1.346",
-    "@genoffice/agent-core": "*",
-    "@genoffice/i18n": "*",
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/docx-engine": "*",
-    "@genoffice/file-parse": "*",
-    "@genoffice/project-store": "*",
-    "@genoffice/ui": "*",
+    "@mifolio/agent-core": "*",
+    "@mifolio/i18n": "*",
+    "@mifolio/ai-provider": "*",
+    "@mifolio/ai-search": "*",
+    "@mifolio/docx-engine": "*",
+    "@mifolio/file-parse": "*",
+    "@mifolio/project-store": "*",
+    "@mifolio/ui": "*",
     "@tiptap/core": "3.31.0",
     "@tiptap/extensions": "3.31.0",
     "@tiptap/pm": "3.31.0",
@@ -48,10 +48,10 @@
     "vite": "^7.3.7",
     "vitest": "^4.1.12"
   },
-  "author": "GenOffice",
+  "author": "Mifolio",
   "build": {
-    "appId": "com.genoffice.docs",
-    "productName": "GenOffice Docs",
+    "appId": "com.mifolio.docs",
+    "productName": "Mifolio Docs",
     "electronVersion": "43.3.0",
     "artifactName": "AIDocx-${version}-${arch}.${ext}",
     "directories": {
@@ -92,14 +92,14 @@
     }
   },
   "dependencies": {
-    "@genoffice/electron-utils": "*",
-    "@genoffice/font-metrics": "*",
+    "@mifolio/electron-utils": "*",
+    "@mifolio/font-metrics": "*",
     "electron-updater": "^6.8.9",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.2.108",
     "pinyin-pro": "^3.29.5",
-    "@genoffice/pptx-render": "*",
-    "@genoffice/xlsx-gateway": "*",
-    "@genoffice/agent-core": "*"
+    "@mifolio/pptx-render": "*",
+    "@mifolio/xlsx-gateway": "*",
+    "@mifolio/agent-core": "*"
   }
 }

@@ -17,6 +17,9 @@ export type CellScalar = string | number | boolean | null
 export interface CellState {
   readonly value: CellScalar
   readonly formula?: string | undefined
+  /** true when a non-formula string value is an Excel error literal (`t="e"`),
+   * as opposed to plain text (`t="inlineStr"`). */
+  readonly isError?: boolean | undefined
   /** raw model value where `value` is the rendered display text (numfmt
    * interceptors rewrite dates/formatted numbers into strings); ops that must
    * not corrupt cell types read this when present */

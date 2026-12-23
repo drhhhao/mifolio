@@ -99,7 +99,7 @@ describe('build groups of effects kept from a file', () => {
 })
 
 // PowerPoint's own files, kept outside the repository: one folder per unpacked deck
-const captures = process.env.GENOFFICE_PPT_ANIM_CAPTURES
+const captures = process.env.MIFOLIO_PPT_ANIM_CAPTURES
 describe.skipIf(!captures)('captured PowerPoint timings', () => {
   for (const deck of ['shape-entr', 'text-entr']) {
     const part = join(captures ?? '', deck, 'ppt/slides/slide1.xml')

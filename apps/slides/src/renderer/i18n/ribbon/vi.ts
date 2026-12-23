@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonVi } from '@genoffice/i18n'
+import { ribbonCommonVi } from '@mifolio/i18n'
 
 export const vi = {
   ...ribbonCommonVi,
@@ -1441,7 +1441,7 @@ export const vi = {
   ribbonPasteFormatHtml: 'Định dạng HTML',
   ribbonPasteFormatText: 'Văn bản Unicode không định dạng',
   ribbonPasteFormatPicture: 'Hình ảnh (PNG)',
-  ribbonPasteFormatObject: 'Đối tượng GenOffice Slides',
+  ribbonPasteFormatObject: 'Đối tượng Mifolio Slides',
   ribbonAnimPainter: 'Bút vẽ Hoạt hình',
   ribbonAnimTrigger: 'Trình kích hoạt',
   ribbonAnimTriggerOnClickOf: 'Khi bấm vào',
@@ -1664,4 +1664,15 @@ export const vi = {
   ribbonPicStyleModerateWhite: 'Khung vừa, trắng',
   ribbonPicStyleCenterShadow: 'Hình chữ nhật bóng ở giữa',
   ribbonPicStyleSoftEdgeOval: 'Hình bầu dục cạnh mềm',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

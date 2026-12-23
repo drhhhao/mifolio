@@ -20,11 +20,11 @@
 .rb-media-input,
 .rb-media-select {
   height: 22px;
-  padding: 0 5px;
-  border: 1px solid var(--toolbar-field-border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
+  background: var(--input-bg);
+  color: var(--text-primary);
   font-size: 11px;
   box-sizing: border-box;
 }
@@ -42,7 +42,7 @@
 .rb-media-input:focus,
 .rb-media-select:focus {
   outline: none;
-  border-color: var(--color-border-brand);
+  border-color: var(--accent);
 }
 
 .rb-media-checks {
@@ -61,7 +61,7 @@
   cursor: pointer;
   white-space: nowrap;
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-6);
 }
 
 .rb-media-check:hover {
@@ -75,5 +75,5 @@
 
 .rb-media-check input[type='checkbox'] {
   margin: 0;
-  accent-color: var(--sidebar-accent);
+  accent-color: var(--accent);
 }

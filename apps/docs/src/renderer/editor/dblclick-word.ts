@@ -1,5 +1,5 @@
 import { Extension } from '@tiptap/core'
-import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { Plugin, Selection, TextSelection } from '@tiptap/pm/state'
 
 /**
  * Word's double-click unit is the word plus every space after it: double-clicking
@@ -58,6 +58,31 @@ export const DoubleClickWordExtension = Extension.create<object, DoubleClickWord
     return [
       new Plugin({
         props: {
+          handleTripleClick(view, pos, event) {
+            if (event.button !== 0) return false
+            if (storage.claimed?.(event)) return true
+            if (event.shiftKey || event.altKey || event.metaKey) return false
+            const $pos = view.state.doc.resolve(pos)
+            if (!$pos.parent.isTextblock) return false
+            const start = $pos.start()
+            const parentDepth = $pos.depth - 1
+            const hasNextSibling =
+              parentDepth >= 0 && $pos.index(parentDepth) + 1 < $pos.node(parentDepth).childCount
+            const after = hasNextSibling
+              ? Selection.findFrom(view.state.doc.resolve($pos.after()), 1, true)
+              : null
+            const end =
+              after &&
+              after.$from.depth >= $pos.depth &&
+              after.$from.node(parentDepth) === $pos.node(parentDepth)
+                ? after.from
+                : $pos.end()
+            view.focus()
+            view.dispatch(
+              view.state.tr.setSelection(TextSelection.create(view.state.doc, start, end)),
+            )
+            return true
+          },
           handleDoubleClick(view, pos, event) {
             // ProseMirror also reports two quick nearby clicks as a double click;
             // only the browser's own count is a real one

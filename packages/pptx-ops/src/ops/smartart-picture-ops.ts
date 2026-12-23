@@ -3,7 +3,7 @@ import {
   diagramPictureAt,
   setDiagramPicture,
   type PassthroughElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   coerceBytes,
   dataUrlExt,

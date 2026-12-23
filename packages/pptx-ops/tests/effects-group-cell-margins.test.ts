@@ -5,8 +5,8 @@ import {
   createBlankPptx,
   groupElements,
   openPptx,
-} from '@genoffice/pptx-engine'
-import type { GroupElement, TableElement, TextElement } from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
+import type { GroupElement, TableElement, TextElement } from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

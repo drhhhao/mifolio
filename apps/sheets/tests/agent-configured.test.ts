@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultAiSettings } from '@genoffice/ai-provider'
+import { defaultAiSettings } from '@mifolio/ai-provider'
 import { agentConfigured, sendRoute } from '../src/ai/agent-configured'
 import {
   isOfflinePrompt,
@@ -61,7 +61,7 @@ describe('agentConfigured', () => {
   })
 })
 
-// genoffice#2967: a provider picked without a key answered every message with
+// mifolio#2967: a provider picked without a key answered every message with
 // the offline planner's syntax hint instead of the missing-key error.
 describe('sendRoute', () => {
   const keyless = () => {

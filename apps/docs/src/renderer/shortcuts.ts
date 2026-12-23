@@ -11,7 +11,7 @@
  * the two platforms genuinely use different keys (macOS eats ⌘H / ⌘M / ⌘Q for
  * Hide / Minimize / Quit, and Word itself differs on a few chords).
  */
-import { macShortcutsToWin, platformShortcuts } from '@genoffice/i18n'
+import { macShortcutsToWin, platformShortcuts } from '@mifolio/i18n'
 import type { ActionCommandId } from '../shared/commands'
 import type { StringKey } from './i18n/locale'
 
@@ -78,6 +78,7 @@ const move = (
   native: string,
   added: string,
   payload: string,
+  win: string = NO_CHORD,
 ): ShortcutDef => ({
   id,
   cmd: 'caret-move',
@@ -85,8 +86,9 @@ const move = (
   group: 'nav',
   labelKey,
   keys: native ? `${native} / ${added}` : added,
-  win: NO_CHORD,
+  win,
   docKeys: added,
+  ...(win ? { winDocKeys: win } : {}),
 })
 
 export const SHORTCUT_GROUPS: readonly { id: ShortcutGroupId; labelKey: StringKey }[] = [
@@ -119,17 +121,42 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     keys: NO_CHORD,
     win: NO_CHORD,
   },
-  { id: 'open', cmd: 'open', group: 'file', labelKey: 'ribbonOpen', keys: '⌘O / ⇧⌘O' },
-  { id: 'save', cmd: 'save', group: 'file', labelKey: 'appSave', keys: '⌘S / ⌃S', win: 'Ctrl+S' },
-  { id: 'save-as', cmd: 'save-as', group: 'file', labelKey: 'ribbonSaveAs', keys: '⇧⌘S' },
+  {
+    id: 'open',
+    cmd: 'open',
+    group: 'file',
+    labelKey: 'ribbonOpen',
+    keys: '⌘O / ⇧⌘O',
+    win: 'Ctrl+O / Ctrl+Shift+O / Ctrl+F12',
+    winDocKeys: 'Ctrl+F12',
+  },
+  {
+    id: 'save',
+    cmd: 'save',
+    group: 'file',
+    labelKey: 'appSave',
+    keys: '⌘S / ⌃S',
+    win: 'Ctrl+S / Shift+F12',
+    winDocKeys: 'Shift+F12',
+  },
+  {
+    id: 'save-as',
+    cmd: 'save-as',
+    group: 'file',
+    labelKey: 'ribbonSaveAs',
+    keys: '⇧⌘S',
+    win: 'F12',
+    winDocKeys: 'F12',
+  },
   {
     id: 'print',
     cmd: 'print',
     group: 'file',
     labelKey: 'appPrintTitle',
     keys: '⌘P / ⌃P',
-    win: 'Ctrl+P',
+    win: 'Ctrl+P / Ctrl+Shift+F12',
     docKeys: '⌃P',
+    winDocKeys: 'Ctrl+Shift+F12',
   },
   mac('new-from-template', 'file-new-from-template', 'file', 'appTemplateGalleryTitle', '⇧⌘P'),
   { id: 'close', group: 'file', labelKey: 'appClose', keys: '⌘W' },
@@ -144,16 +171,24 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     win: 'Ctrl+Z',
     docKeys: '⌃Z',
   },
-  { id: 'redo', cmd: 'redo', group: 'edit', labelKey: 'appRedo', keys: '⇧⌘Z' },
+  {
+    id: 'redo',
+    cmd: 'redo',
+    group: 'edit',
+    labelKey: 'appRedo',
+    keys: '⇧⌘Z',
+    win: 'Ctrl+Shift+Z / Alt+Shift+Backspace',
+    winDocKeys: 'Alt+Shift+Backspace',
+  },
   {
     id: 'repeat',
     cmd: 'repeat',
     group: 'edit',
     labelKey: 'appScRepeat',
     keys: '⌘Y / ⌃Y / ⌥⏎',
-    win: 'Ctrl+Y / F4',
+    win: 'Ctrl+Y / F4 / Alt+Enter',
     docKeys: '⌃Y / ⌥⏎',
-    winDocKeys: 'F4',
+    winDocKeys: 'F4 / Alt+Enter',
   },
   {
     id: 'cut',
@@ -263,8 +298,9 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     group: 'edit',
     labelKey: 'appScDeleteWordBack',
     keys: '⌥⌫ / ⌘⌫',
-    win: NO_CHORD,
+    win: 'Ctrl+Backspace',
     docKeys: '⌘⌫',
+    winDocKeys: 'Ctrl+Backspace',
   },
   {
     id: 'delete-word-forward',
@@ -273,8 +309,9 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     group: 'edit',
     labelKey: 'appScDeleteWordForward',
     keys: '⌥⌦ / ⌘⌦',
-    win: NO_CHORD,
+    win: 'Ctrl+Delete',
     docKeys: '⌘⌦',
+    winDocKeys: 'Ctrl+Delete',
   },
   word('spike-cut', 'spike', 'edit', 'appScSpikeCut', '⌘F3', 'cut', 'Ctrl+F3'),
   word('spike-insert', 'spike', 'edit', 'appScSpikeInsert', '⇧⌘F3', 'insert', 'Ctrl+Shift+F3'),
@@ -284,14 +321,21 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   // ---- Navigation and selection ----
   move('line-start', 'appScLineStart', '⌘←', 'Home / ⌃↑', 'line-start'),
   move('line-end', 'appScLineEnd', '⌘→', 'End / ⌃↓', 'line-end'),
-  move('para-up', 'appScParaUp', '', '⌘↑ / ⌥↑', 'para-up'),
-  move('para-down', 'appScParaDown', '', '⌘↓ / ⌥↓', 'para-down'),
+  move('para-up', 'appScParaUp', '', '⌘↑ / ⌥↑', 'para-up', 'Ctrl+Up'),
+  move('para-down', 'appScParaDown', '', '⌘↓ / ⌥↓', 'para-down', 'Ctrl+Down'),
   move('doc-start', 'appScDocStart', '', '⌘Home / ⌥Home', 'doc-start'),
   move('doc-end', 'appScDocEnd', '', '⌘End / ⌥End', 'doc-end'),
   move('select-line-start', 'appScSelLineStart', '⇧⌘←', '⇧Home', 'line-start-extend'),
-  move('select-line-end', 'appScSelLineEnd', '⇧⌘→', '⇧End', 'line-end-extend'),
-  move('select-para-up', 'appScSelParaUp', '', '⇧⌘↑ / ⌥⇧↑', 'para-up-extend'),
-  move('select-para-down', 'appScSelParaDown', '', '⇧⌘↓ / ⌥⇧↓', 'para-down-extend'),
+  move('select-line-end', 'appScSelLineEnd', '⇧⌘→', '⇧End', 'line-end-extend', 'Shift+End'),
+  move('select-para-up', 'appScSelParaUp', '', '⇧⌘↑ / ⌥⇧↑', 'para-up-extend', 'Ctrl+Shift+Up'),
+  move(
+    'select-para-down',
+    'appScSelParaDown',
+    '',
+    '⇧⌘↓ / ⌥⇧↓',
+    'para-down-extend',
+    'Ctrl+Shift+Down',
+  ),
   move('select-doc-start', 'appScSelDocStart', '', '⇧⌘Home', 'doc-start-extend'),
   move('select-doc-end', 'appScSelDocEnd', '', '⇧⌘End', 'doc-end-extend'),
   move('screen-up', 'appScScreenUp', '', 'PageUp', 'screen-up'),
@@ -500,6 +544,15 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     labelKey: 'appScJustify',
     keys: '⌘J',
   },
+  word(
+    'align-distributed',
+    'align-distributed',
+    'para',
+    'ribbonDistributed',
+    NO_CHORD,
+    undefined,
+    'Ctrl+Shift+J',
+  ),
   {
     id: 'spacing-1',
     cmd: 'line-spacing',
@@ -829,7 +882,13 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     win: 'Ctrl+Shift+-',
   },
   { id: 'opt-hyphen', group: 'insert', labelKey: 'ribbonSpOptHyphen', keys: '⌥⌘-', win: NO_CHORD },
-  { id: 'tab-char', group: 'insert', labelKey: 'appScTabChar', keys: '⌃Tab / ⌥Tab', win: NO_CHORD },
+  {
+    id: 'tab-char',
+    group: 'insert',
+    labelKey: 'appScTabChar',
+    keys: '⌃Tab / ⌥Tab',
+    win: 'Ctrl+Tab',
+  },
 
   // ---- Review & tools ----
   {
@@ -1022,7 +1081,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     'ribbonStylesPane',
     '⌥⇧⌘S',
     undefined,
-    'Ctrl+Alt+Shift+S',
+    'Ctrl+Shift+S / Ctrl+Alt+Shift+S',
   ),
   mac('focus', 'view-focus', 'view', 'ribbonFocus', '⌃⇧⌘F'),
   mac('ribbon', 'view-ribbon', 'view', 'appScRibbon', '⌥⌘R'),

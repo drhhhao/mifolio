@@ -428,7 +428,7 @@ export function animDefaultDuration(effect: AnimEffectKind): number {
   if (effect === 'appear' || effect === 'disappear' || isMediaEffect(effect)) return 0
   if (effect === 'spin' || effect === 'grow' || effect === 'bounce' || effect === 'motionPath')
     return 2000
-  return effect === 'pulse' || effect === 'teeter' ? 1000 : 500
+  return effect === 'teeter' ? 1000 : 500
 }
 
 const DIRECTIONAL: ReadonlySet<AnimEffectKind> = new Set(['flyIn', 'flyOut', 'wipe', 'wipeOut'])
@@ -808,21 +808,23 @@ function behaviorsEndMs(body: string): number {
 }
 
 /**
- * Build the whole <p:timing>. Grouping rules (matching slideshow playback):
- * onClick starts a new "click group"; withPrev joins the current group (start =
- * previous effect's start + delay); afterPrev joins the current group (start =
- * previous effect's end + delay). If the first item is not onClick, group 0
- * plays automatically after the slide transition (stCondLst delay=0).
+ * Build the whole <p:timing>. Grouping rules (PowerPoint's):
+ * onClick starts a new "click group"; inside it every afterPrev effect opens a node of its
+ * own that starts when everything before it has ended, and withPrev effects join the
+ * node that is open. An effect's own delay counts from the start of its node. If the first
+ * item is not onClick, group 0 plays automatically after the slide transition.
  */
 interface Placed {
   a: SlideAnimation
+  /** the effect's own delay, from the start of its node */
   startMs: number
+  /** when its node starts, from the click */
+  afterMs: number
   grpId: number
 }
 
 /**
- * Grouping + absolute in-group start: onClick starts a new "click group"; withPrev
- * start = previous start + delay; afterPrev start = previous end + delay.
+ * Grouping into click groups and the start of each effect's node.
  * `builds` carries the build groups already handed out (continued on incremental append).
  */
 function placeAnims(
@@ -830,20 +832,19 @@ function placeAnims(
   builds = new BuildGroups(),
 ): Array<{ auto: boolean; items: Placed[] }> {
   const groups: Array<{ auto: boolean; items: Placed[] }> = []
-  let prevStart = 0
-  let prevEnd = 0
+  let nodeStart = 0
+  let end = 0
   for (const a of anims) {
     if (a.trigger === 'onClick' || groups.length === 0) {
       groups.push({ auto: a.trigger !== 'onClick', items: [] })
-      prevStart = 0
-      prevEnd = 0
-    }
-    const base = a.trigger === 'afterPrev' ? prevEnd : a.trigger === 'withPrev' ? prevStart : 0
-    const start = base + Math.max(0, Math.round(a.delayMs))
+      nodeStart = 0
+      end = 0
+    } else if (a.trigger === 'afterPrev') nodeStart = end
+    const delay = Math.max(0, Math.round(a.delayMs))
     const grpId = builds.take(a)
-    groups[groups.length - 1]!.items.push({ a, startMs: start, grpId })
-    prevStart = start
-    prevEnd = start + Math.round(Math.max(1, Math.round(a.durationMs)) * passesOfAnim(a))
+    groups[groups.length - 1]!.items.push({ a, startMs: delay, afterMs: nodeStart, grpId })
+    const passes = passesOfAnim(a) * (a.autoReverse ? 2 : 1)
+    end = Math.max(end, nodeStart + delay + Math.round(Math.max(1, a.durationMs) * passes))
   }
   return groups
 }
@@ -1042,7 +1043,7 @@ function writtenHere(
   let n = 0
   const a: SlideAnimation = { ...read, trigger: 'onClick', delayMs: 0 }
   if (a.paragraph == null) delete a.paragraph
-  const own = effectParXml({ next: () => ++n }, { a, startMs: 0, grpId: 0 })
+  const own = effectParXml({ next: () => ++n }, { a, startMs: 0, afterMs: 0, grpId: 0 })
   return placementFree(own) === placementFree(par)
 }
 
@@ -1077,7 +1078,7 @@ function presetKindOfPar(
     ...(variant ? { variant } : {}),
   }
   let n = 0
-  const written = presetParXml({ next: () => ++n }, { a, startMs: 0, grpId: 0 }, def)
+  const written = presetParXml({ next: () => ++n }, { a, startMs: 0, afterMs: 0, grpId: 0 }, def)
   return placementFree(written) === placementFree(par) ? a : null
 }
 
@@ -1109,7 +1110,7 @@ function variantOfPar(
       ...(paragraph != null ? { paragraph } : {}),
     }
     let n = 0
-    const written = presetParXml({ next: () => ++n }, { a, startMs: 0, grpId: 0 }, v.def)
+    const written = presetParXml({ next: () => ++n }, { a, startMs: 0, afterMs: 0, grpId: 0 }, v.def)
     return behaviorsOf(placementFree(written)) === own
   })
   // an id and subtype no default writes and one variant alone does
@@ -1147,16 +1148,54 @@ function placePresetXml(gen: IdGen, p: Placed): string {
 
 /** The two-level <p:par> wrapper of one "click group". */
 function groupParXml(gen: IdGen, g: { auto: boolean; items: Placed[] }): string {
-  const effects = g.items.map((p) => effectParXml(gen, p)).join('')
+  const nodes: Placed[][] = []
+  for (const p of g.items) {
+    if (nodes.length === 0 || p.a.trigger === 'afterPrev') nodes.push([p])
+    else nodes[nodes.length - 1]!.push(p)
+  }
+  const id = gen.next()
+  const body = nodes
+    .map((items) => {
+      const nodeId = gen.next()
+      const effects = items.map((p) => effectParXml(gen, p)).join('')
+      return (
+        '<p:par>' +
+        `<p:cTn id="${nodeId}" fill="hold"><p:stCondLst><p:cond delay="${items[0]!.afterMs}"/></p:stCondLst>` +
+        `<p:childTnLst>${effects}</p:childTnLst></p:cTn>` +
+        '</p:par>'
+      )
+    })
+    .join('')
   return (
     '<p:par>' +
-    `<p:cTn id="${gen.next()}" fill="hold">` +
+    `<p:cTn id="${id}" fill="hold">` +
     `<p:stCondLst><p:cond delay="${g.auto ? '0' : 'indefinite'}"/></p:stCondLst>` +
-    '<p:childTnLst><p:par>' +
-    `<p:cTn id="${gen.next()}" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst>` +
-    `<p:childTnLst>${effects}</p:childTnLst></p:cTn>` +
-    '</p:par></p:childTnLst></p:cTn></p:par>'
+    `<p:childTnLst>${body}</p:childTnLst></p:cTn></p:par>`
   )
+}
+
+/** Start of the <p:par> that directly holds the one starting at `parStart`; -1 without one. */
+function parentParStart(timing: string, parStart: number): number {
+  for (let at = parStart; at > 0; ) {
+    at = timing.lastIndexOf('<p:par>', at - 1)
+    if (at < 0) break
+    if (findBalancedClose(timing, at, 'p:par') > parStart) return at
+  }
+  return -1
+}
+
+/**
+ * Whether an After Previous effect shares its node with effects before it: the layout this
+ * app used to write (one node per click, starts measured from the click). PowerPoint always
+ * opens a node for such an effect, and plays the old layout with the wait counted twice.
+ */
+function hasFlatAfterPrev(timing: string): boolean {
+  for (const m of timing.matchAll(/<p:cTn\b[^>]*\bnodeType="afterEffect"/g)) {
+    const par = timing.lastIndexOf('<p:par>', m.index)
+    const parent = par > 0 ? parentParStart(timing, par) : -1
+    if (parent >= 0 && timing.slice(parent, par).includes('presetClass="')) return true
+  }
+  return false
 }
 
 /**
@@ -1410,7 +1449,8 @@ function appendMissingMediaNodes(timing: string, anims: SlideAnimation[], gen: I
  * nodes are kept; empty anims removes the main sequence (the timing stays if other
  * nodes remain, and is removed only when fully empty). Returns the new bodySuffix.
  */
-export function patchSlideTimingXml(bodySuffix: string, anims: SlideAnimation[]): string {
+export function patchSlideTimingXml(input: string, anims: SlideAnimation[]): string {
+  const bodySuffix = relocateMisplacedTiming(input)
   const main = anims.filter((a) => a.triggerSpid == null)
   const triggered = anims.filter((a) => a.triggerSpid != null)
   const orig = origBuildsOf(bodySuffix)
@@ -1435,14 +1475,41 @@ function patchMainTimingXml(bodySuffix: string, anims: SlideAnimation[], orig: O
   }
   const stripped = bodySuffix.replace(TIMING_RE, '')
   if (anims.length === 0) return stripped
-  const xml = buildTimingXml(anims)
-  // Insertion point: before </p:sld>; with a slide-level <p:extLst> (legal after
-  // timing, but PowerPoint emits timing first), insert before the last extLst
-  const ext = stripped.lastIndexOf('<p:extLst')
-  const sldEnd = stripped.lastIndexOf('</p:sld>')
-  const at = ext >= 0 ? ext : sldEnd
-  if (at < 0) return stripped
-  return stripped.slice(0, at) + xml + stripped.slice(at)
+  return insertTiming(stripped, buildTimingXml(anims))
+}
+
+/**
+ * Where <p:timing> goes: ahead of the slide's own <p:extLst> (a direct child of p:sld),
+ * else before </p:sld>. The extLst lists inside <p:cSld> (p14:creationId), the transition
+ * or an AlternateContent block are not it: a timing written there is silently dropped by
+ * PowerPoint.
+ */
+function timingInsertPos(bodySuffix: string): number {
+  const cSldEnd = bodySuffix.indexOf('</p:cSld>')
+  const from = cSldEnd >= 0 ? cSldEnd + '</p:cSld>'.length : 0
+  const tags = /<(\/?)([A-Za-z_][\w:.-]*)(?:"[^"]*"|'[^']*'|[^'">])*?(\/?)>/g
+  tags.lastIndex = from
+  let depth = 0
+  let m: RegExpExecArray | null
+  while ((m = tags.exec(bodySuffix)) !== null) {
+    const [, closing, name, selfClosing] = m
+    if (closing) {
+      if (depth === 0) break
+      depth--
+      continue
+    }
+    if (depth === 0 && name === 'p:extLst') return m.index
+    if (!selfClosing) depth++
+  }
+  return bodySuffix.lastIndexOf('</p:sld>')
+}
+
+/** A timing that an earlier version wrote inside <p:cSld> is moved to its legal place. */
+function relocateMisplacedTiming(bodySuffix: string): string {
+  const cSldEnd = bodySuffix.indexOf('</p:cSld>')
+  const m = cSldEnd >= 0 ? TIMING_RE.exec(bodySuffix) : null
+  if (!m || m.index > cSldEnd) return bodySuffix
+  return insertTiming(bodySuffix.slice(0, m.index) + bodySuffix.slice(m.index + m[0].length), m[0])
 }
 
 // ── Read: <p:timing> → SlideAnimation[] ────────────────────────────────
@@ -1538,8 +1605,7 @@ const EMPTY_TIMING =
   '<p:childTnLst></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>'
 
 function insertTiming(bodySuffix: string, xml: string): string {
-  const ext = bodySuffix.lastIndexOf('<p:extLst')
-  const at = ext >= 0 ? ext : bodySuffix.lastIndexOf('</p:sld>')
+  const at = timingInsertPos(bodySuffix)
   return at < 0 ? bodySuffix : bodySuffix.slice(0, at) + xml + bodySuffix.slice(at)
 }
 
@@ -1697,6 +1763,10 @@ function readEffectsIn(timing: string, seq: { start: number; end: number }): Sli
   let m: RegExpExecArray | null
   let prevStart = 0
   let prevEnd = 0
+  // the node the effects are being read from, and whether it is in the old flat layout
+  let node = -1
+  let inNode = 0
+  let flat = false
   while ((m = re.exec(timing)) !== null && m.index < seq.end) {
     const attrs = m[1]!
     const cls = /\bpresetClass="([^"]*)"/.exec(attrs)?.[1] ?? 'entr'
@@ -1759,7 +1829,16 @@ function readEffectsIn(timing: string, seq: { start: number; end: number }): Sli
       prevStart = 0
       prevEnd = 0
     }
-    const base = trigger === 'afterPrev' ? prevEnd : trigger === 'withPrev' ? prevStart : 0
+    const parent = parStart >= 0 ? parentParStart(timing, parStart) : -1
+    if (parent !== node) {
+      node = parent
+      inNode = 0
+      flat = false
+    }
+    if (trigger === 'afterPrev' && inNode > 0) flat = true
+    inNode++
+    // PowerPoint's delay is the effect's own; the old flat layout counted it from the click
+    const base = !flat ? 0 : trigger === 'afterPrev' ? prevEnd : trigger === 'withPrev' ? prevStart : 0
     const delayMs = Math.max(0, startMs - base)
     prevStart = startMs
     prevEnd = startMs + Math.round(Math.max(1, durationMs) * passesOf(parXml))
@@ -1781,7 +1860,7 @@ function readEffectsIn(timing: string, seq: { start: number; end: number }): Sli
           let n = 0
           const own = effectParXml(
             { next: () => ++n },
-            { a: { ...a, trigger: 'onClick', delayMs: 0 }, startMs: 0, grpId: 0 },
+            { a: { ...a, trigger: 'onClick', delayMs: 0 }, startMs: 0, afterMs: 0, grpId: 0 },
           )
           return placementFree(own) === placementFree(par)
         }
@@ -1949,25 +2028,6 @@ function nthEffectParSpan(timing: string, n: number): { start: number; end: numb
   return null
 }
 
-/** Replay the grouping semantics to compute each animation's absolute in-group start (same as placeAnims). */
-function absStarts(anims: SlideAnimation[]): number[] {
-  const out: number[] = []
-  let prevStart = 0
-  let prevEnd = 0
-  for (const a of anims) {
-    if (a.trigger === 'onClick') {
-      prevStart = 0
-      prevEnd = 0
-    }
-    const base = a.trigger === 'afterPrev' ? prevEnd : a.trigger === 'withPrev' ? prevStart : 0
-    const start = base + Math.max(0, Math.round(a.delayMs))
-    out.push(start)
-    prevStart = start
-    prevEnd = start + Math.round(Math.max(1, Math.round(a.durationMs)) * passesOfAnim(a))
-  }
-  return out
-}
-
 /** Largest numeric id already in the timing; incrementally generated cTn ids continue after it (unique within the slide). */
 function makeGenAfterMaxId(timing: string): IdGen {
   let maxId = 0
@@ -2030,9 +2090,10 @@ function appendBldPs(timing: string, items: Placed[]): string {
  * falls back to a full rebuild.
  */
 export function patchSlideTimingIncrementalXml(
-  bodySuffix: string,
+  input: string,
   all: SlideAnimation[],
 ): string | null {
+  const bodySuffix = relocateMisplacedTiming(input)
   const timingM = TIMING_RE.exec(bodySuffix)
   if (!timingM) return null
   const timing = timingM[0]
@@ -2043,6 +2104,8 @@ export function patchSlideTimingIncrementalXml(
   const old = before.filter((a) => a.triggerSpid == null)
   const anims = all.filter((a) => a.triggerSpid == null)
   if (!old.length || !anims.length) return null
+  // the old flat layout is rewritten as a whole
+  if (hasFlatAfterPrev(timing)) return null
   const splice = (newTiming: string) =>
     bodySuffix.slice(0, timingM.index) + newTiming + bodySuffix.slice(timingM.index + timing.length)
 
@@ -2118,7 +2181,8 @@ export function patchSlideTimingIncrementalXml(
       origGrpId != null
         ? Number(origGrpId)
         : anims.slice(0, i + 1).reduce((_g, x) => builds.take(x), 0)
-    const par = effectParXml(gen, { a, startMs: absStarts(anims)[i]!, grpId })
+    const startMs = Math.max(0, Math.round(a.delayMs))
+    const par = effectParXml(gen, { a, startMs, afterMs: 0, grpId })
     return splice(timing.slice(0, span.start) + par + timing.slice(span.end))
   }
 

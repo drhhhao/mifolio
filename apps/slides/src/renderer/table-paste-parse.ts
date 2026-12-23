@@ -1,5 +1,5 @@
 /**
- * External clipboard table parser: detects HTML <table> markup (Excel, GenOffice Sheets,
+ * External clipboard table parser: detects HTML <table> markup (Excel, Mifolio Sheets,
  * Word, browsers) and multi-row/multi-column TSV text and converts them into a normalized
  * table grid ready to insert as a native PPTX table.
  */
@@ -273,7 +273,7 @@ function parseTsvRawRows(text: string): string[][] {
 }
 
 /**
- * Parse multi-row, multi-column tab-separated text (Excel / GenOffice Sheets / CSV-TSV)
+ * Parse multi-row, multi-column tab-separated text (Excel / Mifolio Sheets / CSV-TSV)
  * into a table grid. Requires at least 2 rows and 2 columns with consistent tab delimiters.
  */
 export function parseTsvTable(text: string | null | undefined): ParsedTableGrid | null {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { isHiddenExportPath } from '@genoffice/electron-utils'
+import { isHiddenExportPath } from '@mifolio/electron-utils'
 import {
   inkBounds,
   renderObjectPreview,

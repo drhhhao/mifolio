@@ -6,7 +6,7 @@ import { fitTabRow } from './ribbon-tab-fit'
 import type { StyleSetSource } from '../style-set-previews'
 import type { SavedTheme } from '../saved-themes'
 import { ArrangeGroup } from './ribbon-arrange-group'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 
 import type {
   ChangeEvent,
@@ -36,7 +36,7 @@ import type {
   ThemeColors,
   ThemeFonts,
   PictureWatermarkSpec,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   applyPainterFormat,
   painterWordRangeAt,
@@ -58,7 +58,7 @@ import {
   type CommandSearchItem,
   type KeyTipItem,
   type RibbonMotionSpec,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import { HIGHLIGHT_CSS } from '../editor/extensions'
 import type { CaseMode } from '../editor/case-transform'
 import { isRtlUiLang, setSelectionAlign } from '../editor/direction'
@@ -78,9 +78,11 @@ import {
   RbCommand,
   RbMenuCommand,
   RibbonCommandContext,
+  RibbonKeyTipsContext,
   useRibbonCommand,
   useRunCommand,
   type RibbonCommandSource,
+  type RibbonKeyTipsState,
 } from './ribbon-command'
 import { RbTextEffects } from './ribbon-text-effects'
 import type { RibbonFormatState } from './ribbon-format-state'
@@ -984,7 +986,7 @@ function RibbonInner({
   const collapse = useRibbonCollapse('aidocs.ribbonCollapsed', {
     collapse: t('ribbonCollapse'),
     expand: t('ribbonExpand'),
-    // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (see genoffice#362)
+    // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (see mifolio#362)
     compact: t('ribbonCompact'),
     expandFull: t('ribbonExpand'),
   })
@@ -1013,6 +1015,7 @@ function RibbonInner({
   const [fontHighlight, setFontHighlight] = useState<string | null>(null)
   const [sizeDraft, setSizeDraft] = useState<string | null>(null)
   const fontInputRef = useRef<HTMLInputElement>(null)
+  const sizeInputRef = useRef<HTMLInputElement>(null)
   const fontCompletionRef = useRef<[number, number] | null>(null)
   // a press inside a combo wrap (caret, list) blurs the input; that blur must not close the list
   const comboPressRef = useRef(false)
@@ -1872,7 +1875,7 @@ function RibbonInner({
   /** format painter pickup: the formatting at the caret / of the selection's first run */
   const pickUpFormat = (): PainterFormat | null => {
     if (!canEdit) return null
-    return pickUpPainterFormat(editor, { styles, docDefaults })
+    return pickUpPainterFormat(editor, { styles })
   }
   const pickUpRef = useRef(pickUpFormat)
   pickUpRef.current = pickUpFormat
@@ -2200,6 +2203,27 @@ function RibbonInner({
       })),
       // Level 1: Home controls
       {
+        id: 'home-font-family',
+        tip: 'FF',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => {
+          loadSystemFonts()
+          setDropdown('fontFamily')
+          fontInputRef.current?.focus()
+        },
+      },
+      {
+        id: 'home-font-size',
+        tip: 'FS',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => {
+          setDropdown('fontSize')
+          sizeInputRef.current?.focus()
+        },
+      },
+      {
         id: 'home-bold',
         tip: '1',
         scope: 'home',
@@ -2242,6 +2266,20 @@ function RibbonInner({
         onSelect: () => runCommand('font-shrink'),
       },
       {
+        id: 'home-highlight',
+        tip: 'I',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => setDropdown('highlight'),
+      },
+      {
+        id: 'home-font-color',
+        tip: 'FC',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => setDropdown('color'),
+      },
+      {
         id: 'home-font-dlg',
         tip: 'FN',
         scope: 'home',
@@ -2254,6 +2292,13 @@ function RibbonInner({
         scope: 'home',
         disabled: !hasDoc,
         onSelect: () => runCommand('paragraph-dialog'),
+      },
+      {
+        id: 'home-styles-gallery',
+        tip: 'L',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => setDropdown('styleGallery'),
       },
       {
         id: 'home-styles-pane',
@@ -2305,6 +2350,64 @@ function RibbonInner({
         onSelect: () => runCommand('align-justify'),
       },
       {
+        id: 'home-shading',
+        tip: 'H',
+        scope: 'home',
+        disabled: !canEdit,
+        onSelect: () => setDropdown('shading'),
+      },
+      {
+        id: 'home-borders',
+        tip: 'B',
+        scope: 'home',
+        targetScope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => setDropdown('borders'),
+      },
+      // Level 2: Home > Borders submenu
+      {
+        id: 'home-borders-bottom',
+        tip: 'B',
+        scope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => applyHomeBorders('b'),
+      },
+      {
+        id: 'home-borders-top',
+        tip: 'P',
+        scope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => applyHomeBorders('t'),
+      },
+      {
+        id: 'home-borders-left',
+        tip: 'L',
+        scope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => applyHomeBorders('l'),
+      },
+      {
+        id: 'home-borders-right',
+        tip: 'R',
+        scope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => applyHomeBorders('r'),
+      },
+      {
+        id: 'home-borders-none',
+        tip: 'N',
+        scope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => applyHomeBorders(null),
+      },
+      {
+        id: 'home-borders-all',
+        tip: 'A',
+        scope: 'home-borders',
+        disabled: !canEdit,
+        onSelect: () => applyHomeBorders('tblr'),
+      },
+      {
         id: 'home-find',
         tip: 'FD',
         scope: 'home',
@@ -2313,18 +2416,39 @@ function RibbonInner({
       },
       {
         id: 'home-replace',
-        tip: 'RP',
+        tip: 'R',
         scope: 'home',
         disabled: !canEdit,
         onSelect: () => runCommand('replace'),
       },
-      // Level 1: Insert controls
+      // Level 1: Insert controls (T opens the Table menu with level-2 KeyTips)
       {
         id: 'insert-table',
         tip: 'T',
         scope: 'insert',
+        targetScope: 'insert-table-menu',
         disabled: !canEdit,
-        onSelect: () => runCommand('insert-table'),
+        onSelect: () => setDropdown('table'),
+      },
+      {
+        id: 'insert-table-dialog',
+        tip: 'I',
+        scope: 'insert-table-menu',
+        disabled: !canEdit,
+        onSelect: () => {
+          setDropdown(null)
+          runCommand('insert-table')
+        },
+      },
+      {
+        id: 'insert-table-convert',
+        tip: 'V',
+        scope: 'insert-table-menu',
+        disabled: !canEdit,
+        onSelect: () => {
+          setDropdown(null)
+          runCommand('convert-text-to-table')
+        },
       },
       {
         id: 'insert-picture',
@@ -2356,6 +2480,48 @@ function RibbonInner({
       },
       // Level 1: Layout controls
       {
+        id: 'layout-margins',
+        tip: 'M',
+        scope: 'layout',
+        disabled: !hasDoc,
+        onSelect: () => setDropdown('margins'),
+      },
+      {
+        id: 'layout-orientation',
+        tip: 'O',
+        scope: 'layout',
+        targetScope: 'layout-orient',
+        disabled: !hasDoc,
+        onSelect: () => setDropdown('orient'),
+      },
+      {
+        id: 'layout-orient-portrait',
+        tip: 'P',
+        scope: 'layout-orient',
+        disabled: !hasDoc,
+        onSelect: () => {
+          setDropdown(null)
+          runCommand('page-orientation', 'portrait')
+        },
+      },
+      {
+        id: 'layout-orient-landscape',
+        tip: 'L',
+        scope: 'layout-orient',
+        disabled: !hasDoc,
+        onSelect: () => {
+          setDropdown(null)
+          runCommand('page-orientation', 'landscape')
+        },
+      },
+      {
+        id: 'layout-size',
+        tip: 'SZ',
+        scope: 'layout',
+        disabled: !hasDoc,
+        onSelect: () => setDropdown('paper'),
+      },
+      {
         id: 'layout-page-setup',
         tip: 'SP',
         scope: 'layout',
@@ -2364,10 +2530,10 @@ function RibbonInner({
       },
       {
         id: 'layout-columns',
-        tip: 'C',
+        tip: 'J',
         scope: 'layout',
         disabled: !canEdit,
-        onSelect: () => runCommand('format-columns'),
+        onSelect: () => setDropdown('columns'),
       },
       // Level 1: References controls
       {
@@ -2458,7 +2624,60 @@ function RibbonInner({
   const keyTips = useKeyTips({
     items: keyTipItems,
     activeScope: tab,
+    onStepBack: (exited) => {
+      if (exited === 'home-borders' || exited === 'insert-table-menu' || exited === 'layout-orient') {
+        setDropdown(null)
+      }
+    },
   })
+
+  const ribbonKeyTipsCtx = useMemo<RibbonKeyTipsState>(() => {
+    const cmdTips: Record<string, Record<string, string>> = {
+      home: {
+        bold: '1',
+        italic: '2',
+        underline: '3',
+        strikethrough: '4',
+        'font-grow': 'FG',
+        'font-shrink': 'FK',
+        bullets: 'U',
+        numbering: 'N',
+        'align-left': 'AL',
+        'align-center': 'AC',
+        'align-right': 'AR',
+        'align-justify': 'AJ',
+        find: 'FD',
+        replace: 'R',
+      },
+      insert: {
+        'insert-image': 'P',
+        'insert-page-break': 'B',
+        'insert-link': 'I',
+        'insert-comment': 'L',
+      },
+      references: {
+        'insert-footnote': 'AB',
+        'insert-endnote': 'AE',
+      },
+      review: {
+        'tools-spelling': 'S',
+        'track-changes': 'G',
+        'insert-comment': 'C',
+      },
+      view: {
+        'view-print-layout': 'P',
+        'toggle-ruler': 'R',
+        'toggle-navigation': 'K',
+        'zoom-dialog': 'Q',
+      },
+    }
+    return {
+      scope: keyTips.scope,
+      prefix: keyTips.prefix,
+      isTipVisible: keyTips.isTipVisible,
+      tipForCmd: (scope, cmd) => cmdTips[scope]?.[cmd] ?? null,
+    }
+  }, [keyTips.scope, keyTips.prefix, keyTips.isTipVisible])
 
   // Global command search (Alt+Q): builds searchable entries from COMMANDS registry
   const [recentCommandIds, setRecentCommandIds] = useState<string[]>([])
@@ -2551,6 +2770,7 @@ function RibbonInner({
     : quickActions
 
   return (
+    <RibbonKeyTipsContext.Provider value={ribbonKeyTipsCtx}>
     <div
       className={`ribbon ${collapse.rootClass}${collapse.peeking && !collapse.rootClass.includes('ribbon-peeking') ? ' ribbon-peeking' : ''}`}
       data-ribbon-root=""
@@ -2613,98 +2833,104 @@ function RibbonInner({
           </div>
         )}
         {renderedQuickActions}
-        {[...TABS, ...(showZotero ? [ZOTERO_TAB] : [])]
-          .filter((tabName) => tabName !== 'file')
-          .map((tabName) => {
-            const tabTip = TAB_KEYTIPS[tabName]
-            return (
-              <button
-                key={tabName}
-                data-tab={tabName}
-                className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
-                data-tip={collapse.tabTip(tab === tabName)}
-                // command-exempt: switches ribbon tab or opens peek overlay (UI state)
-                onClick={() => {
-                  collapse.onTabClick(tabName, tab, setTab)
-                  lastRegularTab.current = tabName
-                  setDropdown(null)
-                }}
-              >
-                {t(TAB_LABEL_KEYS[tabName])}
-                {tabTip ? (
-                  <KeyTipBadge
-                    tip={tabTip}
-                    visible={keyTips.isTipVisible('root', tabTip)}
-                    prefix={keyTips.prefix}
-                  />
-                ) : null}
-              </button>
-            )
-          })}
-        {/* contextual tabs render as plain tabs appended to the row, like current Word */}
-        {inTable &&
-          TABLE_TABS.map((tableTab) => (
-            <button
-              key={tableTab}
-              data-tab={tableTab}
-              className={`ribbon-tab ${collapse.tabClass(tab === tableTab)}`}
-              data-tip={collapse.tabTip(tab === tableTab)}
-              // command-exempt: switches contextual table tab or opens peek overlay (UI state)
-              onClick={() => {
-                collapse.onTabClick(tableTab, tab, setTab)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[tableTab])}
-            </button>
-          ))}
-        {inImage &&
-          IMAGE_TABS.map((imageTab) => (
-            <button
-              key={imageTab}
-              data-tab={imageTab}
-              className={`ribbon-tab ${collapse.tabClass(tab === imageTab)}`}
-              data-tip={collapse.tabTip(tab === imageTab)}
-              // command-exempt: switches contextual picture tab or opens peek overlay (UI state)
-              onClick={() => {
-                collapse.onTabClick(imageTab, tab, setTab)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[imageTab])}
-            </button>
-          ))}
-        {inShape &&
-          SHAPE_TABS.map((shapeTab) => (
-            <button
-              key={shapeTab}
-              data-tab={shapeTab}
-              className={`ribbon-tab ${collapse.tabClass(tab === shapeTab)}`}
-              data-tip={collapse.tabTip(tab === shapeTab)}
-              // command-exempt: switches contextual shape tab or opens peek overlay (UI state)
-              onClick={() => {
-                collapse.onTabClick(shapeTab, tab, setTab)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[shapeTab])}
-            </button>
-          ))}
-        {inHf &&
-          HF_TABS.map((hfTab) => (
-            <button
-              key={hfTab}
-              data-tab={hfTab}
-              className={`ribbon-tab ${collapse.tabClass(tab === hfTab)}`}
-              // command-exempt: switches contextual header/footer tab or opens peek overlay (UI state)
-              onClick={() => {
-                collapse.onTabClick(hfTab, tab, setTab)
-                setDropdown(null)
-              }}
-            >
-              {t(TAB_LABEL_KEYS[hfTab])}
-            </button>
-          ))}
+        <div className="ribbon-tabs-track">
+          {[...TABS, ...(showZotero ? [ZOTERO_TAB] : [])]
+            .filter((tabName) => tabName !== 'file')
+            .map((tabName) => {
+              const tabTip = TAB_KEYTIPS[tabName]
+              return (
+                <button
+                  key={tabName}
+                  data-tab={tabName}
+                  className={`ribbon-tab ${collapse.tabClass(tab === tabName)}`}
+                  data-tip={collapse.tabTip(tab === tabName)}
+                  // command-exempt: switches ribbon tab or opens peek overlay (UI state)
+                  onClick={() => {
+                    collapse.onTabClick(tabName, tab, setTab)
+                    lastRegularTab.current = tabName
+                    setDropdown(null)
+                  }}
+                >
+                  {t(TAB_LABEL_KEYS[tabName])}
+                  {tabTip ? (
+                    <KeyTipBadge
+                      tip={tabTip}
+                      visible={keyTips.isTipVisible('root', tabTip)}
+                      prefix={keyTips.prefix}
+                    />
+                  ) : null}
+                </button>
+              )
+            })}
+        </div>
+        {/* contextual tabs render in a subtle accent pill track appended to the row */}
+        {(inTable || inImage || inShape || inHf) && (
+          <div className="ribbon-ctx-tabs">
+            {inTable &&
+              TABLE_TABS.map((tableTab) => (
+                <button
+                  key={tableTab}
+                  data-tab={tableTab}
+                  className={`ribbon-tab ribbon-tab-ctx ${collapse.tabClass(tab === tableTab)}`}
+                  data-tip={collapse.tabTip(tab === tableTab)}
+                  // command-exempt: switches contextual table tab or opens peek overlay (UI state)
+                  onClick={() => {
+                    collapse.onTabClick(tableTab, tab, setTab)
+                    setDropdown(null)
+                  }}
+                >
+                  {t(TAB_LABEL_KEYS[tableTab])}
+                </button>
+              ))}
+            {inImage &&
+              IMAGE_TABS.map((imageTab) => (
+                <button
+                  key={imageTab}
+                  data-tab={imageTab}
+                  className={`ribbon-tab ribbon-tab-ctx ${collapse.tabClass(tab === imageTab)}`}
+                  data-tip={collapse.tabTip(tab === imageTab)}
+                  // command-exempt: switches contextual picture tab or opens peek overlay (UI state)
+                  onClick={() => {
+                    collapse.onTabClick(imageTab, tab, setTab)
+                    setDropdown(null)
+                  }}
+                >
+                  {t(TAB_LABEL_KEYS[imageTab])}
+                </button>
+              ))}
+            {inShape &&
+              SHAPE_TABS.map((shapeTab) => (
+                <button
+                  key={shapeTab}
+                  data-tab={shapeTab}
+                  className={`ribbon-tab ribbon-tab-ctx ${collapse.tabClass(tab === shapeTab)}`}
+                  data-tip={collapse.tabTip(tab === shapeTab)}
+                  // command-exempt: switches contextual shape tab or opens peek overlay (UI state)
+                  onClick={() => {
+                    collapse.onTabClick(shapeTab, tab, setTab)
+                    setDropdown(null)
+                  }}
+                >
+                  {t(TAB_LABEL_KEYS[shapeTab])}
+                </button>
+              ))}
+            {inHf &&
+              HF_TABS.map((hfTab) => (
+                <button
+                  key={hfTab}
+                  data-tab={hfTab}
+                  className={`ribbon-tab ribbon-tab-ctx ${collapse.tabClass(tab === hfTab)}`}
+                  // command-exempt: switches contextual header/footer tab or opens peek overlay (UI state)
+                  onClick={() => {
+                    collapse.onTabClick(hfTab, tab, setTab)
+                    setDropdown(null)
+                  }}
+                >
+                  {t(TAB_LABEL_KEYS[hfTab])}
+                </button>
+              ))}
+          </div>
+        )}
         {/* tabs that do not fit the row (ribbon-tab-fit); shown only while one is out */}
         <div className="mode-menu-wrap ribbon-tabs-more">
           <button
@@ -4002,6 +4228,12 @@ function RibbonInner({
                     >
                       <IconCaret />
                     </button>
+                    <KeyTipBadge
+                      tip="FF"
+                      visible={keyTips.isTipVisible('home', 'FF')}
+                      prefix={keyTips.prefix}
+                      position="bottom"
+                    />
                     {dropdown === 'fontFamily' && (
                       <div
                         data-rb-panel=""
@@ -4046,6 +4278,7 @@ function RibbonInner({
                   </div>
                   <div className="rb-split-wrap" onPointerDown={markComboPress}>
                     <input
+                      ref={sizeInputRef}
                       className="rb-select rb-font-size"
                       type="text"
                       inputMode="decimal"
@@ -4084,6 +4317,12 @@ function RibbonInner({
                     >
                       <IconCaret />
                     </button>
+                    <KeyTipBadge
+                      tip="FS"
+                      visible={keyTips.isTipVisible('home', 'FS')}
+                      prefix={keyTips.prefix}
+                      position="bottom"
+                    />
                     {dropdown === 'fontSize' && (
                       <div data-rb-panel="" className="spacing-menu rb-font-size-menu">
                         {fontSizeOptions(lang).map((o) => (
@@ -4199,6 +4438,12 @@ function RibbonInner({
                           style={{ background: HIGHLIGHT_CSS[penHighlight] }}
                         />
                       </span>
+                      <KeyTipBadge
+                        tip="I"
+                        visible={keyTips.isTipVisible('home', 'I')}
+                        prefix={keyTips.prefix}
+                        position="bottom"
+                      />
                     </button>
                     <button
                       className={`rb-caret rb-color-caret${dropdown === 'highlight' ? ' active' : ''}`}
@@ -4254,6 +4499,12 @@ function RibbonInner({
                           style={{ background: `#${penColor ?? '000000'}` }}
                         />
                       </span>
+                      <KeyTipBadge
+                        tip="FC"
+                        visible={keyTips.isTipVisible('home', 'FC')}
+                        prefix={keyTips.prefix}
+                        position="bottom"
+                      />
                     </button>
                     <button
                       className={`rb-caret rb-color-caret${dropdown === 'color' ? ' active' : ''}`}
@@ -4569,6 +4820,12 @@ function RibbonInner({
                       <span className="rb-caret-inline">
                         <IconCaret />
                       </span>
+                      <KeyTipBadge
+                        tip="H"
+                        visible={keyTips.isTipVisible('home', 'H')}
+                        prefix={keyTips.prefix}
+                        position="bottom"
+                      />
                     </button>
                     {dropdown === 'shading' && (
                       <RibbonColorPalette
@@ -4590,29 +4847,71 @@ function RibbonInner({
                       <span className="rb-caret-inline">
                         <IconCaret />
                       </span>
+                      <KeyTipBadge
+                        tip="B"
+                        visible={keyTips.isTipVisible('home', 'B')}
+                        prefix={keyTips.prefix}
+                        position="bottom"
+                      />
                     </button>
                     {dropdown === 'borders' && (
                       <div data-rb-panel="" className="spacing-menu borders-menu">
                         <button onClick={() => applyHomeBorders('b')}>
                           {t('ribbonBorderBottom')}
+                          <KeyTipBadge
+                            tip="B"
+                            visible={keyTips.isTipVisible('home-borders', 'B')}
+                            prefix={keyTips.prefix}
+                            position="inline"
+                          />
                         </button>
                         <button onClick={() => applyHomeBorders('t')}>
                           {t('ribbonBorderTop')}
+                          <KeyTipBadge
+                            tip="P"
+                            visible={keyTips.isTipVisible('home-borders', 'P')}
+                            prefix={keyTips.prefix}
+                            position="inline"
+                          />
                         </button>
                         <button onClick={() => applyHomeBorders('l')}>
                           {t('ribbonBorderLeft')}
+                          <KeyTipBadge
+                            tip="L"
+                            visible={keyTips.isTipVisible('home-borders', 'L')}
+                            prefix={keyTips.prefix}
+                            position="inline"
+                          />
                         </button>
                         <button onClick={() => applyHomeBorders('r')}>
                           {t('ribbonBorderRight')}
+                          <KeyTipBadge
+                            tip="R"
+                            visible={keyTips.isTipVisible('home-borders', 'R')}
+                            prefix={keyTips.prefix}
+                            position="inline"
+                          />
                         </button>
                         <button onClick={() => applyHomeBorders(null)}>
                           {t('ribbonNoBorders')}
+                          <KeyTipBadge
+                            tip="N"
+                            visible={keyTips.isTipVisible('home-borders', 'N')}
+                            prefix={keyTips.prefix}
+                            position="inline"
+                          />
                         </button>
                         <button
                           // command-exempt: borders the paragraph or the selected cells, which no one command covers
                           onClick={() => applyHomeBorders('tblr')}
                         >
                           {t('ribbonBorderBox')}
+                          <KeyTipBadge
+                            tip="A"
+                            visible={keyTips.isTipVisible('home-borders', 'A')}
+                            prefix={keyTips.prefix}
+                            position="inline"
+                          />
                         </button>
                       </div>
                     )}
@@ -4661,6 +4960,12 @@ function RibbonInner({
                       <span>{t('ribbonGroupStyles')}</span>
                     </>
                   )}
+                  <KeyTipBadge
+                    tip="L"
+                    visible={keyTips.isTipVisible('home', 'L')}
+                    prefix={keyTips.prefix}
+                    position="bottom"
+                  />
                 </button>
                 {dropdown === 'styleGallery' && (
                   <div data-rb-panel="" className="style-gallery-menu">
@@ -4876,6 +5181,7 @@ function RibbonInner({
           footnotesHost,
         )}
     </div>
+    </RibbonKeyTipsContext.Provider>
   )
 }
 

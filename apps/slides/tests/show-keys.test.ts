@@ -17,11 +17,11 @@ import {
 } from '../src/renderer/show-keys'
 
 /** Feed keys in sequence, returning the final state + the action of the last key */
-function run(keys: string[], start: ShowKeyState = INITIAL_SHOW_KEYS) {
+function run(keys: string[], start: ShowKeyState = INITIAL_SHOW_KEYS, mac?: boolean) {
   let state = start
   let last: ReturnType<typeof reduceShowKey> = null
   for (const k of keys) {
-    last = reduceShowKey(state, k)
+    last = reduceShowKey(state, k, {}, mac)
     if (last) state = last.state
   }
   return { state, action: last?.action ?? null }
@@ -171,11 +171,22 @@ describe('PowerPoint for Mac show keys', () => {
     expect(act('Delete')).toEqual({ type: 'prev' })
   })
 
-  it('- and Cmd+. end the show; - first drops typed digits like Esc', () => {
+  it('- and Cmd+. end the show on Mac; - first drops typed digits like Esc', () => {
     expect(act('-')).toEqual({ type: 'exit' })
     expect(act('.', { metaKey: true })).toEqual({ type: 'exit' })
-    expect(run(['4', '-']).action).toEqual({ type: 'none' })
-    expect(run(['b', '-']).action).toEqual({ type: 'exit' })
+    expect(run(['4', '-'], INITIAL_SHOW_KEYS, true).action).toEqual({ type: 'none' })
+    expect(run(['b', '-'], INITIAL_SHOW_KEYS, true).action).toEqual({ type: 'exit' })
+  })
+
+  it('Windows slide show maps - to zoomOut/overview and Ctrl+S to All Slides overview', () => {
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, '-', {}, false)?.action).toEqual({ type: 'zoomOut' })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, 'Escape', {}, false)?.action).toEqual({ type: 'exit' })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, 's', { ctrlKey: true }, false)?.action).toEqual({
+      type: 'toggleGrid',
+    })
+    expect(reduceShowKey(INITIAL_SHOW_KEYS, 'S', { ctrlKey: true }, false)?.action).toEqual({
+      type: 'toggleGrid',
+    })
   })
 
   it('H asks for the hidden next slide and E erases the ink', () => {

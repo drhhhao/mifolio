@@ -12,7 +12,7 @@
  * Rewind After Playing, and Play Across Slides (persistent element surviving slide changes).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PictureRenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderSlide } from '@mifolio/pptx-render'
 import type { MediaCommand, MediaCommandKind } from '../animation-play'
 import { mediaOnSlide } from '../group-members'
 import type { MediaStartMode, MediaVolumeLevel } from './RibbonMediaTab'

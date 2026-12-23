@@ -712,4 +712,13 @@ export const pt = {
   dlgSizeMoveOnly: 'Mover mas não dimensionar com as células',
   dlgSizeFixed: 'Não mover nem dimensionar com as células',
   dlgSizeInvalid: 'Introduza um tamanho e uma rotação válidos.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

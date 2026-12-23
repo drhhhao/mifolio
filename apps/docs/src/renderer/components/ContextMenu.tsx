@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { CellSelection, mergeCells } from '@tiptap/pm/tables'
-import { platformShortcuts } from '@genoffice/i18n'
-import type { TextboxDisplay } from '@genoffice/docx-engine'
+import { platformShortcuts } from '@mifolio/i18n'
+import type { TextboxDisplay } from '@mifolio/docx-engine'
 
 import { useI18n, type StringKey } from '../i18n/locale'
 import { NONE, type ActionCommandId } from '../../shared/commands'
@@ -38,6 +38,8 @@ import {
 } from './context-menu-model'
 import { headingFoldAt } from '../editor/heading-collapse'
 import { pictureEditSource, subPictureEditor } from '../editor/picture-bytes'
+
+const IS_MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
 import { linkRangeAt, linkTarget, removeLink } from '../editor/link-actions'
 import { fieldRangeAt, toggleFieldCodes, type FieldRange } from '../editor/field-codes'
 import type { SpellLanguages } from '../../shared/ipc'
@@ -920,7 +922,7 @@ export function EditorContextMenu({
           <div className="ctx-sep" />
           {item(t('appFontMenu'), { key: '⌘D', onClick: run(() => onCommand('font-dialog')) })}
           {item(t('appParagraphMenu'), {
-            key: '⌥⌘M',
+            key: IS_MAC ? '⌥⌘M' : undefined,
             onClick: run(() => onCommand('paragraph-dialog')),
           })}
         </>

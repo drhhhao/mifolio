@@ -25,7 +25,7 @@ import {
 import { keymap } from '@tiptap/pm/keymap'
 import { closeHistory } from '@tiptap/pm/history'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import type { StyleInfo, StyleUpsert } from '@genoffice/docx-engine'
+import type { StyleInfo, StyleUpsert } from '@mifolio/docx-engine'
 import { t } from '../i18n/locale'
 import { headingStyleId } from '../style-gallery'
 import type { AutoTextEntry } from './auto-text'
@@ -256,9 +256,13 @@ export function matchReplaceEntry(
     if (word) {
       if (!DELIMITER.test(text) || !endsWithFold(before, from)) continue
       if (WORD_CHAR.test(charBefore(before, from.length))) continue
+      // Do not turn a paragraph-start lowercase Roman list prefix "i." into "I."
+      if (from === 'i' && text === '.' && before === 'i') continue
       const matched = before.slice(-from.length)
       const capital = from === from.toLowerCase() && matched[0] !== matched[0].toLowerCase()
-      best = { from, to: capital ? to[0].toUpperCase() + to.slice(1) : to, word, html }
+      const resolvedTo = capital ? to[0].toUpperCase() + to.slice(1) : to
+      if (resolvedTo === matched && !html) continue
+      best = { from, to: resolvedTo, word, html }
     } else {
       if (!endsWithFold(typed, from)) continue
       // "...." and "--->" are not an ellipsis or an arrow with a stray character
@@ -411,6 +415,8 @@ const capitalize: Rule = (ctx) => {
   const { word, prefix } = ended
   if (prefix === '') {
     if (firstInCell(ctx.$from)) return null
+    // Do not auto-capitalize a single-letter list prefix like "a." or "b." before space triggers autoList.
+    if (ctx.text === '.' && word.length === 1) return null
   } else {
     const end = /(\S+)([.!?])\s+$/.exec(prefix)
     if (!end) return null

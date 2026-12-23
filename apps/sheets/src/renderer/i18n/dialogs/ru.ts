@@ -712,4 +712,13 @@ export const ru = {
   dlgSizeMoveOnly: 'Перемещать, но не изменять размеры',
   dlgSizeFixed: 'Не перемещать и не изменять размеры',
   dlgSizeInvalid: 'Введите допустимые размер и поворот.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

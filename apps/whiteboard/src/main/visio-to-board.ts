@@ -11,7 +11,7 @@ import type {
   VisioShapeKind,
   VisioTextStyle,
   VisioJump,
-} from '@genoffice/vsdx-reader'
+} from '@mifolio/vsdx-reader'
 import {
   boardSchema,
   shapeSchema,
@@ -1652,7 +1652,7 @@ export function visioToBoard(
   const routed = cleared.filter(valid)
   ctx.count.truncated += cleared.length - routed.length
   const board = boardSchema.parse({
-    format: 'genoffice-whiteboard',
+    format: 'mifolio-whiteboard',
     version: 1,
     title: options.title.slice(0, 200),
     ...(lineJumps ? { lineJumps } : {}),

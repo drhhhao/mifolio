@@ -262,7 +262,7 @@ const OF_THREE = [0.36, 0.72]
 
 test('Columns lays a dozen footnotes out in two and three columns: screen, print, PDF, file, reopen, back to one', async () => {
   test.setTimeout(420_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-footnote-columns-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-footnote-columns-')))
   const docPath = join(dir, 'columns.docx')
   // six notes on each of two pages, then a page without
   const body =
@@ -404,7 +404,7 @@ test('Columns lays a dozen footnotes out in two and three columns: screen, print
 
 test('a two-column section has its notes in two columns unless it states one; This section takes its own count', async () => {
   test.setTimeout(420_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-footnote-columns-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-footnote-columns-')))
   const docPath = join(dir, 'sections.docx')
   // a page of one column with five notes, a next-page break, then two columns of text with six
   const body =
@@ -482,7 +482,7 @@ test('a two-column section has its notes in two columns unless it states one; Th
 
 test('a page takes more lines once its notes stand in columns, and the area stays clear of the text', async () => {
   test.setTimeout(420_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-footnote-columns-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-footnote-columns-')))
   const docPath = join(dir, 'flow.docx')
   // sixty lines with a note each; every fifth note runs over several lines
   const body = Array.from({ length: 60 }, (_, i) => noted(i + 1)).join('') + SECT_PR

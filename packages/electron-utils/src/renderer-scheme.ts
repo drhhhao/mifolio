@@ -4,8 +4,8 @@ import { resolve, sep } from 'node:path'
 import { GENERATED_IMAGE_DIR } from './generated-images'
 import { GENERATED_IMAGE_FILE_RE, GENERATED_IMAGE_URL_PREFIX } from './generated-image-url'
 
-/** Origin the built renderers are served from (`genoffice-app://<module>/index.html`). */
-export const RENDERER_SCHEME = 'genoffice-app'
+/** Origin the built renderers are served from (`mifolio-app://<module>/index.html`). */
+export const RENDERER_SCHEME = 'mifolio-app'
 
 /** Chromium persists V8 code caches only for http(s) and for privileged custom
  * schemes; a file:// renderer recompiled its whole bundle on every open. */
@@ -24,7 +24,7 @@ export const RENDERER_SCHEME_PRIVILEGE: CustomScheme = {
 /** docs' lazily served pictures (packages/docx-engine/src/lazy-media.ts); a
  * secure page may only load pictures from another secure scheme */
 export const DOCX_MEDIA_SCHEME_PRIVILEGE: CustomScheme = {
-  scheme: 'genoffice-docx-media',
+  scheme: 'mifolio-docx-media',
   privileges: {
     standard: true,
     secure: true,
@@ -36,7 +36,7 @@ export const DOCX_MEDIA_SCHEME_PRIVILEGE: CustomScheme = {
 
 /** Slides serves archive pictures outside structured-clone IPC payloads. */
 export const SLIDE_MEDIA_SCHEME_PRIVILEGE: CustomScheme = {
-  scheme: 'genoffice-slide-media',
+  scheme: 'mifolio-slide-media',
   privileges: {
     standard: true,
     secure: true,

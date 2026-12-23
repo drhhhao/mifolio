@@ -216,4 +216,54 @@ describe('useKeyTips & KeyTipBadge', () => {
     expect(fsBadge.querySelector('.gs-keytip-matched')?.textContent).toBe('F')
     expect(bBadge.classList.contains('gs-keytip-badge--dimmed')).toBe(true)
   })
+
+  it('supports level-2 submenu sequences (Alt, H, B, A), F10 activation, and Escape step-back', () => {
+    const onBordersMenu = vi.fn()
+    const onAllBorders = vi.fn()
+    const onStepBack = vi.fn()
+    const multiItems: KeyTipItem[] = [
+      { id: 'tab-home', tip: 'H', scope: 'root', targetScope: 'home', onSelect: onHome },
+      {
+        id: 'borders',
+        tip: 'B',
+        scope: 'home',
+        targetScope: 'home-borders',
+        onSelect: onBordersMenu,
+      },
+      { id: 'borders-all', tip: 'A', scope: 'home-borders', onSelect: onAllBorders },
+    ]
+    function MultiHarness() {
+      latest = useKeyTips({ enabled: true, items: multiItems, onStepBack })
+      return createElement('div')
+    }
+    act(() => root.render(createElement(MultiHarness)))
+
+    // F10 activates level 0
+    keyDown('F10')
+    expect(latest.level).toBe(0)
+    expect(latest.scope).toBe('root')
+
+    // H -> level 1, B -> level 2 (borders submenu)
+    keyDown('h')
+    expect(latest.level).toBe(1)
+    expect(latest.scope).toBe('home')
+    keyDown('b')
+    expect(latest.level).toBe(2)
+    expect(latest.scope).toBe('home-borders')
+    expect(onBordersMenu).toHaveBeenCalledTimes(1)
+
+    // Escape steps back 2 -> 1 -> 0 -> off
+    keyDown('Escape')
+    expect(latest.level).toBe(1)
+    expect(latest.scope).toBe('home')
+    expect(onStepBack).toHaveBeenCalledWith('home-borders')
+
+    // Re-enter B -> A executes terminal command and dismisses without leaking 'A'
+    keyDown('b')
+    expect(latest.level).toBe(2)
+    keyDown('a')
+    expect(onAllBorders).toHaveBeenCalledTimes(1)
+    expect(latest.active).toBe(false)
+    expect(latest.level).toBeNull()
+  })
 })

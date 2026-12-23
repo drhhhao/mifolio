@@ -1,15 +1,17 @@
 import { dirname } from 'node:path'
 import { app, ipcMain, Menu } from 'electron'
-import { getUiLang, type Lang } from '@genoffice/i18n'
+import { getUiLang, type Lang } from '@mifolio/i18n'
 import type {
   BrowserWindow,
   Event as ElectronEvent,
   Input,
   IpcMainEvent,
   MenuItemConstructorOptions,
+  NativeImage,
   WebContents,
 } from 'electron'
 import type { FolderRoot } from '../shared/home-api'
+import type { VaultMenuItem } from '../shared/vault-menu-api'
 import {
   SIDEBAR_CHANNELS,
   computeSidebarInsetPx,
@@ -45,6 +47,16 @@ export interface WorkspaceSidebarTabHost {
   tabIdForWebContents(webContentsId: number): string | undefined
 }
 
+export interface SidebarMenuIcons {
+  docx?: NativeImage
+  xlsx?: NativeImage
+  pptx?: NativeImage
+  pdf?: NativeImage
+  md?: NativeImage
+  html?: NativeImage
+  whiteboard?: NativeImage
+}
+
 export interface WorkspaceSidebarDeps {
   shellWindow: BrowserWindow
   tabManager: WorkspaceSidebarTabHost
@@ -55,6 +67,24 @@ export interface WorkspaceSidebarDeps {
   openHome: () => void
   openInNewWindow: (filePath: string) => void
   getLang?: () => Lang
+  getMenuIcons?: () => SidebarMenuIcons
+  openNewFilePopup?: (payload: {
+    dir: string
+    x?: number
+    y?: number
+    emit: (action: SidebarMenuAction) => void
+  }) => void
+  openVaultPopup?: (payload: {
+    roots: readonly FolderRoot[]
+    activeRootPath: string | null
+    x?: number
+    y?: number
+    emit: (action: SidebarMenuAction) => void
+    buildContextMenu: (
+      rootPath: string | null,
+      onActionDispatched: () => void,
+    ) => MenuItemConstructorOptions[]
+  }) => void
   platform?: NodeJS.Platform
 }
 
@@ -336,31 +366,38 @@ export function buildNewFileMenuTemplate(
   dir: string,
   emit: (action: SidebarMenuAction) => void,
   lang: Lang = 'en',
+  icons?: SidebarMenuIcons,
 ): MenuItemConstructorOptions[] {
   const s = menuStrings(lang)
   return [
     {
       label: s.newMarkdown,
+      ...(icons?.md ? { icon: icons.md } : {}),
       click: () => emit({ type: 'new-file', dir, kind: 'markdown' }),
     },
     {
       label: s.newDoc,
+      ...(icons?.docx ? { icon: icons.docx } : {}),
       click: () => emit({ type: 'new-file', dir, kind: 'docs' }),
     },
     {
       label: s.newSheet,
+      ...(icons?.xlsx ? { icon: icons.xlsx } : {}),
       click: () => emit({ type: 'new-file', dir, kind: 'sheets' }),
     },
     {
       label: s.newSlide,
+      ...(icons?.pptx ? { icon: icons.pptx } : {}),
       click: () => emit({ type: 'new-file', dir, kind: 'slides' }),
     },
     {
       label: s.newHtml,
+      ...(icons?.html ? { icon: icons.html } : {}),
       click: () => emit({ type: 'new-file', dir, kind: 'html' }),
     },
     {
       label: s.newWhiteboard,
+      ...(icons?.whiteboard ? { icon: icons.whiteboard } : {}),
       click: () => emit({ type: 'new-file', dir, kind: 'whiteboard' }),
     },
   ]
@@ -371,6 +408,7 @@ export function buildEntryMenuTemplate(
   emit: (action: SidebarMenuAction) => void,
   platform: NodeJS.Platform = process.platform,
   lang: Lang = 'en',
+  icons?: SidebarMenuIcons,
 ): MenuItemConstructorOptions[] {
   const s = menuStrings(lang)
   const targetDir = payload.isDir ? payload.path : dirname(payload.path)
@@ -398,7 +436,7 @@ export function buildEntryMenuTemplate(
   }
 
   items.push(
-    { label: s.newFile, submenu: buildNewFileMenuTemplate(targetDir, emit, lang) },
+    { label: s.newFile, submenu: buildNewFileMenuTemplate(targetDir, emit, lang, icons) },
     {
       label: s.newFolder,
       click: () => emit({ type: 'start-new-folder', dir: targetDir }),
@@ -458,6 +496,43 @@ export function buildEntryMenuTemplate(
   }
 
   return items
+}
+
+export function buildVaultMenuData(
+  roots: readonly FolderRoot[],
+  activeRootPath: string | null,
+  platform: NodeJS.Platform = process.platform,
+  lang: Lang = 'en',
+): {
+  allLabel: string
+  allChecked: boolean
+  addLabel: string
+  moreTooltip: string
+  items: VaultMenuItem[]
+} {
+  const s = menuStrings(lang)
+  const moreTooltip =
+    lang === 'zh'
+      ? '工作区操作'
+      : lang === 'zh-TW'
+        ? '工作區操作'
+        : lang === 'ja'
+          ? 'ワークスペース操作'
+          : 'Workspace Actions'
+  return {
+    allLabel: s.allWorkspaces,
+    allChecked: activeRootPath === null,
+    addLabel: s.addLocalFolder,
+    moreTooltip,
+    items: roots.map((root) => ({
+      id: root.path,
+      rootPath: root.path,
+      label: root.name || root.path,
+      badge: root.removable ? undefined : s.defaultTag,
+      checked: findRootByPath([root], activeRootPath, platform) !== null,
+      removable: root.removable,
+    })),
+  }
 }
 
 export function buildVaultMenuTemplate(
@@ -685,6 +760,9 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     openHome,
     openInNewWindow,
     getLang = getUiLang,
+    getMenuIcons,
+    openNewFilePopup,
+    openVaultPopup,
     platform = process.platform,
   } = deps
   const isMac = platform === 'darwin'
@@ -803,7 +881,13 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarEntryMenuPayload
     if (typeof payload.path !== 'string' || !payload.path) return
-    const template = buildEntryMenuTemplate(payload, emitMenuAction, platform, getLang())
+    const template = buildEntryMenuTemplate(
+      payload,
+      emitMenuAction,
+      platform,
+      getLang(),
+      getMenuIcons?.(),
+    )
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
       ...popupCoordinates(payload.x, payload.y),
@@ -813,8 +897,33 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
   ipcMain.handle(SIDEBAR_CHANNELS.showVaultMenu, (_event, raw: unknown) => {
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarVaultMenuPayload
+    const coords = popupCoordinates(payload.x, payload.y)
+    const roots = getFolderRoots()
+    if (openVaultPopup) {
+      openVaultPopup({
+        roots,
+        activeRootPath: state.activeRootPath,
+        ...coords,
+        emit: emitMenuAction,
+        buildContextMenu: (rootPath, onActionDispatched) => {
+          const wrappedEmit = (action: SidebarMenuAction) => {
+            onActionDispatched()
+            emitMenuAction(action)
+          }
+          return buildVaultContextMenuTemplate(
+            getFolderRoots(),
+            rootPath,
+            rootPath === null ? null : state.activeRootPath,
+            wrappedEmit,
+            platform,
+            getLang(),
+          )
+        },
+      })
+      return
+    }
     const template = buildVaultMenuTemplate(
-      getFolderRoots(),
+      roots,
       state.activeRootPath,
       emitMenuAction,
       platform,
@@ -822,7 +931,7 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     )
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
-      ...popupCoordinates(payload.x, payload.y),
+      ...coords,
     })
   })
 
@@ -849,10 +958,24 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     if (shellWindow.isDestroyed() || !raw || typeof raw !== 'object') return
     const payload = raw as SidebarNewFileMenuPayload
     if (typeof payload.dir !== 'string' || !payload.dir) return
-    const template = buildNewFileMenuTemplate(payload.dir, emitMenuAction, getLang())
+    const coords = popupCoordinates(payload.x, payload.y)
+    if (openNewFilePopup) {
+      openNewFilePopup({
+        dir: payload.dir,
+        ...coords,
+        emit: emitMenuAction,
+      })
+      return
+    }
+    const template = buildNewFileMenuTemplate(
+      payload.dir,
+      emitMenuAction,
+      getLang(),
+      getMenuIcons?.(),
+    )
     Menu.buildFromTemplate(template).popup({
       window: shellWindow,
-      ...popupCoordinates(payload.x, payload.y),
+      ...coords,
     })
   })
 

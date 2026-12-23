@@ -79,6 +79,11 @@ import type { IContextService } from '@univerjs/core'
 import type { UniverRuntime } from './univer-state'
 import { requestCellsAction } from './insert-delete-cells'
 import type { CellsMode } from './insert-delete-cells'
+import {
+  EXCEL_MAX_COLS,
+  EXCEL_MAX_ROWS,
+  ensureWorksheetGridBounds,
+} from './grid-growth'
 import { excelCellHasValue } from './excel-jump-nav'
 import { SHELL_COMMAND_ID } from './cell-context-menu'
 
@@ -90,25 +95,27 @@ const KEY_HOME = 36
 const KEY_NUMPAD_ADD = 107
 const KEY_NUMPAD_SUBTRACT = 109
 
-const ACTIVATE_ADJACENT_SHEET_ID = 'genoffice.command.activate-adjacent-sheet'
-const SELECT_SHEET_HOME_ID = 'genoffice.command.select-sheet-home'
-const SELECT_SHEET_END_ID = 'genoffice.command.select-sheet-end'
-const SELECT_ROW_HOME_ID = 'genoffice.command.select-row-home'
-const SELECT_WHOLE_COLUMN_ID = 'genoffice.command.select-whole-column'
-const SELECT_WHOLE_ROW_ID = 'genoffice.command.select-whole-row'
-const HIDE_SELECTED_ROWS_ID = 'genoffice.command.hide-selected-rows'
-const UNHIDE_SELECTED_ROWS_ID = 'genoffice.command.unhide-selected-rows'
-const HIDE_SELECTED_COLS_ID = 'genoffice.command.hide-selected-cols'
-const UNHIDE_SELECTED_COLS_ID = 'genoffice.command.unhide-selected-cols'
-const INSERT_CELLS_ID = 'genoffice.command.insert-cells'
-const DELETE_CELLS_ID = 'genoffice.command.delete-cells'
-const EXPAND_ROW_HOME_ID = 'genoffice.command.expand-row-home'
-const EXPAND_SHEET_HOME_ID = 'genoffice.command.expand-sheet-home'
-const EXPAND_SHEET_END_ID = 'genoffice.command.expand-sheet-end'
-const SELECT_CURRENT_REGION_ID = 'genoffice.command.select-current-region'
-const ENTER_PASTE_OR_MOVE_ID = 'genoffice.command.enter-paste-or-move'
-const COMMIT_EDIT_REVERSE_ID = 'genoffice.command.commit-edit-reverse'
-const AUTOSUM_SHORTCUT_ID = 'genoffice.command.autosum-shortcut'
+const ACTIVATE_ADJACENT_SHEET_ID = 'mifolio.command.activate-adjacent-sheet'
+const SELECT_SHEET_HOME_ID = 'mifolio.command.select-sheet-home'
+const SELECT_SHEET_END_ID = 'mifolio.command.select-sheet-end'
+const SELECT_ROW_HOME_ID = 'mifolio.command.select-row-home'
+const SELECT_WHOLE_COLUMN_ID = 'mifolio.command.select-whole-column'
+const SELECT_WHOLE_ROW_ID = 'mifolio.command.select-whole-row'
+const HIDE_SELECTED_ROWS_ID = 'mifolio.command.hide-selected-rows'
+const UNHIDE_SELECTED_ROWS_ID = 'mifolio.command.unhide-selected-rows'
+const HIDE_SELECTED_COLS_ID = 'mifolio.command.hide-selected-cols'
+const UNHIDE_SELECTED_COLS_ID = 'mifolio.command.unhide-selected-cols'
+const INSERT_CELLS_ID = 'mifolio.command.insert-cells'
+const DELETE_CELLS_ID = 'mifolio.command.delete-cells'
+const EXPAND_ROW_HOME_ID = 'mifolio.command.expand-row-home'
+const EXPAND_SHEET_HOME_ID = 'mifolio.command.expand-sheet-home'
+const EXPAND_SHEET_END_ID = 'mifolio.command.expand-sheet-end'
+const SELECT_CURRENT_REGION_ID = 'mifolio.command.select-current-region'
+const EXCEL_SELECT_ALL_ID = 'mifolio.command.excel-select-all'
+const ENTER_PASTE_OR_MOVE_ID = 'mifolio.command.enter-paste-or-move'
+const READY_REVERSE_MOVE_ID = 'mifolio.command.ready-reverse-move'
+const COMMIT_EDIT_REVERSE_ID = 'mifolio.command.commit-edit-reverse'
+const AUTOSUM_SHORTCUT_ID = 'mifolio.command.autosum-shortcut'
 
 export const SHIFT_ENTER_KEYCODE = KeyCode.ENTER | MetaKeys.SHIFT
 export const SHIFT_TAB_KEYCODE = KeyCode.TAB | MetaKeys.SHIFT
@@ -164,20 +171,154 @@ interface EditingMoveSelectionController {
 
 const patchedReverseCommitControllers = new WeakSet<object>()
 
-function isInsideMultiCellRangeForReverse(controller: EditingMoveSelectionController): boolean {
+/**
+ * Pure Excel reverse selection cycling for Shift+Enter (column-major reverse)
+ * and Shift+Tab (row-major reverse) across one or more selected ranges
+ * (I-M2, I-M3). Handles wrap-around from the top-left cell of selection 0 to
+ * the bottom-right cell of the last selection without Univer 0.25.1's
+ * `selections[-1]` bug.
+ */
+export function computeReverseSelectionTarget(
+  selections: ReadonlyArray<{
+    readonly range: IRange
+    readonly primary?:
+      | {
+          readonly startRow: number
+          readonly endRow: number
+          readonly startColumn: number
+          readonly endColumn: number
+          readonly actualRow?: number | undefined
+          readonly actualColumn?: number | undefined
+        }
+      | null
+      | undefined
+      | void
+  }>,
+  axis: 'enter' | 'tab',
+  isRowVisible: (row: number) => boolean = () => true,
+  isColVisible: (col: number) => boolean = () => true,
+): { readonly selectionIndex: number; readonly row: number; readonly column: number } | null {
+  if (selections.length === 0) return null
+  const currentIndex = selections.findIndex((s) => Boolean(s.primary))
+  if (currentIndex < 0) return null
+  const current = selections[currentIndex]!
+  const primary = current.primary!
+  const { range } = current
+  const isSingleCellSelection =
+    selections.length === 1 &&
+    range.startRow === primary.startRow &&
+    range.endRow === primary.endRow &&
+    range.startColumn === primary.startColumn &&
+    range.endColumn === primary.endColumn
+  if (isSingleCellSelection) return null
+
+  const curRow = primary.actualRow ?? primary.startRow
+  const curCol = primary.actualColumn ?? primary.startColumn
+
+  const prevVisibleRow = (fromRow: number, minRow: number): number | null => {
+    for (let r = fromRow; r >= minRow; r -= 1) if (isRowVisible(r)) return r
+    return null
+  }
+  const prevVisibleCol = (fromCol: number, minCol: number): number | null => {
+    for (let c = fromCol; c >= minCol; c -= 1) if (isColVisible(c)) return c
+    return null
+  }
+
+  if (axis === 'enter') {
+    // Shift+Enter: move up within current column; at top of column, wrap to
+    // bottom of previous column; at top-left, wrap to bottom-right of previous selection.
+    const upRow = prevVisibleRow(curRow - 1, range.startRow)
+    if (upRow !== null) return { selectionIndex: currentIndex, row: upRow, column: curCol }
+    const leftCol = prevVisibleCol(curCol - 1, range.startColumn)
+    if (leftCol !== null) {
+      const bottomRow = prevVisibleRow(range.endRow, range.startRow) ?? range.endRow
+      return { selectionIndex: currentIndex, row: bottomRow, column: leftCol }
+    }
+  } else {
+    // Shift+Tab: move left within current row; at left of row, wrap to right
+    // of previous row; at top-left, wrap to bottom-right of previous selection.
+    const leftCol = prevVisibleCol(curCol - 1, range.startColumn)
+    if (leftCol !== null) return { selectionIndex: currentIndex, row: curRow, column: leftCol }
+    const upRow = prevVisibleRow(curRow - 1, range.startRow)
+    if (upRow !== null) {
+      const rightCol = prevVisibleCol(range.endColumn, range.startColumn) ?? range.endColumn
+      return { selectionIndex: currentIndex, row: upRow, column: rightCol }
+    }
+  }
+
+  // Wrap to bottom-right of previous selection (modulo selections.length).
+  const prevIdx = (currentIndex - 1 + selections.length) % selections.length
+  const targetRange = selections[prevIdx]!.range
+  const wrapRow = prevVisibleRow(targetRange.endRow, targetRange.startRow) ?? targetRange.endRow
+  const wrapCol =
+    prevVisibleCol(targetRange.endColumn, targetRange.startColumn) ?? targetRange.endColumn
+  return { selectionIndex: prevIdx, row: wrapRow, column: wrapCol }
+}
+
+function executeReverseSelectionMove(
+  accessor: IAccessor,
+  axis: 'enter' | 'tab',
+): boolean | Promise<boolean> {
+  const commandService = accessor.get(ICommandService)
+  const target = getSheetCommandTarget(accessor.get(IUniverInstanceService))
+  if (!target) return false
+  const { workbook, worksheet } = target
+  const selectionsService = accessor.get(SheetsSelectionsService)
+  const selections = selectionsService.getCurrentSelections()
+  if (!selections.length) return false
+
+  const next = computeReverseSelectionTarget(
+    selections,
+    axis,
+    (r) => worksheet.getRowVisible(r),
+    (c) => worksheet.getColVisible(c),
+  )
+  if (!next) {
+    // Single-cell selection: move UP (Shift+Enter) or LEFT (Shift+Tab) safely.
+    return commandService.executeCommand(MoveSelectionCommand.id, {
+      direction: axis === 'enter' ? Direction.UP : Direction.LEFT,
+    })
+  }
+  const cell = getCellAtRowCol(next.row, next.column, worksheet)
+  const updatedSelections = selections.map((sel, idx) => ({
+    range: Rectangle.clone(sel.range),
+    style: sel.style,
+    primary:
+      idx === next.selectionIndex
+        ? {
+            startRow: cell.startRow,
+            startColumn: cell.startColumn,
+            endRow: cell.endRow,
+            endColumn: cell.endColumn,
+            actualRow: next.row,
+            actualColumn: next.column,
+            isMerged: cell.isMerged,
+            isMergedMainCell: cell.startRow === next.row && cell.startColumn === next.column,
+          }
+        : null,
+  }))
+  return commandService.executeCommand(SetSelectionsOperation.id, {
+    unitId: workbook.getUnitId(),
+    subUnitId: worksheet.getSheetId(),
+    selections: updatedSelections,
+    type: SelectionMoveType.MOVE_END,
+    reveal: true,
+  })
+}
+
+function reverseMultiCellMode(
+  controller: EditingMoveSelectionController,
+): 'single' | 'mid-range' | 'wrap-top-left' {
   const selections = controller._workbookSelections?.getCurrentSelections()
-  if (!selections?.length) return false
+  if (!selections?.length) return 'single'
   const idx = selections.findIndex((s) => Boolean(s.primary))
-  if (idx < 0) return false
+  if (idx < 0) return 'single'
   const sel = selections[idx]
-  if (!sel?.primary) return false
-  if (Rectangle.equals(sel.range, sel.primary)) return false
+  if (!sel?.primary) return 'single'
+  if (selections.length === 1 && Rectangle.equals(sel.range, sel.primary)) return 'single'
   const atTopLeft =
     sel.primary.startRow === sel.range.startRow && sel.primary.startColumn === sel.range.startColumn
-  // Univer 0.25.1's MoveSelectionEnterAndTabCommand has an off-by-one bug
-  // (`selections[currentSelectionIndex - 1]` -> `selections[-1]`) whenever
-  // `isLastCell` is true at index 0 in reverse direction.
-  return !(atTopLeft && idx === 0)
+  return atTopLeft && idx === 0 ? 'wrap-top-left' : 'mid-range'
 }
 
 function patchReverseCommitMove(controller: EditingMoveSelectionController): void {
@@ -196,15 +337,21 @@ function patchReverseCommitMove(controller: EditingMoveSelectionController): voi
     if (currentUnitId && currentUnit?.getUnitId() !== currentUnitId) {
       controller._univerInstanceService.setCurrentUnitForType(currentUnitId)
     }
-    if (isInsideMultiCellRangeForReverse(controller)) {
+    const mode = reverseMultiCellMode(controller)
+    if (mode === 'mid-range') {
       void controller._commandService.executeCommand(MoveSelectionEnterAndTabCommand.id, {
         keycode: rev.keycode,
         direction: rev.direction,
       })
       return
     }
-    // Single-cell reverse commit: use MoveSelectionCommand directly to avoid
-    // Univer 0.25.1's `selections[-1]` bug in MoveSelectionEnterAndTabCommand.
+    if (mode === 'wrap-top-left') {
+      const axis: 'enter' | 'tab' = rev.keycode === KeyCode.ENTER ? 'enter' : 'tab'
+      void controller._commandService.executeCommand(READY_REVERSE_MOVE_ID, { axis })
+      return
+    }
+    // Single-cell reverse commit: move directly with MoveSelectionCommand to
+    // avoid Univer 0.25.1's `selections[-1]` bug.
     void controller._commandService.executeCommand(MoveSelectionCommand.id, {
       direction: rev.direction,
     })
@@ -468,11 +615,29 @@ export function registerExcelShortcuts(
     const selection = accessor.get(SheetsSelectionsService).getCurrentLastSelection()
     if (!selection) return Promise.resolve(false)
     const { range, primary } = selection
+    const cmdSvc = accessor.get(ICommandService)
+    let renderMgr: IRenderManagerService | null = null
+    try {
+      renderMgr = accessor.get(IRenderManagerService)
+    } catch {
+      renderMgr = null
+    }
+    // Grow grid on demand to Excel's full row/column extent (I-M5).
+    ensureWorksheetGridBounds(
+      cmdSvc,
+      renderMgr,
+      workbook.getUnitId(),
+      worksheet.getSheetId(),
+      worksheet.getRowCount(),
+      worksheet.getColumnCount(),
+      kind === 'column' ? EXCEL_MAX_ROWS : worksheet.getRowCount(),
+      kind === 'row' ? EXCEL_MAX_COLS : worksheet.getColumnCount(),
+    )
     const destRange: IRange =
       kind === 'column'
         ? {
             startRow: 0,
-            endRow: worksheet.getRowCount() - 1,
+            endRow: Math.max(worksheet.getRowCount(), EXCEL_MAX_ROWS) - 1,
             startColumn: range.startColumn,
             endColumn: range.endColumn,
             rangeType: RANGE_TYPE.COLUMN,
@@ -481,10 +646,10 @@ export function registerExcelShortcuts(
             startRow: range.startRow,
             endRow: range.endRow,
             startColumn: 0,
-            endColumn: worksheet.getColumnCount() - 1,
+            endColumn: Math.max(worksheet.getColumnCount(), EXCEL_MAX_COLS) - 1,
             rangeType: RANGE_TYPE.ROW,
           }
-    return accessor.get(ICommandService).executeCommand(SetSelectionsOperation.id, {
+    return cmdSvc.executeCommand(SetSelectionsOperation.id, {
       unitId: workbook.getUnitId(),
       subUnitId: worksheet.getSheetId(),
       selections: [{ range: destRange, primary }],
@@ -687,6 +852,76 @@ export function registerExcelShortcuts(
     },
   }
 
+  // Excel two-step Ctrl+A: first press selects CurrentRegion around the active
+  // cell; second press (or when already at CurrentRegion / empty cell) selects
+  // the full Excel sheet (1,048,576 x 16,384, I-M5).
+  const excelSelectAll: ICommand = {
+    id: EXCEL_SELECT_ALL_ID,
+    type: CommandType.COMMAND,
+    handler: (accessor) => {
+      const target = getSheetCommandTarget(accessor.get(IUniverInstanceService))
+      const selection = accessor.get(SheetsSelectionsService).getCurrentLastSelection()
+      if (!target || !selection) return false
+      const { workbook, worksheet } = target
+      const matrix = worksheet.getCellMatrix()
+      const dataRange = matrix.getLength() > 0 ? matrix.getDataRange() : null
+      const region = currentRegion(
+        selection.range,
+        (row, column) => excelCellHasValue(matrix.getValue(row, column) ?? null),
+        Math.max(worksheet.getRowCount(), (dataRange?.endRow ?? 0) + 1),
+        Math.max(worksheet.getColumnCount(), (dataRange?.endColumn ?? 0) + 1),
+      )
+      const regionDiffers = !Rectangle.equals(region, selection.range)
+      if (regionDiffers) {
+        return setRange(accessor, region)
+      }
+      const cmdSvc = accessor.get(ICommandService)
+      let renderMgr: IRenderManagerService | null = null
+      try {
+        renderMgr = accessor.get(IRenderManagerService)
+      } catch {
+        renderMgr = null
+      }
+      ensureWorksheetGridBounds(
+        cmdSvc,
+        renderMgr,
+        workbook.getUnitId(),
+        worksheet.getSheetId(),
+        worksheet.getRowCount(),
+        worksheet.getColumnCount(),
+        EXCEL_MAX_ROWS,
+        EXCEL_MAX_COLS,
+      )
+      return cmdSvc.executeCommand(SetSelectionsOperation.id, {
+        unitId: workbook.getUnitId(),
+        subUnitId: worksheet.getSheetId(),
+        selections: [
+          {
+            range: {
+              startRow: 0,
+              endRow: Math.max(worksheet.getRowCount(), EXCEL_MAX_ROWS) - 1,
+              startColumn: 0,
+              endColumn: Math.max(worksheet.getColumnCount(), EXCEL_MAX_COLS) - 1,
+              rangeType: RANGE_TYPE.ALL,
+            },
+            primary: selection.primary,
+          },
+        ],
+        type: SelectionMoveType.MOVE_END,
+      })
+    },
+  }
+
+  // Ready-state Shift+Enter / Shift+Tab reverse navigation (I-M2, I-M3).
+  const readyReverseMove: ICommand<{ axis: 'enter' | 'tab' }> = {
+    id: READY_REVERSE_MOVE_ID,
+    type: CommandType.COMMAND,
+    handler: (accessor, params) => {
+      if (!params) return false
+      return executeReverseSelectionMove(accessor, params.axis)
+    },
+  }
+
   // Excel's #1 paste workflow: in Ready mode, plain Enter pastes when Copy/Cut
   // marching ants are active and immediately exits copy mode; otherwise it
   // moves down as usual.
@@ -753,7 +988,9 @@ export function registerExcelShortcuts(
     expandSheetHome,
     expandSheetEnd,
     selectCurrentRegion,
+    excelSelectAll,
     enterPasteOrMove,
+    readyReverseMove,
     commitEditReverse,
     autoSumShortcut,
     activateAdjacentSheet,
@@ -958,6 +1195,13 @@ export function registerExcelShortcuts(
       mac: KeyCode.T | MetaKeys.CTRL_COMMAND,
       preconditions: whenSheetEditorActivated,
     },
+    // Outrank Univer's SelectAllShortcutItem so second Ctrl+A reaches Excel's 1048576x16384 extent.
+    {
+      id: EXCEL_SELECT_ALL_ID,
+      priority: 100,
+      binding: KeyCode.A | MetaKeys.CTRL_COMMAND,
+      preconditions: whenSheetEditorFocused,
+    },
     // Outrank Univer's MoveSelectionEnterShortcutItem (priority 100) so plain
     // Enter pastes & clears active Copy/Cut marching ants in Ready mode.
     {
@@ -965,6 +1209,21 @@ export function registerExcelShortcuts(
       priority: 110,
       binding: KeyCode.ENTER,
       preconditions: whenSheetEditorFocused,
+    },
+    // Ready-state Shift+Enter / Shift+Tab reverse navigation and selection wrap (I-M2, I-M3).
+    {
+      id: READY_REVERSE_MOVE_ID,
+      priority: 120,
+      binding: SHIFT_ENTER_KEYCODE,
+      preconditions: whenSheetEditorFocused,
+      staticParameters: { axis: 'enter' },
+    },
+    {
+      id: READY_REVERSE_MOVE_ID,
+      priority: 120,
+      binding: SHIFT_TAB_KEYCODE,
+      preconditions: whenSheetEditorFocused,
+      staticParameters: { axis: 'tab' },
     },
     // Commit active cell edit and move UP / LEFT (or previous cell in selection).
     {
@@ -1023,7 +1282,9 @@ export const _shortcutInternals = {
   EXPAND_SHEET_HOME_ID,
   EXPAND_SHEET_END_ID,
   SELECT_CURRENT_REGION_ID,
+  EXCEL_SELECT_ALL_ID,
   ENTER_PASTE_OR_MOVE_ID,
+  READY_REVERSE_MOVE_ID,
   COMMIT_EDIT_REVERSE_ID,
   AUTOSUM_SHORTCUT_ID,
   unfrozenOrigin,

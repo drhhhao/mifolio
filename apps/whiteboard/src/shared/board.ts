@@ -167,7 +167,7 @@ const shape = z.discriminatedUnion('type', [
 export const shapeSchema = shape
 
 export const boardSchema = z.object({
-  format: z.literal('genoffice-whiteboard'),
+  format: z.literal('mifolio-whiteboard'),
   version: z.literal(1),
   title: z.string().max(200),
   lineJumps: lineJumps.optional(),
@@ -240,7 +240,7 @@ export function withColor(shape: Shape, color: string): Shape {
 }
 
 export function blankBoard(title: string): Board {
-  return { format: 'genoffice-whiteboard', version: 1, title, shapes: [] }
+  return { format: 'mifolio-whiteboard', version: 1, title, shapes: [] }
 }
 
 /** The board without `id` when that object is text with nothing in it. */

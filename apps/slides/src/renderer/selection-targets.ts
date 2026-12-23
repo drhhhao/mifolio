@@ -1,4 +1,4 @@
-import type { RenderNode } from '@genoffice/pptx-render'
+import type { RenderNode } from '@mifolio/pptx-render'
 import type { ElementTarget } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
 import { isInkNode } from './ink'

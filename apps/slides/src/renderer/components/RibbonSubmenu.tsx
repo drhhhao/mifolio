@@ -6,7 +6,7 @@
  * side or slides up when the window is too narrow or short.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useEscapeLayer } from '@genoffice/ui'
+import { useEscapeLayer } from '@mifolio/ui'
 
 const OPEN_DELAY = 120
 const CLOSE_DELAY = 220

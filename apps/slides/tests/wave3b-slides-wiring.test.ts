@@ -38,7 +38,7 @@ vi.mock('react-konva', () => {
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import { acquireOfficeLock, readOfficeLock, releaseOfficeLock } from '@genoffice/electron-utils'
+import { acquireOfficeLock, readOfficeLock, releaseOfficeLock } from '@mifolio/electron-utils'
 import {
   captureSelectionSnapshot,
   FreeformDrawOverlay,
@@ -298,9 +298,9 @@ describe('P2-02 & P2-08: IconsDialog, Built-in Templates, ~$ Lockfile, and Ink P
     expect(ipcSrc).toContain('openTemplate:')
   })
 
-  it('wires MS Office ~$ lockfile helpers in slides-main.ts and passes palmRejection={true} to InkOverlay', () => {
+  it('checks external MS Office ~$ lockfiles passively without creating Mifolio lockfiles and passes palmRejection={true} to InkOverlay', () => {
     expect(slidesMainSrc).toContain('readOfficeLock')
-    expect(slidesMainSrc).toContain('acquireOfficeLock')
+    expect(slidesMainSrc).not.toContain('acquireOfficeLock(')
     expect(slidesMainSrc).toContain('releaseOfficeLock')
     expect(slidesMainSrc).toContain('acquireSessionOfficeLock')
     expect(slidesMainSrc).toContain('releaseSessionOfficeLock')
@@ -316,7 +316,7 @@ describe('P2-02 & P2-08: IconsDialog, Built-in Templates, ~$ Lockfile, and Ink P
       expect(acq.acquired).toBe(true)
       const info = readOfficeLock(deckPath)
       expect(info?.owner).toBe('Test Presenter')
-      expect(info?.source).toBe('genoffice')
+      expect(info?.source).toBe('mifolio')
       expect(releaseOfficeLock(deckPath, { pid: process.pid })).toBe(true)
       expect(readOfficeLock(deckPath)).toBeNull()
     } finally {

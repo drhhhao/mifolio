@@ -5,7 +5,7 @@ import type {
   StyleRunProps,
   StyleUpsert,
   TabStop,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { useI18n } from '../i18n/locale'
 import { fontFamiliesFor } from '../font-list'
 import { cssFontFamily } from '../text-layout/font-rules'

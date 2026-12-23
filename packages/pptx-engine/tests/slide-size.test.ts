@@ -304,30 +304,38 @@ describe('setSlideSize scales masters in sync', () => {
     const oldSize = { ...opened.deck.size }
     setSlideSize(opened, 9144000, 6858000, 'ensureFit')
     const after = parseMasterPart(opened.archive, parts[0]!.partPath)!
-    const s = Math.min(9144000 / oldSize.cx, 6858000 / oldSize.cy)
+    const sx = 9144000 / oldSize.cx
+    const sy = 6858000 / oldSize.cy
+    const s = Math.min(sx, sy)
     const dx = (9144000 - oldSize.cx * s) / 2
     const dy = (6858000 - oldSize.cy * s) / 2
     before.elements.forEach((b, i) => {
       // Passthrough without p:xfrm cannot be patched; skip it (the engine skips it too)
       if (!b.transform.offset.cx || b.type === 'passthrough') return
       const a = after.elements[i]!
+      // PowerPoint scales master/layout placeholders with the canvas aspect (sx, sy, no letterbox);
+      // non-placeholder decorations scale uniformly with centering offset.
+      const xScale = b.placeholder ? sx : s
+      const yScale = b.placeholder ? sy : s
+      const xOff = b.placeholder ? 0 : dx
+      const yOff = b.placeholder ? 0 : dy
       expect(
-        Math.abs(a.transform.offset.cx - Math.round(b.transform.offset.cx * s)),
+        Math.abs(a.transform.offset.cx - Math.round(b.transform.offset.cx * xScale)),
       ).toBeLessThanOrEqual(1)
       expect(
-        Math.abs(a.transform.offset.cy - Math.round(b.transform.offset.cy * s)),
+        Math.abs(a.transform.offset.cy - Math.round(b.transform.offset.cy * yScale)),
       ).toBeLessThanOrEqual(1)
       expect(
-        Math.abs(a.transform.offset.x - Math.round(b.transform.offset.x * s + dx)),
+        Math.abs(a.transform.offset.x - Math.round(b.transform.offset.x * xScale + xOff)),
       ).toBeLessThanOrEqual(1)
       expect(
-        Math.abs(a.transform.offset.y - Math.round(b.transform.offset.y * s + dy)),
+        Math.abs(a.transform.offset.y - Math.round(b.transform.offset.y * yScale + yOff)),
       ).toBeLessThanOrEqual(1)
     })
     expect(oldCx).toBeGreaterThan(0)
   })
 
-  it('when enlarging width with maximize, master elements scale uniformly in sync with slides', async () => {
+  it('when enlarging width with maximize, master decorations scale uniformly while placeholders follow canvas aspect', async () => {
     const { listMasterParts, parseMasterPart } = await import('../src/master-edit')
     const { readFileSync } = await import('node:fs')
     const { fileURLToPath } = await import('node:url')
@@ -347,9 +355,8 @@ describe('setSlideSize scales masters in sync', () => {
       expect(
         Math.abs(a.transform.offset.cx - Math.round(b.transform.offset.cx * 2)),
       ).toBeLessThanOrEqual(1)
-      expect(
-        Math.abs(a.transform.offset.cy - Math.round(b.transform.offset.cy * 2)),
-      ).toBeLessThanOrEqual(1)
+      const expectedCy = b.placeholder ? b.transform.offset.cy : Math.round(b.transform.offset.cy * 2)
+      expect(Math.abs(a.transform.offset.cy - expectedCy)).toBeLessThanOrEqual(1)
     })
   })
 })

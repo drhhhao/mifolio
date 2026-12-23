@@ -7,18 +7,18 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' ws://localhost:*"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GenOffice</title>
+    <title>Mifolio</title>
     <!-- First paint, before the bundle loads: nativeTheme.themeSource follows the saved theme, so
          prefers-color-scheme already resolves to the right surface instead of a white flash.
-         Values mirror --surface in packages/ui/src/tokens.css. -->
+         Values mirror --bg-home in packages/ui/src/tokens.css (Light A+ / Dark C+). -->
     <style>
       :root {
-        --boot-bg: #ffffff;
+        --boot-bg: #faf8f3;
         color-scheme: light dark;
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --boot-bg: #1e1e1e;
+          --boot-bg: #101216;
         }
       }
       /* body only: html stays transparent so body.vib can clear it for macOS vibrancy */

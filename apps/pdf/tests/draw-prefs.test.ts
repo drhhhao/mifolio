@@ -28,11 +28,11 @@ describe('pen color and thickness kept across sessions', () => {
   })
 
   it('ignores a malformed or out-of-range entry', () => {
-    localStorage.setItem('genoffice-pdf-draw-color', '[2,0,0]')
-    localStorage.setItem('genoffice-pdf-draw-width', '400')
+    localStorage.setItem('mifolio-pdf-draw-color', '[2,0,0]')
+    localStorage.setItem('mifolio-pdf-draw-width', '400')
     expect(loadDrawColor(RED)).toEqual(RED)
     expect(loadDrawWidth()).toBe(STROKE_WIDTH)
-    localStorage.setItem('genoffice-pdf-draw-color', '{oops')
+    localStorage.setItem('mifolio-pdf-draw-color', '{oops')
     expect(loadDrawColor(RED)).toEqual(RED)
   })
 })

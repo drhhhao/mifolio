@@ -4,7 +4,7 @@
  * fonts in use read again.
  */
 import { useEffect, useState } from 'react'
-import { BUILTIN_FONT_FAMILIES, partitionFontFamilies } from '@genoffice/ui'
+import { BUILTIN_FONT_FAMILIES, partitionFontFamilies } from '@mifolio/ui'
 import { useModalDialog } from './modal-dialog'
 import { useI18n } from '../i18n/locale'
 import { useSystemFontFamilies } from '../system-fonts'

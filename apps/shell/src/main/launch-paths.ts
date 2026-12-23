@@ -3,7 +3,7 @@ import {
   KNOWN_UNSUPPORTED_EXTENSIONS,
   OPENABLE_EXTENSIONS,
   extensionPattern,
-} from '@genoffice/electron-utils/openable-files'
+} from '@mifolio/electron-utils/openable-files'
 
 /** Every extension the suite opens; also the contract the packaged file
  *  associations must advertise (tests/file-associations.test.ts), so a file

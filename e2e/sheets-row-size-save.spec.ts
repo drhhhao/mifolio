@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, type LaunchedApp } from './helpers'
 
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
@@ -33,7 +33,7 @@ async function waitForWorkbook(page: Page): Promise<void> {
 }
 
 async function open(videoDir: string): Promise<{ launched: LaunchedApp; workbook: string }> {
-  const scratch = await mkdtemp(join(tmpdir(), 'genoffice-rowsize-e2e-'))
+  const scratch = await mkdtemp(join(tmpdir(), 'mifolio-rowsize-e2e-'))
   const workbook = join(scratch, 'rows.xlsx')
   await copyFile(FIXTURE, workbook)
   const launched = await launchShell({ onboardingSeen: true, videoDir, openFile: workbook })
@@ -59,8 +59,8 @@ test.describe('sheets: row sizes survive a save', () => {
       const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
       await waitForWorkbook(sheets)
       await sheets.evaluate(async () => {
-        const api = (window as unknown as { __genofficeDebug: { univerAPI: Facade } })
-          .__genofficeDebug.univerAPI
+        const api = (window as unknown as { __mifolioDebug: { univerAPI: Facade } })
+          .__mifolioDebug.univerAPI
         const sheet = api.getActiveWorkbook().getActiveSheet()
         const cell = sheet.getRange(7, 5)
         cell.setValue('a wrapped note that needs several lines in a narrow column')
@@ -78,8 +78,8 @@ test.describe('sheets: row sizes survive a save', () => {
       })
       const fitted = await sheets.evaluate(() =>
         (
-          window as unknown as { __genofficeDebug: { univerAPI: Facade } }
-        ).__genofficeDebug.univerAPI
+          window as unknown as { __mifolioDebug: { univerAPI: Facade } }
+        ).__mifolioDebug.univerAPI
           .getActiveWorkbook()
           .getActiveSheet()
           .getRowHeight(7),
@@ -96,8 +96,8 @@ test.describe('sheets: row sizes survive a save', () => {
       await waitForWorkbook(sheets)
       const reopened = await sheets.evaluate(() =>
         (
-          window as unknown as { __genofficeDebug: { univerAPI: Facade } }
-        ).__genofficeDebug.univerAPI
+          window as unknown as { __mifolioDebug: { univerAPI: Facade } }
+        ).__mifolioDebug.univerAPI
           .getActiveWorkbook()
           .getActiveSheet()
           .getRowHeight(7),
@@ -116,16 +116,16 @@ test.describe('sheets: row sizes survive a save', () => {
       const rowHeight = () =>
         sheets.evaluate(() =>
           (
-            window as unknown as { __genofficeDebug: { univerAPI: Facade } }
-          ).__genofficeDebug.univerAPI
+            window as unknown as { __mifolioDebug: { univerAPI: Facade } }
+          ).__mifolioDebug.univerAPI
             .getActiveWorkbook()
             .getActiveSheet()
             .getRowHeight(7),
         )
       const run = (step: 'fit' | 'undo') =>
         sheets.evaluate(async (step) => {
-          const api = (window as unknown as { __genofficeDebug: { univerAPI: Facade } })
-            .__genofficeDebug.univerAPI
+          const api = (window as unknown as { __mifolioDebug: { univerAPI: Facade } })
+            .__mifolioDebug.univerAPI
           const rows = { startRow: 7, endRow: 7, startColumn: 0, endColumn: 20 }
           if (step === 'undo') return api.undo()
           const cell = api.getActiveWorkbook().getActiveSheet().getRange(7, 5)
@@ -157,8 +157,8 @@ test.describe('sheets: row sizes survive a save', () => {
       const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
       await waitForWorkbook(sheets)
       await sheets.evaluate(async () => {
-        const api = (window as unknown as { __genofficeDebug: { univerAPI: Facade } })
-          .__genofficeDebug.univerAPI
+        const api = (window as unknown as { __mifolioDebug: { univerAPI: Facade } })
+          .__mifolioDebug.univerAPI
         const sheet = api.getActiveWorkbook().getActiveSheet()
         const rows = (startRow: number, endRow: number) => ({
           startRow,

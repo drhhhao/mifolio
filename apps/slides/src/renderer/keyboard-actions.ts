@@ -5,15 +5,15 @@
  * once with an empty dependency list.
  */
 import { flushSync } from 'react-dom'
-import { isCommandKey } from '@genoffice/ui/command-key'
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+import { isCommandKey } from '@mifolio/ui/command-key'
+import type { ShapeRenderNode } from '@mifolio/pptx-render'
 import type { CommandId } from '../shared/commands'
 import { nextTabStop, tabStops } from './tab-walk'
 import { cellAt, stepRange, type RangeStep } from './table-range'
 import { deleteSelectedVertex } from './edit-points-actions'
 import { moveBack, type Matrix } from './crop-frame'
 import { groupsMatrix, inFlippedGroup, memberSlideBox } from './group-members'
-import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+import type { FontSizeStep } from '@mifolio/pptx-ops/font-size'
 import type { ActionCtx, EditingState } from './action-context'
 import type { EditParagraph, EditRun, EditTransformMultiOp } from '../shared/ipc'
 import { FIT_WIDTH } from './app-constants'
@@ -33,6 +33,7 @@ import { inSmartArtItem } from './active-edit'
 import { shouldRouteHistoryToDeck } from './undo-routing'
 import { rangeSelection } from '../shared/slide-selection'
 import { nextPreset, prevPreset } from './zoom-steps'
+import { hasRepeatableAction, repeatLastAction } from './repeat-action'
 import { cycleSelectionCase, nextCaseTarget, transformCaseChunk } from './TextEditOverlay'
 
 /** Whether focus is in a text input (input/textarea/contentEditable) — these cases use native undo/delete */
@@ -64,15 +65,15 @@ const TOGGLE_KEYS: Record<string, 'bold' | 'italic' | 'underline'> = {
   u: 'underline',
 }
 
-/** ⌘]/⌘[ = ±1 pt; ⇧⌘> / ⇧⌘< = next/previous ladder rung (key is layout-resolved, so '.'/',' cover keyboards where Shift yields no '>'/'<') */
+/** ⌘]/⌘[ = ±1 pt; ⇧⌘> / ⇧⌘< = next/previous ladder rung (key is layout-resolved, so '.'/',' and code cover keyboards where Shift yields no '>'/'<') */
 function fontSizeStepFor(e: KeyboardEvent): FontSizeStep | null {
   if (!e.shiftKey) {
-    if (e.key === ']') return { dir: 1, mode: 'point' }
-    if (e.key === '[') return { dir: -1, mode: 'point' }
+    if (e.key === ']' || e.code === 'BracketRight') return { dir: 1, mode: 'point' }
+    if (e.key === '[' || e.code === 'BracketLeft') return { dir: -1, mode: 'point' }
     return null
   }
-  if (e.key === '>' || e.key === '.') return { dir: 1, mode: 'ladder' }
-  if (e.key === '<' || e.key === ',') return { dir: -1, mode: 'ladder' }
+  if (e.key === '>' || e.key === '.' || e.code === 'Period') return { dir: 1, mode: 'ladder' }
+  if (e.key === '<' || e.key === ',' || e.code === 'Comma') return { dir: -1, mode: 'ladder' }
   return null
 }
 
@@ -212,11 +213,64 @@ export function handleGlobalKeydown(
   const mod = isCommandKey(e, mac)
   const inField = inTextField()
   const { editing, selectedIds, slide } = ctx
-  // F5 show from start / ⇧F5 from current slide
+  // Alt+F5: Presenter View from beginning (Windows/Linux PowerPoint);
+  // F5: Slide Show from start; Shift+F5: Slide Show from current slide
   if (e.key === 'F5' && !mod) {
-    e.preventDefault()
-    showActions.startSlideShow(ctx, !e.shiftKey)
-    return
+    if (e.altKey && !e.shiftKey && !mac) {
+      e.preventDefault()
+      showActions.startPresenterView(ctx, true)
+      return
+    }
+    if (!e.altKey) {
+      e.preventDefault()
+      showActions.startSlideShow(ctx, !e.shiftKey)
+      return
+    }
+  }
+  // File shortcuts (renderer fallback for silent/menuless windows + Windows F12 Office chords):
+  // Ctrl+S Save, Ctrl+Shift+S Save As, F12 Save As, Shift+F12 Save, Ctrl+F12 Open, Ctrl+Shift+F12 Print, Ctrl+N New
+  if (mod && !e.altKey && (e.key === 's' || e.key === 'S')) {
+    if (!e.defaultPrevented) {
+      e.preventDefault()
+      onCommand?.(e.shiftKey ? 'save-as' : 'save')
+      return
+    }
+  }
+  if (e.key === 'F12' && !e.altKey && !e.defaultPrevented) {
+    if (!mod && !e.shiftKey) {
+      e.preventDefault()
+      onCommand?.('save-as')
+      return
+    }
+    if (!mod && e.shiftKey) {
+      e.preventDefault()
+      onCommand?.('save')
+      return
+    }
+    if (mod && !e.shiftKey) {
+      e.preventDefault()
+      onCommand?.('open')
+      return
+    }
+    if (mod && e.shiftKey) {
+      e.preventDefault()
+      onCommand?.('print')
+      return
+    }
+  }
+  if (!mac && mod && !e.altKey && !e.shiftKey && (e.key === 'n' || e.key === 'N')) {
+    if (!editing && !inField && !e.defaultPrevented) {
+      e.preventDefault()
+      void window.slidesApi.newPresentation?.()
+      return
+    }
+  }
+  if (mod && !e.altKey && !e.shiftKey && (e.key === 'o' || e.key === 'O')) {
+    if (!editing && !inField && !e.defaultPrevented) {
+      e.preventDefault()
+      onCommand?.('open')
+      return
+    }
   }
   // PowerPoint for macOS: ⌘+Enter starts from the current slide. Keep
   // Ctrl+Enter untouched on Windows, where PowerPoint uses it to move between
@@ -260,11 +314,40 @@ export function handleGlobalKeydown(
     void (e.shiftKey ? ctx.redo() : ctx.undo())
     return
   }
-  if (mod && !e.altKey && (e.key === 'y' || e.key === 'Y')) {
+  if (mod && !e.altKey && !e.shiftKey && (e.key === 'y' || e.key === 'Y')) {
     if (editing || (inField && !shouldRouteHistoryToDeck(e.target as HTMLElement))) return
     e.preventDefault()
-    void ctx.redo()
+    if (ctx.canRedo !== false) {
+      void ctx.redo()
+    } else if (
+      !ctx.masterItems &&
+      ctx.viewMode !== 'reading' &&
+      !ctx.cropTarget &&
+      !ctx.readOnly &&
+      hasRepeatableAction()
+    ) {
+      repeatLastAction(ctx)
+    }
     return
+  }
+  // F4: Repeat last action (PowerPoint Windows/Linux)
+  if (
+    !mod &&
+    !e.altKey &&
+    !e.shiftKey &&
+    e.key === 'F4' &&
+    !editing &&
+    !inField &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly
+  ) {
+    if (hasRepeatableAction()) {
+      e.preventDefault()
+      repeatLastAction(ctx)
+      return
+    }
   }
   // ⌘F / Ctrl+F find (also allowed while editing text — commits active edit first)
   // ⇧⌘F is the menu bar's Bring to Front on macOS
@@ -620,11 +703,59 @@ export function handleGlobalKeydown(
     return
   }
   // Esc deselects (PowerPoint), from a member of a group as well: not back to the group
-  if (e.key === 'Escape' && (selectedIds.length > 0 || ctx.enteredGroupId)) {
+  if (e.key === 'Escape' && !e.defaultPrevented && (selectedIds.length > 0 || ctx.enteredGroupId)) {
     e.preventDefault()
     ctx.setSelectedIds([])
     if (ctx.enteredGroupId) ctx.setEnteredGroupId(null)
     return
+  }
+  // Ctrl+Shift+D: Duplicate Slide on Windows/Linux (macOS leaves Shift+Cmd+D to the menu bar)
+  if (!mac && mod && !e.altKey && e.shiftKey && (e.key === 'd' || e.key === 'D')) {
+    if (ctx.masterItems || ctx.viewMode === 'reading' || ctx.cropTarget || ctx.readOnly) return
+    e.preventDefault()
+    const targets = ctx.selectedSlides.length ? ctx.selectedSlides : [ctx.current]
+    void slideActions.duplicateSlides(ctx, targets)
+    return
+  }
+  // Thumbnail pane / Slide Sorter: Ctrl+ArrowUp/Down moves selected slides by 1;
+  // Ctrl+Shift+ArrowUp/Down moves to first/last; Enter inserts a new slide.
+  if (
+    slideRailHasFocus() &&
+    !e.altKey &&
+    !e.defaultPrevented &&
+    !ctx.masterItems &&
+    ctx.viewMode !== 'reading' &&
+    !ctx.cropTarget &&
+    !ctx.readOnly &&
+    ctx.slides.length > 0
+  ) {
+    if (mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault()
+      const sel = [...new Set(ctx.selectedSlides.length ? ctx.selectedSlides : [ctx.current])].sort(
+        (a, b) => a - b,
+      )
+      const insertAt = e.shiftKey
+        ? e.key === 'ArrowUp'
+          ? 0
+          : ctx.slides.length
+        : e.key === 'ArrowUp'
+          ? Math.max(0, sel[0]! - 1)
+          : Math.min(ctx.slides.length, sel[sel.length - 1]! + 2)
+      void slideActions.moveSlidesTo(ctx, sel, insertAt)
+      return
+    }
+    if (
+      !mod &&
+      !e.shiftKey &&
+      e.key === 'Enter' &&
+      document.activeElement?.closest('.slide-list, .sorter-view')
+    ) {
+      e.preventDefault()
+      void flushActiveEdit(ctx)
+        .then(() => ctx.flushNotes())
+        .then(() => slideActions.addSlide(ctx))
+      return
+    }
   }
   // Typing / Enter / F2 / CJK IME directly on a selected text shape enters editing
   if (selectedIds.length === 1 && document.activeElement === document.body) {

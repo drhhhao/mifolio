@@ -107,7 +107,7 @@ async function confirm(dialog: Locator, typography: Locator) {
 
 test('Compress punctuation and Japanese kana: the option is written, kept and drawn', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-compress-kana-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-compress-kana-')))
   const docPath = join(dir, 'kana.docx')
   const ja = (text: string, jc: string) =>
     `<w:p><w:pPr><w:jc w:val="${jc}"/></w:pPr><w:r><w:rPr><w:lang w:eastAsia="ja-JP"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`

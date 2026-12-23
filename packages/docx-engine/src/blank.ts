@@ -48,6 +48,55 @@ function tocStyle(level: number): string {
   )
 }
 
+const isZhUi = (uiLang?: string): boolean => !!uiLang && /^zh(?:-CN|-Hans|-SG)?$/i.test(uiLang)
+
+const WORD2024_HEADING_COLOR = 'w:val="0F4761" w:themeColor="accent1" w:themeShade="BF"'
+const WORD2024_MAJOR_FONTS =
+  '<w:rFonts w:asciiTheme="majorHAnsi" w:eastAsiaTheme="majorEastAsia" w:hAnsiTheme="majorHAnsi" w:cstheme="majorBidi"/>'
+
+const WORD2024_HEADING_SPEC_EN: ReadonlyArray<{
+  sz: number
+  before: number
+  after: number
+  major: boolean
+  italic?: boolean
+}> = [
+  { sz: 40, before: 360, after: 80, major: true },
+  { sz: 32, before: 160, after: 80, major: true },
+  { sz: 28, before: 160, after: 80, major: false },
+  { sz: 22, before: 80, after: 40, major: false, italic: true },
+  { sz: 22, before: 80, after: 40, major: false },
+  { sz: 22, before: 40, after: 40, major: false, italic: true },
+]
+
+const WORD2024_HEADING_SPEC_ZH: ReadonlyArray<{
+  sz: number
+  before: number
+  after: number
+  major: boolean
+  italic?: boolean
+}> = [
+  { sz: 48, before: 480, after: 80, major: true },
+  { sz: 40, before: 240, after: 80, major: true },
+  { sz: 32, before: 160, after: 80, major: true },
+  { sz: 28, before: 80, after: 40, major: false, italic: true },
+  { sz: 24, before: 80, after: 40, major: false },
+  { sz: 22, before: 40, after: 40, major: false, italic: true },
+]
+
+function word2024HeadingStyle(level: number, zh: boolean): string {
+  const spec = (zh ? WORD2024_HEADING_SPEC_ZH : WORD2024_HEADING_SPEC_EN)[level - 1]!
+  const hidden = level >= 3 ? '<w:semiHidden/><w:unhideWhenUsed/>' : ''
+  const rFonts = spec.major ? WORD2024_MAJOR_FONTS : ''
+  const italic = spec.italic ? '<w:i/><w:iCs/>' : ''
+  return (
+    `<w:style w:type="paragraph" w:styleId="Heading${level}"><w:name w:val="heading ${level}"/>` +
+    `<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/>${hidden}<w:qFormat/>` +
+    `<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${spec.before}" w:after="${spec.after}"/><w:outlineLvl w:val="${level - 1}"/></w:pPr>` +
+    `<w:rPr>${rFonts}${italic}<w:color ${WORD2024_HEADING_COLOR}/><w:sz w:val="${spec.sz}"/><w:szCs w:val="${spec.sz}"/></w:rPr></w:style>`
+  )
+}
+
 function headingStyle(level: number, sizeHalfPoints: number): string {
   // Word lists Heading 3+ in the gallery only once the document uses them
   const hidden = level >= 3 ? '<w:semiHidden/><w:unhideWhenUsed/>' : ''
@@ -132,10 +181,10 @@ const QUICK_STYLES_XML =
 // A document without w:compat is laid out in Word's oldest table mode: a table's
 // indent is measured to its cell text, so its border hangs into the left margin.
 // New documents start in the current mode, as Word's own do.
-const SETTINGS_XML =
+const settingsXml = (defaultTabStopTwips: number): string =>
   XML_DECL +
   '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
-  '<w:defaultTabStop w:val="720"/><w:compat>' +
+  `<w:defaultTabStop w:val="${defaultTabStopTwips}"/><w:compat>` +
   '<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>' +
   '</w:compat></w:settings>'
 
@@ -177,27 +226,40 @@ const stylesXml = (
   eastAsiaFont?: string,
   lang?: string,
   wordDefaults = false,
-  defaults: Pick<BlankDocxOptions, 'spacingDefault' | 'fontDefault' | 'widowControlDefault'> = {},
+  defaults: Pick<
+    BlankDocxOptions,
+    'spacingDefault' | 'fontDefault' | 'widowControlDefault' | 'uiLang'
+  > = {},
 ): string => {
-  const font = defaults.fontDefault?.name ? escapeAttr(defaults.fontDefault.name) : 'Calibri'
   const halfPoints = defaults.fontDefault?.halfPoints ?? 22
-  const spacing = defaults.spacingDefault ?? { after: 120, line: 276 }
+  const spacing = defaults.spacingDefault ?? (wordDefaults ? { after: 160, line: 276 } : { after: 120, line: 276 })
+  const zh = isZhUi(defaults.uiLang)
+  const rFontsXml =
+    wordDefaults && !defaults.fontDefault?.name
+      ? '<w:rFonts w:asciiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia" w:hAnsiTheme="minorHAnsi" w:cstheme="minorBidi"/>'
+      : (() => {
+          const font = defaults.fontDefault?.name ? escapeAttr(defaults.fontDefault.name) : 'Calibri'
+          return `<w:rFonts w:ascii="${font}"${eastAsiaFont ? ` w:eastAsia="${eastAsiaFont}"` : ''} w:hAnsi="${font}"/>`
+        })()
+  const headingsXml = wordDefaults
+    ? [1, 2, 3, 4, 5, 6].map((level) => word2024HeadingStyle(level, zh)).join('')
+    : headingStyle(1, 32) +
+      headingStyle(2, 28) +
+      headingStyle(3, 26) +
+      headingStyle(4, 24) +
+      headingStyle(5, 22) +
+      headingStyle(6, 22)
   return (
     XML_DECL +
     '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults><w:rPrDefault><w:rPr>' +
-    `<w:rFonts w:ascii="${font}"${eastAsiaFont ? ` w:eastAsia="${eastAsiaFont}"` : ''} w:hAnsi="${font}"/><w:sz w:val="${halfPoints}"/><w:szCs w:val="${halfPoints}"/>` +
+    `${rFontsXml}<w:sz w:val="${halfPoints}"/><w:szCs w:val="${halfPoints}"/>` +
     (lang ? `<w:lang w:val="${lang}"/>` : '') +
     '</w:rPr></w:rPrDefault>' +
     `<w:pPrDefault><w:pPr>${defaults.widowControlDefault === undefined ? '' : `<w:widowControl w:val="${defaults.widowControlDefault ? 1 : 0}"/>`}<w:spacing w:after="${spacing.after}" w:line="${spacing.line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
     (wordDefaults ? TABLE_NORMAL_XML : '') +
-    headingStyle(1, 32) +
-    headingStyle(2, 28) +
-    headingStyle(3, 26) +
-    headingStyle(4, 24) +
-    headingStyle(5, 22) +
-    headingStyle(6, 22) +
+    headingsXml +
     QUICK_STYLES_XML +
     '<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>' +
     '<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>' +
@@ -305,12 +367,15 @@ function bulletLevels(): string {
   return xml
 }
 
+// Word's numbered list: 1. / a. / i. by level, the roman levels right-aligned
 function decimalLevels(): string {
+  const formats = ['decimal', 'lowerLetter', 'lowerRoman']
   let xml = ''
-  for (let ilvl = 0; ilvl < 5; ilvl++) {
+  for (let ilvl = 0; ilvl < 9; ilvl++) {
+    const roman = ilvl % 3 === 2
     xml +=
-      `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%${ilvl + 1}."/>` +
-      `<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (ilvl + 1)}" w:hanging="360"/></w:pPr></w:lvl>`
+      `<w:lvl w:ilvl="${ilvl}"><w:start w:val="1"/><w:numFmt w:val="${formats[ilvl % 3]}"/><w:lvlText w:val="%${ilvl + 1}."/>` +
+      `<w:lvlJc w:val="${roman ? 'right' : 'left'}"/><w:pPr><w:ind w:left="${720 * (ilvl + 1)}" w:hanging="${roman ? 180 : 360}"/></w:pPr></w:lvl>`
   }
   return xml
 }
@@ -723,7 +788,7 @@ export interface BlankDocxOptions {
   paperSize?: BlankPaperSize
   /** Creation stamp of docProps/core.xml; defaults to now (tests pin a fixed date). */
   createdAt?: Date
-  /** docProps/app.xml Application; defaults to "GenOffice". */
+  /** docProps/app.xml Application; defaults to "Mifolio". */
   application?: string
   /** docProps/app.xml AppVersion; defaults to the OOXML-formatted engine major/minor. */
   appVersion?: string
@@ -745,6 +810,9 @@ export interface BlankDocxOptions {
    *  (settings.xml), the Normal Table style and the current Office theme. Converters that write their own
    *  settings part, or keep an older mode, leave it off; defaults to false. */
   wordDefaults?: boolean
+  /** UI language (e.g. 'zh', 'en') used for locale-dependent Word defaults
+   *  such as Simplified Chinese 420-twip default tab stop and 1800-twip left/right margins. */
+  uiLang?: string
   /** drop the Application / AppVersion generator fields from docProps/app.xml
    *  (the Word-default Template stays); defaults to false. */
   omitGeneratorFields?: boolean
@@ -793,16 +861,26 @@ export async function buildBlankDocx(options?: BlankDocxOptions): Promise<Uint8A
   )
 
   const wordDefaults = options?.wordDefaults === true
+  const zhUi = wordDefaults && isZhUi(options?.uiLang)
+  const eastAsiaFont = options?.eastAsiaFont ?? (zhUi ? 'DengXian' : undefined)
+  const majorEastAsia = eastAsiaFont === 'DengXian' ? 'DengXian Light' : undefined
   zip.file(
     'word/styles.xml',
-    stylesXml(options?.eastAsiaFont, options?.lang, wordDefaults, options),
+    stylesXml(eastAsiaFont, options?.lang, wordDefaults, options),
   )
   zip.file('word/numbering.xml', NUMBERING_XML)
   if (wordDefaults) {
-    zip.file('word/settings.xml', SETTINGS_XML)
+    zip.file('word/settings.xml', settingsXml(zhUi ? 420 : 720))
     zip.file(
       THEME_PART_PATH,
-      buildThemeXml({ ...WORD_THEME_FONTS, eastAsia: options?.eastAsiaFont }, WORD_THEME_COLORS),
+      buildThemeXml(
+        {
+          ...WORD_THEME_FONTS,
+          eastAsia: eastAsiaFont,
+          ...(majorEastAsia ? { majorEastAsia } : {}),
+        },
+        WORD_THEME_COLORS,
+      ),
     )
   }
 
@@ -821,9 +899,10 @@ export async function buildBlankDocx(options?: BlankDocxOptions): Promise<Uint8A
   )
 
   const paper = PAPER_TWIPS[options?.paperSize ?? 'A4']
+  const marginX = zhUi ? 1800 : 1440
   const sectPr =
     `<w:sectPr><w:pgSz w:w="${paper.w}" w:h="${paper.h}"/>` +
-    '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>' +
+    `<w:pgMar w:top="1440" w:right="${marginX}" w:bottom="1440" w:left="${marginX}" w:header="708" w:footer="708" w:gutter="0"/>` +
     '</w:sectPr>'
   zip.file(
     'word/document.xml',

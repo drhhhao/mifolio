@@ -26,13 +26,37 @@ describe('tabKeyAction', () => {
     expect(tabKeyAction(key('F4', { control: true }), true)).toBeNull()
   })
 
-  it("uses Office's window keys on Windows and Linux: Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+F4", () => {
+  it("uses Office's window keys on Windows and Linux: Ctrl+F6, Ctrl+Shift+F6, Ctrl+Tab, Ctrl+F4", () => {
+    expect(tabKeyAction(key('F6', { control: true }), false)).toBe('next')
+    expect(tabKeyAction(key('F6', { control: true, shift: true }), false)).toBe('previous')
+    expect(tabKeyAction(key('F6', { control: true }), false, 'docs')).toBe('next')
+    expect(tabKeyAction(key('F6', { control: true, shift: true }), false, 'docs')).toBe('previous')
     expect(tabKeyAction(key('Tab', { control: true }), false)).toBe('next')
     expect(tabKeyAction(key('Tab', { control: true, shift: true }), false)).toBe('previous')
+    expect(tabKeyAction(key('Tab', { control: true }), false, 'sheets')).toBe('next')
+    expect(tabKeyAction(key('Tab', { control: true, shift: true }), false, 'slides')).toBe(
+      'previous',
+    )
     expect(tabKeyAction(key('F4', { control: true }), false)).toBe('close')
     // the Mac chord means nothing there, and Alt+F4 stays the system's
     expect(tabKeyAction(key('BracketRight', { control: true, shift: true }), false)).toBeNull()
     expect(tabKeyAction(key('F4', { alt: true }), false)).toBeNull()
+  })
+
+  it('passes Ctrl+Tab through to Docs on Windows and Linux so tables can insert tabs', () => {
+    expect(tabKeyAction(key('Tab', { control: true }), false, 'docs')).toBeNull()
+    expect(tabKeyAction(key('Tab', { control: true, shift: true }), false, 'docs')).toBeNull()
+  })
+
+  it('never intercepts F12-series shortcuts on any platform or tab kind', () => {
+    for (const isMac of [false, true]) {
+      for (const kind of [undefined, 'home', 'docs', 'sheets', 'slides']) {
+        expect(tabKeyAction(key('F12'), isMac, kind)).toBeNull()
+        expect(tabKeyAction(key('F12', { shift: true }), isMac, kind)).toBeNull()
+        expect(tabKeyAction(key('F12', { control: true }), isMac, kind)).toBeNull()
+        expect(tabKeyAction(key('F12', { control: true, shift: true }), isMac, kind)).toBeNull()
+      }
+    }
   })
 
   it('acts on the key going down only, and not with Win/Super or AltGr held', () => {

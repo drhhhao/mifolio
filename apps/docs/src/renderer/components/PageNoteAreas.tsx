@@ -1,4 +1,4 @@
-import type { NoteInfo } from '@genoffice/docx-engine'
+import type { NoteInfo } from '@mifolio/docx-engine'
 import { noteMarkText } from '../note-format'
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useI18n } from '../i18n/locale'
@@ -100,6 +100,8 @@ function NoteRow({
   onSaveRichNote,
   onDelete,
   readOnly,
+  autoEdit,
+  onAutoEditConsumed,
 }: {
   kind: 'footnote' | 'endnote'
   marker: string
@@ -110,9 +112,17 @@ function NoteRow({
   onSaveRichNote?: (payload: RichNoteSavePayload) => void
   onDelete: (id: string) => void
   readOnly?: boolean
+  autoEdit?: boolean
+  onAutoEditConsumed?: () => void
 }) {
   const hyphenation = useSyncExternalStore(onDocHyphenationChange, docHyphenationSig)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(Boolean(autoEdit && !readOnly))
+  useEffect(() => {
+    if (autoEdit && !readOnly) {
+      setEditing(true)
+      onAutoEditConsumed?.()
+    }
+  }, [autoEdit, readOnly, onAutoEditConsumed])
   const lead = note.noRefMark ? null : textBeforeInlineMark(note)
   const body = lead === null ? note.text : note.text.slice(lead.length)
   const pieces = hyphenPieces([body])
@@ -202,6 +212,8 @@ export function PageFootnotes({
   onSaveRichNote,
   onDelete,
   readOnly,
+  autoEditId,
+  onAutoEditConsumed,
 }: {
   notes: NoteInfo[]
   skipIds: ReadonlySet<string>
@@ -213,6 +225,8 @@ export function PageFootnotes({
   onSaveRichNote?: (payload: RichNoteSavePayload) => void
   onDelete: (id: string) => void
   readOnly?: boolean
+  autoEditId?: string | null
+  onAutoEditConsumed?: () => void
 }) {
   const { t } = useI18n()
   const shown = notes.filter((n) => !skipIds.has(n.id))
@@ -235,6 +249,8 @@ export function PageFootnotes({
           onSaveRichNote={onSaveRichNote}
           onDelete={onDelete}
           readOnly={readOnly}
+          autoEdit={autoEditId === n.id}
+          onAutoEditConsumed={onAutoEditConsumed}
         />
       ))}
     </div>
@@ -256,6 +272,8 @@ export function PageEndnotes({
   onSaveRichNote,
   onDelete,
   readOnly,
+  autoEditId,
+  onAutoEditConsumed,
 }: {
   notes: NoteInfo[]
   /** flow-end anchor (layout px from the page-wrap top); null = not measured yet */
@@ -266,6 +284,8 @@ export function PageEndnotes({
   onSaveRichNote?: (payload: RichNoteSavePayload) => void
   onDelete: (id: string) => void
   readOnly?: boolean
+  autoEditId?: string | null
+  onAutoEditConsumed?: () => void
 }) {
   const { t } = useI18n()
   if (notes.length === 0) return null
@@ -286,6 +306,8 @@ export function PageEndnotes({
           onSaveRichNote={onSaveRichNote}
           onDelete={onDelete}
           readOnly={readOnly}
+          autoEdit={autoEditId === n.id}
+          onAutoEditConsumed={onAutoEditConsumed}
         />
       ))}
     </div>

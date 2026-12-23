@@ -1,4 +1,4 @@
-import type { TableCellRender } from '@genoffice/pptx-render'
+import type { TableCellRender } from '@mifolio/pptx-render'
 
 type Cell = Pick<TableCellRender, 'x' | 'y' | 'w' | 'h' | 'borders'>
 type Side = 'l' | 'r' | 't' | 'b'

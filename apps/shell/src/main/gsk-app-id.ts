@@ -9,7 +9,7 @@ function normalize(raw: unknown): string | null {
 /** Read the build-injected Genspark app id from packaged app metadata. */
 export function extractGskAppId(pkg: unknown): string | null {
   if (!pkg || typeof pkg !== 'object') return null
-  const raw = (pkg as Record<string, unknown>).genofficeGskApp
+  const raw = (pkg as Record<string, unknown>).mifolioGskApp
   if (!raw || typeof raw !== 'object') return null
   return normalize((raw as Record<string, unknown>).id)
 }
@@ -20,7 +20,7 @@ export function resolveGskAppId(
   readPackage: () => unknown,
   env: Record<string, string | undefined>,
 ): string | null {
-  if (!isPackaged) return normalize(env.GENOFFICE_GSK_APP_ID)
+  if (!isPackaged) return normalize(env.MIFOLIO_GSK_APP_ID)
   try {
     return extractGskAppId(readPackage())
   } catch {

@@ -1,5 +1,5 @@
 /**
- * An "exactly" line keeps its pitch whatever sits on it (genoffice#2798).
+ * An "exactly" line keeps its pitch whatever sits on it (mifolio#2798).
  *
  * A 20pt run or a 30pt inline picture on an exact 14pt line used to grow the
  * line: Chromium unions every run box with the paragraph strut, and a capped
@@ -122,7 +122,7 @@ async function withDocument(
   bytes: Buffer,
   check: (page: Page) => Promise<void>,
 ): Promise<void> {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-exact-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-exact-')))
   const docPath = join(dir, `${name}.docx`)
   writeFileSync(docPath, bytes)
   const app = await launchShell({

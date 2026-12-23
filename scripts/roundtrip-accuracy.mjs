@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Round-trip fidelity bench — xlsx / pptx scorecard driver.
  *
- *  Round-trips a deterministic corpus with BOTH the genoffice pipelines
+ *  Round-trips a deterministic corpus with BOTH the mifolio pipelines
  *  (the streamed xlsx save; the pptx engine's open → save) and LibreOffice,
  *  scores every ground-truth attribute's survival (intact / degraded /
  *  lost), and writes a markdown scorecard:
@@ -11,7 +11,7 @@
  *    node scripts/roundtrip-accuracy.mjs out.md    # write both scorecards
  *
  *  The benches are apps/sheets-adjacent gated tests, like the pdf2docx
- *  accuracy bench (genoffice#2756): gated behind env vars so CI never pays for them.
+ *  accuracy bench (mifolio#2756): gated behind env vars so CI never pays for them.
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'

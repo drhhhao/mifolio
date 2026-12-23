@@ -176,7 +176,7 @@ async function openPictureControl(page: Page, group: string, label: string): Pro
 
 test('a picture under a 3-D camera is drawn through it, selected by its flat frame, and takes a 3-D picture style', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-picture-3d-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-picture-3d-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -188,7 +188,7 @@ test('a picture under a 3-D camera is drawn through it, selected by its flat fra
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   try {

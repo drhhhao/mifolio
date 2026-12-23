@@ -1,5 +1,5 @@
 import type { CreateDocumentRequest, CreateDocumentResult } from './create-document'
-import type { AiPanelPrefs, ThemeColorPick, ThemePaletteCell } from '@genoffice/ui'
+import type { AiPanelPrefs, ThemeColorPick, ThemePaletteCell } from '@mifolio/ui'
 /**
  * slides main-process <-> renderer IPC contract (Phase 3: open/save/edit, AI not included yet).
  *
@@ -9,7 +9,7 @@ import type { AiPanelPrefs, ThemeColorPick, ThemePaletteCell } from '@genoffice/
  * renderer sends edit intents (text/geometry changes) back to the main process, which applies
  * them to the model and rebuilds the RenderSlide.
  */
-import type { RenderSlide, TextLine } from '@genoffice/pptx-render'
+import type { RenderSlide, TextLine } from '@mifolio/pptx-render'
 import type { PictureAlternates } from './picture-alternates'
 import type { NotesMath } from './notes-math'
 import type { CommandId, CommandMenuState } from './commands'
@@ -25,17 +25,17 @@ import type {
   PictureFormatPatch,
   SlideComment,
   SectionInfo,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import type {
   SlideTransitionKind,
   SlideTransitionVariant,
-} from '@genoffice/pptx-engine/transition-kinds'
-import type { AnimPresetKind } from '@genoffice/pptx-engine/anim-presets'
-import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+} from '@mifolio/pptx-engine/transition-kinds'
+import type { AnimPresetKind } from '@mifolio/pptx-engine/anim-presets'
+import type { FontSizeStep } from '@mifolio/pptx-ops/font-size'
 // the font catalog's shape is the store's to declare, not a copy kept in step by hand
-import type { CatalogEntry as FontCatalogEntry } from '@genoffice/electron-utils/font-store'
-import type { PrintDuplex, PrintJobOptions, PrinterInfo } from '@genoffice/electron-utils/print-job'
-import type { PrinterOption } from '@genoffice/electron-utils/printer-options'
+import type { CatalogEntry as FontCatalogEntry } from '@mifolio/electron-utils/font-store'
+import type { PrintDuplex, PrintJobOptions, PrinterInfo } from '@mifolio/electron-utils/print-job'
+import type { PrinterOption } from '@mifolio/electron-utils/printer-options'
 
 export type { PrintDuplex, PrintJobOptions, PrinterInfo }
 export type { PrinterOption }
@@ -45,7 +45,7 @@ import type {
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
+} from '@mifolio/ai-provider'
 
 import type {
   EditRun,
@@ -56,7 +56,7 @@ import type {
   ApplyEditScriptOp,
   LinkTargetOp,
   ActionTargetOp,
-} from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-ops'
 
 // edit payload types moved to the op package; re-exported so IPC consumers keep one import site
 export type {
@@ -87,7 +87,7 @@ export type {
   MediaPlaybackSettings,
   MediaStartMode,
   MediaVolumeLevel,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import type {
   HandoutSetup,
   NotesPageFrames,
@@ -96,9 +96,9 @@ import type {
   PageMasterKind,
   PageMasterPlaceholder,
   MediaPlaybackSettings,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 
-// Canonical definitions of AI-related types live in @genoffice/ai-provider / @genoffice/agent-core (shared with docs)
+// Canonical definitions of AI-related types live in @mifolio/ai-provider / @mifolio/agent-core (shared with docs)
 export type {
   AiProviderConfig,
   AiProviderId,
@@ -107,9 +107,9 @@ export type {
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-export { AI_PROVIDERS } from '@genoffice/ai-provider/browser'
-export type { AgentToolCall, AgentToolDef } from '@genoffice/agent-core'
+} from '@mifolio/ai-provider'
+export { AI_PROVIDERS } from '@mifolio/ai-provider/browser'
+export type { AgentToolCall, AgentToolDef } from '@mifolio/agent-core'
 
 export type UiTheme = 'light' | 'dark' | 'system'
 
@@ -223,8 +223,8 @@ export interface OpenResult {
   errorCode?: 'ENCRYPTED'
   /** File basename shown in the password prompt when `errorCode === 'ENCRYPTED'`. */
   fileName?: string
-  /** Set when another MS Office / GenOffice process currently holds the `~$` lockfile. */
-  lockedBy?: { owner: string; source: 'ms-office' | 'genoffice' }
+  /** Set when another MS Office / Mifolio process currently holds the `~$` lockfile. */
+  lockedBy?: { owner: string; source: 'ms-office' | 'mifolio' }
 }
 
 export interface OpenWithPasswordOp {
@@ -628,6 +628,8 @@ export interface MasterAddElementOp {
   fillColor?: string
   /** Shape stroke (solid color + point width) */
   stroke?: { color: string; widthPt: number }
+  /** PowerPoint's own look for a new shape or line: the theme's <p:style> */
+  themeStyle?: boolean
   /** Text body wrap / autofit (click-to-type text boxes); absent = wrap="square", no autofit */
   bodyPr?: { wrap?: 'square' | 'none'; autoFit?: 'shrink' | 'resize' }
 }
@@ -713,6 +715,8 @@ export interface AddElementOp {
   fillColor?: string
   /** Shape stroke (solid color + point width) */
   stroke?: { color: string; widthPt: number }
+  /** PowerPoint's own look for a new shape or line: the theme's <p:style> */
+  themeStyle?: boolean
   /** Text body wrap / autofit (click-to-type text boxes); absent = wrap="square", no autofit */
   bodyPr?: { wrap?: 'square' | 'none'; autoFit?: 'shrink' | 'resize' }
 }
@@ -2162,13 +2166,19 @@ export interface InsertObjectOp {
   fitWidthPx: number
 }
 
-/** Header/footer (applied to all pages). */
+/** Header/footer (applied to current slide or all slides). */
 export interface HeaderFooterOp {
   footer?: string | null
   slideNum?: boolean
   date?: string | null
   /** Write the date as a dynamic datetime field (auto-updates when opened in PowerPoint) */
   dateAuto?: boolean
+  /** Omit date/footer/slide-number on title slides (layout type="title") */
+  hideOnTitle?: boolean
+  /** Apply to current slide only or all slides (defaults to 'all') */
+  scope?: 'current' | 'all'
+  /** Slide index targeted when scope === 'current' */
+  slideIndex?: number
   fitWidthPx: number
 }
 
@@ -2567,6 +2577,19 @@ export interface LocalPageResult {
   patchFirst?: boolean
 }
 
+export interface SlidesSaveResult {
+  ok: boolean
+  path?: string
+  error?: string
+  /** True when the user cancelled the Save As dialog (no error toast should be shown) */
+  canceled?: boolean
+  /** Set when Save As picked a non-pptx export format handled by the renderer (e.g. PDF) */
+  exportFormat?: 'pdf'
+  /** the target cannot be written; the main process already offered Save As */
+  reason?: 'not-writable'
+  slides?: RenderSlide[]
+}
+
 export interface SlidesApi {
   /** current UI language (persisted by the shell in app-settings.json) */
   getLanguage: () => Promise<
@@ -2637,6 +2660,8 @@ export interface SlidesApi {
     /** the saved Grid and Guides default: snap and spacing a new deck starts with */
     grid?: { snapToGrid: boolean; gridSpacingEmu: number },
   ) => Promise<OpenResult>
+  /** Open a new blank presentation tab/window (Ctrl+N) */
+  newPresentation?: () => Promise<void>
   /** Land generated pages: each pageMarkers entry is a marker (genpptx:<path>) redeemable for a one-slide pptx.
    *  mode="append" merges the new pages onto the existing deck (appendedFrom = existing page count);
    *  mode="replace_at" redoes page atIndex in place from a single marker (other pages untouched, undoable, replacedIndex = that page's index);
@@ -3250,10 +3275,10 @@ export interface SlidesApi {
   listPrinters: () => Promise<PrinterInfo[]>
   /** the driver option groups a queue advertises (quality, color, media type); empty when none */
   printerOptions: (queue: string) => Promise<PrinterOption[]>
-  save: () => Promise<{ ok: boolean; path?: string; error?: string; slides?: RenderSlide[] }>
-  saveAs: (
-    defaultName: string,
-  ) => Promise<{ ok: boolean; path?: string; error?: string; slides?: RenderSlide[] }>
+  save: () => Promise<SlidesSaveResult>
+  /** a background save: a target that cannot be written is left alone, without a prompt */
+  autoSave?: () => Promise<SlidesSaveResult>
+  saveAs: (defaultName: string) => Promise<SlidesSaveResult>
   /** The close guard chose "Save": the main process asks the renderer to run the full save flow */
   onCloseSaveRequest: (handler: () => void) => () => void
   /** Undo/redo stack occupancy pushed by the main process (drives the QAT button gray states) */
@@ -3264,6 +3289,8 @@ export interface SlidesApi {
   /** Mirror the autosave toggle state to the main process: files with it on save silently on close, no dialog */
   setAutoSavePref: (on: boolean) => void
   isDirty: () => Promise<boolean>
+  /** a text box, table cell or notes draft is being typed and not in the session yet */
+  setUncommittedInput?: (pending: boolean) => void
   getRecentFiles: () => Promise<string[]>
   /** viaKey: true for the item's chord, false for a click on it, absent when the source is unknown */
   onMenuCommand: (
@@ -3289,7 +3316,7 @@ export interface SlidesApi {
   openAiModelSettings: () => Promise<void>
   /** shell only: switch to Home and open Settings › Integrations (the skills list) */
   openSkillsSettings: () => Promise<void>
-  /** the skills installed into GenOffice's own folder */
+  /** the skills installed into Mifolio's own folder */
   skillsList: () => Promise<UserSkillEntry[]>
   /** one installed skill's body, by name; the main process resolves the path */
   skillText: (name: string) => Promise<string>

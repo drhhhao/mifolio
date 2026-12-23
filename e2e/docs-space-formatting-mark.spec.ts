@@ -1,5 +1,5 @@
 /**
- * Formatting marks show Word's dot in every ordinary space (genoffice#2809),
+ * Formatting marks show Word's dot in every ordinary space (mifolio#2809),
  * drawn beside the editor so the text and its DOM stay as they are.
  */
 import { test, expect, type Page } from '@playwright/test'
@@ -65,7 +65,7 @@ const layout = (page: Page) =>
 
 test('formatting marks draw a dot in every space without touching the text', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-space-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-space-')))
   const docPath = join(dir, 'spaces.docx')
   writeFileSync(
     docPath,
@@ -158,7 +158,7 @@ const visibleSpaces = (page: Page) =>
 
 test('every column of a multi-column page gets its dots, wherever the window is', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-space-cols-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-space-cols-')))
   const docPath = join(dir, 'columns.docx')
   const body = Array.from(
     { length: 60 },
@@ -213,7 +213,7 @@ test('every column of a multi-column page gets its dots, wherever the window is'
 
 test('a text box placed far below its anchor keeps its dots while the text beside it is edited', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-space-box-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-space-box-')))
   const docPath = join(dir, 'box.docx')
   const box = shapeParagraph(1, 150, 800, 300, 60).replace(
     '<wps:bodyPr/>',
@@ -320,7 +320,7 @@ test('a text box placed far below its anchor keeps its dots while the text besid
 
 test('text cut off by a row of fixed height gets no dots', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-space-clip-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-space-clip-')))
   const docPath = join(dir, 'clip.docx')
   const words = (n: number) => Array.from({ length: n }, () => 'word').join(' ')
   writeFileSync(

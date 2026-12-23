@@ -79,7 +79,7 @@ const caretAtEndOf = async (page: Page, text: string) => {
 
 test('a file inserted with Link to File is an INCLUDETEXT field the Links dialog updates, locks and breaks', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-links-')))
   const docPath = join(dir, 'host.docx')
   const sourcePath = join(dir, 'source.docx')
   writeFileSync(docPath, await docxWith(para('Host first') + para('Host last')))
@@ -201,7 +201,7 @@ test('a file inserted with Link to File is an INCLUDETEXT field the Links dialog
 
 test('a picture inserted linked names its file, is read again by Update Now and keeps its bytes when the link is broken', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-links-')))
   const docPath = join(dir, 'host.docx')
   const picturePath = join(dir, 'photo.png')
   writeFileSync(docPath, await docxWith(para('Host first') + para('Host last')))
@@ -309,7 +309,7 @@ const fieldRuns = (instr: string, result: string) =>
 
 test('link fields a file came with are listed, and can be locked, set to update automatically and broken', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-links-')))
   const docPath = join(dir, 'fields.docx')
   writeFileSync(
     docPath,
@@ -391,7 +391,7 @@ test('link fields a file came with are listed, and can be locked, set to update 
 
 test('several links selected at once are locked and broken together; Open Source and Change Source take one', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-links-')))
   const docPath = join(dir, 'several.docx')
   const link = (book: string, result: string) =>
     `<w:p><w:r><w:t xml:space="preserve">${book}: </w:t></w:r>${fieldRuns(`LINK Excel.Sheet.12 "C:\\\\data\\\\${book}.xlsx" "Sheet1!R1C1" \\t`, `<w:r><w:t>${result}</w:t></w:r>`)}</w:p>`

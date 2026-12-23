@@ -1,18 +1,22 @@
 /* Find / replace popover shared by the markdown and html editors. The host
- * container must be position: relative; colors come from tokens.css and the
- * app's --accent. */
+ * container must be position: relative; colors come from v3 tokens.css and
+ * the app's --accent. */
 
 .find-panel {
   position: absolute;
   top: 8px;
-  right: 20px;
-  z-index: 60;
+  inset-inline-end: 20px;
+  z-index: var(--z-popover);
   -webkit-app-region: no-drag;
-  background: var(--surface);
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  box-shadow: var(--shadow-menu);
-  padding: 8px 10px;
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+  padding-block: 8px;
+  padding-inline: 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -20,21 +24,26 @@
 
 .find-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .find-input {
-  width: 200px;
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
   height: 28px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  padding: 0 8px;
-  font-size: 13px;
+  border-radius: var(--radius-8);
+  padding-block: 0;
+  padding-inline: 9px;
+  font-size: 12.5px;
   font-family: inherit;
-  color: var(--text);
-  background: var(--surface);
+  color: var(--text-primary);
+  background: var(--input-bg);
   outline: none;
+  transition: border-color var(--transition-fast);
 }
 
 .find-input:focus {
@@ -42,25 +51,41 @@
 }
 
 .find-opt {
+  height: 24px;
+  min-width: 26px;
   border: 1px solid var(--border);
   background: var(--surface);
-  border-radius: 3px;
+  border-radius: var(--radius-6);
+  font-family: var(--font-mono);
   font-size: 11px;
-  padding: 2px 6px;
+  padding-block: 0;
+  padding-inline: 6px;
   cursor: pointer;
-  color: var(--text-dim);
+  color: var(--text-secondary);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.find-opt:hover:not(.on) {
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .find-opt.on {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--surface);
+  color: var(--on-accent);
+  font-weight: 600;
 }
 
 .find-count {
   min-width: 44px;
+  font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
   text-align: center;
 }
 
@@ -69,19 +94,24 @@
   height: 24px;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-6);
   cursor: pointer;
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1;
-  color: var(--text);
+  color: var(--text-secondary);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .find-btn:hover:not(:disabled) {
   background: var(--hover);
+  color: var(--text-primary);
 }
 
 .find-btn:disabled {
-  color: var(--border-strong);
+  color: var(--text-tertiary);
+  opacity: 0.45;
   cursor: default;
 }
 
@@ -91,13 +121,16 @@
 
 .find-action {
   height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
+  padding-block: 0;
+  padding-inline: 11px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .find-action:hover:not(:disabled) {
@@ -105,7 +138,8 @@
 }
 
 .find-action:disabled {
-  color: var(--text-muted);
+  color: var(--text-tertiary);
+  opacity: 0.5;
   cursor: default;
 }
 

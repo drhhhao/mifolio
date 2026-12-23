@@ -1,9 +1,9 @@
-import type { AiPanelPrefs } from '@genoffice/ui'
+import type { AiPanelPrefs } from '@mifolio/ui'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { Lang } from '@genoffice/i18n'
-import type { AiStreamChunk } from '@genoffice/ai-provider'
-import type { ProjectApi } from '@genoffice/project-store'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+import type { Lang } from '@mifolio/i18n'
+import type { AiStreamChunk } from '@mifolio/ai-provider'
+import type { ProjectApi } from '@mifolio/project-store'
+import { installDropOpenBridge } from '@mifolio/electron-utils/drop-open'
 import { AI_CHANNELS, HTML_CHANNELS } from '../shared/ipc'
 import type {
   AutoSaveDefault,

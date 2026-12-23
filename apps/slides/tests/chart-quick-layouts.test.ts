@@ -6,7 +6,7 @@ import {
   quickLayoutsFor,
   type QuickLayout,
 } from '../src/renderer/chart-quick-layouts'
-import type { ChartStyleInfo } from '@genoffice/pptx-render'
+import type { ChartStyleInfo } from '@mifolio/pptx-render'
 
 const PLACEHOLDER = { title: 'Chart Title', axisTitle: 'Axis Title' }
 const info = (over: Partial<ChartStyleInfo>): ChartStyleInfo => ({

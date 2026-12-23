@@ -1,0 +1,160 @@
+/* Compact 2-column animated new-file popup menu (Mifolio v3).
+ * Chrome rules reference semantic tokens from @mifolio/ui/tokens.css. */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.new-menu-shell {
+  padding: 14px;
+  width: 100%;
+  height: 100%;
+}
+
+.new-menu-card {
+  width: 320px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-14);
+  box-shadow: var(--shadow-menu);
+  padding: 10px;
+  color: var(--text-primary);
+  animation: new-menu-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes new-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.new-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 8px;
+}
+
+.new-menu-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
+}
+
+.new-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.new-menu-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 54px;
+  padding: 0 9px 0 8px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+  transition: background 140ms ease;
+}
+
+.new-menu-item:hover,
+.new-menu-item:focus-visible,
+.new-menu-item.is-active {
+  background: var(--bg-hover);
+}
+
+.new-menu-item-icon {
+  width: 42px;
+  height: 36px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.new-menu-open-dash {
+  width: 34px;
+  height: 29px;
+  border-radius: 8px;
+  border: 1.4px dashed var(--border-hover);
+  background: var(--bg-content);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    transform 180ms ease-out;
+}
+
+.new-menu-item:hover .new-menu-open-dash,
+.new-menu-item:focus-visible .new-menu-open-dash,
+.new-menu-item.is-active .new-menu-open-dash {
+  border-color: var(--text-tertiary);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+
+.new-menu-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  min-width: 0;
+}
+
+.new-menu-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-menu-item-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-menu-card {
+    animation: none;
+  }
+  .new-menu-open-dash {
+    transition: none;
+  }
+}

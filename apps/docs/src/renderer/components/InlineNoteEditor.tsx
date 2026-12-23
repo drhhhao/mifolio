@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { NoteInfo, NoteRun } from '@genoffice/docx-engine'
+import type { NoteInfo, NoteRun } from '@mifolio/docx-engine'
 import './InlineNoteEditor.css'
 
 /** Rich note run extending docx-engine's NoteRun with optional hyperlink URL. */

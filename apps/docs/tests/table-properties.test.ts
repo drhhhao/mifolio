@@ -6,7 +6,7 @@ import {
   generateTableModelXml,
   parseDocx,
   upsertStyleXml,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { describe, expect, it, vi } from 'vitest'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc, pmTableToModel, type PmNode } from '../src/renderer/editor/convert'

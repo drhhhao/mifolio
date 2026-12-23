@@ -154,7 +154,7 @@ async function openLinks(app: ElectronApplication, page: Page) {
 
 test('the linked pictures of a header are listed under Edit > Links, updated, relinked and broken', async () => {
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-header-links-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-header-links-')))
   const docPath = join(dir, 'letterhead.docx')
   const logoPath = join(dir, 'logo.png')
   const markPath = join(dir, 'mark.png')
@@ -266,7 +266,7 @@ const TEXTBOX =
 
 test('Change Picture works on a picture in a text box: the box keeps it in its line', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-box-picture-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-box-picture-')))
   const docPath = join(dir, 'boxed.docx')
   writeFileSync(
     docPath,

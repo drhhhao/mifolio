@@ -5,7 +5,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { BUILTIN_AI_ENABLED } from '@genoffice/electron-utils'
+import { BUILTIN_AI_ENABLED } from '@mifolio/electron-utils'
 import { DOCS_MENU } from '../src/shared/menu-layout'
 import { runMenuCommand, type CommandHost } from '../src/renderer/commands/menu-commands'
 import { editorExtensions } from '../src/renderer/editor/extensions'

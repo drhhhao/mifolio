@@ -11,12 +11,13 @@ import {
   parseDocx,
   type NoteInfo,
   type ParsedDoc,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { renumber } from '../ai/note-ops'
 import { fetchDocBytes } from '../doc-bytes'
 import { blockFingerprint, whileCarrying, type CarriedNodes } from './carried-nodes'
 import { blocksToPmDoc, pmDocOptions, type PmNode } from './convert'
 import { pastePayload } from './paste-actions'
+import { withoutSmartCutPaste } from './smart-cut-paste'
 
 type NoteKind = 'footnote' | 'endnote'
 
@@ -164,7 +165,9 @@ export function insertFileBody(
   for (const kind of ['footnote', 'endnote'] as const)
     if (notes[kind].length > 0) host?.add(kind, notes[kind])
   const pasted = whileCarrying(carried, () =>
-    pastePayload(editor, { html, text, image: null }, source.plain ? 'text' : 'source'),
+    withoutSmartCutPaste(() =>
+      pastePayload(editor, { html, text, image: null }, source.plain ? 'text' : 'source'),
+    ),
   )
   if (!pasted) return null
   if (carried.notes.size > 0) {

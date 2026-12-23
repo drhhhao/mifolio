@@ -125,7 +125,7 @@ const viewBoxOf = (el: Locator) =>
 
 test('a picture in a line of text shows the part its file crops it to and saves as it was', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-inline-crop-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-inline-crop-')))
   const docPath = join(dir, 'cropped.docx')
   writeFileSync(
     docPath,
@@ -202,7 +202,7 @@ test('a picture in a line of text shows the part its file crops it to and saves 
 
 test('Auto Crop trims a cropped picture in a line of text inside the part the crop shows', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-inline-auto-crop-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-inline-auto-crop-')))
   const docPath = join(dir, 'cropped.docx')
   writeFileSync(docPath, await fixture(para('One') + amongText('In', CROPPED) + para('Last')))
   const launched = await launchShell({ onboardingSeen: true, videoDir: VIDEO, openFile: docPath })

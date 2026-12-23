@@ -706,4 +706,13 @@ export const ja = {
   dlgSizeMoveOnly: 'セルに合わせて移動するがサイズ変更はしない',
   dlgSizeFixed: 'セルに合わせて移動やサイズ変更をしない',
   dlgSizeInvalid: '有効なサイズと回転角度を入力してください。',
+  dlgPrintPageOrder: "ページの方向",
+  dlgPrintDownThenOver: "左から右",
+  dlgPrintOverThenDown: "上から下",
+  dlgPrintTitleRows: "タイトル行",
+  dlgPrintTitleCols: "タイトル列",
+  dlgPrintCenterH: "水平",
+  dlgPrintCenterV: "垂直",
+  dlgPrintBlackAndWhite: "白黒印刷",
+  dlgPrintDraftQuality: "簡易印刷",
 } satisfies Record<keyof typeof zh, string>

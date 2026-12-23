@@ -1,0 +1,448 @@
+/* Unified flat multi-color folder icons for all document sizes (Scheme 2).
+ * Every size — Home cards, + menus, recent lists, tab bar, and sidebar —
+ * uses the exact same layered folder structure and hover fan-out motion.
+ * All raw color literals live on custom-property declarations so the
+ * theme-color linter and light/dark/system themes stay consistent. */
+
+:root {
+  --df-sheet-bg: #ffffff;
+  --df-sheet-border: rgba(15, 23, 42, 0.08);
+  --df-pill-ink: #ffffff;
+  --df-front-edge: rgba(255, 255, 255, 0.45);
+
+  /* Word (.docx) */
+  --df-docx-c300: #93c5fd;
+  --df-docx-c400: #60a5fa;
+  --df-docx-c500: #3b82f6;
+  --df-docx-flap: rgba(147, 197, 253, 0.56);
+  --df-docx-s-left: #dbeafe;
+  --df-docx-s-right: #eff6ff;
+  --df-docx-pill: rgba(30, 64, 175, 0.24);
+
+  /* Excel (.xlsx) */
+  --df-xlsx-c300: #6ee7b7;
+  --df-xlsx-c400: #34d399;
+  --df-xlsx-c500: #10b981;
+  --df-xlsx-flap: rgba(110, 231, 183, 0.56);
+  --df-xlsx-s-left: #d1fae5;
+  --df-xlsx-s-right: #ecfdf5;
+  --df-xlsx-pill: rgba(6, 95, 70, 0.24);
+
+  /* PPT (.pptx) */
+  --df-pptx-c300: #fdba74;
+  --df-pptx-c400: #fb923c;
+  --df-pptx-c500: #ea580c;
+  --df-pptx-flap: rgba(253, 186, 116, 0.58);
+  --df-pptx-s-left: #ffedd5;
+  --df-pptx-s-right: #fff7ed;
+  --df-pptx-pill: rgba(154, 52, 18, 0.24);
+
+  /* PDF (.pdf) */
+  --df-pdf-c300: #fda4af;
+  --df-pdf-c400: #fb7185;
+  --df-pdf-c500: #e11d48;
+  --df-pdf-flap: rgba(253, 164, 175, 0.58);
+  --df-pdf-s-left: #ffe4e6;
+  --df-pdf-s-right: #fff1f2;
+  --df-pdf-pill: rgba(159, 18, 57, 0.24);
+
+  /* Markdown (.md) */
+  --df-md-c300: #c4b5fd;
+  --df-md-c400: #a78bfa;
+  --df-md-c500: #7c3aed;
+  --df-md-flap: rgba(196, 181, 253, 0.58);
+  --df-md-s-left: #ede9fe;
+  --df-md-s-right: #f5f3ff;
+  --df-md-pill: rgba(91, 33, 182, 0.24);
+
+  /* HTML (.html) */
+  --df-html-c300: #5eead4;
+  --df-html-c400: #2dd4bf;
+  --df-html-c500: #0d9488;
+  --df-html-flap: rgba(94, 234, 212, 0.54);
+  --df-html-s-left: #ccfbf1;
+  --df-html-s-right: #f0fdfa;
+  --df-html-pill: rgba(17, 94, 89, 0.24);
+
+  /* Whiteboard (.whiteboard) */
+  --df-whiteboard-c300: #fcd34d;
+  --df-whiteboard-c400: #fbbf24;
+  --df-whiteboard-c500: #d97706;
+  --df-whiteboard-flap: rgba(252, 211, 77, 0.6);
+  --df-whiteboard-s-left: #fef3c7;
+  --df-whiteboard-s-right: #fffbeb;
+  --df-whiteboard-pill: rgba(146, 64, 14, 0.26);
+}
+
+[data-theme='dark'] {
+  --df-front-edge: rgba(255, 255, 255, 0.2);
+
+  --df-docx-c300: #60a5fa;
+  --df-docx-c400: #3b82f6;
+  --df-docx-c500: #2563eb;
+  --df-docx-flap: rgba(59, 130, 246, 0.52);
+  --df-docx-pill: rgba(15, 23, 42, 0.34);
+
+  --df-xlsx-c300: #34d399;
+  --df-xlsx-c400: #10b981;
+  --df-xlsx-c500: #059669;
+  --df-xlsx-flap: rgba(16, 185, 129, 0.5);
+  --df-xlsx-pill: rgba(15, 23, 42, 0.34);
+
+  --df-pptx-c300: #fb923c;
+  --df-pptx-c400: #f97316;
+  --df-pptx-c500: #c2410c;
+  --df-pptx-flap: rgba(249, 115, 22, 0.52);
+  --df-pptx-pill: rgba(15, 23, 42, 0.34);
+
+  --df-pdf-c300: #fb7185;
+  --df-pdf-c400: #f43f5e;
+  --df-pdf-c500: #be123c;
+  --df-pdf-flap: rgba(244, 63, 94, 0.52);
+  --df-pdf-pill: rgba(15, 23, 42, 0.34);
+
+  --df-md-c300: #a78bfa;
+  --df-md-c400: #8b5cf6;
+  --df-md-c500: #6d28d9;
+  --df-md-flap: rgba(139, 92, 246, 0.52);
+  --df-md-pill: rgba(15, 23, 42, 0.34);
+
+  --df-html-c300: #2dd4bf;
+  --df-html-c400: #14b8a6;
+  --df-html-c500: #0f766e;
+  --df-html-flap: rgba(20, 184, 166, 0.5);
+  --df-html-pill: rgba(15, 23, 42, 0.34);
+
+  --df-whiteboard-c300: #fbbf24;
+  --df-whiteboard-c400: #f59e0b;
+  --df-whiteboard-c500: #b45309;
+  --df-whiteboard-flap: rgba(245, 158, 11, 0.52);
+  --df-whiteboard-pill: rgba(15, 23, 42, 0.34);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    --df-front-edge: rgba(255, 255, 255, 0.2);
+
+    --df-docx-c300: #60a5fa;
+    --df-docx-c400: #3b82f6;
+    --df-docx-c500: #2563eb;
+    --df-docx-flap: rgba(59, 130, 246, 0.52);
+    --df-docx-pill: rgba(15, 23, 42, 0.34);
+
+    --df-xlsx-c300: #34d399;
+    --df-xlsx-c400: #10b981;
+    --df-xlsx-c500: #059669;
+    --df-xlsx-flap: rgba(16, 185, 129, 0.5);
+    --df-xlsx-pill: rgba(15, 23, 42, 0.34);
+
+    --df-pptx-c300: #fb923c;
+    --df-pptx-c400: #f97316;
+    --df-pptx-c500: #c2410c;
+    --df-pptx-flap: rgba(249, 115, 22, 0.52);
+    --df-pptx-pill: rgba(15, 23, 42, 0.34);
+
+    --df-pdf-c300: #fb7185;
+    --df-pdf-c400: #f43f5e;
+    --df-pdf-c500: #be123c;
+    --df-pdf-flap: rgba(244, 63, 94, 0.52);
+    --df-pdf-pill: rgba(15, 23, 42, 0.34);
+
+    --df-md-c300: #a78bfa;
+    --df-md-c400: #8b5cf6;
+    --df-md-c500: #6d28d9;
+    --df-md-flap: rgba(139, 92, 246, 0.52);
+    --df-md-pill: rgba(15, 23, 42, 0.34);
+
+    --df-html-c300: #2dd4bf;
+    --df-html-c400: #14b8a6;
+    --df-html-c500: #0f766e;
+    --df-html-flap: rgba(20, 184, 166, 0.5);
+    --df-html-pill: rgba(15, 23, 42, 0.34);
+
+    --df-whiteboard-c300: #fbbf24;
+    --df-whiteboard-c400: #f59e0b;
+    --df-whiteboard-c500: #b45309;
+    --df-whiteboard-flap: rgba(245, 158, 11, 0.52);
+    --df-whiteboard-pill: rgba(15, 23, 42, 0.34);
+  }
+}
+
+.doc-folder--docx {
+  --df-c300: var(--df-docx-c300);
+  --df-c400: var(--df-docx-c400);
+  --df-c500: var(--df-docx-c500);
+  --df-flap-bg: var(--df-docx-flap);
+  --df-s-left: var(--df-docx-s-left);
+  --df-s-right: var(--df-docx-s-right);
+  --df-pill-bg: var(--df-docx-pill);
+}
+
+.doc-folder--xlsx {
+  --df-c300: var(--df-xlsx-c300);
+  --df-c400: var(--df-xlsx-c400);
+  --df-c500: var(--df-xlsx-c500);
+  --df-flap-bg: var(--df-xlsx-flap);
+  --df-s-left: var(--df-xlsx-s-left);
+  --df-s-right: var(--df-xlsx-s-right);
+  --df-pill-bg: var(--df-xlsx-pill);
+}
+
+.doc-folder--pptx {
+  --df-c300: var(--df-pptx-c300);
+  --df-c400: var(--df-pptx-c400);
+  --df-c500: var(--df-pptx-c500);
+  --df-flap-bg: var(--df-pptx-flap);
+  --df-s-left: var(--df-pptx-s-left);
+  --df-s-right: var(--df-pptx-s-right);
+  --df-pill-bg: var(--df-pptx-pill);
+}
+
+.doc-folder--pdf {
+  --df-c300: var(--df-pdf-c300);
+  --df-c400: var(--df-pdf-c400);
+  --df-c500: var(--df-pdf-c500);
+  --df-flap-bg: var(--df-pdf-flap);
+  --df-s-left: var(--df-pdf-s-left);
+  --df-s-right: var(--df-pdf-s-right);
+  --df-pill-bg: var(--df-pdf-pill);
+}
+
+.doc-folder--md {
+  --df-c300: var(--df-md-c300);
+  --df-c400: var(--df-md-c400);
+  --df-c500: var(--df-md-c500);
+  --df-flap-bg: var(--df-md-flap);
+  --df-s-left: var(--df-md-s-left);
+  --df-s-right: var(--df-md-s-right);
+  --df-pill-bg: var(--df-md-pill);
+}
+
+.doc-folder--html {
+  --df-c300: var(--df-html-c300);
+  --df-c400: var(--df-html-c400);
+  --df-c500: var(--df-html-c500);
+  --df-flap-bg: var(--df-html-flap);
+  --df-s-left: var(--df-html-s-left);
+  --df-s-right: var(--df-html-s-right);
+  --df-pill-bg: var(--df-html-pill);
+}
+
+.doc-folder--whiteboard {
+  --df-c300: var(--df-whiteboard-c300);
+  --df-c400: var(--df-whiteboard-c400);
+  --df-c500: var(--df-whiteboard-c500);
+  --df-flap-bg: var(--df-whiteboard-flap);
+  --df-s-left: var(--df-whiteboard-s-left);
+  --df-s-right: var(--df-whiteboard-s-right);
+  --df-pill-bg: var(--df-whiteboard-pill);
+}
+
+/* Logical 64x52 folder scaled smoothly to any icon size */
+.doc-folder-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-shrink: 0;
+  user-select: none;
+  pointer-events: none;
+}
+
+.doc-folder {
+  position: relative;
+  width: 64px;
+  height: 52px;
+  flex-shrink: 0;
+  transform-origin: center bottom;
+}
+
+.doc-folder-back {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 46px;
+  border-radius: 13px;
+  background: linear-gradient(180deg, var(--df-c400) 0%, var(--df-c500) 100%);
+  border-top: 1px solid var(--df-c300);
+}
+
+.doc-folder-sheets {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.doc-folder-sheet {
+  position: absolute;
+  left: 50%;
+  transform-origin: center 90%;
+  transition: transform 240ms ease-out;
+}
+
+.doc-folder-sheet-l {
+  width: 30px;
+  height: 30px;
+  bottom: 14px;
+  margin-left: -15px;
+  border-radius: 7px;
+  background: var(--df-s-left);
+  transform: translate(-6px, 0) rotate(-4deg);
+}
+
+.doc-folder-sheet-r {
+  width: 30px;
+  height: 30px;
+  bottom: 14px;
+  margin-left: -15px;
+  border-radius: 7px;
+  background: var(--df-s-right);
+  transform: translate(6px, 0) rotate(4deg);
+}
+
+.doc-folder-sheet-c {
+  width: 38px;
+  height: 34px;
+  bottom: 16px;
+  margin-left: -19px;
+  border-radius: 7.5px;
+  background: var(--df-sheet-bg);
+  border: 1px solid var(--df-sheet-border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  overflow: hidden;
+  transform: translateY(0);
+}
+
+.doc-folder-front-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 31px;
+  transform-origin: center bottom;
+  transition: transform 240ms ease-out;
+}
+
+.doc-folder-front-flap {
+  position: absolute;
+  inset: 0;
+  clip-path: path(
+    'M 0 7.5 C 0 3.4 3.4 0 7.5 0 L 22.5 0 C 25.6 0 27.2 1.6 28.8 3.2 C 30.2 4.7 31.6 5.5 34.4 5.5 L 56.5 5.5 C 60.6 5.5 64 8.9 64 13 L 64 19 C 64 25.6 58.6 31 52 31 L 12 31 C 5.4 31 0 25.6 0 19 Z'
+  );
+  background: var(--df-flap-bg);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* Lighter blur at <= 26px so small icons stay razor-sharp without muddying */
+.doc-folder--compact .doc-folder-front-flap {
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
+}
+
+.doc-folder-front-line {
+  position: absolute;
+  inset: 0;
+  width: 64px;
+  height: 31px;
+  pointer-events: none;
+  color: var(--df-front-edge);
+}
+
+.doc-folder-pill {
+  position: absolute;
+  left: 6px;
+  bottom: 5.5px;
+  height: 12px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--df-pill-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6.4px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--df-pill-ink);
+}
+
+/* Hover / focus fan-out everywhere: Home cards, + menus, tabs, sidebar, file lists */
+.quick-card:hover .doc-folder-sheet-l,
+.quick-card:focus-visible .doc-folder-sheet-l,
+.new-menu-item:hover .doc-folder-sheet-l,
+.new-menu-item:focus-visible .doc-folder-sheet-l,
+.new-menu-item.is-active .doc-folder-sheet-l,
+.tab-item:hover .doc-folder-sheet-l,
+.ws-row:hover .doc-folder-sheet-l,
+.ws-quick-item:hover .doc-folder-sheet-l,
+.ws-quick-item.is-selected .doc-folder-sheet-l,
+.ws-search-file:hover .doc-folder-sheet-l,
+.recent-item:hover .doc-folder-sheet-l,
+.search-row:hover .doc-folder-sheet-l,
+.doc-folder:hover .doc-folder-sheet-l {
+  transform: translate(-9px, -5px) rotate(-7deg);
+}
+
+.quick-card:hover .doc-folder-sheet-r,
+.quick-card:focus-visible .doc-folder-sheet-r,
+.new-menu-item:hover .doc-folder-sheet-r,
+.new-menu-item:focus-visible .doc-folder-sheet-r,
+.new-menu-item.is-active .doc-folder-sheet-r,
+.tab-item:hover .doc-folder-sheet-r,
+.ws-row:hover .doc-folder-sheet-r,
+.ws-quick-item:hover .doc-folder-sheet-r,
+.ws-quick-item.is-selected .doc-folder-sheet-r,
+.ws-search-file:hover .doc-folder-sheet-r,
+.recent-item:hover .doc-folder-sheet-r,
+.search-row:hover .doc-folder-sheet-r,
+.doc-folder:hover .doc-folder-sheet-r {
+  transform: translate(9px, -5px) rotate(7deg);
+}
+
+.quick-card:hover .doc-folder-sheet-c,
+.quick-card:focus-visible .doc-folder-sheet-c,
+.new-menu-item:hover .doc-folder-sheet-c,
+.new-menu-item:focus-visible .doc-folder-sheet-c,
+.new-menu-item.is-active .doc-folder-sheet-c,
+.tab-item:hover .doc-folder-sheet-c,
+.ws-row:hover .doc-folder-sheet-c,
+.ws-quick-item:hover .doc-folder-sheet-c,
+.ws-quick-item.is-selected .doc-folder-sheet-c,
+.ws-search-file:hover .doc-folder-sheet-c,
+.recent-item:hover .doc-folder-sheet-c,
+.search-row:hover .doc-folder-sheet-c,
+.doc-folder:hover .doc-folder-sheet-c {
+  transform: translateY(-7px);
+}
+
+.quick-card:hover .doc-folder-front-wrap,
+.quick-card:focus-visible .doc-folder-front-wrap,
+.new-menu-item:hover .doc-folder-front-wrap,
+.new-menu-item:focus-visible .doc-folder-front-wrap,
+.new-menu-item.is-active .doc-folder-front-wrap,
+.tab-item:hover .doc-folder-front-wrap,
+.ws-row:hover .doc-folder-front-wrap,
+.ws-quick-item:hover .doc-folder-front-wrap,
+.ws-quick-item.is-selected .doc-folder-front-wrap,
+.ws-search-file:hover .doc-folder-front-wrap,
+.recent-item:hover .doc-folder-front-wrap,
+.search-row:hover .doc-folder-front-wrap,
+.doc-folder:hover .doc-folder-front-wrap {
+  transform: translateY(1.2px) scaleY(0.96);
+}
+
+.file-badge-svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-folder-sheet,
+  .doc-folder-front-wrap {
+    transition: none;
+  }
+}

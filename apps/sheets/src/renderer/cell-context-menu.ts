@@ -16,7 +16,7 @@ import {
   getDisplayValueFromCell,
 } from '@univerjs/core'
 import type { IAccessor, ICommand, IDisposable, ILocales } from '@univerjs/core'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 import { SheetsSelectionsService, getSheetCommandTarget } from '@univerjs/sheets'
 import {
   ClearSheetsFilterCriteriaCommand,
@@ -44,18 +44,19 @@ import {
 } from './insert-clipboard-cells'
 import { NUMBER_FORMAT_LABEL, numberFormatCategories } from './number-format'
 import { collectPickListValues, filterCriteriaForText } from './pick-from-list'
+import { threadStore } from './threaded-comments'
 import type { UniverRuntime } from './univer-state'
 import { visualPasteDisabled$ } from './visual-arrange-actions'
 
-export const SHELL_COMMAND_ID = 'genoffice.ctx.shell-command'
+export const SHELL_COMMAND_ID = 'mifolio.ctx.shell-command'
 export const PASTE_SPECIAL_OPEN_COMMAND_ID = 'sheets.paste-special.open'
-export const INSERT_CUT_CELLS_COMMAND_ID = 'genoffice.ctx.insert-cut-cells'
-export const INSERT_COPIED_CELLS_COMMAND_ID = 'genoffice.ctx.insert-copied-cells'
-export const FILTER_BY_COMMAND_ID = 'genoffice.ctx.filter-by'
-export const PICK_FROM_LIST_COMMAND_ID = 'genoffice.ctx.pick-from-list'
-export const FILTER_MENU_ID = 'genoffice.ctx.filter'
-export const NUMBER_FORMAT_MENU_ID = 'genoffice.ctx.number-format'
-export const CLEAR_FILTER_MENU_ID = 'genoffice.ctx.clear-filter'
+export const INSERT_CUT_CELLS_COMMAND_ID = 'mifolio.ctx.insert-cut-cells'
+export const INSERT_COPIED_CELLS_COMMAND_ID = 'mifolio.ctx.insert-copied-cells'
+export const FILTER_BY_COMMAND_ID = 'mifolio.ctx.filter-by'
+export const PICK_FROM_LIST_COMMAND_ID = 'mifolio.ctx.pick-from-list'
+export const FILTER_MENU_ID = 'mifolio.ctx.filter'
+export const NUMBER_FORMAT_MENU_ID = 'mifolio.ctx.number-format'
+export const CLEAR_FILTER_MENU_ID = 'mifolio.ctx.clear-filter'
 
 export type FilterBy = 'value' | 'fill' | 'font'
 
@@ -66,6 +67,10 @@ export interface ContextMenuLeaf {
   readonly commandId: string
   readonly params?: Record<string, unknown>
 }
+
+export const SHEET_CUT_MENU_ID = 'sheet.command.cut'
+export const SHEET_COPY_MENU_ID = 'sheet.command.copy'
+export const SHEET_PASTE_MENU_ID = 'sheet.command.paste'
 
 export interface ContextMenuNode {
   readonly id: string
@@ -78,6 +83,8 @@ export interface ContextMenuNode {
   readonly children?: readonly ContextMenuLeaf[]
   readonly disabled$?: Observable<boolean>
   readonly clipboardKind?: ClipboardCopyKind
+  /** Hide when the active cell does not hold an existing threaded comment. */
+  readonly requiresThread?: boolean
 }
 
 const shell = (
@@ -116,7 +123,7 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
     },
     {
       ...shell(
-        'genoffice.ctx.paste-visual',
+        'mifolio.ctx.paste-visual',
         'appCtxPasteVisual',
         'visual:paste',
         ContextMenuGroup.FORMAT,
@@ -161,34 +168,44 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
       ],
     },
     // Threaded comments sit beside Univer's note entries (OTHERS, order 0).
+    // Reply / Delete / Resolve hide when the active cell has no comment (C-M13).
     shell(
-      'genoffice.ctx.new-comment',
+      'mifolio.ctx.new-comment',
       'appCtxNewComment',
       'comment-new',
       ContextMenuGroup.OTHERS,
       0.1,
     ),
-    shell(
-      'genoffice.ctx.reply-comment',
-      'appCtxReplyComment',
-      'comment-reply',
-      ContextMenuGroup.OTHERS,
-      0.2,
-    ),
-    shell(
-      'genoffice.ctx.delete-comment',
-      'appCtxDeleteComment',
-      'comment-delete',
-      ContextMenuGroup.OTHERS,
-      0.3,
-    ),
-    shell(
-      'genoffice.ctx.resolve-comment',
-      'appCtxResolveComment',
-      'comment-resolve',
-      ContextMenuGroup.OTHERS,
-      0.4,
-    ),
+    {
+      ...shell(
+        'mifolio.ctx.reply-comment',
+        'appCtxReplyComment',
+        'comment-reply',
+        ContextMenuGroup.OTHERS,
+        0.2,
+      ),
+      requiresThread: true,
+    },
+    {
+      ...shell(
+        'mifolio.ctx.delete-comment',
+        'appCtxDeleteComment',
+        'comment-delete',
+        ContextMenuGroup.OTHERS,
+        0.3,
+      ),
+      requiresThread: true,
+    },
+    {
+      ...shell(
+        'mifolio.ctx.resolve-comment',
+        'appCtxResolveComment',
+        'comment-resolve',
+        ContextMenuGroup.OTHERS,
+        0.4,
+      ),
+      requiresThread: true,
+    },
     {
       id: NUMBER_FORMAT_MENU_ID,
       title: t('appCtxNumberFormat'),
@@ -216,7 +233,7 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
       ],
     },
     shell(
-      'genoffice.ctx.format-cells',
+      'mifolio.ctx.format-cells',
       'appCtxFormatCells',
       'format-cells',
       ContextMenuGroup.OTHERS,
@@ -231,15 +248,15 @@ export function cellContextMenuLayout(): readonly ContextMenuNode[] {
       commandId: PICK_FROM_LIST_COMMAND_ID,
     },
     shell(
-      'genoffice.ctx.define-name',
+      'mifolio.ctx.define-name',
       'appCtxDefineName',
       'name-manager-open',
       ContextMenuGroup.OTHERS,
       4,
     ),
-    shell('genoffice.ctx.link', 'appCtxLink', 'link-open', ContextMenuGroup.OTHERS, 5),
+    shell('mifolio.ctx.link', 'appCtxLink', 'link-open', ContextMenuGroup.OTHERS, 5),
     shell(
-      'genoffice.ctx.insert-function',
+      'mifolio.ctx.insert-function',
       'appCtxInsertFunction',
       'insert-function-open',
       ContextMenuGroup.OTHERS,
@@ -270,7 +287,7 @@ export function headerContextMenuLayout(): readonly ContextMenuNode[] {
       clipboardKind: 'copy',
     },
     shell(
-      'genoffice.ctx.format-cells',
+      'mifolio.ctx.format-cells',
       'appCtxFormatCells',
       'format-cells',
       ContextMenuGroup.LAYOUT,
@@ -402,7 +419,7 @@ function pickFromList(accessor: IAccessor, runtime: UniverRuntime): boolean {
   return true
 }
 
-const LOCALE_NAMESPACE = 'genofficeCtx'
+const LOCALE_NAMESPACE = 'mifolioCtx'
 const localeKey = (key: StringKey): string => `${LOCALE_NAMESPACE}.${key}`
 
 /**
@@ -448,6 +465,25 @@ function clipboardInsertHidden$(
   )
 }
 
+function threadRequiredHidden$(accessor: IAccessor): Observable<boolean> {
+  const baseHidden$ = getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)
+  const commandService = accessor.get(ICommandService)
+  const tick$ = new Observable<void>((subscriber) => {
+    subscriber.next()
+    const sub = commandService.onCommandExecuted(() => subscriber.next())
+    return () => sub.dispose()
+  })
+  return combineLatest([baseHidden$, tick$]).pipe(
+    map(([baseHidden]) => {
+      if (baseHidden) return true
+      const cell = activeCell(accessor)
+      if (!cell) return true
+      return !threadStore.get(cell.subUnitId, cell.row, cell.col)
+    }),
+    distinctUntilChanged(),
+  )
+}
+
 function toMenuItem(
   accessor: IAccessor,
   node: ContextMenuNode | ContextMenuLeaf,
@@ -456,7 +492,9 @@ function toMenuItem(
   const hidden$ =
     'clipboardKind' in node && node.clipboardKind
       ? clipboardInsertHidden$(accessor, node.clipboardKind, scope)
-      : getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)
+      : 'requiresThread' in node && node.requiresThread
+        ? threadRequiredHidden$(accessor)
+        : getMenuHiddenObservable(accessor, UniverInstanceType.UNIVER_SHEET)
   if ('children' in node && node.children) {
     return { id: node.id, type: MenuItemType.SUBITEMS, title: localeKey(node.titleKey), hidden$ }
   }
@@ -488,6 +526,40 @@ function schemaFor(
     }
   }
   return groups
+}
+
+/**
+ * Excel-order group & quick-action overrides for the cell context menu (C-M13):
+ * Cut before Copy, Insert/Delete (LAYOUT) above Filter/Sort (DATA) and Notes/Format (OTHERS).
+ */
+export function excelMainContextMenuOverrides(): Record<string, MenuSchemaType> {
+  return {
+    [ContextMenuGroup.QUICK]: {
+      order: 0,
+      [SHEET_CUT_MENU_ID]: { order: 0 },
+      [SHEET_COPY_MENU_ID]: { order: 1 },
+      [SHEET_PASTE_MENU_ID]: { order: 2 },
+    },
+    [ContextMenuGroup.FORMAT]: { order: 1 },
+    [ContextMenuGroup.LAYOUT]: { order: 2 },
+    [ContextMenuGroup.DATA]: { order: 3 },
+    [ContextMenuGroup.OTHERS]: { order: 4 },
+  }
+}
+
+function mergeMainAreaSchema(
+  custom: Record<string, MenuSchemaType>,
+  overrides: Record<string, MenuSchemaType>,
+): Record<string, MenuSchemaType> {
+  const merged: Record<string, MenuSchemaType> = { ...custom }
+  for (const [group, entry] of Object.entries(overrides)) {
+    const existing = merged[group]
+    merged[group] =
+      existing && typeof existing === 'object' && typeof entry === 'object'
+        ? { ...existing, ...entry }
+        : entry
+  }
+  return merged
 }
 
 export function installCellContextMenu(runtime: UniverRuntime): IDisposable {
@@ -551,7 +623,10 @@ export function installCellContextMenu(runtime: UniverRuntime): IDisposable {
     { dispose: window.desktopApi.onLanguageChanged((lang) => loadMenuLocale(localeService, lang)) },
   )
   injector.get(IMenuManagerService).mergeMenu({
-    [ContextMenuPosition.MAIN_AREA]: schemaFor(cellContextMenuLayout(), 'main'),
+    [ContextMenuPosition.MAIN_AREA]: mergeMainAreaSchema(
+      schemaFor(cellContextMenuLayout(), 'main'),
+      excelMainContextMenuOverrides(),
+    ),
     [ContextMenuPosition.ROW_HEADER]: schemaFor(headerContextMenuLayout(), 'row'),
     [ContextMenuPosition.COL_HEADER]: schemaFor(headerContextMenuLayout(), 'col'),
   })

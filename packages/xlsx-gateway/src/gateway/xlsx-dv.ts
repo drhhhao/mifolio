@@ -8,6 +8,7 @@
 /// Excel itself writes for those rules.
 
 import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '../shared/grid-bounds'
+import { withFutureFunctionMarkers } from './future-functions'
 
 export class DvEditError extends Error {}
 
@@ -473,6 +474,24 @@ function errorStyleName(value: unknown): string | undefined {
   return DV_ERROR_STYLE_NAMES[style]
 }
 
+/// Unwraps Univer's JSON-array list serialization (`["a","b"]`) back into
+/// Excel's comma-separated list string (`a,b`), matching Univer's own
+/// `deserializeListOptions`. Plain comma-separated strings pass through
+/// untouched.
+function unwrapSerializedListOptions(text: string): string {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith('[')) return text
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+      return parsed.filter(Boolean).join(',')
+    }
+  } catch {
+    // Not a JSON array — treat as a literal list string.
+  }
+  return text
+}
+
 /// Inverse of the install-side formula transforms: list literals regain their
 /// quotes, `=`-prefixed references/formulas lose the prefix, and panel-edited
 /// date/time strings become Excel serial numbers.
@@ -481,10 +500,12 @@ function formulaText(type: string | undefined, raw: unknown): string | undefined
   const text = String(raw)
   if (text === '') return undefined
   if (type === 'list') {
-    return text.startsWith('=') ? text.slice(1) : `"${text.replaceAll('"', '""')}"`
+    if (text.startsWith('=')) return withFutureFunctionMarkers(text.slice(1))
+    const listText = unwrapSerializedListOptions(text)
+    return `"${listText.replaceAll('"', '""')}"`
   }
   if (type === 'custom') {
-    return text.startsWith('=') ? text.slice(1) : text
+    return withFutureFunctionMarkers(text.startsWith('=') ? text.slice(1) : text)
   }
   if (type === 'date') {
     const serial = dateToSerial(text)
@@ -494,7 +515,7 @@ function formulaText(type: string | undefined, raw: unknown): string | undefined
     const fraction = timeToFraction(text)
     if (fraction !== undefined) return String(fraction)
   }
-  return text.startsWith('=') ? text.slice(1) : text
+  return text.startsWith('=') ? withFutureFunctionMarkers(text.slice(1)) : text
 }
 
 /// 'YYYY-MM-DD[ HH:mm[:ss]]' (or slashes) → Excel serial (days since
@@ -503,7 +524,7 @@ function formulaText(type: string | undefined, raw: unknown): string | undefined
 /// keeps the original text instead of writing a silently wrong serial; a
 /// pre-1900 year throws DvEditError, because it has no serial to write.
 /// Serials 1-59 sit one day before the linear rule (Excel's phantom 1900-02-29);
-/// formatSerial in @genoffice/file-parse reverses the same shift.
+/// formatSerial in @mifolio/file-parse reverses the same shift.
 function dateToSerial(text: string): number | undefined {
   const match =
     /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/.exec(

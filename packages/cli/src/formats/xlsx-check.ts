@@ -1,10 +1,10 @@
-import { parseRange } from '@genoffice/xlsx-gateway/domain/cell-address'
-import { splitSheetRef } from '@genoffice/xlsx-gateway/domain/chart-visual'
-import { parseRelationships, parseSheetElements } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+import { parseRange } from '@mifolio/xlsx-gateway/domain/cell-address'
+import { splitSheetRef } from '@mifolio/xlsx-gateway/domain/chart-visual'
+import { parseRelationships, parseSheetElements } from '@mifolio/xlsx-gateway/gateway/xlsx-sheets'
 import {
   FORMULA_REFERENCE_PATTERN,
   qualifierMatches,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-structure'
 import { loadUserZip } from './gated-zip'
 import { excerpt, PLACEHOLDER, textWidthPx, type IssueDraft } from '../check'
 import { displayText } from './xlsx'

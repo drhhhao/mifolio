@@ -152,7 +152,7 @@ function keep(file: string, name: string) {
 
 test('Design > Themes > Save Current Theme writes a theme file, lists it under Custom, and it applies to another document', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-theme-files-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-theme-files-')))
   const userDataDir = mkdtempSync(join(dir, 'user-data'))
   const docPath = join(dir, 'themed.docx')
   const otherPath = join(dir, 'other.docx')
@@ -292,7 +292,7 @@ test('Design > Themes > Save Current Theme writes a theme file, lists it under C
 
 test('Design > Themes > Browse for Themes takes the theme of a theme file or a document; Reset to Theme from Template puts back the one at open', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-theme-files-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-theme-files-')))
   const userDataDir = mkdtempSync(join(dir, 'user-data'))
   const docPath = join(dir, 'themed.docx')
   const thmxPath = join(dir, 'Facet copy.thmx')

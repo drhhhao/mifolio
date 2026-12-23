@@ -29,14 +29,14 @@ import {
   installRendererProtocol,
   registerRendererScheme,
   rendererUrl,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   hasExternalSyncHost,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
-import { createI18n, getUiLang } from '@genoffice/i18n'
+} from '@mifolio/electron-utils/external-sync-bus'
+import { createI18n, getUiLang } from '@mifolio/i18n'
 import { ImageExportSessions } from './image-export'
 import { printMarkdownPdf } from './print-pdf'
 import { atomicWriteFile } from './atomic-write'
@@ -44,7 +44,7 @@ import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import {
   copyImageIntoOwnedAssets,
   discardPendingOwnedAssets,
@@ -425,7 +425,7 @@ interface RuntimePaths {
   preloadPath: string
   rendererUrl?: string
   rendererFile?: string
-  /** Shell router used to open exported PDFs in a new GenOffice tab. */
+  /** Shell router used to open exported PDFs in a new Mifolio tab. */
   openGeneratedPath?: (path: string) => boolean
 }
 
@@ -931,17 +931,24 @@ function registerMarkdownIpc(): void {
     })
   })
 
-  ipcMain.on(MARKDOWN_CHANNELS.ackFileChangedOnDisk, (e, opts?: { reloaded?: unknown }) => {
-    const wcId = e.sender.id
-    void diskWatcherByWc.get(wcId)?.acknowledge()
-    if (opts?.reloaded === true) {
-      conflictByWc.delete(wcId)
-      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
-      if (filePath) {
-        emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+  ipcMain.on(
+    MARKDOWN_CHANNELS.ackFileChangedOnDisk,
+    (e, opts?: { reloaded?: unknown; retry?: unknown }) => {
+      const wcId = e.sender.id
+      if (opts?.retry === true) {
+        diskWatcherByWc.get(wcId)?.resetReported()
+        return
       }
-    }
-  })
+      void diskWatcherByWc.get(wcId)?.acknowledge()
+      if (opts?.reloaded === true) {
+        conflictByWc.delete(wcId)
+        const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+        if (filePath) {
+          emitExternalSyncEvent({ wcId, filePath, kind: 'reloaded', timestamp: Date.now() })
+        }
+      }
+    },
+  )
 
   ipcMain.on(MARKDOWN_CHANNELS.reportExternalConflict, (e, path: unknown) => {
     const wcId = e.sender.id
@@ -965,12 +972,8 @@ function registerMarkdownIpc(): void {
     if (typeof path !== 'string' || !allowedByWc.get(e.sender.id)?.has(path)) {
       throw new Error('markdown: path not granted to this view')
     }
-    const prefetched = prefetchedTextByWc.get(e.sender.id)
-    if (prefetched && prefetched.path === path) {
-      prefetchedTextByWc.delete(e.sender.id)
-      const text = await prefetched.promise
-      if (text !== null) return text
-    }
+    // Always read live bytes from disk; consumePendingWithText owns initial prefetch.
+    prefetchedTextByWc.delete(e.sender.id)
     return await retryOnTransientReadError(() => readFile(path, 'utf8'))
   })
 
@@ -1196,7 +1199,7 @@ function registerMarkdownIpc(): void {
     },
   )
 
-  // ---- image host (genoffice#388): bring-your-own storage for pasted images,
+  // ---- image host (mifolio#388): bring-your-own storage for pasted images,
   // with the local assets/ copy kept as the renderer's fallback ----
   const imageHostConfigPath = (): string => join(app.getPath('userData'), 'markdown-settings.json')
 
@@ -1258,7 +1261,7 @@ function registerMarkdownIpc(): void {
     },
   )
 
-  // ---- page geometry (view width + PDF export sheet, genoffice#2950) ----
+  // ---- page geometry (view width + PDF export sheet, mifolio#2950) ----
   ipcMain.handle(MARKDOWN_CHANNELS.getMarkdownPageSize, async (): Promise<MarkdownPageSize> => {
     try {
       const raw = JSON.parse(await readFile(imageHostConfigPath(), 'utf8'))
@@ -1512,7 +1515,9 @@ function registerMarkdownIpc(): void {
 
 function dispatchExternalSyncCommand(
   wc: WebContents,
-  command: { action: 'reload'; force?: boolean } | { action: 'keepMine' },
+  command:
+    | { action: 'reload'; force?: boolean; path?: string; text?: string }
+    | { action: 'keepMine' },
 ): Promise<boolean> {
   if (wc.isDestroyed()) return Promise.resolve(false)
   const wcId = wc.id
@@ -1536,6 +1541,7 @@ function dispatchExternalSyncCommand(
 function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   const wcId = wc.id
   const watcher = createDocumentDiskWatcher((path) => {
+    prefetchedTextByWc.delete(wcId)
     if (!wc.isDestroyed()) {
       wc.send(MARKDOWN_CHANNELS.fileChangedOnDisk, {
         path,
@@ -1546,13 +1552,22 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
   diskWatcherByWc.set(wcId, watcher)
   const unregisterSync = registerExternalSyncHandlers(wcId, {
     reloadFromDisk: async (opts) => {
-      const ok = await dispatchExternalSyncCommand(wc, { action: 'reload', force: opts?.force })
+      prefetchedTextByWc.delete(wcId)
+      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
+      const freshText = filePath
+        ? await retryOnTransientReadError(() => readFile(filePath, 'utf8')).catch(() => undefined)
+        : undefined
+      const ok = await dispatchExternalSyncCommand(wc, {
+        action: 'reload',
+        force: opts?.force,
+        ...(filePath ? { path: filePath } : {}),
+        ...(freshText !== undefined ? { text: freshText } : {}),
+      })
       if (!ok) return false
       await watcher.acknowledge()
       const wasDirty = dirtyByWc.delete(wcId)
       if (wasDirty) emitDocumentDirtyChanged(wcId, false)
       conflictByWc.delete(wcId)
-      const filePath = savePathByWc.get(wcId) ?? openPathByWc.get(wcId)
       if (filePath) {
         const now = Date.now()
         emitExternalSyncEvent({ wcId, filePath, kind: 'resolved', timestamp: now })
@@ -1684,7 +1699,7 @@ export function createMarkdownView(openPath?: string | null): WebContentsView {
   return view
 }
 
-/** Standalone window mode: `npm run dev -w @genoffice/markdown`, md path passed via argv */
+/** Standalone window mode: `npm run dev -w @mifolio/markdown`, md path passed via argv */
 export function startMarkdownStandalone(): void {
   registerRendererScheme()
   installNavigationGuard(app)

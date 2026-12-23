@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('an object is given an address, which its mark opens, and which is saved with it', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-link-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-link-'))
   const source = join(dir, 'link.whiteboard')
   await writeFile(
     source,

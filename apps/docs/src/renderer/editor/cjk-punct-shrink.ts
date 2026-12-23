@@ -5,7 +5,7 @@ import {
   isEastAsianLangTag,
   isHangulChar,
   type KinsokuCustom,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
@@ -220,10 +220,10 @@ export interface CjkPunctShrinkStorage {
 }
 
 /** dispatched on document after the doc-scoped <style> commits (App) */
-export const DOC_CSS_COMMITTED_EVENT = 'genoffice:doc-css'
+export const DOC_CSS_COMMITTED_EVENT = 'mifolio:doc-css'
 /** the paginator applied per-block wrap widths (section widths, columns,
  *  letter-spacing): the line breaks the shrink loops measured are stale */
-export const WRAP_WIDTHS_COMMITTED_EVENT = 'genoffice:wrap-widths'
+export const WRAP_WIDTHS_COMMITTED_EVENT = 'mifolio:wrap-widths'
 
 /** the top-level blocks a wrap-widths event names; null when it is about every block */
 export function wrapWidthBlocksOf(event: Event): readonly HTMLElement[] | null {

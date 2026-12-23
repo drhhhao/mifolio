@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('a right-click opens a menu for the object under it, and for the empty canvas', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-menu-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-menu-'))
   const source = join(dir, 'menu.whiteboard')
   const box = (id: string, x: number) => ({
     id,

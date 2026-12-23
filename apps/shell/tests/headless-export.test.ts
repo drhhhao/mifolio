@@ -10,7 +10,7 @@ import {
   type HeadlessExporters,
   type HeadlessSheetsExportOptions,
 } from '../src/main/headless-export'
-import type { HeadlessExportRequest } from '@genoffice/electron-utils'
+import type { HeadlessExportRequest } from '@mifolio/electron-utils'
 
 /**
  * The `--headless-export` host (src/main/headless-export.ts): input checks,

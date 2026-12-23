@@ -9,90 +9,90 @@ const here = dirname(fileURLToPath(import.meta.url))
 // avoids bundling stale implementations when node_modules links point elsewhere)
 const workspaceAlias = {
   // Subpath before the bare name: string aliases are prefix replacements
-  '@genoffice/pptx-engine/table-grid': resolve(
+  '@mifolio/pptx-engine/table-grid': resolve(
     here,
     '../../packages/pptx-engine/src/table-grid.ts',
   ),
-  '@genoffice/pptx-engine/identity': resolve(here, '../../packages/pptx-engine/src/identity.ts'),
-  '@genoffice/pptx-engine/named-action': resolve(
+  '@mifolio/pptx-engine/identity': resolve(here, '../../packages/pptx-engine/src/identity.ts'),
+  '@mifolio/pptx-engine/named-action': resolve(
     here,
     '../../packages/pptx-engine/src/named-action.ts',
   ),
-  '@genoffice/pptx-engine/transition-kinds': resolve(
+  '@mifolio/pptx-engine/transition-kinds': resolve(
     here,
     '../../packages/pptx-engine/src/transition-kinds.ts',
   ),
-  '@genoffice/pptx-engine/custgeom': resolve(here, '../../packages/pptx-engine/src/custgeom.ts'),
-  '@genoffice/pptx-engine/background-promote': resolve(
+  '@mifolio/pptx-engine/custgeom': resolve(here, '../../packages/pptx-engine/src/custgeom.ts'),
+  '@mifolio/pptx-engine/background-promote': resolve(
     here,
     '../../packages/pptx-engine/src/background-promote.ts',
   ),
-  '@genoffice/pptx-engine/chart-subkind': resolve(
+  '@mifolio/pptx-engine/chart-subkind': resolve(
     here,
     '../../packages/pptx-engine/src/chart-subkind.ts',
   ),
-  '@genoffice/pptx-engine/model3d': resolve(here, '../../packages/pptx-engine/src/model3d.ts'),
-  '@genoffice/pptx-engine/anim-presets': resolve(
+  '@mifolio/pptx-engine/model3d': resolve(here, '../../packages/pptx-engine/src/model3d.ts'),
+  '@mifolio/pptx-engine/anim-presets': resolve(
     here,
     '../../packages/pptx-engine/src/anim-presets.ts',
   ),
-  '@genoffice/pptx-engine/anim-behaviors': resolve(
+  '@mifolio/pptx-engine/anim-behaviors': resolve(
     here,
     '../../packages/pptx-engine/src/anim-behaviors.ts',
   ),
-  '@genoffice/pptx-engine/chart-workbook': resolve(
+  '@mifolio/pptx-engine/chart-workbook': resolve(
     here,
     '../../packages/pptx-engine/src/chart-workbook.ts',
   ),
-  '@genoffice/pptx-engine/chartex-build': resolve(
+  '@mifolio/pptx-engine/chartex-build': resolve(
     here,
     '../../packages/pptx-engine/src/chartex-build.ts',
   ),
-  '@genoffice/pptx-engine': resolve(here, '../../packages/pptx-engine/src/index.ts'),
-  '@genoffice/pptx-ops/op-docs': resolve(here, '../../packages/pptx-ops/src/op-docs.ts'),
-  '@genoffice/pptx-ops/font-size': resolve(here, '../../packages/pptx-ops/src/font-size.ts'),
-  '@genoffice/pptx-ops': resolve(here, '../../packages/pptx-ops/src/index.ts'),
-  '@genoffice/pptx-render/preset-geometry': resolve(
+  '@mifolio/pptx-engine': resolve(here, '../../packages/pptx-engine/src/index.ts'),
+  '@mifolio/pptx-ops/op-docs': resolve(here, '../../packages/pptx-ops/src/op-docs.ts'),
+  '@mifolio/pptx-ops/font-size': resolve(here, '../../packages/pptx-ops/src/font-size.ts'),
+  '@mifolio/pptx-ops': resolve(here, '../../packages/pptx-ops/src/index.ts'),
+  '@mifolio/pptx-render/preset-geometry': resolve(
     here,
     '../../packages/pptx-render/src/preset-geometry.ts',
   ),
-  '@genoffice/pptx-render': resolve(here, '../../packages/pptx-render/src/index.ts'),
-  '@genoffice/pipelines/slides/layout-audit': resolve(
+  '@mifolio/pptx-render': resolve(here, '../../packages/pptx-render/src/index.ts'),
+  '@mifolio/pipelines/slides/layout-audit': resolve(
     here,
     '../../packages/pipelines/src/slides/layout-audit.ts',
   ),
-  '@genoffice/pipelines/slides/design-parts': resolve(
+  '@mifolio/pipelines/slides/design-parts': resolve(
     here,
     '../../packages/pipelines/src/slides/design-parts.ts',
   ),
-  '@genoffice/pipelines/slides/prompts': resolve(
+  '@mifolio/pipelines/slides/prompts': resolve(
     here,
     '../../packages/pipelines/src/slides/prompts.ts',
   ),
-  '@genoffice/pipelines/slides/page-patch': resolve(
+  '@mifolio/pipelines/slides/page-patch': resolve(
     here,
     '../../packages/pipelines/src/slides/page-patch.ts',
   ),
-  '@genoffice/pipelines/slides/deck-style': resolve(
+  '@mifolio/pipelines/slides/deck-style': resolve(
     here,
     '../../packages/pipelines/src/slides/deck-style.ts',
   ),
-  '@genoffice/pipelines/slides/font-resolve': resolve(
+  '@mifolio/pipelines/slides/font-resolve': resolve(
     here,
     '../../packages/pipelines/src/slides/font-resolve.ts',
   ),
-  '@genoffice/pipelines/slides/outline': resolve(
+  '@mifolio/pipelines/slides/outline': resolve(
     here,
     '../../packages/pipelines/src/slides/outline.ts',
   ),
-  '@genoffice/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
+  '@mifolio/pipelines/slides': resolve(here, '../../packages/pipelines/src/slides/index.ts'),
   // Metafile (EMF/WMF) rasterizer shared with the docs engine (renderer-only: needs canvas)
-  '@genoffice/docx-engine/metafile': resolve(here, '../../packages/docx-engine/src/metafile.ts'),
-  '@genoffice/docx-engine/math': resolve(here, '../../packages/docx-engine/src/math.ts'),
+  '@mifolio/docx-engine/metafile': resolve(here, '../../packages/docx-engine/src/metafile.ts'),
+  '@mifolio/docx-engine/math': resolve(here, '../../packages/docx-engine/src/math.ts'),
 }
 
 export default defineConfig({
-  // Main process/preload must bundle @genoffice/* sources (they are pulled in as TS
+  // Main process/preload must bundle @mifolio/* sources (they are pulled in as TS
   // source with extensionless relative imports; externalizing them under Node
   // yields ERR_MODULE_NOT_FOUND).
   main: {
@@ -101,14 +101,14 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/pptx-engine',
-          '@genoffice/pptx-ops',
-          '@genoffice/pptx-render',
-          '@genoffice/pipelines',
-          '@genoffice/ai-search',
-          '@genoffice/file-parse',
-          '@genoffice/xlsx-gateway',
-          '@genoffice/electron-utils',
+          '@mifolio/pptx-engine',
+          '@mifolio/pptx-ops',
+          '@mifolio/pptx-render',
+          '@mifolio/pipelines',
+          '@mifolio/ai-search',
+          '@mifolio/file-parse',
+          '@mifolio/xlsx-gateway',
+          '@mifolio/electron-utils',
           'opentype.js',
         ],
       }),
@@ -116,7 +116,7 @@ export default defineConfig({
   },
   preload: {
     // electron-utils ships raw TS source — must be bundled, not left external
-    plugins: [externalizeDepsPlugin({ exclude: ['@genoffice/electron-utils'] })],
+    plugins: [externalizeDepsPlugin({ exclude: ['@mifolio/electron-utils'] })],
   },
   renderer: {
     resolve: { alias: workspaceAlias },

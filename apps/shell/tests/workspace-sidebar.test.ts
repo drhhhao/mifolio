@@ -58,6 +58,7 @@ import {
   buildNewFileMenuTemplate,
   buildSortMenuTemplate,
   buildVaultContextMenuTemplate,
+  buildVaultMenuData,
   buildVaultMenuTemplate,
   installWorkspaceSidebar,
   mergeSidebarState,
@@ -511,5 +512,95 @@ describe('installWorkspaceSidebar controller', () => {
     expect(ipcHandlers.size).toBe(0)
     expect(ipcListeners.get(SIDEBAR_CHANNELS.setInputFocusLock)?.size ?? 0).toBe(0)
     expect(appListeners.get('web-contents-created')?.size ?? 0).toBe(0)
+  })
+
+  it('routes showVaultMenu to openVaultPopup and builds per-workspace right-click context actions', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sidebar-vault-'))
+    const settingsFile = join(dir, 'app-settings.json')
+    const shellWc = makeMockWebContents(1)
+    const shellWindow = {
+      isDestroyed: vi.fn(() => false),
+      getContentBounds: vi.fn(() => ({ x: 0, y: 0, width: 1200, height: 800 })),
+      webContents: shellWc,
+    }
+    const tabManager = {
+      layout: vi.fn(),
+      setInputFocusLocked: vi.fn(),
+      tabIdForWebContents: vi.fn(() => undefined),
+    }
+
+    const rootsList = [
+      { path: '/a', name: 'DefaultWS', usable: true, readable: true, removable: false },
+      { path: '/b', name: 'ProjectB', usable: true, readable: true, removable: true },
+    ]
+    const dataZh = buildVaultMenuData(rootsList, '/b', 'win32', 'zh')
+    expect(dataZh.allLabel).toBe('全部工作区')
+    expect(dataZh.allChecked).toBe(false)
+    expect(dataZh.addLabel).toBe('添加本地文件夹…')
+    expect(dataZh.items).toEqual([
+      {
+        id: '/a',
+        rootPath: '/a',
+        label: 'DefaultWS',
+        badge: '默认',
+        checked: false,
+        removable: false,
+      },
+      {
+        id: '/b',
+        rootPath: '/b',
+        label: 'ProjectB',
+        badge: undefined,
+        checked: true,
+        removable: true,
+      },
+    ])
+
+    const openVaultPopup = vi.fn()
+    const controller = installWorkspaceSidebar({
+      shellWindow: shellWindow as never,
+      tabManager,
+      settingsPath: () => settingsFile,
+      uiScale: () => 1,
+      getFolderRoots: () => rootsList,
+      openSettings: vi.fn(),
+      openHome: vi.fn(),
+      openInNewWindow: vi.fn(),
+      getLang: () => 'zh',
+      openVaultPopup,
+      platform: 'win32',
+    })
+
+    await ipcHandlers.get(SIDEBAR_CHANNELS.showVaultMenu)!({}, { x: 20, y: 40 })
+    expect(openVaultPopup).toHaveBeenCalledTimes(1)
+    const call = openVaultPopup.mock.calls[0]![0]
+    expect(call.x).toBe(20)
+    expect(call.y).toBe(40)
+
+    const onActionDispatched = vi.fn()
+    const ctxItems = call.buildContextMenu('/b', onActionDispatched) as Array<{
+      label?: string
+      click?: () => void
+    }>
+    expect(ctxItems.map((i) => i.label).filter(Boolean)).toEqual([
+      '工作区：ProjectB',
+      '在资源管理器中显示',
+      '刷新工作区',
+      '新建文件夹',
+      '移除「ProjectB」',
+      '添加本地文件夹…',
+    ])
+
+    ctxItems.find((i) => i.label === '移除「ProjectB」')?.click?.()
+    expect(onActionDispatched).toHaveBeenCalledTimes(1)
+    expect(shellWc.send).toHaveBeenCalledWith(SIDEBAR_CHANNELS.menuAction, {
+      type: 'remove-root',
+      rootPath: '/b',
+    })
+
+    const allItems = call.buildContextMenu(null, vi.fn()) as Array<{ label?: string }>
+    expect(allItems.map((i) => i.label).filter(Boolean)).toContain('管理工作区（2 个）')
+
+    controller.dispose()
   })
 })

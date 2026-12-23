@@ -125,7 +125,7 @@ async function workbookBytes(tabs: Tab[]): Promise<Buffer> {
 }
 
 async function harness(tabs: Tab[]) {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-progressive-xlsx-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-progressive-xlsx-'))
   const path = join(dir, 'workbook.xlsx')
   const executable = fileURLToPath(
     new URL(

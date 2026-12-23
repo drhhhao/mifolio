@@ -11,6 +11,7 @@ import { runBorderDecls } from './run-border'
 import { eaLayoutDecls, fitTextDecls, parseEaLayoutAttr } from './asian-layout'
 import { fillInk } from './shading-ink'
 import { textColorDecls } from './text-color'
+import { NAMED_COLORS } from './table-clipboard'
 import { emphasisDecls, otfFeatureSettings, parseOtfAttr, underlineDecls } from './run-typography'
 import { DEFAULT_BALLOON_MODE, type BalloonMode, type RevisionDisplayMode } from './revision-view'
 import { parseTextOutlineAttr, textOutlineDecl } from './text-outline'
@@ -29,7 +30,7 @@ import {
   textEffectDecls,
   textFillDecls,
 } from './text-effects'
-import { symbolGlyph, symbolPuaChar } from '@genoffice/docx-engine'
+import { symbolGlyph, symbolPuaChar } from '@mifolio/docx-engine'
 import { symbolFontCovers } from '../font-check'
 
 /**
@@ -469,7 +470,7 @@ export const InstrFieldMark = Mark.create({
         // getAttrs the mark falls back to its defaults, so a pasted citation
         // loses its instruction and saves as an empty w:instrText — which the
         // next parse turns into a protected passthrough, locking the whole
-        // paragraph (genoffice#2099).
+        // paragraph (mifolio#2099).
         // a code still being typed pastes as its text: it has no instruction to carry
         getAttrs: (el) =>
           el.classList.contains('doc-field-code-open')
@@ -544,10 +545,10 @@ export function fontAttrsFromFamilyChain(chain: string | undefined): Record<stri
         !/^var\(|\)$/.test(x) &&
         !/^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(x) &&
         !CSS_ONLY_FAMILY.test(x) &&
-        // internal fonts.css aliases are not user picks: 'GenOffice *', the
+        // internal fonts.css aliases are not user picks: 'Mifolio *', the
         // '* GO' renamed/range-limited faces (Carlito GO, KR Theme Latin GO,
         // Noto Sans/Serif CJK GO...) and the size-adjusted Noto Arabic aliases
-        !/^genoffice /i.test(x) &&
+        !/^mifolio /i.test(x) &&
         !/ go$/i.test(x) &&
         !/^noto (naskh|sans) arabic (w|ta|tnr)$/i.test(x),
     )
@@ -630,6 +631,25 @@ function clipboardTextStyleAttrs(el: HTMLElement): Record<string, unknown> | nul
 }
 
 /** Inline styles of foreign HTML → docTextStyle attrs (returns false when no usable style, so no mark is applied) */
+/** CSS color name Word writes for a highlight → the OOXML highlight value */
+const WORD_HIGHLIGHTS: Record<string, string> = {
+  yellow: 'yellow',
+  lime: 'green',
+  aqua: 'cyan',
+  fuchsia: 'magenta',
+  blue: 'blue',
+  red: 'red',
+  navy: 'darkBlue',
+  teal: 'darkCyan',
+  green: 'darkGreen',
+  purple: 'darkMagenta',
+  maroon: 'darkRed',
+  olive: 'darkYellow',
+  gray: 'darkGray',
+  silver: 'lightGray',
+  black: 'black',
+}
+
 function textStyleAttrsFromDom(el: HTMLElement): Record<string, unknown> | false {
   const attrs: Record<string, unknown> = {}
   const st = el.style
@@ -643,10 +663,15 @@ function textStyleAttrsFromDom(el: HTMLElement): Record<string, unknown> | false
         .toUpperCase()
     }
     const m = /^#([0-9a-fA-F]{6})$/.exec(css.trim())
-    return m ? m[1].toUpperCase() : null
+    // Word and web pages name the standard colors (`color:red`)
+    return m ? m[1].toUpperCase() : (NAMED_COLORS[css.trim().toLowerCase()] ?? null)
   }
   const color = hex(st.color)
   if (color && color !== '000000') attrs.color = color
+  // Word's highlighter; the parsed style drops mso- properties, so read the attribute
+  const marker = /mso-highlight:\s*([a-z]+)/i.exec(el.getAttribute('style') ?? '')?.[1]
+  const highlight = marker ? WORD_HIGHLIGHTS[marker.toLowerCase()] : undefined
+  if (highlight) attrs.highlight = highlight
   const size = st.fontSize
   if (size) {
     const v = parseFloat(size)

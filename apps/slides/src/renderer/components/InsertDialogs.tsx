@@ -3,9 +3,9 @@
  * Reuses SettingsModal's .modal-backdrop/.modal styles.
  */
 import React, { useMemo, useState } from 'react'
-import { latexToOmml, ommlToMathML } from '@genoffice/docx-engine/math'
+import { latexToOmml, ommlToMathML } from '@mifolio/docx-engine/math'
 import { useModalDialog } from './modal-dialog'
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@mifolio/ui'
 import type { LinkTargetOp, PageHeaderFooter } from '../../shared/ipc'
 import { EQUATION_GALLERY } from '../insert-presets'
 import { useI18n } from '../i18n/locale'
@@ -115,6 +115,8 @@ interface HeaderFooterDialogProps {
     slideNum: boolean
     date: string | null
     dateAuto: boolean
+    hideOnTitle: boolean
+    scope: 'current' | 'all'
   }) => void
   /** Apply to All on the Notes and Handouts tab */
   onApplyPages: (settings: PageHeaderFooter) => void
@@ -124,6 +126,7 @@ interface HeaderFooterDialogProps {
     footer: string | null
     slideNum: boolean
     date: string | null
+    hideOnTitle?: boolean
     pages?: PageHeaderFooter
   }
 }
@@ -144,6 +147,7 @@ export function HeaderFooterDialog({
   const [numOn, setNumOn] = useState(initial.slideNum)
   const [footerOn, setFooterOn] = useState(!!initial.footer)
   const [footerText, setFooterText] = useState(initial.footer ?? '')
+  const [hideOnTitle, setHideOnTitle] = useState(!!initial.hideOnTitle)
   const pages = initial.pages
   const [pDateOn, setPDateOn] = useState(pages ? pages.date !== null : false)
   const [pDateAuto, setPDateAuto] = useState(pages?.date == null || !!pages.dateAuto)
@@ -221,6 +225,7 @@ export function HeaderFooterDialog({
                 />
               </div>
             )}
+            {check(hideOnTitle, setHideOnTitle, t('ribbonDlgHideOnTitle'))}
           </div>
         ) : (
           <div role="tabpanel">
@@ -255,6 +260,22 @@ export function HeaderFooterDialog({
         )}
         <div className="modal-actions">
           <button onClick={onClose}>{t('ribbonCancel')}</button>
+          {tab === 'slide' && (
+            <button
+              onClick={() =>
+                onApply({
+                  footer: footerOn && footerText.trim() ? footerText.trim() : null,
+                  slideNum: numOn,
+                  date: dateOn && dateText.trim() ? dateText.trim() : null,
+                  dateAuto,
+                  hideOnTitle,
+                  scope: 'current',
+                })
+              }
+            >
+              {t('ribbonApplyBtn')}
+            </button>
+          )}
           <button
             className="primary"
             onClick={() =>
@@ -264,6 +285,8 @@ export function HeaderFooterDialog({
                     slideNum: numOn,
                     date: dateOn && dateText.trim() ? dateText.trim() : null,
                     dateAuto,
+                    hideOnTitle,
+                    scope: 'all',
                   })
                 : onApplyPages({
                     header: pHeaderOn ? pHeaderText.trim() : null,

@@ -56,9 +56,9 @@ import { PdfFileReader, UnsupportedPdfStructure } from './pdf-file-reader'
 import { mayCarrySignature } from './pdf-signatures'
 
 const num = (v: number) => Math.round(v * 100) / 100
-const STATIC_FORM_FILLS_KEY = PDFName.of('GenOfficeStaticFormFills')
+const STATIC_FORM_FILLS_KEY = PDFName.of('MifolioStaticFormFills')
 /** /T of a new annotation when the request names no author */
-const DEFAULT_ANNOT_AUTHOR = 'GenOffice'
+const DEFAULT_ANNOT_AUTHOR = 'Mifolio'
 
 const rectsIntersect = (a: readonly number[], b: readonly number[]): boolean =>
   Math.min(a[0]!, a[2]!) < Math.max(b[0]!, b[2]!) &&
@@ -135,7 +135,7 @@ function resultingStaticFormFills(
 
 function setVisualSignatureMetadata(annot: PDFDict, fieldName: string | undefined): void {
   if (!fieldName) return
-  annot.set(PDFName.of('GenOfficeFormField'), PDFHexString.fromText(fieldName))
+  annot.set(PDFName.of('MifolioFormField'), PDFHexString.fromText(fieldName))
   annot.set(
     PDFName.of('Contents'),
     PDFHexString.fromText(`${VISUAL_SIGNATURE_CONTENT_PREFIX}${fieldName}`),
@@ -672,7 +672,7 @@ const CARET_DEPTH = 6
  *  Polygon); notes get an AP icon so Preview (Quartz) draws them instead of nothing.
  *  The AP is what makes a saved shape visible: pdf.js has no default appearance for
  *  a Caret and pdfium's generator covers neither Caret nor Polygon, so both would
- *  come back blank in GenOffice, Preview, Chrome or Edge. */
+ *  come back blank in Mifolio, Preview, Chrome or Edge. */
 function addDrawing(
   pdfDoc: PDFDocument,
   page: PDFPage,
@@ -1901,7 +1901,7 @@ async function saveContentEditsByPage(
       await append(targetPath)
       return skips
     }
-    const staging = await mkdtemp(join(tmpdir(), 'genoffice-pdf-save-'))
+    const staging = await mkdtemp(join(tmpdir(), 'mifolio-pdf-save-'))
     try {
       const staged = join(staging, 'content-edits.pdf')
       await append(staged)

@@ -6,7 +6,7 @@ import {
   type Block,
   type HfPictureLink,
   type LinkFieldEdit,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { HF_COMMIT_EVENT } from '../editor/hf-editor'
 import type { InsertFileNotes } from '../editor/insert-file'
 import {

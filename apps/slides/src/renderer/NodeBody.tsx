@@ -21,8 +21,8 @@ import type {
   GroupRenderNode,
   ArrowEndRender,
   RenderReflection,
-} from '@genoffice/pptx-render'
-import { SHADE_FILL, extrusionShadowCaster } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
+import { SHADE_FILL, extrusionShadowCaster } from '@mifolio/pptx-render'
 import {
   featheredImage,
   featheredShapeCanvas,

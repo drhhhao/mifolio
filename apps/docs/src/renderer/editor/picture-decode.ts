@@ -1,4 +1,4 @@
-import { tiffToDataUrlAsync } from '@genoffice/docx-engine'
+import { tiffToDataUrlAsync } from '@mifolio/docx-engine'
 
 export type StoredPictureMime = 'image/png' | 'image/jpeg' | 'image/gif'
 

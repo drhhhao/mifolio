@@ -7,6 +7,7 @@ import {
   mkdirSync,
   openSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -31,9 +32,28 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 // No leading dot: the macOS SMB client marks dot-files hidden and the flag
-// survives the rename onto the real document (genoffice#2145).
+// survives the rename onto the real document (mifolio#2145).
 const tempPathBeside = (filePath: string) =>
   join(dirname(filePath), `${basename(filePath)}.${randomBytes(6).toString('hex')}.tmp`)
+
+/**
+ * A read-only target is refused before anything is staged: Windows would refuse
+ * the write anyway and leave a rescue copy beside the file, and POSIX would let
+ * the rename replace a file its owner marked read-only. The editor still holds
+ * the content and offers Save As.
+ */
+function assertNotReadOnly(filePath: string): void {
+  let mode: number
+  try {
+    const stats = statSync(filePath)
+    if (!stats.isFile()) return
+    mode = stats.mode
+  } catch {
+    return
+  }
+  if ((mode & 0o222) !== 0) return
+  throw Object.assign(new Error(`EPERM: the file is read-only, '${filePath}'`), { code: 'EPERM' })
+}
 
 /**
  * Where a failed save parks the new bytes: beside the target, under ONE
@@ -43,7 +63,7 @@ const tempPathBeside = (filePath: string) =>
  * must not share it — but the rescue copy must not: a save that keeps
  * failing (the document is open in another program, and the autosave retries
  * it every 30 s) would otherwise leave a new file beside the document on
- * every attempt, and the user's folder fills with them (genoffice#2567).
+ * every attempt, and the user's folder fills with them (mifolio#2567).
  */
 const rescuePathFor = (filePath: string) =>
   join(dirname(filePath), `${basename(filePath)}.unsaved.tmp`)
@@ -114,10 +134,11 @@ function syncFileBestEffortSync(path: string): void {
 /**
  * Same-dir temp file, best-effort fsync, then rename. Rename-over-existing fails
  * transiently on Windows (Defender/indexer locks: retry) and permanently on some
- * network mounts (gvfs SMB refuses with EEXIST, genoffice#1877); either way the
+ * network mounts (gvfs SMB refuses with EEXIST, mifolio#1877); either way the
  * save falls back to an in-place write rather than failing.
  */
 export async function atomicWriteFile(filePath: string, data: Buffer): Promise<void> {
+  assertNotReadOnly(filePath)
   const tmp = tempPathBeside(filePath)
   try {
     await writeFile(tmp, data)
@@ -140,7 +161,7 @@ export async function atomicWriteFile(filePath: string, data: Buffer): Promise<v
   } catch (error) {
     // The target could not be written at all: park the new bytes beside it
     // under one stable name, so a save that keeps failing replaces the same
-    // file instead of leaving a new one on every attempt (genoffice#2567).
+    // file instead of leaving a new one on every attempt (mifolio#2567).
     await keepRescueCopy(filePath, tmp)
     throw error
   }
@@ -162,6 +183,7 @@ async function renameWithRetry(tmp: string, filePath: string): Promise<void> {
 
 /** a kernel copy or one small buffer carries it, so a multi-hundred-MB file is never read into RAM */
 export async function atomicCopyFile(source: string, filePath: string): Promise<void> {
+  assertNotReadOnly(filePath)
   const tmp = tempPathBeside(filePath)
   try {
     await copyFileExclusive(source, tmp)
@@ -197,12 +219,13 @@ export async function atomicCopyFile(source: string, filePath: string): Promise<
  * only a temp that `write` completed is synced and renamed over the target. A
  * writer that throws part-way leaves the target untouched, so a save that dies
  * mid-stream keeps the previous file on disk instead of a truncated one
- * (genoffice#2123).
+ * (mifolio#2123).
  */
 export async function atomicWriteVia(
   filePath: string,
   write: (tempPath: string) => Promise<void>,
 ): Promise<void> {
+  assertNotReadOnly(filePath)
   const tmp = tempPathBeside(filePath)
   try {
     await write(tmp)

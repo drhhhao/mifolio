@@ -624,7 +624,7 @@ async function createSignature(
 ): Promise<Buffer> {
   // forge signs synchronously but an OS signer is async: a first pass records the digest forge
   // wants signed (the attribute set is deterministic), the OS signs it, and a second pass
-  // replays that signature into the same structure (genoffice#2771). The latin1 view of the
+  // replays that signature into the same structure (mifolio#2771). The latin1 view of the
   // whole document is what forge digests, so it is built once for both passes, and the
   // recording pass stops after p7.sign() — the attribute digest reaches the injected key
   // before anything is serialized, so the CMS tree and its DER belong to the final pass only.

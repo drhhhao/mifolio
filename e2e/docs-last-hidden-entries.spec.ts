@@ -125,7 +125,7 @@ async function closeDialog(dialog: Locator) {
 
 test('Paste link: a copy from a saved document goes in as a LINK field that Edit > Links updates', async () => {
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-paste-link-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-paste-link-')))
   const sourcePath = join(dir, 'source.docx')
   const hostPath = join(dir, 'host.docx')
   writeFileSync(
@@ -200,7 +200,7 @@ test('Paste link: a copy from a saved document goes in as a LINK field that Edit
     await source.keyboard.press('ControlOrMeta+c')
     await expect
       .poll(() => app.evaluate(({ clipboard }) => clipboard.readHTML()))
-      .toContain('genoffice-link')
+      .toContain('mifolio-link')
     // the clipboard names no file
     expect(await app.evaluate(({ clipboard }) => clipboard.readHTML())).not.toContain(dir)
 
@@ -317,7 +317,7 @@ const SECT_PR =
 
 test('Date style and Define styles based on your formatting apply styles as the line is entered', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-autoformat-styles-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-autoformat-styles-')))
   const docPath = join(dir, 'letter.docx')
   writeFileSync(docPath, await docxWith(para('Opening line') + para('') + SECT_PR))
   let launched = await launchShell({ onboardingSeen: true, videoDir: VIDEO_DIR, openFile: docPath })
@@ -462,7 +462,7 @@ async function docxWithAutoText(): Promise<Buffer> {
 
 test('AutoText Look in lists the entries kept on this computer and the ones the document carries', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-autotext-lookin-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-autotext-lookin-')))
   const docPath = join(dir, 'letter.docx')
   writeFileSync(docPath, await docxWithAutoText())
   let launched = await launchShell({ onboardingSeen: true, videoDir: VIDEO_DIR, openFile: docPath })
@@ -564,7 +564,7 @@ test('AutoText Look in lists the entries kept on this computer and the ones the 
 
 test('Combine Documents: the original side has a label, taken by its tracked changes that name no author', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-combine-label-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-combine-label-')))
   const originalPath = join(dir, 'original.docx')
   const revisedPath = join(dir, 'revised.docx')
   const outPath = join(dir, 'combined.docx')

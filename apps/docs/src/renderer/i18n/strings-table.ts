@@ -1,4 +1,4 @@
-import { defineStrings } from '@genoffice/i18n'
+import { defineStrings } from '@mifolio/i18n'
 
 const en = {
   ribbonTableStyleOptions: 'Table Style Options',
@@ -19,9 +19,115 @@ const en = {
   ribbonVerticalPosition: 'Vertical position',
   ribbonDistanceFromText: 'Distance from text',
   ribbonCellMargins: 'Default cell margins',
+  ribbonCheckAccessibility: 'Check Accessibility',
+  ribbonGroupAccessibility: 'Accessibility',
+  appPrintRangeSelection: 'Print Selection',
+  appPrintPageSubset: 'Page Subset',
+  appPrintSubsetAll: 'All Pages',
+  appPrintSubsetOdd: 'Odd Pages Only',
+  appPrintSubsetEven: 'Even Pages Only',
+  appPrintPageSetup: 'Page Setup',
+  appPrintOrientation: 'Orientation',
+  appPrintPortrait: 'Portrait',
+  appPrintLandscape: 'Landscape',
+  appPrintPaperSize: 'Paper Size',
+  appPrintDocDefault: 'Document Default',
+  appPrintMargins: 'Margins',
+  appPrintMarginNormal: 'Normal (1 in)',
+  appPrintMarginNarrow: 'Narrow (0.5 in)',
+  appPrintMarginModerate: 'Moderate (1 × 0.75 in)',
+  appPrintMarginWide: 'Wide (1 × 2 in)',
+  appPrintPagesPerSheet: 'Pages Per Sheet',
+  appPrintPagesPerSheetOne: '1 Page Per Sheet',
+  appPrintPagesPerSheetMany: '{n} Pages Per Sheet',
+}
+
+const zh: Record<keyof typeof en, string> = {
+  ribbonTableStyleOptions: '表格样式选项',
+  ribbonTableFirstRow: '标题行',
+  ribbonTableLastRow: '汇总行',
+  ribbonTableBandedRows: '镶边行',
+  ribbonTableFirstColumn: '第一列',
+  ribbonTableLastColumn: '最后一列',
+  ribbonTableBandedColumns: '镶边列',
+  ribbonAutoFit: '自动调整',
+  ribbonAutoFitContents: '根据内容自动调整表格',
+  ribbonAutoFitWindow: '根据窗口自动调整表格',
+  ribbonFixedColumnWidth: '固定列宽',
+  ribbonRepeatHeaderRows: '重复标题行',
+  ribbonTableProperties: '属性',
+  ribbonTableData: '表',
+  ribbonHorizontalPosition: '水平位置',
+  ribbonVerticalPosition: '垂直位置',
+  ribbonDistanceFromText: '距正文',
+  ribbonCellMargins: '默认单元格边距',
+  ribbonCheckAccessibility: '检查辅助功能',
+  ribbonGroupAccessibility: '辅助功能',
+  appPrintRangeSelection: '打印所选内容',
+  appPrintPageSubset: '页面子集',
+  appPrintSubsetAll: '全部页面',
+  appPrintSubsetOdd: '仅奇数页',
+  appPrintSubsetEven: '仅偶数页',
+  appPrintPageSetup: '页面设置',
+  appPrintOrientation: '方向',
+  appPrintPortrait: '纵向',
+  appPrintLandscape: '横向',
+  appPrintPaperSize: '纸张大小',
+  appPrintDocDefault: '文档默认',
+  appPrintMargins: '页边距',
+  appPrintMarginNormal: '常规 (2.54 厘米)',
+  appPrintMarginNarrow: '窄 (1.27 厘米)',
+  appPrintMarginModerate: '适中 (2.54 × 1.91 厘米)',
+  appPrintMarginWide: '宽 (2.54 × 5.08 厘米)',
+  appPrintPagesPerSheet: '每版页数',
+  appPrintPagesPerSheetOne: '每版打印 1 页',
+  appPrintPagesPerSheetMany: '每版打印 {n} 页',
+}
+
+const zhTW: Record<keyof typeof en, string> = {
+  ribbonTableStyleOptions: '表格樣式選項',
+  ribbonTableFirstRow: '標題列',
+  ribbonTableLastRow: '合計列',
+  ribbonTableBandedRows: '帶狀列',
+  ribbonTableFirstColumn: '第一欄',
+  ribbonTableLastColumn: '最後一欄',
+  ribbonTableBandedColumns: '帶狀欄',
+  ribbonAutoFit: '自動調整',
+  ribbonAutoFitContents: '自動調整成內容大小',
+  ribbonAutoFitWindow: '自動調整成視窗大小',
+  ribbonFixedColumnWidth: '固定欄寬',
+  ribbonRepeatHeaderRows: '重複標題列',
+  ribbonTableProperties: '表格內容',
+  ribbonTableData: '表格',
+  ribbonHorizontalPosition: '水平位置',
+  ribbonVerticalPosition: '垂直位置',
+  ribbonDistanceFromText: '與文字距離',
+  ribbonCellMargins: '預設儲存格邊界',
+  ribbonCheckAccessibility: '檢查協助工具',
+  ribbonGroupAccessibility: '協助工具',
+  appPrintRangeSelection: '列印選取範圍',
+  appPrintPageSubset: '頁面子集',
+  appPrintSubsetAll: '所有頁面',
+  appPrintSubsetOdd: '僅奇數頁',
+  appPrintSubsetEven: '僅偶數頁',
+  appPrintPageSetup: '版面設定',
+  appPrintOrientation: '方向',
+  appPrintPortrait: '直向',
+  appPrintLandscape: '橫向',
+  appPrintPaperSize: '紙張大小',
+  appPrintDocDefault: '文件預設',
+  appPrintMargins: '邊界',
+  appPrintMarginNormal: '標準 (2.54 公分)',
+  appPrintMarginNarrow: '窄 (1.27 公分)',
+  appPrintMarginModerate: '中等 (2.54 × 1.91 公分)',
+  appPrintMarginWide: '寬 (2.54 × 5.08 公分)',
+  appPrintPagesPerSheet: '每張頁數',
+  appPrintPagesPerSheetOne: '每張 1 頁',
+  appPrintPagesPerSheetMany: '每張 {n} 頁',
 }
 
 const ru: Record<keyof typeof en, string> = {
+  ...en,
   ribbonTableStyleOptions: 'Параметры стилей таблиц',
   ribbonTableFirstRow: 'Строка заголовка',
   ribbonTableLastRow: 'Строка итогов',
@@ -43,6 +149,7 @@ const ru: Record<keyof typeof en, string> = {
 }
 
 const hu: Record<keyof typeof en, string> = {
+  ...en,
   ribbonTableStyleOptions: 'Táblázatstílus-beállítások',
   ribbonTableFirstRow: 'Fejlécsor',
   ribbonTableLastRow: 'Összegsor',
@@ -64,12 +171,11 @@ const hu: Record<keyof typeof en, string> = {
 }
 
 /**
- * New table controls deliberately fall back to English until each locale has
- * reviewed terminology. Keeping one complete key set prevents partially
- * translated dialogs and lets language packs override the shard incrementally.
+ * Table, accessibility, and extended print controls share one complete key set
+ * so every locale has safe coverage while reviewed locales carry localized labels.
  */
 export const tableStrings = defineStrings({
-  zh: en,
+  zh,
   en,
   ja: en,
   ko: en,
@@ -88,7 +194,7 @@ export const tableStrings = defineStrings({
   ms: en,
   he: en,
   hi: en,
-  'zh-TW': en,
+  'zh-TW': zhTW,
   vi: en,
   tr: en,
   hu,

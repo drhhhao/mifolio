@@ -8,7 +8,7 @@ import {
   autofitGeneratedTextBoxes,
   promoteSlideBackground,
   savePptx,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   buildPagePptx,
   canvasForSlideSize,
@@ -22,7 +22,7 @@ import {
   type ParseSpecOptions,
   type SlideSizeEmu,
 } from './page-spec'
-import { EMU_PER_PX_96 } from '@genoffice/pptx-render'
+import { EMU_PER_PX_96 } from '@mifolio/pptx-render'
 import { parseLenientJson } from './lenient-json'
 import { MAX_DECK_PAGES } from './outline'
 import { expandPageLayout, type LayoutEnv } from './layout-containers'

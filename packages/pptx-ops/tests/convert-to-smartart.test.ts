@@ -15,12 +15,12 @@ import {
   type Paragraph,
   type PassthroughElement,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   buildRenderSlide,
   type GroupRenderNode,
   type ShapeRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 
@@ -621,6 +621,7 @@ describe('a real diagram follows its frame', () => {
         opened.archive.readText(`ppt/diagrams/${data}`)!,
         cx,
         cy,
+        { face: 'Aptos' },
       )
     }
 

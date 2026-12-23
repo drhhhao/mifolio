@@ -1,6 +1,6 @@
 /** View › Grid and Guides › Grid Options…: snap to grid, the grid spacing, what shows on screen, and Set as Default */
 import { useState } from 'react'
-import type { MeasurementUnit } from '@genoffice/ui/measurement'
+import type { MeasurementUnit } from '@mifolio/ui/measurement'
 import { useModalDialog } from './modal-dialog'
 import { useI18n } from '../i18n/locale'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'

@@ -1,4 +1,4 @@
-import { createI18n, getUiLang } from '@genoffice/i18n'
+import { createI18n, getUiLang } from '@mifolio/i18n'
 import { zh } from './menu/zh'
 import { en } from './menu/en'
 import { ja } from './menu/ja'

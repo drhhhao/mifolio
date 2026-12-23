@@ -10,7 +10,7 @@ import {
   type GroupElement,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/index'
 
 const IN = 914400

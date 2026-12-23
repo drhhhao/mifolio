@@ -13,9 +13,9 @@ import {
   type PictureElement,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
-import { imageDpiFromBytes, resolveFill } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
+import { imageDpiFromBytes, resolveFill } from '@mifolio/pptx-render'
 import {
   compressOps,
   compressTargets,

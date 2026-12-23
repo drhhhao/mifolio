@@ -1,6 +1,6 @@
 /**
  * "Select region for AI" and "Selection only" in the PDF app
- * (genspark-ai/genoffice#3161): a dragged rectangle becomes the AI scope with
+ * (genspark-ai/mifolio#3161): a dragged rectangle becomes the AI scope with
  * the text inside it; a region with no text (a scanned area, a drawing) gets a
  * picture of itself to send to a vision model.
  */
@@ -51,7 +51,7 @@ async function dragRegion(
 
 test('a dragged region becomes the AI scope, as text or as a picture', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-ai-region-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-ai-region-'))
   const source = join(dir, 'report.pdf')
   await writeFile(source, await fixture())
   const launched = await launchShell({
@@ -113,8 +113,8 @@ interface RecordedRequest {
 
 test('a Selection only request on a picture region sends only that region, with its picture', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-ai-region-send-'))
-  const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-ai-region-user-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-ai-region-send-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'mifolio-ai-region-user-'))
   const source = join(dir, 'report.pdf')
   await writeFile(source, await fixture())
   // a vision model with a key, so the region's picture rides along; no request leaves the app (stubbed below)

@@ -1,6 +1,6 @@
 /** A stock chart draws its close as PowerPoint does: a tick from the high-low line to the right, in the lines and colours the file gives. */
 import { describe, expect, it } from 'vitest'
-import type { ChartModel } from '@genoffice/pptx-engine'
+import type { ChartModel } from '@mifolio/pptx-engine'
 import { buildChartNode } from '../src/build-chart'
 import { HeuristicMetrics } from '../src/metrics'
 import { makeViewport } from '../src/coords'

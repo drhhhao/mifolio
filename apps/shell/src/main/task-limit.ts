@@ -1,7 +1,7 @@
 /**
  * Linux counts threads against a cgroup's `pids.max` (systemd `TasksMax`).
  * At the limit `pthread_create` fails with EAGAIN and a renderer dies or
- * cannot launch while plenty of memory is free (genoffice#3215). The dead
+ * cannot launch while plenty of memory is free (mifolio#3215). The dead
  * process cannot say so; the cgroup's own counters can.
  */
 export interface TaskLimitHit {

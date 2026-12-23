@@ -39,6 +39,35 @@ export function resolveColorNode(
       PRESET_COLORS[raw] ??
       PRESET_COLORS_LOWER.get(raw.toLowerCase()) ??
       PRESET_COLORS[raw.charAt(0).toLowerCase() + raw.slice(1)]
+  } else if (n['a:scrgbClr']) {
+    mods = asXmlNode(n['a:scrgbClr'])
+    const r = percentFraction(mods['@_r'])
+    const g = percentFraction(mods['@_g'])
+    const b = percentFraction(mods['@_b'])
+    if (r != null && g != null && b != null) {
+      const toSrgb = (v: number) => {
+        const c = Math.max(0, Math.min(1, v))
+        const s = c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055
+        return Math.max(0, Math.min(255, Math.round(s * 255)))
+          .toString(16)
+          .padStart(2, '0')
+      }
+      base = `#${toSrgb(r)}${toSrgb(g)}${toSrgb(b)}`.toUpperCase()
+    }
+  } else if (n['a:hslClr']) {
+    mods = asXmlNode(n['a:hslClr'])
+    const hueRaw = mods['@_hue']
+    const sat = percentFraction(mods['@_sat'])
+    const lum = percentFraction(mods['@_lum'])
+    const hue = hueRaw != null ? parseInt(String(hueRaw), 10) : NaN
+    if (Number.isFinite(hue) && sat != null && lum != null) {
+      const rgb = hslToRgb((((hue / 60000) % 360) + 360) % 360 / 360, Math.max(0, Math.min(1, sat)), Math.max(0, Math.min(1, lum)))
+      const to2 = (v: number) =>
+        Math.max(0, Math.min(255, Math.round(v)))
+          .toString(16)
+          .padStart(2, '0')
+      base = `#${to2(rgb.r)}${to2(rgb.g)}${to2(rgb.b)}`.toUpperCase()
+    }
   }
   if (!base) return undefined
   return applyColorMods(base, mods)

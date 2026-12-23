@@ -13,7 +13,7 @@
  * fonts: Aptos Display Regular/Bold/Italic/Bold Italic (Word cloud-font cache); Carlito-Regular/Bold/Italic/BoldItalic.ttf */
 @font-face {
   font-family: 'Aptos Display GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 98.7%;
   ascent-override: 75.89%;
   descent-override: 25.3%;
@@ -24,7 +24,7 @@
 }
 @font-face {
   font-family: 'Aptos Display GO';
-  src: url('@genoffice/ui/fonts/Carlito-Bold.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Bold.ttf');
   size-adjust: 102.2%;
   ascent-override: 73.33%;
   descent-override: 24.44%;
@@ -35,7 +35,7 @@
 }
 @font-face {
   font-family: 'Aptos Display GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 99.2%;
   ascent-override: 75.54%;
   descent-override: 25.18%;
@@ -46,7 +46,7 @@
 }
 @font-face {
   font-family: 'Aptos Display GO';
-  src: url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf');
   size-adjust: 102.6%;
   ascent-override: 73.03%;
   descent-override: 24.34%;
@@ -121,7 +121,7 @@
  * fonts: Aptos.ttf, Aptos-Bold.ttf, Aptos-Italic.ttf, Aptos-Bold-Italic.ttf (Word DFonts); Carlito-Regular/Bold/Italic/BoldItalic.ttf */
 @font-face {
   font-family: 'Aptos GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 106.3%;
   ascent-override: 75.15%;
   descent-override: 25.05%;
@@ -132,7 +132,7 @@
 }
 @font-face {
   font-family: 'Aptos GO';
-  src: url('@genoffice/ui/fonts/Carlito-Bold.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Bold.ttf');
   size-adjust: 110.1%;
   ascent-override: 72.52%;
   descent-override: 24.17%;
@@ -143,7 +143,7 @@
 }
 @font-face {
   font-family: 'Aptos GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 106.7%;
   ascent-override: 74.88%;
   descent-override: 24.96%;
@@ -154,7 +154,7 @@
 }
 @font-face {
   font-family: 'Aptos GO';
-  src: url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf');
   size-adjust: 110.4%;
   ascent-override: 72.37%;
   descent-override: 24.12%;
@@ -210,7 +210,7 @@
  * fonts: Aptos-Narrow.ttf, Aptos-Narrow-Bold.ttf, Aptos-Narrow-Italic.ttf, Aptos-Narrow-Bold-Italic.ttf (Word DFonts); Carlito-Regular/Bold/Italic/BoldItalic.ttf */
 @font-face {
   font-family: 'Aptos Narrow GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 97.7%;
   ascent-override: 76.76%;
   descent-override: 25.59%;
@@ -221,7 +221,7 @@
 }
 @font-face {
   font-family: 'Aptos Narrow GO';
-  src: url('@genoffice/ui/fonts/Carlito-Bold.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Bold.ttf');
   size-adjust: 99.8%;
   ascent-override: 75.15%;
   descent-override: 25.05%;
@@ -232,7 +232,7 @@
 }
 @font-face {
   font-family: 'Aptos Narrow GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 97.7%;
   ascent-override: 76.77%;
   descent-override: 25.59%;
@@ -243,7 +243,7 @@
 }
 @font-face {
   font-family: 'Aptos Narrow GO';
-  src: url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf');
   size-adjust: 98.8%;
   ascent-override: 75.87%;
   descent-override: 25.29%;
@@ -1391,7 +1391,7 @@
  * fonts: Calibri Light (Word DFonts: calibril.ttf, calibrili.ttf); Carlito */
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 98.9%;
   font-weight: normal;
   font-style: normal;
@@ -1399,7 +1399,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 94.5%;
   unicode-range: U+0022, U+002F, U+005C, U+007B, U+007D;
   font-weight: normal;
@@ -1408,7 +1408,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 96.9%;
   unicode-range: U+0027, U+002E, U+0041, U+0049, U+004B, U+0058-0059, U+005B, U+005D, U+0069-006C, U+0076, U+0078-0079, U+00A8, U+00AB, U+00B7, U+00BB, U+00C0-00C5, U+00CC-00CF, U+00DD, U+00DF, U+00EC-00EF, U+00FD, U+00FF;
   font-weight: normal;
@@ -1417,7 +1417,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 98.6%;
   unicode-range: U+0025-0026, U+0028-0029, U+002C, U+003A-003B, U+0042, U+0044, U+004A, U+004D-0053, U+0055-0057, U+005A, U+0060-0062, U+0064, U+0066, U+0068, U+006D-0075, U+0077, U+007C, U+00AA, U+00B4-00B6, U+00B9-00BA, U+00BC-00BE, U+00D0-00D6, U+00D8-00DC, U+00DE, U+00E0-00E5, U+00F0-00F6, U+00F8-00FC, U+00FE, U+2018-201E, U+2026;
   font-weight: normal;
@@ -1426,7 +1426,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 99.9%;
   unicode-range: U+0020-0021, U+0023-0024, U+002A-002B, U+002D, U+0030-0039, U+003C-0040, U+0043, U+0045-0048, U+004C, U+0054, U+005E-005F, U+0063, U+0065, U+0067, U+007A, U+007E, U+00A1-00A7, U+00A9, U+00AC, U+00AE-00B3, U+00BF, U+00C6-00CB, U+00D7, U+00E6-00EB, U+00F7, U+2013-2015, U+2017, U+2020-2022, U+20AC;
   font-weight: normal;
@@ -1435,7 +1435,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   size-adjust: 100.8%;
   unicode-range: U+00B8;
   font-weight: normal;
@@ -1444,7 +1444,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 98.6%;
   font-weight: normal;
   font-style: italic;
@@ -1452,7 +1452,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 93.9%;
   unicode-range: U+002F, U+005C;
   font-weight: normal;
@@ -1461,7 +1461,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 95.9%;
   unicode-range: U+0022, U+0059, U+0069-006A, U+006C, U+007B, U+007D, U+00DD, U+00EC-00EF;
   font-weight: normal;
@@ -1470,7 +1470,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 97.3%;
   unicode-range: U+0027, U+002C, U+002E, U+0041, U+0049-004B, U+0052, U+0056, U+0058, U+005B, U+005D, U+0066, U+006B, U+0076-0079, U+00A8, U+00AB, U+00B7, U+00BB, U+00BE, U+00C0-00C5, U+00CC-00CF, U+00DF, U+00FD, U+00FF, U+2018-201E;
   font-weight: normal;
@@ -1479,7 +1479,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 98.7%;
   unicode-range: U+0025-0026, U+0028-0029, U+003A-003B, U+0042, U+0044, U+0047-0048, U+004D-0051, U+0053-0055, U+0057, U+005A, U+0060-0062, U+0064-0065, U+0067-0068, U+006D-0075, U+007C, U+00AA, U+00B0, U+00B4-00B6, U+00B9-00BA, U+00BC-00BD, U+00C6, U+00D0-00D6, U+00D8-00DC, U+00DE, U+00E0-00E6, U+00E8-00EB, U+00F0-00F6, U+00F8-00FC, U+00FE, U+2026;
   font-weight: normal;
@@ -1488,7 +1488,7 @@
 }
 @font-face {
   font-family: 'Calibri Light GO';
-  src: url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   size-adjust: 100%;
   unicode-range: U+0020-0021, U+0023-0024, U+002A-002B, U+002D, U+0030-0039, U+003C-0040, U+0043, U+0045-0046, U+004C, U+005E-005F, U+0063, U+007A, U+007E, U+00A1-00A7, U+00A9, U+00AC, U+00AE-00AF, U+00B1-00B3, U+00B8, U+00BF, U+00C7-00CB, U+00D7, U+00E7, U+00F7, U+2013-2015, U+2017, U+2020-2022, U+20AC;
   font-weight: normal;
@@ -2007,141 +2007,6 @@
   font-display: block;
 }
 
-/* Word for Mac ships Cordia New and TH SarabunPSK (DFonts) and lays every other Thai
- * family out as Cordia New (probe 2026-11-03, doc2docx sample 059: 16pt TH SarabunIT9
- * paces 18.4pt = Cordia hhea 1.147). macOS has neither and Chromium's Thonburi fallback
- * advances ~1.75x wider at a 1em design size. The Thai faces (Regular and Bold) are Noto
- * Sans Thai with every outline scaled horizontally to the Word advance of its code point
- * and vertically to the small Thai design size, mark anchors moved along, advances and
- * vertical metrics rewritten (tools/build-thai-font.py); the Latin repertoire is
- * Liberation Sans size-adjusted to the Word face's Latin advances (hmtx sentence ratio
- * over a mixed-case English sample).
- * 
- * GenOffice Cordia: hmtx 2026-11-03
- * Thai advances per glyph from hmtx, Regular and Bold; Latin ratio 0.649 regular / 0.643 bold
- * fonts: Cordia New (Word DFonts cordia.ttc); NotoSansThai; LiberationSans */
-@font-face {
-  font-family: 'GenOffice Cordia';
-  src: url('./GenOfficeCordia-Regular.woff2') format('woff2');
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice Cordia';
-  src: url('./GenOfficeCordia-Bold.woff2') format('woff2');
-  font-weight: bold;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice Cordia';
-  src: url('./LiberationSans-Regular.ttf');
-  size-adjust: 64.9%;
-  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice Cordia';
-  src: url('./LiberationSans-Bold.ttf');
-  size-adjust: 64.3%;
-  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
-  font-weight: bold;
-  font-style: normal;
-  font-display: block;
-}
-
-/* Ethiopic faces (Nyala/Ebrima/Abyssinica) are missing on macOS and fall back
- * to Kefa, 1.35-1.4x wider than Word's Nyala. Only routed when an Ethiopic
- * face is declared, so no unicode-range needed; on Windows the declared name
- * itself resolves ahead of this alias.
- * Chromium local() matches PostScript/full names, not family names.
- * 
- * GenOffice Ethiopic: corpus 2026-08-13
- * regression sample 39: line breaks match Word at 72%; the residual page-4 spill is line-height, not width */
-@font-face {
-  font-family: 'GenOffice Ethiopic';
-  src: local('Kefa-Regular'), local('Kefa Regular'), local('Kefa');
-  size-adjust: 72%;
-  font-weight: normal;
-  font-style: normal;
-}
-
-/* Word for Mac ships Cordia New and TH SarabunPSK (DFonts) and lays every other Thai
- * family out as Cordia New (probe 2026-11-03, doc2docx sample 059: 16pt TH SarabunIT9
- * paces 18.4pt = Cordia hhea 1.147). macOS has neither and Chromium's Thonburi fallback
- * advances ~1.75x wider at a 1em design size. The Thai faces (Regular and Bold) are Noto
- * Sans Thai with every outline scaled horizontally to the Word advance of its code point
- * and vertically to the small Thai design size, mark anchors moved along, advances and
- * vertical metrics rewritten (tools/build-thai-font.py); the Latin repertoire is
- * Liberation Sans size-adjusted to the Word face's Latin advances (hmtx sentence ratio
- * over a mixed-case English sample).
- * 
- * GenOffice Sarabun: hmtx 2026-11-03
- * Thai advances per glyph from hmtx, Regular and Bold; Latin ratio 0.644 regular / 0.657 bold
- * fonts: TH SarabunPSK (Word DFonts thsarabun.ttf); NotoSansThai; LiberationSans */
-@font-face {
-  font-family: 'GenOffice Sarabun';
-  src: url('./GenOfficeSarabun-Regular.woff2') format('woff2');
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice Sarabun';
-  src: url('./GenOfficeSarabun-Bold.woff2') format('woff2');
-  font-weight: bold;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice Sarabun';
-  src: url('./LiberationSans-Regular.ttf');
-  size-adjust: 64.4%;
-  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice Sarabun';
-  src: url('./LiberationSans-Bold.ttf');
-  size-adjust: 65.7%;
-  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
-  font-weight: bold;
-  font-style: normal;
-  font-display: block;
-}
-
-/* Latin stand-in for Microsoft YaHei on machines without it: YaHei's tabular
- * digits advance 0.586em (bold 0.617), Helvetica's 0.556, so the size-adjusted
- * alias keeps digit-heavy cells wrapping like Word. A locally installed YaHei
- * precedes it in the chain.
- * 
- * GenOffice YaHei Latin: hmtx 2026-09-23
- * tabular digits 0.586em (bold 0.617) vs Helvetica 0.556
- * fonts: Microsoft YaHei; Helvetica */
-@font-face {
-  font-family: 'GenOffice YaHei Latin';
-  src: local('Helvetica'), local('ArialMT'), url('./LiberationSans-Regular.ttf');
-  size-adjust: 106%;
-  unicode-range: U+0020-007E;
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-@font-face {
-  font-family: 'GenOffice YaHei Latin';
-  src: local('Helvetica-Bold'), local('Arial-BoldMT'), url('./LiberationSans-Bold.ttf');
-  size-adjust: 108%;
-  unicode-range: U+0020-007E;
-  font-weight: bold;
-  font-style: normal;
-  font-display: block;
-}
-
 /* Kristen ITC is an M365 cloud face Word downloads and renders real; macOS and
  * Chromium never see it, and its script PANOSE sent the name to the serif
  * fallback (Times, 24% narrower per line, so a 48-page corpus document lost a
@@ -2244,7 +2109,7 @@
  * (text-weighted mean 0.769em, bold 0.820em), U+30FC 0.816/0.882em,
  * ideographic space and 、。 0.664em, corner/angle brackets and ・ 0.5em, at
  * full glyph height; kanji and （）：；！？ stay 1em and fall through to the
- * chain. The bundled GenOffice UI Kana JP faces (tools/build-meiryo-ui-kana-
+ * chain. The bundled Mifolio UI Kana JP faces (tools/build-meiryo-ui-kana-
  * font.py: Noto Sans JP outlines condensed horizontally to Meiryo UI's exact
  * per-glyph advances) carry those ranges — a size-adjust alias would shrink
  * the height too and leave kana at ~77% next to full-size kanji. Latin in
@@ -2253,10 +2118,10 @@
  * these aliases in the chain.
  * 
  * Meiryo UI GO: probe 2026-09-03
- * Word probe from meiryo.ttc: Latin Verdana-derived at 0.9705x (bold 0.948x), kana via the bundled GenOffice UI Kana JP faces */
+ * Word probe from meiryo.ttc: Latin Verdana-derived at 0.9705x (bold 0.948x), kana via the bundled Mifolio UI Kana JP faces */
 @font-face {
   font-family: 'Meiryo UI GO';
-  src: url('./GenOfficeUIKanaJP-Regular.woff2') format('woff2');
+  src: url('./MifolioUIKanaJP-Regular.woff2') format('woff2');
   unicode-range: U+3000-3002, U+3008-3011, U+3014-3015, U+3041-3096, U+3099-30FF;
   font-weight: normal;
   font-style: normal;
@@ -2264,7 +2129,7 @@
 }
 @font-face {
   font-family: 'Meiryo UI GO';
-  src: url('./GenOfficeUIKanaJP-Bold.woff2') format('woff2');
+  src: url('./MifolioUIKanaJP-Bold.woff2') format('woff2');
   unicode-range: U+3000-3002, U+3008-3011, U+3014-3015, U+3041-3096, U+3099-30FF;
   font-weight: bold;
   font-style: normal;
@@ -2321,6 +2186,141 @@
   size-adjust: 89.7%;
   font-weight: bold;
   font-style: italic;
+}
+
+/* Word for Mac ships Cordia New and TH SarabunPSK (DFonts) and lays every other Thai
+ * family out as Cordia New (probe 2026-11-03, doc2docx sample 059: 16pt TH SarabunIT9
+ * paces 18.4pt = Cordia hhea 1.147). macOS has neither and Chromium's Thonburi fallback
+ * advances ~1.75x wider at a 1em design size. The Thai faces (Regular and Bold) are Noto
+ * Sans Thai with every outline scaled horizontally to the Word advance of its code point
+ * and vertically to the small Thai design size, mark anchors moved along, advances and
+ * vertical metrics rewritten (tools/build-thai-font.py); the Latin repertoire is
+ * Liberation Sans size-adjusted to the Word face's Latin advances (hmtx sentence ratio
+ * over a mixed-case English sample).
+ * 
+ * Mifolio Cordia: hmtx 2026-11-03
+ * Thai advances per glyph from hmtx, Regular and Bold; Latin ratio 0.649 regular / 0.643 bold
+ * fonts: Cordia New (Word DFonts cordia.ttc); NotoSansThai; LiberationSans */
+@font-face {
+  font-family: 'Mifolio Cordia';
+  src: url('./MifolioCordia-Regular.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio Cordia';
+  src: url('./MifolioCordia-Bold.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio Cordia';
+  src: url('./LiberationSans-Regular.ttf');
+  size-adjust: 64.9%;
+  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio Cordia';
+  src: url('./LiberationSans-Bold.ttf');
+  size-adjust: 64.3%;
+  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+
+/* Ethiopic faces (Nyala/Ebrima/Abyssinica) are missing on macOS and fall back
+ * to Kefa, 1.35-1.4x wider than Word's Nyala. Only routed when an Ethiopic
+ * face is declared, so no unicode-range needed; on Windows the declared name
+ * itself resolves ahead of this alias.
+ * Chromium local() matches PostScript/full names, not family names.
+ * 
+ * Mifolio Ethiopic: corpus 2026-08-13
+ * regression sample 39: line breaks match Word at 72%; the residual page-4 spill is line-height, not width */
+@font-face {
+  font-family: 'Mifolio Ethiopic';
+  src: local('Kefa-Regular'), local('Kefa Regular'), local('Kefa');
+  size-adjust: 72%;
+  font-weight: normal;
+  font-style: normal;
+}
+
+/* Word for Mac ships Cordia New and TH SarabunPSK (DFonts) and lays every other Thai
+ * family out as Cordia New (probe 2026-11-03, doc2docx sample 059: 16pt TH SarabunIT9
+ * paces 18.4pt = Cordia hhea 1.147). macOS has neither and Chromium's Thonburi fallback
+ * advances ~1.75x wider at a 1em design size. The Thai faces (Regular and Bold) are Noto
+ * Sans Thai with every outline scaled horizontally to the Word advance of its code point
+ * and vertically to the small Thai design size, mark anchors moved along, advances and
+ * vertical metrics rewritten (tools/build-thai-font.py); the Latin repertoire is
+ * Liberation Sans size-adjusted to the Word face's Latin advances (hmtx sentence ratio
+ * over a mixed-case English sample).
+ * 
+ * Mifolio Sarabun: hmtx 2026-11-03
+ * Thai advances per glyph from hmtx, Regular and Bold; Latin ratio 0.644 regular / 0.657 bold
+ * fonts: TH SarabunPSK (Word DFonts thsarabun.ttf); NotoSansThai; LiberationSans */
+@font-face {
+  font-family: 'Mifolio Sarabun';
+  src: url('./MifolioSarabun-Regular.woff2') format('woff2');
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio Sarabun';
+  src: url('./MifolioSarabun-Bold.woff2') format('woff2');
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio Sarabun';
+  src: url('./LiberationSans-Regular.ttf');
+  size-adjust: 64.4%;
+  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio Sarabun';
+  src: url('./LiberationSans-Bold.ttf');
+  size-adjust: 65.7%;
+  unicode-range: U+0000-0DFF, U+0E80-F6FF, U+F71B-10FFFF;
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
+}
+
+/* Latin stand-in for Microsoft YaHei on machines without it: YaHei's tabular
+ * digits advance 0.586em (bold 0.617), Helvetica's 0.556, so the size-adjusted
+ * alias keeps digit-heavy cells wrapping like Word. A locally installed YaHei
+ * precedes it in the chain.
+ * 
+ * Mifolio YaHei Latin: hmtx 2026-09-23
+ * tabular digits 0.586em (bold 0.617) vs Helvetica 0.556
+ * fonts: Microsoft YaHei; Helvetica */
+@font-face {
+  font-family: 'Mifolio YaHei Latin';
+  src: local('Helvetica'), local('ArialMT'), url('./LiberationSans-Regular.ttf');
+  size-adjust: 106%;
+  unicode-range: U+0020-007E;
+  font-weight: normal;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: 'Mifolio YaHei Latin';
+  src: local('Helvetica-Bold'), local('Arial-BoldMT'), url('./LiberationSans-Bold.ttf');
+  size-adjust: 108%;
+  unicode-range: U+0020-007E;
+  font-weight: bold;
+  font-style: normal;
+  font-display: block;
 }
 
 /* Montserrat is an M365 cloud font Word downloads and renders real even when
@@ -3118,10 +3118,10 @@
 }
 
 /* MS PMincho JA GO: probe 2026-11-20
- * advances from Word msmincho.ttc (MS PMincho hmtx) confirmed by a Word PDF: kana proportional glyph by glyph (0.50-0.98em), 0.664em ideographic space/comma/period, half-width brackets; carried by the bundled GenOffice PMincho Kana JP face */
+ * advances from Word msmincho.ttc (MS PMincho hmtx) confirmed by a Word PDF: kana proportional glyph by glyph (0.50-0.98em), 0.664em ideographic space/comma/period, half-width brackets; carried by the bundled Mifolio PMincho Kana JP face */
 @font-face {
   font-family: 'MS PMincho JA GO';
-  src: url('./GenOfficePMinchoKanaJP-Regular.woff2') format('woff2');
+  src: url('./MifolioPMinchoKanaJP-Regular.woff2') format('woff2');
   unicode-range: U+3000-3002, U+3008-3011, U+3014-3015, U+3041-3049, U+304B-3058, U+305D-3063, U+3066-306B, U+306E-306F, U+307B-307E, U+3081-3083, U+3085-3096, U+309B-309E, U+30A1-30C6, U+30C8-30D7, U+30DB-30FB, U+30FD-30FE, U+FF08-FF09, U+FF0C, U+FF0E, U+FF1A-FF1B, U+FF3B, U+FF3D-FF3E, U+FF40, U+FF5B, U+FF5D, U+FF5F-FF60;
   font-weight: normal;
   font-style: normal;
@@ -5158,15 +5158,15 @@
  * Chromium never see it, so Bengali runs fell to Kohinoor Bangla, 1.34x the Word
  * line width, and a 38-page Bengali document wrapped to 40 pages. Its glyphs sit
  * small in the em: the Bengali block is 0.69 of Nirmala UI's advances at a
- * near-constant ratio (one size-adjusted GenOffice Bengali face per weight) and
+ * near-constant ratio (one size-adjusted Mifolio Bengali face per weight) and
  * its Latin is Times at 0.827 for every glyph (the rangeless Liberation Serif
  * faces, which also keep quotes and dashes off the CJK tail). Every face pins the
  * cloud font's hhea box (0.8081 / 0.4863 regular, 0.8403 / 0.4775 bold) divided
  * by its size-adjust. Word has no italic cut; both sides synthesize it.
  * 
  * Shonar Bangla GO: hmtx 2026-11-12
- * hb-shape widths of 207 Bengali paragraphs of a corpus document: Shonar Bangla over GenOffice Bengali 0.687 regular (p10-p90 0.674-0.706), 0.686 bold (0.673-0.700); hmtx of its Latin letters, digits, punctuation, quotes and space over Liberation Serif 0.827 for every glyph in both cuts; Word paces the face at its hhea box (10.5 pt at line 340 auto -> 19.7 pt)
- * fonts: Shonar Bangla Regular/Bold (Office CloudFonts cache); GenOfficeBengali-Regular/Bold.woff2; LiberationSerif-Regular/Bold.ttf */
+ * hb-shape widths of 207 Bengali paragraphs of a corpus document: Shonar Bangla over Mifolio Bengali 0.687 regular (p10-p90 0.674-0.706), 0.686 bold (0.673-0.700); hmtx of its Latin letters, digits, punctuation, quotes and space over Liberation Serif 0.827 for every glyph in both cuts; Word paces the face at its hhea box (10.5 pt at line 340 auto -> 19.7 pt)
+ * fonts: Shonar Bangla Regular/Bold (Office CloudFonts cache); MifolioBengali-Regular/Bold.woff2; LiberationSerif-Regular/Bold.ttf */
 @font-face {
   font-family: 'Shonar Bangla GO';
   src: url('./LiberationSerif-Regular.ttf');
@@ -5191,7 +5191,7 @@
 }
 @font-face {
   font-family: 'Shonar Bangla GO';
-  src: url('./GenOfficeBengali-Regular.woff2') format('woff2');
+  src: url('./MifolioBengali-Regular.woff2') format('woff2');
   size-adjust: 68.7%;
   unicode-range: U+0964-0965, U+0980-09FF, U+200C-200D;
   ascent-override: 117.63%;
@@ -5203,7 +5203,7 @@
 }
 @font-face {
   font-family: 'Shonar Bangla GO';
-  src: url('./GenOfficeBengali-Bold.woff2') format('woff2');
+  src: url('./MifolioBengali-Bold.woff2') format('woff2');
   size-adjust: 68.6%;
   unicode-range: U+0964-0965, U+0980-09FF, U+200C-200D;
   ascent-override: 122.5%;

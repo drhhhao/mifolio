@@ -1,5 +1,5 @@
 /**
- * Print dialog modeled on Word's Backstage print view and GenOffice Sheets:
+ * Print dialog modeled on Word's Backstage print view and Mifolio Sheets:
  * printer/copies/duplex and range options on the left, live page preview on the
  * right (a scaled clone of the pagination-preview page that will actually print).
  * A chosen printer prints silently; "System print dialog" defers to the OS.
@@ -507,7 +507,7 @@ export function PrintDialog({
                   disabled={!hasSelection}
                   onChange={() => setRangeMode('selection')}
                 />
-                Print Selection
+                {t('appPrintRangeSelection')}
               </label>
               <label className="print-radio">
                 <input
@@ -528,42 +528,42 @@ export function PrintDialog({
                 onChange={(e) => setCustomRange(e.target.value)}
               />
               <label className="print-field">
-                <span>Page Subset</span>
+                <span>{t('appPrintPageSubset')}</span>
                 <select
                   className="print-select"
-                  aria-label="Page Subset"
+                  aria-label={t('appPrintPageSubset')}
                   value={subset}
                   onChange={(e) => setSubset(e.target.value as PageSubset)}
                 >
-                  <option value="all">All Pages</option>
-                  <option value="odd">Odd Pages Only</option>
-                  <option value="even">Even Pages Only</option>
+                  <option value="all">{t('appPrintSubsetAll')}</option>
+                  <option value="odd">{t('appPrintSubsetOdd')}</option>
+                  <option value="even">{t('appPrintSubsetEven')}</option>
                 </select>
               </label>
             </fieldset>
             <fieldset>
-              <legend>Page Setup</legend>
+              <legend>{t('appPrintPageSetup')}</legend>
               <label className="print-field">
-                <span>Orientation</span>
+                <span>{t('appPrintOrientation')}</span>
                 <select
                   className="print-select"
-                  aria-label="Orientation"
+                  aria-label={t('appPrintOrientation')}
                   value={orientation}
                   onChange={(e) => setOrientation(e.target.value as PrintOrientation)}
                 >
-                  <option value="portrait">Portrait</option>
-                  <option value="landscape">Landscape</option>
+                  <option value="portrait">{t('appPrintPortrait')}</option>
+                  <option value="landscape">{t('appPrintLandscape')}</option>
                 </select>
               </label>
               <label className="print-field">
-                <span>Paper Size</span>
+                <span>{t('appPrintPaperSize')}</span>
                 <select
                   className="print-select"
-                  aria-label="Paper Size"
+                  aria-label={t('appPrintPaperSize')}
                   value={paperPreset}
                   onChange={(e) => setPaperPreset(e.target.value as PrintPaperPreset)}
                 >
-                  <option value="auto">Document Default</option>
+                  <option value="auto">{t('appPrintDocDefault')}</option>
                   <option value="a4">{PRINT_PAPER_TWIPS.a4.label}</option>
                   <option value="letter">{PRINT_PAPER_TWIPS.letter.label}</option>
                   <option value="legal">{PRINT_PAPER_TWIPS.legal.label}</option>
@@ -571,30 +571,32 @@ export function PrintDialog({
                 </select>
               </label>
               <label className="print-field">
-                <span>Margins</span>
+                <span>{t('appPrintMargins')}</span>
                 <select
                   className="print-select"
-                  aria-label="Margins"
+                  aria-label={t('appPrintMargins')}
                   value={marginPreset}
                   onChange={(e) => setMarginPreset(e.target.value as PrintMarginPreset)}
                 >
-                  <option value="normal">{PRINT_MARGIN_PX.normal.label}</option>
-                  <option value="narrow">{PRINT_MARGIN_PX.narrow.label}</option>
-                  <option value="moderate">{PRINT_MARGIN_PX.moderate.label}</option>
-                  <option value="wide">{PRINT_MARGIN_PX.wide.label}</option>
+                  <option value="normal">{t('appPrintMarginNormal')}</option>
+                  <option value="narrow">{t('appPrintMarginNarrow')}</option>
+                  <option value="moderate">{t('appPrintMarginModerate')}</option>
+                  <option value="wide">{t('appPrintMarginWide')}</option>
                 </select>
               </label>
               <label className="print-field">
-                <span>Pages Per Sheet</span>
+                <span>{t('appPrintPagesPerSheet')}</span>
                 <select
                   className="print-select"
-                  aria-label="Pages Per Sheet"
+                  aria-label={t('appPrintPagesPerSheet')}
                   value={pagesPerSheet}
                   onChange={(e) => setPagesPerSheet(Number(e.target.value) as PagesPerSheet)}
                 >
                   {NUP_OPTIONS.map((n) => (
                     <option key={n} value={n}>
-                      {n === 1 ? '1 Page Per Sheet' : `${n} Pages Per Sheet`}
+                      {n === 1
+                        ? t('appPrintPagesPerSheetOne')
+                        : t('appPrintPagesPerSheetMany', { n })}
                     </option>
                   ))}
                 </select>

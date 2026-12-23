@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GroupRenderNode, RenderNode } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode } from '@mifolio/pptx-render'
 import { mergeTargets, rerouteTargets, textEffectTargets } from '../src/renderer/effects-actions'
 
 const shape = (id: string, extra: object = {}) =>

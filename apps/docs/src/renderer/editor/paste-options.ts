@@ -37,6 +37,7 @@ import {
   type SelectionBookmark,
   type Transaction,
 } from '@tiptap/pm/state'
+import { closeHistory } from '@tiptap/pm/history'
 import { TableMap, isInTable, selectedRect } from '@tiptap/pm/tables'
 import type { Step } from '@tiptap/pm/transform'
 import { PARA_FORMAT_ATTRS } from './caret-marks'
@@ -143,7 +144,7 @@ export function takeTextReroute(): boolean {
 // ── paste and match style ──────────────────────────────────────────────────
 // ⌥⇧⌘V (Ctrl+Shift+V elsewhere) must paste the clipboard's text literally,
 // like Word's Keep Text Only — never through the Markdown paste lane, which
-// would turn "# heading" into a heading (genoffice#2856). The main process arms this
+// would turn "# heading" into a heading (mifolio#2856). The main process arms this
 // flag right before it runs webContents.pasteAndMatchStyle(), whose paste
 // event carries the plain-text flavor only, and the editor consumes it once.
 // The short TTL keeps a paste that never arrives from turning a later Cmd+V
@@ -528,7 +529,7 @@ export function revertPaste(state: EditorState, restore: PasteRestore): Transact
     for (const step of restore.steps) if (tr.maybeStep(step).failed) return null
     // Taking back our own paste is not an authored deletion; the re-paste that
     // follows in the same tick joins this step in one undo event.
-    return tr
+    return closeHistory(tr)
       .setSelection(restore.selection.resolve(tr.doc))
       .setStoredMarks(restore.storedMarks)
       .setMeta(TRACK_IGNORE, true)

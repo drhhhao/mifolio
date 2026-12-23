@@ -6,7 +6,7 @@ describe('collectLaunchPaths', () => {
   it('collects supported argv files in order and removes duplicates', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'first.docx', 'notes.pages', 'second.xlsx', 'first.docx'],
+        ['Mifolio.exe', 'first.docx', 'notes.pages', 'second.xlsx', 'first.docx'],
         undefined,
         () => true,
       ),
@@ -15,20 +15,20 @@ describe('collectLaunchPaths', () => {
 
   it('accepts a .tsv from argv or the second-instance payload', () => {
     expect(
-      collectLaunchPaths(['GenOffice.app', '/data/variants.tsv'], undefined, () => true),
+      collectLaunchPaths(['Mifolio.app', '/data/variants.tsv'], undefined, () => true),
     ).toEqual(['/data/variants.tsv'])
   })
 
   it('accepts the legacy Word .doc/.dot documents in either case', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.app', '/tmp/legacy.doc', '/tmp/TEMPLATE.DOT'],
+        ['Mifolio.app', '/tmp/legacy.doc', '/tmp/TEMPLATE.DOT'],
         undefined,
         () => true,
       ),
     ).toEqual(['/tmp/legacy.doc', '/tmp/TEMPLATE.DOT'])
     expect(
-      collectLaunchPaths(['GenOffice.exe'], { launchPaths: ['/tmp/letter.Doc'] }, () => true),
+      collectLaunchPaths(['Mifolio.exe'], { launchPaths: ['/tmp/letter.Doc'] }, () => true),
     ).toEqual(['/tmp/letter.Doc'])
   })
 
@@ -39,49 +39,49 @@ describe('collectLaunchPaths', () => {
    * a path and then thrown away before it ever reached the open route.
    */
   it('accepts the text app extensions from argv', () => {
-    expect(collectLaunchPaths(['GenOffice.app', '/notes.txt'], undefined, () => true)).toEqual([
+    expect(collectLaunchPaths(['Mifolio.app', '/notes.txt'], undefined, () => true)).toEqual([
       '/notes.txt',
     ])
-    expect(collectLaunchPaths(['GenOffice.app', '/data.json'], undefined, () => true)).toEqual([
+    expect(collectLaunchPaths(['Mifolio.app', '/data.json'], undefined, () => true)).toEqual([
       '/data.json',
     ])
-    expect(collectLaunchPaths(['GenOffice.app', '/NOTES.TXT'], undefined, () => true)).toEqual([
+    expect(collectLaunchPaths(['Mifolio.app', '/NOTES.TXT'], undefined, () => true)).toEqual([
       '/NOTES.TXT',
     ])
-    expect(collectLaunchPaths(['GenOffice.app', '/data.json.md'], undefined, () => true)).toEqual([
+    expect(collectLaunchPaths(['Mifolio.app', '/data.json.md'], undefined, () => true)).toEqual([
       '/data.json.md',
     ])
   })
 
   it('accepts the text app extensions from the second-instance payload', () => {
     expect(
-      collectLaunchPaths(['GenOffice.exe'], { launchPaths: ['/notes.txt'] }, () => true),
+      collectLaunchPaths(['Mifolio.exe'], { launchPaths: ['/notes.txt'] }, () => true),
     ).toEqual(['/notes.txt'])
   })
 
   it('accepts Visio drawings and passes a legacy .vsd on to be explained', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.app', '/tmp/flow.vsdx', '/tmp/MACROS.VSDM'],
+        ['Mifolio.app', '/tmp/flow.vsdx', '/tmp/MACROS.VSDM'],
         undefined,
         () => true,
       ),
     ).toEqual(['/tmp/flow.vsdx', '/tmp/MACROS.VSDM'])
-    expect(collectLaunchPaths(['GenOffice.app', '/tmp/old.vsd'], undefined, () => true)).toEqual([
+    expect(collectLaunchPaths(['Mifolio.app', '/tmp/old.vsd'], undefined, () => true)).toEqual([
       '/tmp/old.vsd',
     ])
   })
 
   it('still drops a path nothing opens', () => {
     // a file that exists but is not a document the shell can route
-    expect(collectLaunchPaths(['GenOffice.app', '/photo.png'], undefined, () => true)).toEqual([])
-    expect(collectLaunchPaths(['GenOffice.app', '/notes.txt'], undefined, () => false)).toEqual([])
+    expect(collectLaunchPaths(['Mifolio.app', '/photo.png'], undefined, () => true)).toEqual([])
+    expect(collectLaunchPaths(['Mifolio.app', '/notes.txt'], undefined, () => false)).toEqual([])
   })
 
   it('collects argv and second-instance payload files without duplicates', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'first.docx', 'second.pptx'],
+        ['Mifolio.exe', 'first.docx', 'second.pptx'],
         {
           launchPaths: ['first.docx', 'third.pdf', 42, ''],
           launchPath: 'legacy.md',
@@ -93,14 +93,14 @@ describe('collectLaunchPaths', () => {
 
   it('accepts a legacy launchPath payload', () => {
     expect(
-      collectLaunchPaths(['GenOffice.exe'], { launchPath: 'legacy.docx' }, () => true),
+      collectLaunchPaths(['Mifolio.exe'], { launchPath: 'legacy.docx' }, () => true),
     ).toEqual(['legacy.docx'])
   })
 
   it('falls back to the first existing unsupported argv file', () => {
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'missing.doc', 'legacy.pages'],
+        ['Mifolio.exe', 'missing.doc', 'legacy.pages'],
         undefined,
         (path) => path === 'legacy.pages',
       ),
@@ -109,7 +109,7 @@ describe('collectLaunchPaths', () => {
     // docs route instead of the fallback
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'legacy.doc', 'unsupported.pages'],
+        ['Mifolio.exe', 'legacy.doc', 'unsupported.pages'],
         undefined,
         (path) => path === 'legacy.doc' || path === 'unsupported.pages',
       ),
@@ -117,7 +117,7 @@ describe('collectLaunchPaths', () => {
     // .ppt converts through the slides route since the legacy importer landed
     expect(
       collectLaunchPaths(
-        ['GenOffice.exe', 'legacy.ppt', 'unsupported.pages'],
+        ['Mifolio.exe', 'legacy.ppt', 'unsupported.pages'],
         undefined,
         (path) => path === 'legacy.ppt' || path === 'unsupported.pages',
       ),

@@ -6,7 +6,7 @@ import {
   buildHeaderFooterXml,
   PageSetupError,
   readPageSetupState,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-page-setup'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-page-setup'
 
 const BARE = '<worksheet><sheetData/></worksheet>'
 const WITH_VIEW =

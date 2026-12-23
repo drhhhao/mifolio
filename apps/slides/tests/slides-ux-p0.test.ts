@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import type { RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, ShapeRenderNode } from '@mifolio/pptx-render'
 import { isResizeRatioLocked } from '../src/renderer/SlideCanvas'
 
 vi.mock('react-konva', () => ({}))

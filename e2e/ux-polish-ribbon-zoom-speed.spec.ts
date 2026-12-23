@@ -17,7 +17,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 const VIDEO_DIR = 'ux-polish-ribbon-zoom-speed'
 const SIMPLE_DOCX = resolve(__dirname, '../fixtures/generated/simple.docx')
-const POLISH_SHOT_DIR = process.env.GENOFFICE_POLISH_SHOT_DIR
+const POLISH_SHOT_DIR = process.env.MIFOLIO_POLISH_SHOT_DIR
 
 async function writeMinimalPdf(path: string): Promise<void> {
   const doc = await PDFDocument.create()
@@ -65,8 +65,8 @@ async function captureCompositeWindow(app: ElectronApplication, filename: string
 
 test('Office Ribbon proportions, progressive zoom, workspace management & fast pre-warmed open', async () => {
   test.setTimeout(240_000)
-  const dir1 = await mkdtemp(join(tmpdir(), 'genoffice-ws-main-'))
-  const dir2 = await mkdtemp(join(tmpdir(), 'genoffice-ws-extra-'))
+  const dir1 = await mkdtemp(join(tmpdir(), 'mifolio-ws-main-'))
+  const dir2 = await mkdtemp(join(tmpdir(), 'mifolio-ws-extra-'))
   const mdPath = join(dir1, 'notes.md')
   const docxPath = join(dir1, 'spec.docx')
   const pdfPath = join(dir1, 'handbook.pdf')
@@ -81,7 +81,7 @@ test('Office Ribbon proportions, progressive zoom, workspace management & fast p
     lang: 'zh',
     videoDir: VIDEO_DIR,
     settings: { defaultSaveDir: dir1, theme: 'light' },
-    env: { GENOFFICE_NO_SPARE_VIEW: '' },
+    env: { MIFOLIO_NO_SPARE_VIEW: '' },
   })
 
   try {

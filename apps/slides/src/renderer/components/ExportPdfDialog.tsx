@@ -5,7 +5,7 @@
  * - Include Hidden Slides & Frame Slides toggles
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type { ExportPdfOp, ExportPdfResult } from '../../shared/ipc'
 import {
   defaultPrintOrientation,

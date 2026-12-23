@@ -64,7 +64,7 @@ async function pickOn(page: Page, select: () => Promise<void>, tabName: string, 
 
 test('Bring Forward and Send Backward carry a shape and a picture block past ranks 1024 apart', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-rank-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-rank-')))
   const docPath = join(dir, 'ranks.docx')
   writeFileSync(
     docPath,
@@ -114,7 +114,7 @@ test('Bring Forward and Send Backward carry a shape and a picture block past ran
 
 test('Align moves one drawing of a paragraph that anchors two, on the page and in the file', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-own-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-own-')))
   const docPath = join(dir, 'pair.docx')
   // a preset shape other than a rectangle: its body is pressed to pick it among the drawings of its paragraph
   const run = (xml: string) =>
@@ -236,7 +236,7 @@ function paintedPng(
 
 test('Auto Crop trims a picture the file already crops inside the part the crop shows', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-crop-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-crop-')))
   const docPath = join(dir, 'cropped.docx')
   const emu = (px: number) => px * EMU_PER_PX
   // the file shows the middle half of an 80 x 30 picture at 200 x 150
@@ -308,7 +308,7 @@ test('Auto Crop trims a picture the file already crops inside the part the crop 
 
 test('Auto Crop on a picture drawn from an SVG part writes the crop and leaves both parts as they were', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-svg-crop-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-svg-crop-')))
   const docPath = join(dir, 'vector.docx')
   const emu = (px: number) => px * EMU_PER_PX
   // an 80 x 30 picture shown at 160 x 60: a red box on white, as a bitmap and as the SVG it names
@@ -406,7 +406,7 @@ test('Auto Crop on a picture drawn from an SVG part writes the crop and leaves b
 
 test('a press on the border of a plain rectangle picks it among the drawings of its paragraph', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-border-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-border-')))
   const docPath = join(dir, 'rectangles.docx')
   const run = (xml: string) => xml.slice('<w:p>'.length, -'</w:p>'.length)
   writeFileSync(
@@ -460,7 +460,7 @@ test('a press on the border of a plain rectangle picks it among the drawings of 
 
 test('a stacking step exchanges ranks with its neighbour when the rank past it is taken', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-arrange-swap-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-arrange-swap-')))
   const docPath = join(dir, 'adjacent.docx')
   writeFileSync(
     docPath,

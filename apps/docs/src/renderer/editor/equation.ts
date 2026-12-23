@@ -4,9 +4,9 @@ import {
   mathTokensOf,
   ommlFragmentsOf,
   ommlToMathML,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { Editor } from '@tiptap/core'
-import type { FormulaDisplay } from '@genoffice/docx-engine'
+import type { FormulaDisplay } from '@mifolio/docx-engine'
 import { t } from '../i18n/locale'
 import type { PmNode } from './convert'
 import { mathLimits, ommlFollowsLimitDefaults } from './math-defaults'

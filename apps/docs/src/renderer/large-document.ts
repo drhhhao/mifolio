@@ -1,4 +1,4 @@
-import type { Block, TableModel } from '@genoffice/docx-engine'
+import type { Block, TableModel } from '@mifolio/docx-engine'
 
 /**
  * Opening tiers by document weight = blocks + table cells * CELL_BLOCKS +

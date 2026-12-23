@@ -98,7 +98,7 @@ export function officeLockCandidateNames(fileName: string): string[] {
  * the length-prefixed ASCII owner name (bytes 0..53) and UTF-16LE owner name (bytes 54..161).
  */
 export function encodeOfficeLockContent(ownerName: string): Uint8Array {
-  const clean = ownerName.trim().slice(0, 52) || 'GenOffice'
+  const clean = ownerName.trim().slice(0, 52) || 'Mifolio'
   const buf = new Uint8Array(162)
   // ASCII section: byte 0 = length, followed by ASCII bytes
   const asciiBytes: number[] = []

@@ -173,7 +173,14 @@ import {
 } from './chart-subkind'
 import { bubbleSizeHeaderRefs, workbookCellTexts } from './chart-workbook-read'
 import { buildChartexPartXml, CHARTEX_REL_TYPE } from './chartex-build'
-import { parseLayoutPlaceholders, placeholderSpXml, prepareInsertSlideWithLayout } from './layout'
+import {
+  buildSlideXmlWithPlaceholders,
+  layoutMasterPlaceholders,
+  nextSlideLayoutPath,
+  parseLayoutPlaceholders,
+  prepareInsertSlideWithLayout,
+  slidePlaceholderSpXml,
+} from './layout'
 import {
   chooseLayout,
   collectPart,
@@ -402,7 +409,7 @@ export {
   type DistributeKind,
   type AlignRect,
 } from './align'
-export { createBlankPptx } from './blank'
+export { createBlankPptx, type BlankPptxOptions } from './blank'
 export {
   BUILTIN_TABLE_STYLES,
   builtinTableStyleName,
@@ -1333,6 +1340,26 @@ export async function saveTemplateToFile(
   }
   const zip = buildZip(opened, copy, true)
   if (thumb && thumbnailJpeg) zip.file(thumb.path, thumbnailJpeg, UNCOMPRESSED.streamed)
+  const source = zip.generateNodeStream({
+    type: 'nodebuffer',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
+    streamFiles: true,
+  })
+  await pipeline(source, createWriteStream(filePath))
+}
+
+/**
+ * Writes a .ppsx (PowerPoint Show); the slideshow content type exists in the
+ * written bytes only, never mutating `opened`.
+ */
+export async function saveShowToFile(opened: OpenedPptx, filePath: string): Promise<void> {
+  const types = contentTypesAs(opened.archive.readText('[Content_Types].xml') ?? '', 'slideshow')
+  if (types === null) throw new Error('not a presentation')
+  const { createWriteStream } = await import('node:fs')
+  const { pipeline } = await import('node:stream/promises')
+  const copy = new Map([['[Content_Types].xml', types]])
+  const zip = buildZip(opened, copy, true)
   const source = zip.generateNodeStream({
     type: 'nodebuffer',
     compression: 'DEFLATE',
@@ -3454,27 +3481,40 @@ export function pasteSlide(
 }
 
 /**
- * Insert a truly blank slide after the sourceIndex slide: content is an empty
- * spTree, rels only point at the source slide's slideLayout — layout/master
- * background and decorations carry over, slide elements are empty.
+ * Insert a new slide after the sourceIndex slide following PowerPoint's New Slide rule:
+ * after a Title Slide (type="title"), use Title and Content (type="obj") on the same
+ * master when available; otherwise keep the source slide's layout. Non-functional layout
+ * placeholders are instantiated as empty shapes inheriting geometry from the layout.
  */
 export function insertBlankSlide(opened: OpenedPptx, sourceIndex: number): Slide | null {
   const { deck, archive } = opened
   const src = deck.slides[sourceIndex]
   if (!src) return null
 
-  const newPath = nextSlidePath(archive)
-  archive.entries.set(newPath, Buffer.from(BLANK_SLIDE_XML, 'utf8'))
-
-  // Both slides live under ppt/slides/, so the source layout relationship's relative Target can be reused directly
-  const layout = [...archive.readRels(src.path).values()].find((r) =>
+  const srcLayoutRel = [...archive.readRels(src.path).values()].find((r) =>
     r.type.endsWith('/slideLayout'),
   )
+  const srcLayoutPath = srcLayoutRel ? resolveTarget(src.path, srcLayoutRel.target) : null
+  const targetLayoutPath = srcLayoutPath ? nextSlideLayoutPath(archive, srcLayoutPath) : null
+  const layoutXml = targetLayoutPath ? (archive.readText(targetLayoutPath) ?? '') : ''
+  const placeholders = targetLayoutPath
+    ? parseLayoutPlaceholders(layoutXml, layoutMasterPlaceholders(archive, targetLayoutPath))
+    : []
+
+  const newPath = nextSlidePath(archive)
+  const slideXml = placeholders.length
+    ? buildSlideXmlWithPlaceholders(placeholders)
+    : BLANK_SLIDE_XML
+  archive.entries.set(newPath, Buffer.from(slideXml, 'utf8'))
+
+  const targetRel = targetLayoutPath
+    ? `../${targetLayoutPath.slice('ppt/'.length)}`
+    : srcLayoutRel?.target
   const rels =
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    (layout
-      ? `<Relationship Id="rId1" Type="${layout.type}" Target="${escapeXmlAttr(layout.target)}"/>`
+    (srcLayoutRel && targetRel
+      ? `<Relationship Id="rId1" Type="${srcLayoutRel.type}" Target="${escapeXmlAttr(targetRel)}"/>`
       : '') +
     '</Relationships>'
   archive.entries.set(relsPathFor(newPath), Buffer.from(rels, 'utf8'))
@@ -3506,7 +3546,7 @@ function ensureDefaultContentType(archive: PackageArchive, ext: string, contentT
   // Insert before </Types>. indexOf('>') finds the XML declaration's closing
   // angle bracket first, so splicing there would put the Default between the
   // declaration and <Types> — outside the root element — and every OPC reader
-  // would then reject the package (genoffice#1518).
+  // would then reject the package (mifolio#1518).
   const def = `<Default Extension="${ext}" ContentType="${contentType}"/>`
   archive.entries.set(
     ctPath,
@@ -4068,7 +4108,10 @@ export function setSlideLayout(
   }
   opened.archive.entries.set(relsPath, Buffer.from(next, 'utf8'))
 
-  const layoutPhs = parseLayoutPlaceholders(opened.archive.readText(layoutPath) ?? '')
+  const layoutPhs = parseLayoutPlaceholders(
+    opened.archive.readText(layoutPath) ?? '',
+    layoutMasterPlaceholders(opened.archive, layoutPath),
+  )
   const taken = new Set<string>()
   let maxId = 1
   for (const el of slide.elements) {
@@ -4086,7 +4129,7 @@ export function setSlideLayout(
     const r = appendRawElements(
       opened,
       slideIndex,
-      missing.map((ph, i) => placeholderSpXml(ph, maxId + 1 + i)),
+      missing.map((ph, i) => slidePlaceholderSpXml(ph, maxId + 1 + i)),
     )
     if (r) return r.slide
   }
@@ -4309,14 +4352,20 @@ export function setSlideSize(
   archive.entries.set(presPath, Buffer.from(next, 'utf8'))
   deck.size = { cx, cy }
 
-  const scaleOffset = (o: { x: number; y: number; cx: number; cy: number }) => {
-    o.x = Math.round(o.x * scaleX + dx)
-    o.y = Math.round(o.y * scaleY + dy)
-    o.cx = Math.round(o.cx * scaleX)
-    o.cy = Math.round(o.cy * scaleY)
+  const scaleOffset = (
+    o: { x: number; y: number; cx: number; cy: number },
+    xScale: number,
+    yScale: number,
+    xOff: number,
+    yOff: number,
+  ) => {
+    o.x = Math.round(o.x * xScale + xOff)
+    o.y = Math.round(o.y * yScale + yOff)
+    o.cx = Math.round(o.cx * xScale)
+    o.cy = Math.round(o.cy * yScale)
   }
 
-  const scaleElement = (el: SlideElement): boolean => {
+  const scaleElement = (el: SlideElement, isMasterOrLayout: boolean): boolean => {
     let touched = false
     const flushPendingEdits = () => {
       if (
@@ -4332,6 +4381,14 @@ export function setSlideSize(
         el.dirtyPPr = undefined
       }
     }
+    // Placeholders without their own <a:xfrm> inherit geometry from the layout/master:
+    // never stamp an explicit xfrm onto them (that would detach them from the layout and
+    // either keep the old aspect width or double-scale/shift them on resize).
+    const isPh = Boolean(el.placeholder)
+    const hasOwnXfrm =
+      !isPh ||
+      el.dirtyTransform ||
+      /<(?:a|p):xfrm\b/.test(el.anchor.originalXml)
     if (el.type === 'table' || Math.abs(fontScale - 1) >= 1e-6) {
       // Flush pending text edits first so any newly written sz="..." attributes
       // are visible in originalXml before scaling.
@@ -4365,8 +4422,12 @@ export function setSlideSize(
       }
     }
     const o = el.transform.offset
-    if (o.cx || o.cy) {
-      scaleOffset(o)
+    if (hasOwnXfrm && (o.cx || o.cy)) {
+      // PowerPoint scales master/layout placeholders with the canvas aspect (sx, sy, no
+      // letterbox offset) so titles/bodies widen with 16:9 and narrow with 4:3, while free
+      // shapes and explicitly repositioned slide placeholders use the uniform scale + offset.
+      if (isMasterOrLayout && isPh) scaleOffset(o, sx, sy, 0, 0)
+      else scaleOffset(o, scaleX, scaleY, dx, dy)
       el.dirtyTransform = true
       touched = true
     }
@@ -4376,7 +4437,7 @@ export function setSlideSize(
   for (const slide of deck.slides) {
     let slideTouched = false
     for (const el of slide.elements) {
-      if (scaleElement(el)) slideTouched = true
+      if (scaleElement(el, false)) slideTouched = true
     }
     if (slideTouched) slide.structureDirty = true
   }
@@ -4389,7 +4450,7 @@ export function setSlideSize(
     if (!partSlide) continue
     let touched = false
     for (const el of partSlide.elements) {
-      if (scaleElement(el)) touched = true
+      if (scaleElement(el, true)) touched = true
     }
     if (Math.abs(fontScale - 1) >= 1e-6 && partSlide.bodySuffix.includes('<p:txStyles')) {
       const scaledSuffix = partSlide.bodySuffix.replace(
@@ -8079,8 +8140,8 @@ export const DEFAULT_MEDIA_PLAYBACK: MediaPlaybackSettings = {
   fadeOutMs: 0,
 }
 
-const GENOFFICE_PLAYBACK_EXT_URI = '{8B3E95F0-4C47-4B8F-9C2E-6E3A9F4D1A14}'
-const GENOFFICE_PLAYBACK_NS = 'http://schemas.genoffice.ai/slides/2026/playback'
+const MIFOLIO_PLAYBACK_EXT_URI = '{8B3E95F0-4C47-4B8F-9C2E-6E3A9F4D1A14}'
+const MIFOLIO_PLAYBACK_NS = 'http://schemas.mifolio.ai/slides/2026/playback'
 const P14_MEDIA_NS = 'http://schemas.microsoft.com/office/powerpoint/2010/main'
 const P14_MEDIA_EXT_URI = '{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}'
 
@@ -8151,7 +8212,7 @@ export function getMediaPlayback(
     }
   }
 
-  // 3) Read persisted GenOffice playback extension attributes (authoritative round-trip)
+  // 3) Read persisted Mifolio playback extension attributes (authoritative round-trip)
   const extTag = /<go:mediaPlayback\b[^>]*\/?>/.exec(xml)?.[0]
   if (extTag) {
     const startM = /\bstart="(onClick|auto|acrossSlides)"/.exec(extTag)
@@ -8212,7 +8273,7 @@ function patchP14MediaTrimFade(xml: string, settings: MediaPlaybackSettings): st
 
 function patchPlaybackExt(xml: string, settings: MediaPlaybackSettings): string {
   const attrs = [
-    `xmlns:go="${GENOFFICE_PLAYBACK_NS}"`,
+    `xmlns:go="${MIFOLIO_PLAYBACK_NS}"`,
     `start="${settings.start}"`,
     `volume="${settings.volume}"`,
     `loop="${settings.loop ? '1' : '0'}"`,
@@ -8220,9 +8281,9 @@ function patchPlaybackExt(xml: string, settings: MediaPlaybackSettings): string 
     `fullScreen="${settings.fullScreen ? '1' : '0'}"`,
     `rewindAfterPlaying="${settings.rewindAfterPlaying ? '1' : '0'}"`,
   ].join(' ')
-  const extBlock = `<p:ext uri="${GENOFFICE_PLAYBACK_EXT_URI}"><go:mediaPlayback ${attrs}/></p:ext>`
+  const extBlock = `<p:ext uri="${MIFOLIO_PLAYBACK_EXT_URI}"><go:mediaPlayback ${attrs}/></p:ext>`
   const existingExtRe = new RegExp(
-    `<p:ext\\b[^>]*uri="${GENOFFICE_PLAYBACK_EXT_URI.replace(/[{}]/g, '\\$&')}"[^>]*>[\\s\\S]*?<\\/p:ext>`,
+    `<p:ext\\b[^>]*uri="${MIFOLIO_PLAYBACK_EXT_URI.replace(/[{}]/g, '\\$&')}"[^>]*>[\\s\\S]*?<\\/p:ext>`,
   )
   if (existingExtRe.test(xml)) {
     return xml.replace(existingExtRe, extBlock)

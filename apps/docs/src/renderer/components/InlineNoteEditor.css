@@ -14,10 +14,10 @@
   flex-wrap: wrap;
   gap: 2px;
   padding: 2px 4px;
-  border-radius: var(--radius-6);
+  border-radius: var(--radius-8);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-btn-hover);
+  box-shadow: var(--top-highlight), var(--shadow-pill);
   width: fit-content;
 }
 
@@ -72,9 +72,9 @@
   min-width: 120px;
   height: 22px;
   padding: 0 6px;
-  border: 1px solid var(--toolbar-field-border);
-  border-radius: 4px;
-  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
+  background: var(--input-bg);
   color: var(--text-primary);
   font-size: 11px;
 }

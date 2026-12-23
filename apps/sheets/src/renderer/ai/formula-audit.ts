@@ -6,9 +6,9 @@
  * model via the readWorkbookFormulas sidecar channel with session edits
  * overlaid from the journal — for references covering the target cell.
  */
-import { formatAddress, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { CellScalar } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import { qualifierMatches, type StructuralOp } from '@genoffice/xlsx-gateway/gateway/xlsx-structure'
+import { formatAddress, parseAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
+import type { CellScalar } from '@mifolio/xlsx-gateway/domain/workbook.types'
+import { qualifierMatches, type StructuralOp } from '@mifolio/xlsx-gateway/gateway/xlsx-structure'
 import { containsUnresolvedNames, parseFormulaReferences } from '../formula-closure'
 import { withCanonicalNumbers } from '../number-separators'
 import { lazySheetScreenExtent } from '../univer-state'

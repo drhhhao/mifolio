@@ -59,7 +59,7 @@ function readAt(fd: number, position: number, length: number, into?: Buffer, at 
 
 /**
  * The same bytes as `extractFace(readFileSync(path), offset)`, reading only the
- * face's own offset table, directory and tables (genoffice#2788): one 3 MB face
+ * face's own offset table, directory and tables (mifolio#2788): one 3 MB face
  * of a 64 MB collection (Songti.ttc) no longer loads the whole collection.
  * A plain sfnt is the face itself and is read whole.
  */

@@ -3,7 +3,7 @@
  * auto-update feed URL can be injected at build time instead of living in
  * the repo).
  *
- * GENOFFICE_UPDATE_URL — public base URL of the update channel (the generic
+ * MIFOLIO_UPDATE_URL — public base URL of the update channel (the generic
  * provider prefix that serves latest.yml / latest-mac.yml). Required for
  * release builds; CI provides it as a repository secret. For local release
  * builds put it in apps/shell/electron-builder.env (gitignored) — the
@@ -13,19 +13,19 @@
  * the publish config is omitted: electron-builder then bakes no
  * app-update.yml into the app and in-app auto-update stays disabled.
  *
- * GENOFFICE_GA4_MEASUREMENT_ID / GENOFFICE_GA4_API_SECRET — GA4 Measurement
+ * MIFOLIO_GA4_MEASUREMENT_ID / MIFOLIO_GA4_API_SECRET — GA4 Measurement
  * Protocol credentials for anonymous usage analytics, injected the same way
  * (CI secrets, or apps/shell/electron-builder.env locally). They are written
  * into the packaged app's package.json via extraMetadata and read back by
  * src/main/analytics.ts. When either is unset — every source/fork build —
  * nothing is injected and the app runs with analytics fully disabled.
  *
- * GENOFFICE_FONT_CDN_URL — base URL for the curated downloadable-font catalog.
+ * MIFOLIO_FONT_CDN_URL — base URL for the curated downloadable-font catalog.
  * Official release jobs inject it through extraMetadata so the endpoint stays
  * out of source. Without it, font download prompts/catalog entries are hidden;
  * users can still install local font files.
  *
- * GENOFFICE_GSK_APP_ID — the app id official packages send to the Genspark
+ * MIFOLIO_GSK_APP_ID — the app id official packages send to the Genspark
  * model proxy as X-Genspark-App, injected through extraMetadata. Without it
  * the header is not sent.
  */
@@ -50,34 +50,34 @@ function normalizeHttpsBaseUrl(name, value) {
   }
 }
 
-const updateUrl = process.env.GENOFFICE_UPDATE_URL
-const ga4MeasurementId = process.env.GENOFFICE_GA4_MEASUREMENT_ID
-const ga4ApiSecret = process.env.GENOFFICE_GA4_API_SECRET
+const updateUrl = process.env.MIFOLIO_UPDATE_URL
+const ga4MeasurementId = process.env.MIFOLIO_GA4_MEASUREMENT_ID
+const ga4ApiSecret = process.env.MIFOLIO_GA4_API_SECRET
 const fontCdnUrl = normalizeHttpsBaseUrl(
-  'GENOFFICE_FONT_CDN_URL',
-  process.env.GENOFFICE_FONT_CDN_URL,
+  'MIFOLIO_FONT_CDN_URL',
+  process.env.MIFOLIO_FONT_CDN_URL,
 )
-const gskAppId = (process.env.GENOFFICE_GSK_APP_ID || '').trim()
+const gskAppId = (process.env.MIFOLIO_GSK_APP_ID || '').trim()
 
-// GENOFFICE_MAC_X64=1 — opt into packaging the Intel (x64) dmg/zip alongside
+// MIFOLIO_MAC_X64=1 — opt into packaging the Intel (x64) dmg/zip alongside
 // arm64. Off by default: Intel packages must only ever ship signed with the
 // company certificate (planned dual-track pipeline), so the current release
 // pipeline stays arm64-only and never produces a personally-signed Intel
-// artifact. The downstream layout (feed archive name, GenOffice-intel.dmg
+// artifact. The downstream layout (feed archive name, Mifolio-intel.dmg
 // alias) keys off which dmgs exist, so flipping this flag is the single
 // switch.
-const includeMacX64 = process.env.GENOFFICE_MAC_X64 === '1'
+const includeMacX64 = process.env.MIFOLIO_MAC_X64 === '1'
 
-// GENOFFICE_WIN_ARM64=1 — package the Windows ARM64 installer instead of x64.
+// MIFOLIO_WIN_ARM64=1 — package the Windows ARM64 installer instead of x64.
 // CI runs it as a second electron-builder pass (own BUILD_DIR) after the
 // unchanged x64 pass, so the two never share an output dir or a sidecar path:
 // the sidecar comes from the matching cargo target dir and is checked to
 // exist at beforePack because electron-builder exits 0 on a missing
 // extraResources source (Sheets would ship dead on every ARM install).
-const winArm64 = process.env.GENOFFICE_WIN_ARM64 === '1'
+const winArm64 = process.env.MIFOLIO_WIN_ARM64 === '1'
 // 7-Zip packs ARM64 executables with its ARM64 branch filter, which the NSIS
 // install-time extractor (Nsis7z) cannot decode: it silently skips
-// GenOffice.exe and every dll (electron-builder#9983). BCJ it can decode.
+// Mifolio.exe and every dll (electron-builder#9983). BCJ it can decode.
 if (winArm64 && !process.env.ELECTRON_BUILDER_7Z_FILTER) {
   process.env.ELECTRON_BUILDER_7Z_FILTER = 'BCJ'
 }
@@ -114,7 +114,7 @@ const WIN_CLIPBOARD_HELPER =
   winClipboardCandidates.find((rel) => existsSync(join(__dirname, rel))) ??
   winClipboardCandidates[0]
 
-// GENOFFICE_LINUX_ARM64=1 — package the arm64 Linux artifacts instead of x64.
+// MIFOLIO_LINUX_ARM64=1 — package the arm64 Linux artifacts instead of x64.
 // Config support only: no CI job runs a second Linux pass yet, and whether
 // Linux arm64 joins the release matrix is decided on the maintainers' side.
 // With the flag set the AppImage/deb/rpm targets switch to arm64, and the
@@ -124,7 +124,7 @@ const WIN_CLIPBOARD_HELPER =
 // beforePack checks the ELF machine type either way, because
 // electron-builder exits 0 on a missing/odd extraResources source and would
 // otherwise ship Sheets dead on every install.
-const linuxArm64 = process.env.GENOFFICE_LINUX_ARM64 === '1'
+const linuxArm64 = process.env.MIFOLIO_LINUX_ARM64 === '1'
 const linuxSidecarTarget = linuxArm64 ? 'aarch64-unknown-linux-gnu' : 'x86_64-unknown-linux-gnu'
 // Mirrors the Windows candidate list above: the explicit triple first, then
 // cargo's plain host-native output — but only when the host really is the
@@ -270,7 +270,7 @@ function assertUniversalVisionOcr() {
 // Runs from the beforePack hook, not at module load: gen-third-party-notices
 // requires this config to read extraResources, and the dist:* scripts run
 // notices before build:all, when the out dirs legitimately don't exist yet.
-// When the mac build packages BOTH arches (GENOFFICE_MAC_X64=1) its
+// When the mac build packages BOTH arches (MIFOLIO_MAC_X64=1) its
 // extraResources entry is a single path shared by the two packs, so the
 // sidecar there must be a lipo fat binary — a host-arch-only build (the plain
 // `native:build` dev path) would silently ship an arm64 sidecar inside the
@@ -280,7 +280,7 @@ function assertUniversalSidecar() {
   const sidecar = join(__dirname, '../sheets/native/xlsx-engine/target/release/xlsx-sidecar')
   if (!existsSync(sidecar)) {
     throw new Error(
-      `mac extraResources source missing: ${sidecar} (run "npm run native:build:universal -w @genoffice/sheets" first)`,
+      `mac extraResources source missing: ${sidecar} (run "npm run native:build:universal -w @mifolio/sheets" first)`,
     )
   }
   const archs = execFileSync('lipo', ['-archs', sidecar], { encoding: 'utf8' }).trim().split(/\s+/)
@@ -288,7 +288,7 @@ function assertUniversalSidecar() {
     if (!archs.includes(want)) {
       throw new Error(
         `xlsx-sidecar is [${archs.join(', ')}] but both mac arch packages ship it — ` +
-          'run "npm run native:build:universal -w @genoffice/sheets" before packaging mac',
+          'run "npm run native:build:universal -w @mifolio/sheets" before packaging mac',
       )
     }
   }
@@ -303,7 +303,7 @@ function assertModuleTreesPresent() {
     '../markdown/out',
     '../html/out',
     '../whiteboard/out',
-    '../../packages/cli/dist/genoffice.cjs',
+    '../../packages/cli/dist/mifolio.cjs',
     '../../packages/cli/dist/node_modules/jsdom',
   ]) {
     if (!existsSync(join(__dirname, rel))) {
@@ -314,9 +314,9 @@ function assertModuleTreesPresent() {
   }
 }
 
-const CLI_BUNDLE_REL = '../../packages/cli/dist/genoffice.cjs'
+const CLI_BUNDLE_REL = '../../packages/cli/dist/mifolio.cjs'
 const CLI_BUILD_REL = '../../packages/cli/build.mjs'
-const CLI_VERSION_ENV = 'GENOFFICE_APP_VERSION'
+const CLI_VERSION_ENV = 'MIFOLIO_APP_VERSION'
 const CLI_VERSION_BANNER = /^const __cliAppVersion = ("(?:[^"\\]|\\.)*");$/m
 
 /**
@@ -340,7 +340,7 @@ function bundledCliVersion(bundlePath) {
 }
 
 /**
- * `genoffice --version` is baked into the CLI bundle, which is built before
+ * `mifolio --version` is baked into the CLI bundle, which is built before
  * electron-builder runs and therefore before a release version is known. Rebuild
  * it here with the app version whenever the two disagree, so the packaged
  * command line can never answer with the workspace CLI version.
@@ -356,7 +356,7 @@ function ensureCliBundleCarriesAppVersion() {
   const baked = bundledCliVersion(bundlePath)
   if (baked !== appVersion) {
     throw new Error(
-      `packaged genoffice CLI reports ${baked ?? 'no version'} but the app ships ${appVersion} ` +
+      `packaged mifolio CLI reports ${baked ?? 'no version'} but the app ships ${appVersion} ` +
         `(rebuild it with ${CLI_VERSION_ENV}=${appVersion})`,
     )
   }
@@ -390,7 +390,7 @@ function ensureThirdPartyNotices() {
 // NSIS makes every declared ProgId the extension's default opener; for the
 // office types that is the point, for plain text/JSON and the legacy Word
 // 97-2003 .doc/.dot it would hijack the system editor, so Windows leaves those
-// out (mac/Linux still declare them for Open With). GenOffice opens .doc/.dot
+// out (mac/Linux still declare them for Open With). Mifolio opens .doc/.dot
 // through its own Open dialog on every platform.
 const WIN_OPEN_WITH_ONLY_EXTS = new Set(['txt', 'json', 'doc', 'dot', 'ppt', 'vsdx', 'vsdm'])
 const FILE_ASSOCIATIONS = [
@@ -403,7 +403,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   },
   {
-    // import-only: opens as a converted .docx copy, GenOffice never writes .doc
+    // import-only: opens as a converted .docx copy, Mifolio never writes .doc
     ext: 'doc',
     name: 'Word 97-2003 Document',
     role: 'Editor',
@@ -442,7 +442,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   },
   {
-    // import-only: opens as a converted .pptx copy, GenOffice never writes .ppt
+    // import-only: opens as a converted .pptx copy, Mifolio never writes .ppt
     ext: 'ppt',
     name: 'PowerPoint 97-2003 Presentation',
     role: 'Editor',
@@ -464,7 +464,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'text/csv',
   },
   {
-    // opens as a converted copy and saves as .xlsx (genoffice#1146)
+    // opens as a converted copy and saves as .xlsx (mifolio#1146)
     ext: 'tsv',
     name: 'TSV Document',
     role: 'Editor',
@@ -472,7 +472,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'text/tab-separated-values',
   },
   {
-    // import-only: opens as a converted .xlsx copy, GenOffice never writes ODF
+    // import-only: opens as a converted .xlsx copy, Mifolio never writes ODF
     ext: 'ods',
     name: 'OpenDocument Spreadsheet',
     role: 'Editor',
@@ -487,7 +487,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'application/vnd.oasis.opendocument.spreadsheet-template',
   },
   {
-    // import-only: opens as a converted .docx copy, GenOffice never writes ODF
+    // import-only: opens as a converted .docx copy, Mifolio never writes ODF
     ext: 'odt',
     name: 'OpenDocument Text',
     role: 'Editor',
@@ -502,7 +502,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'application/vnd.oasis.opendocument.text-template',
   },
   {
-    // import-only: opens as a converted .docx copy, GenOffice never writes HWPX
+    // import-only: opens as a converted .docx copy, Mifolio never writes HWPX
     ext: 'hwpx',
     name: 'Hancom HWPX Document',
     role: 'Editor',
@@ -518,7 +518,7 @@ const FILE_ASSOCIATIONS = [
     mimeType: 'application/x-hwp',
   },
   {
-    // import-only: opens as a converted .pptx copy, GenOffice never writes ODF
+    // import-only: opens as a converted .pptx copy, Mifolio never writes ODF
     ext: 'odp',
     name: 'OpenDocument Presentation',
     role: 'Editor',
@@ -588,10 +588,10 @@ const FILE_ASSOCIATIONS = [
     name: 'AI Whiteboard Document',
     role: 'Editor',
     icon: 'whiteboard',
-    mimeType: 'application/x-genoffice-whiteboard',
+    mimeType: 'application/x-mifolio-whiteboard',
   },
   {
-    // import-only: opens as an unsaved whiteboard, GenOffice never writes Visio files
+    // import-only: opens as an unsaved whiteboard, Mifolio never writes Visio files
     ext: 'vsdx',
     name: 'Visio Drawing',
     role: 'Viewer',
@@ -608,8 +608,8 @@ const FILE_ASSOCIATIONS = [
 ]
 
 const config = {
-  appId: 'com.genoffice.app',
-  productName: 'GenOffice',
+  appId: 'com.mifolio.app',
+  productName: 'Mifolio',
   // Resolved from the installed electron package so dependency bumps can
   // never leave a stale hard-coded pin behind (packaging would silently ship
   // the old runtime).
@@ -678,21 +678,21 @@ const config = {
       from: '../../packages/pdf2docx/ocr-helper/win-ocr.exe',
       to: 'ocr/win-ocr.exe',
     },
-    // genoffice command line: runs on the app binary with ELECTRON_RUN_AS_NODE,
+    // mifolio command line: runs on the app binary with ELECTRON_RUN_AS_NODE,
     // so the RunAsNode fuse must stay enabled.
     // Layout (Resources/cli next to wasm/, native/, ocr/) is what
     // packages/cli/src/resources.ts expects.
     {
-      from: '../../packages/cli/dist/genoffice.cjs',
-      to: 'cli/genoffice.cjs',
+      from: '../../packages/cli/dist/mifolio.cjs',
+      to: 'cli/mifolio.cjs',
     },
     {
-      from: '../../packages/cli/bin/genoffice',
-      to: 'cli/genoffice',
+      from: '../../packages/cli/bin/mifolio',
+      to: 'cli/mifolio',
     },
     {
-      from: '../../packages/cli/bin/genoffice.cmd',
-      to: 'cli/genoffice.cmd',
+      from: '../../packages/cli/bin/mifolio.cmd',
+      to: 'cli/mifolio.cmd',
     },
     // the CLI's version (Settings → Integrations shows it) and the agent skill
     // the same pane installs into Claude Code / Codex / …; bytes identical to the repo file
@@ -701,10 +701,10 @@ const config = {
       to: 'cli/package.json',
     },
     {
-      from: '../../skills/genoffice/SKILL.md',
-      to: 'cli/skills/genoffice/SKILL.md',
+      from: '../../skills/mifolio/SKILL.md',
+      to: 'cli/skills/mifolio/SKILL.md',
     },
-    // runtime deps the genoffice bundle leaves external (jsdom for the Word/Markdown
+    // runtime deps the mifolio bundle leaves external (jsdom for the Word/Markdown
     // paths); collected by packages/cli/collect-deps.mjs during its build
     {
       from: '../../packages/cli/dist/node_modules',
@@ -719,7 +719,7 @@ const config = {
   // build/ as <icon>.icns for the mac CFBundleDocumentTypes entry and
   // <icon>.ico for the NSIS DefaultIcon registry value. Without it both
   // platforms fall back to the app icon, so every associated file shows the
-  // bare GenOffice logo instead of a per-type document icon. The icns/ico
+  // bare Mifolio logo instead of a per-type document icon. The icns/ico
   // pairs are generated from the shell renderer's file-type tiles by
   // tools/gen-file-association-icons.mjs.
   fileAssociations: FILE_ASSOCIATIONS,
@@ -727,9 +727,9 @@ const config = {
   mac: {
     // Two separate arch packages (NOT universal): arm64 keeps the exact
     // artifact names and update-feed entries it always had, x64 (opt-in via
-    // GENOFFICE_MAC_X64=1, see includeMacX64 above) adds Intel support with
-    // electron-builder's default arch-less names (GenOffice-<v>.dmg /
-    // GenOffice-<v>-mac.zip). Both zips land in one latest-mac.yml and
+    // MIFOLIO_MAC_X64=1, see includeMacX64 above) adds Intel support with
+    // electron-builder's default arch-less names (Mifolio-<v>.dmg /
+    // Mifolio-<v>-mac.zip). Both zips land in one latest-mac.yml and
     // electron-updater picks by process.arch. Dual-arch packs ship the same
     // lipo fat xlsx-sidecar (see assertUniversalSidecar above).
     target: [
@@ -745,7 +745,7 @@ const config = {
     // audio-input entitlement, and macOS asks for it with this text
     extendInfo: {
       NSMicrophoneUsageDescription:
-        'GenOffice records your narration when you record a slide show.',
+        'Mifolio records your narration when you record a slide show.',
     },
     notarize: true,
     extraResources: [
@@ -783,7 +783,7 @@ const config = {
   // triple), linux takes it from cargo's host-native target/release/ — the
   // same source mac uses. So no `arch` is pinned here beyond the flag below:
   // electron-builder defaults to the build host's architecture, which is the
-  // only one the sidecar was actually built for — and GENOFFICE_LINUX_ARM64=1
+  // only one the sidecar was actually built for — and MIFOLIO_LINUX_ARM64=1
   // switches every target to arm64, where the sidecar must come from a native
   // arm64 host or an explicit cross build (see linuxSidecarCandidates and the
   // ELF check). That flag is config support only: no second Linux pass runs
@@ -792,10 +792,10 @@ const config = {
     // AppImage (self-contained, any distro) + deb (apt install, pulls in the
     // GTK/NSS runtime deps) + rpm (dnf/zypper install on Fedora / RHEL /
     // openSUSE). Default artifact names are kept on purpose —
-    // GenOffice-<v>.AppImage / genoffice_<v>_amd64.deb — because the public
+    // Mifolio-<v>.AppImage / mifolio_<v>_amd64.deb — because the public
     // README download links and the already-published linux-v0.5.149 release
     // use them. The arm64 targets reuse the ${arch}-templated deb/rpm names
-    // (genoffice_<v>_arm64.deb).
+    // (mifolio_<v>_arm64.deb).
     target: [
       { target: 'AppImage', arch: [linuxArm64 ? 'arm64' : 'x64'] },
       { target: 'deb', arch: [linuxArm64 ? 'arm64' : 'x64'] },
@@ -810,22 +810,22 @@ const config = {
     category: 'Office',
     // Icon SET directory, not the single 1024px png: electron-builder does
     // not resize a lone png, so deb/rpm would install only
-    // hicolor/1024x1024/apps/genoffice.png — a size absent from the hicolor
+    // hicolor/1024x1024/apps/mifolio.png — a size absent from the hicolor
     // theme index, leaving GNOME/KDE launchers on the generic fallback icon
-    // (genspark-ai/genoffice#90). The set ships every standard raster size.
+    // (genspark-ai/mifolio#90). The set ships every standard raster size.
     icon: 'build/icons',
     // mac and win name the binary from productName; linux instead derives it
-    // from package.json "name", and "@genoffice/shell" sanitizes to the
-    // invalid "@genofficeshell". Setting it explicitly also makes the
-    // generated genoffice.desktop match the WM_CLASS Electron reports (it
+    // from package.json "name", and "@mifolio/shell" sanitizes to the
+    // invalid "@mifolioshell". Setting it explicitly also makes the
+    // generated mifolio.desktop match the WM_CLASS Electron reports (it
     // takes that from the executable basename), so the running window links
     // back to its launcher entry.
-    executableName: 'genoffice',
+    executableName: 'mifolio',
     // Electron takes its X11 app_id from package.json "desktopName"
-    // (genoffice.desktop); syncDesktopName makes electron-builder name the
+    // (mifolio.desktop); syncDesktopName makes electron-builder name the
     // .desktop file and its StartupWMClass from the same value. Without it
-    // StartupWMClass falls back to productName ("GenOffice"), which does not
-    // match the "genoffice" WM_CLASS the window actually reports — and X11
+    // StartupWMClass falls back to productName ("Mifolio"), which does not
+    // match the "mifolio" WM_CLASS the window actually reports — and X11
     // compares case-sensitively, so the taskbar shows an unlinked window.
     syncDesktopName: true,
     extraResources: [
@@ -836,7 +836,7 @@ const config = {
       // Same blank templates the Windows installer registers for Explorer's
       // "New" menu. The deb/rpm post-install step copies them into
       // /usr/share/templates, which KDE Plasma's Dolphin "Create New" menu
-      // scans (genoffice#2384). AppImage gets the payload too but runs no
+      // scans (mifolio#2384). AppImage gets the payload too but runs no
       // install script, so it adds no templates.
       {
         from: 'build/shell-new',
@@ -850,27 +850,27 @@ const config = {
   appImage: {
     desktop: {
       entry: {
-        'X-AppImage-Homepage': 'https://github.com/genspark-ai/genoffice',
-        'X-AppImage-UpdateURL': 'https://github.com/genspark-ai/genoffice',
+        'X-AppImage-Homepage': 'https://github.com/genspark-ai/mifolio',
+        'X-AppImage-UpdateURL': 'https://github.com/genspark-ai/mifolio',
       },
     },
   },
-  // Same "@genoffice/shell" problem as executableName above: the default deb
+  // Same "@mifolio/shell" problem as executableName above: the default deb
   // artifact name derives from package.json "name", and the scope's "/" makes
-  // fpm treat "@genoffice" as a directory. Spell the published name out
-  // (genoffice_<version>_amd64.deb, matching the linux-v0.5.149 release).
+  // fpm treat "@mifolio" as a directory. Spell the published name out
+  // (mifolio_<version>_amd64.deb, matching the linux-v0.5.149 release).
   // packageName pins the control Package field to the same value the 0.5.149
   // deb shipped with — apt treats a different Package name as an unrelated
   // install, breaking upgrades. Without it, fpm receives productName
-  // "GenOffice" and only happens to downcase it to the right value.
+  // "Mifolio" and only happens to downcase it to the right value.
   deb: {
-    artifactName: 'genoffice_${version}_${arch}.deb',
-    packageName: 'genoffice',
-    // expose the genoffice command line shipped inside the app
+    artifactName: 'mifolio_${version}_${arch}.deb',
+    packageName: 'mifolio',
+    // expose the mifolio command line shipped inside the app
     afterInstall: 'build/linux-after-install.sh',
     afterRemove: 'build/linux-after-remove.sh',
   },
-  // Same "@genoffice/shell" naming problem as deb: spell the artifact name
+  // Same "@mifolio/shell" naming problem as deb: spell the artifact name
   // out (${arch} expands to the rpm arch string, x86_64) and pin the rpm
   // Package name so dnf/zypper treat successive releases as upgrades of the
   // same package. Unlike deb, rpm installs run no in-app updater — users
@@ -885,15 +885,15 @@ const config = {
   // latest-linux.yml keeps listing exactly what the CDN pipeline uploads
   // (AppImage + deb) and the promote workflow needs no rpm alias.
   rpm: {
-    artifactName: 'genoffice-${version}.${arch}.rpm',
-    packageName: 'genoffice',
+    artifactName: 'mifolio-${version}.${arch}.rpm',
+    packageName: 'mifolio',
     publish: null,
     afterInstall: 'build/linux-after-install.sh',
     afterRemove: 'build/linux-after-remove.sh',
     // rpmbuild links every packaged ELF file into /usr/lib/.build-id/<hash>.
     // Two Electron apps built on the same Electron release ship identical
     // binaries, so the links are identical too and dnf refuses the install
-    // with a file conflict against the other app (genoffice#1145). The links exist only
+    // with a file conflict against the other app (mifolio#1145). The links exist only
     // to locate detached debuginfo, which this package does not ship, so turn
     // them off. rpm-level `fpm` (not linux-level) keeps it away from the deb.
     fpm: ['--rpm-rpmbuild-define=_build_id_links none'],
@@ -915,7 +915,7 @@ const config = {
     if (context.electronPlatformName === 'win32' && !existsSync(join(__dirname, WIN_SIDECAR))) {
       throw new Error(
         `win extraResources source missing: ${winSidecarCandidates.join(' or ')} ` +
-          `(run "npm run native:build -w @genoffice/sheets", or cargo build --target ${winSidecarTarget})`,
+          `(run "npm run native:build -w @mifolio/sheets", or cargo build --target ${winSidecarTarget})`,
       )
     }
     if (context.electronPlatformName === 'linux') {
@@ -926,7 +926,7 @@ const config = {
         const hint = linuxArm64
           ? 'cross-build with "cargo zigbuild --release --target aarch64-unknown-linux-gnu", ' +
             'or build natively on an arm64 Linux host'
-          : 'run "npm run native:build -w @genoffice/sheets" on an x64 Linux host, ' +
+          : 'run "npm run native:build -w @mifolio/sheets" on an x64 Linux host, ' +
             'or cross-build with "cargo zigbuild --release --target x86_64-unknown-linux-gnu"'
         throw new Error(
           `linux extraResources source missing: ${linuxSidecarCandidates.join(' or ')} (${hint})`,
@@ -947,17 +947,17 @@ const config = {
 // "spawn UNKNOWN" on such machines even though the installer itself was
 // signed. Release builds are signed outside electron-builder, by the
 // pipeline's signing jobs, so nothing is configured here for them.
-// GENOFFICE_WIN_SIGN_MODE=test is the alpha path for every other CI build:
-// each binary electron-builder signs for win (GenOffice.exe, the NSIS
+// MIFOLIO_WIN_SIGN_MODE=test is the alpha path for every other CI build:
+// each binary electron-builder signs for win (Mifolio.exe, the NSIS
 // uninstaller, elevate.exe and the installer) goes through
 // scripts/win-sign.cjs with the self-signed PFX, and the workflow signs the
 // static extraResources binaries before packaging, since electron-builder
 // does not sign those. Unset (release, local and fork builds):
 // electron-builder has no signing config and packages everything unsigned.
-const winSignMode = process.env.GENOFFICE_WIN_SIGN_MODE
+const winSignMode = process.env.MIFOLIO_WIN_SIGN_MODE
 if (winSignMode) {
   if (winSignMode !== 'test') {
-    throw new Error(`GENOFFICE_WIN_SIGN_MODE must be "test" or unset, got "${winSignMode}"`)
+    throw new Error(`MIFOLIO_WIN_SIGN_MODE must be "test" or unset, got "${winSignMode}"`)
   }
   config.win.signtoolOptions = {
     // Single pass per file: the sha1+sha256 dual-signing default is a
@@ -988,13 +988,13 @@ if (updateUrl) {
 // so the version and all injected feature settings survive together.
 const extraMetadata = {}
 if (ga4MeasurementId && ga4ApiSecret) {
-  extraMetadata.genofficeAnalytics = {
+  extraMetadata.mifolioAnalytics = {
     measurementId: ga4MeasurementId,
     apiSecret: ga4ApiSecret,
   }
 }
-if (fontCdnUrl) extraMetadata.genofficeFontCdn = { baseUrl: fontCdnUrl }
-if (gskAppId) extraMetadata.genofficeGskApp = { id: gskAppId }
+if (fontCdnUrl) extraMetadata.mifolioFontCdn = { baseUrl: fontCdnUrl }
+if (gskAppId) extraMetadata.mifolioGskApp = { id: gskAppId }
 if (Object.keys(extraMetadata).length) config.extraMetadata = extraMetadata
 
 module.exports = config

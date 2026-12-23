@@ -1,6 +1,6 @@
 /** Each bevel preset has its own cross-section: what the straight-on bands and the tilted silhouette show of it. */
 import { describe, expect, it } from 'vitest'
-import type { Slide } from '@genoffice/pptx-engine'
+import type { Slide } from '@mifolio/pptx-engine'
 import { buildRenderSlide } from '../src/build-slide'
 import { buildExtrusion, extrusionFrontFace } from '../src/scene3d'
 import type { ShapeRenderNode } from '../src/render-tree'

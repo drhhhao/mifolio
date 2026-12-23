@@ -1,12 +1,9 @@
-import { OPENABLE_FAMILIES } from '@genoffice/electron-utils/openable-files'
+import { OPENABLE_FAMILIES } from '@mifolio/electron-utils/openable-files'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type {
-  DragEvent as ReactDragEvent,
-  PointerEvent as ReactPointerEvent,
-  ReactElement,
-} from 'react'
-import logoLockup from './assets/genoffice-logo.svg'
+import type { DragEvent as ReactDragEvent, ReactElement } from 'react'
+import appIcon from './assets/app-icon.png'
+import { MifolioWordmark } from './MifolioWordmark'
 import { FileBadge } from './file-badge'
 import { placeFolderMenu } from './folder-menu-position'
 import type {
@@ -21,7 +18,7 @@ import type {
 } from '../../shared/home-api'
 import type { IntegrationsApi } from '../../shared/integrations-api'
 import { markText } from '../../shared/text-marks'
-import { useDismissablePopover, useEscapeToClose, isCommandKey } from '@genoffice/ui'
+import { useDismissablePopover, useEscapeToClose, isCommandKey } from '@mifolio/ui'
 import { visiblePageCount } from './counts'
 import { useI18n } from './locale'
 import type { I18n, StringKey } from './locale'
@@ -30,7 +27,7 @@ import type { SettingsTarget } from './SettingsModal'
 import { skillUpdateDue } from './IntegrationsPane'
 import { onFilesChanged } from './file-events'
 
-import type { ProjectApi } from '@genoffice/project-store'
+import type { ProjectApi } from '@mifolio/project-store'
 
 declare global {
   interface Window {
@@ -61,30 +58,17 @@ const OPEN_LOCAL_EXTENSIONS =
   '.docx / .doc / .dot / .odt / .ott / .hwpx / .hwp / .xlsx / .xlsm / .xls / .csv / .tsv / .ods / .ots / .pptx / .ppt / .odp / .otp / .pdf / .md / .html / .whiteboard / .vsdx'
 
 /** drag payload of home file/folder rows (JSON array of absolute paths) */
-const DRAG_PATHS_MIME = 'application/x-genoffice-paths'
+const DRAG_PATHS_MIME = 'application/x-mifolio-paths'
 /** hovering a collapsed folder this long while dragging expands it */
 const DRAG_EXPAND_DELAY_MS = 600
 /** expanded folders survive a home reload; the selection is per session */
 const TREE_STATE_KEY = 'home.folderTree'
-/** user-dragged sidebar width; unset keeps the stylesheet's default (genoffice#2169) */
-const SIDEBAR_WIDTH_KEY = 'home.sidebarWidth'
-const SIDEBAR_MIN_WIDTH = 180
-const SIDEBAR_MAX_WIDTH = 480
-
-function readSidebarWidth(): number | null {
-  try {
-    const n = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
-    return n >= SIDEBAR_MIN_WIDTH && n <= SIDEBAR_MAX_WIDTH ? n : null
-  } catch {
-    return null
-  }
-}
 
 /**
  * Width of the viewport that `position: fixed` elements anchor to. The layout
  * engine owns this coordinate system, so documentElement's client rect is the
  * value to compute menu offsets from; window.innerWidth can disagree on scaled
- * Linux desktops, which pushed row menus past the window's left edge (genoffice#1946).
+ * Linux desktops, which pushed row menus past the window's left edge (mifolio#1946).
  */
 function fixedViewportWidth(): number {
   return document.documentElement.clientWidth
@@ -915,7 +899,7 @@ function DropToOpenOverlay(): ReactElement | null {
 
 // ── Main component ──────────────────────────────────────
 
-export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean } = {}) {
+export function Home() {
   const i18n = useI18n()
   const { t, lang } = i18n
   // ── Paged list state (rows loaded for the current view + filter) ──
@@ -925,8 +909,6 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
   /** sidebar Recent / Starred counts under the active type filter */
   const [navCounts, setNavCounts] = useState({ recent: 0, starred: 0 })
   const [loadingMore, setLoadingMore] = useState(false)
-  const [sidebarWidth, setSidebarWidth] = useState(readSidebarWidth)
-  const sidebarRef = useRef<HTMLElement>(null)
   const [view, setView] = useState<'recent' | 'starred'>('recent')
   const [filter, setFilter] = useState('all')
   // ── Starred groups (named buckets the Starred view can filter on) ──
@@ -1404,7 +1386,7 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
     void window.aiOffice.toggleStar(path).then(refresh)
   }
 
-  /** star the documents in a folder, so Ask AI can answer from all of them (genoffice#3167) */
+  /** star the documents in a folder, so Ask AI can answer from all of them (mifolio#3167) */
   const starFolderFiles = (path: string) => {
     setFolderMenu(null)
     void window.aiOffice.starFolderFiles?.(path).then(refresh)
@@ -1665,13 +1647,10 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
 
   function renderQuickCards() {
     return (
-      <div
-        className="quick-cards"
-        style={{ '--quick-count': NEW_ITEMS.length + 1 } as CSSProperties}
-      >
+      <div className="quick-cards" style={{ '--quick-count': NEW_ITEMS.length } as CSSProperties}>
         {NEW_ITEMS.map((item) => (
           <button key={item.ext} className="quick-card" onClick={() => void item.action()}>
-            <FileBadge ext={item.ext} size={30} />
+            <FileBadge ext={item.ext} size={52} variant="folder" />
             <span className="quick-text">
               <span className="quick-title-row">
                 <span className="quick-title">{item.title}</span>
@@ -1679,20 +1658,6 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
             </span>
           </button>
         ))}
-        <button
-          className="quick-card"
-          onClick={() => void window.aiOffice.browse()}
-          data-tip={OPEN_LOCAL_EXTENSIONS}
-        >
-          <span className="quick-folder">
-            <FolderIcon size={18} />
-          </span>
-          <span className="quick-text">
-            <span className="quick-title-row">
-              <span className="quick-title">{t('openLocal')}</span>
-            </span>
-          </span>
-        </button>
       </div>
     )
   }
@@ -1950,7 +1915,7 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
     )
   }
 
-  function renderFolderPanel() {
+  function _renderFolderPanel() {
     const createIn = selectedFolder ?? root?.path
     const canCreate = createIn !== undefined && rootOf(createIn, roots)?.usable === true
     return (
@@ -2105,8 +2070,8 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
             <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
               <path
                 d="M8 1.9l1.9 3.85 4.25.62-3.07 3 .72 4.23L8 11.6l-3.8 2 .72-4.23-3.07-3 4.25-.62z"
-                fill={entry.starred ? '#f5a623' : 'none'}
-                stroke={entry.starred ? '#f5a623' : 'currentColor'}
+                fill={entry.starred ? 'currentColor' : 'none'}
+                stroke="currentColor"
                 strokeWidth="1.2"
                 strokeLinejoin="round"
               />
@@ -2527,6 +2492,17 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
         <section className="quick-start" aria-label={t('secQuickStart')}>
           <div className="section-head">
             <span className="section-label">{t('secQuickStart')}</span>
+            <button
+              type="button"
+              className="home-hero-cta"
+              onClick={() => void window.aiOffice.browse()}
+              data-tip={OPEN_LOCAL_EXTENSIONS}
+            >
+              <span>{t('openLocal')}</span>
+              <span className="home-hero-cta-arrow" aria-hidden="true">
+                ↗
+              </span>
+            </button>
           </div>
           {renderQuickCards()}
         </section>
@@ -2629,10 +2605,23 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
       <main className="content">
         <section className="quick-start" aria-label={t('secQuickStart')}>
           <div className="home-hero">
-            <h1 className="hero-title">
-              {greeting}
-              <span className="hero-ask">{t(greetAskKey)}</span>
-            </h1>
+            <div className="home-hero-copy">
+              <h1 className="hero-title">{greeting}</h1>
+              <p className="hero-ask">{t(greetAskKey)}</p>
+            </div>
+            <div className="home-hero-actions">
+              <button
+                type="button"
+                className="home-hero-cta"
+                onClick={() => void window.aiOffice.browse()}
+                data-tip={OPEN_LOCAL_EXTENSIONS}
+              >
+                <span>{t('openLocal')}</span>
+                <span className="home-hero-cta-arrow" aria-hidden="true">
+                  ↗
+                </span>
+              </button>
+            </div>
           </div>
           {renderQuickCards()}
         </section>
@@ -2771,111 +2760,35 @@ export function Home({ hasGlobalSidebar = false }: { hasGlobalSidebar?: boolean 
 
   const activeNav = !selectedFolder ? view : null
 
-  const onSidebarResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const startX = e.clientX
-    const startW = sidebarRef.current?.getBoundingClientRect().width ?? SIDEBAR_MIN_WIDTH
-    const sign = getComputedStyle(e.currentTarget).direction === 'rtl' ? -1 : 1
-    const el = e.currentTarget
-    el.setPointerCapture(e.pointerId)
-    let next = startW
-    const move = (ev: PointerEvent) => {
-      next = Math.min(
-        SIDEBAR_MAX_WIDTH,
-        Math.max(SIDEBAR_MIN_WIDTH, startW + sign * (ev.clientX - startX)),
-      )
-      setSidebarWidth(next)
-    }
-    const up = () => {
-      el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
-      try {
-        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(Math.round(next)))
-      } catch {
-        // quota / private mode: the width lasts for this session only
-      }
-    }
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
-  }
-
   return (
-    <div className={`home${hasGlobalSidebar ? ' home-with-global-sidebar' : ''}`}>
-      {!hasGlobalSidebar ? (
-        <>
-          <aside
-            className="sidebar"
-            ref={sidebarRef}
-            style={sidebarWidth === null ? undefined : { width: sidebarWidth }}
+    <div className="home home-with-global-sidebar">
+      <SettingsEntry headless openRequest={settingsRequest} />
+      <nav className="home-global-nav" aria-label={t('wsHome')}>
+        <div className="home-brand-lockup">
+          <img className="logo-icon" src={appIcon} alt="" />
+          <MifolioWordmark className="logo-wordmark" />
+        </div>
+        <div className="home-global-nav-track">
+          <button
+            type="button"
+            className={`home-global-nav-pill${activeNav === 'recent' ? ' active' : ''}`}
+            aria-current={activeNav === 'recent' ? 'page' : undefined}
+            onClick={() => changeView('recent')}
           >
-            <div className="sidebar-logo">
-              <img className="logo-lockup" src={logoLockup} alt="GenOffice" />
-            </div>
-            <nav className="sidebar-nav">
-              <button
-                className={`nav-item${activeNav === 'recent' ? ' active' : ''}`}
-                aria-current={activeNav === 'recent' ? 'page' : undefined}
-                onClick={() => changeView('recent')}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.17" />
-                  <path
-                    d="M8 4.8V8l2.2 1.6"
-                    stroke="currentColor"
-                    strokeWidth="1.17"
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <span className="nav-label">{t('navRecent')}</span>
-                <span className="nav-count">{navCounts.recent}</span>
-              </button>
-              <button
-                className={`nav-item${activeNav === 'starred' ? ' active' : ''}`}
-                aria-current={activeNav === 'starred' ? 'page' : undefined}
-                onClick={() => changeView('starred')}
-              >
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <path
-                    d="M8 1.9l1.9 3.85 4.25.62-3.07 3 .72 4.23L8 11.6l-3.8 2 .72-4.23-3.07-3 4.25-.62z"
-                    stroke="currentColor"
-                    strokeWidth="1.17"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                <span className="nav-label">{t('navStarred')}</span>
-                <span className="nav-count">{navCounts.starred}</span>
-              </button>
-            </nav>
-            <div className="sidebar-divider" />
-            {renderFolderPanel()}
-            <SettingsEntry openRequest={settingsRequest} />
-          </aside>
-          <div className="sidebar-resizer" onPointerDown={onSidebarResizeStart} />
-        </>
-      ) : (
-        <>
-          <SettingsEntry headless openRequest={settingsRequest} />
-          <nav className="home-global-nav" aria-label={t('wsHome')}>
-            <button
-              type="button"
-              className={`home-global-nav-pill${activeNav === 'recent' ? ' active' : ''}`}
-              aria-current={activeNav === 'recent' ? 'page' : undefined}
-              onClick={() => changeView('recent')}
-            >
-              <span>{t('navRecent')}</span>
-              <span className="home-global-nav-count">{navCounts.recent}</span>
-            </button>
-            <button
-              type="button"
-              className={`home-global-nav-pill${activeNav === 'starred' ? ' active' : ''}`}
-              aria-current={activeNav === 'starred' ? 'page' : undefined}
-              onClick={() => changeView('starred')}
-            >
-              <span>{t('navStarred')}</span>
-              <span className="home-global-nav-count">{navCounts.starred}</span>
-            </button>
-          </nav>
-        </>
-      )}
+            <span>{t('navRecent')}</span>
+            <span className="home-global-nav-count">{navCounts.recent}</span>
+          </button>
+          <button
+            type="button"
+            className={`home-global-nav-pill${activeNav === 'starred' ? ' active' : ''}`}
+            aria-current={activeNav === 'starred' ? 'page' : undefined}
+            onClick={() => changeView('starred')}
+          >
+            <span>{t('navStarred')}</span>
+            <span className="home-global-nav-count">{navCounts.starred}</span>
+          </button>
+        </div>
+      </nav>
       {selectedFolder && rootOf(selectedFolder, roots)?.readable
         ? renderFolderContent()
         : renderGlobalContent()}

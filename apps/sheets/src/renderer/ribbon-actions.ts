@@ -9,6 +9,7 @@ import {
   BooleanNumber,
   BorderStyleTypes,
   BorderType,
+  CellValueType,
   EDITOR_ACTIVATED,
   FOCUSING_EDITOR_INPUT_FORMULA,
   FOCUSING_EDITOR_STANDALONE,
@@ -40,9 +41,9 @@ import {
 } from '@univerjs/docs-ui'
 import { IRenderManagerService, SHEET_VIEWPORT_KEY } from '@univerjs/engine-render'
 import { SheetSkeletonManagerService } from '@univerjs/preset-sheets-core'
-import { columnLabel, formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
-import type { WorkbookOperation } from '@genoffice/xlsx-gateway/domain/workbook-dsl'
-import type { ApplyOutcome } from '@genoffice/xlsx-gateway/domain/workbook.types'
+import { columnLabel, formatAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
+import type { WorkbookOperation } from '@mifolio/xlsx-gateway/domain/workbook-dsl'
+import type { ApplyOutcome } from '@mifolio/xlsx-gateway/domain/workbook.types'
 import { SET_ROW_IS_AUTO_HEIGHT_COMMAND } from './autofit-multi-row'
 import { CELL_HIDDEN_KEY, CELL_LOCKED_KEY, effectiveSheetProtection } from './sheet-protection'
 import { fullColumnSpans, fullRowSpans } from './autofit-selection'
@@ -53,17 +54,17 @@ import {
   comboSeriesSetDefaults,
   transposeChartSeries,
   type ChartSeriesVisualState,
-} from '@genoffice/xlsx-gateway/domain/chart-visual'
+} from '@mifolio/xlsx-gateway/domain/chart-visual'
 import {
   applyFlashFillTemplate,
   flashFillSourceColumns,
   inferFlashFillTemplate,
-} from '@genoffice/xlsx-gateway/domain/flash-fill'
+} from '@mifolio/xlsx-gateway/domain/flash-fill'
 import {
   PATTERN_TYPES,
   type FillSpec,
   type PatternType,
-} from '@genoffice/xlsx-gateway/domain/style-color'
+} from '@mifolio/xlsx-gateway/domain/style-color'
 import { CENTER_ACROSS_END_KEY } from './center-continuous'
 import { SHRINK_TO_FIT_KEY } from './numfmt-fix'
 import type {
@@ -97,12 +98,17 @@ import { handleVisualCommand, type VisualArrangeContext } from './visual-arrange
 import {
   buildAutoSumFormulaDraft,
   detectAutoSumRange,
+  formatCurrentDateForEditor,
+  formatCurrentTimeForEditor,
+  insertTextIntoActiveCellEditor,
   isCellEmptyForAutoSum,
   openCellEditorWithDraft,
   resolveCopyAboveText,
 } from './autosum-copy-above'
+import { PICK_FROM_LIST_COMMAND_ID } from './cell-context-menu'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
-import { dedupeRows } from './dedupe'
+import { dedupeRows, typedDedupeValues } from './dedupe'
+import { planExcelSort } from './excel-parity/sort-order'
 import { runStreamedErrorCheck } from './error-checking'
 import {
   hyperlinkEditAt,
@@ -450,7 +456,11 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
       void runtime.univerAPI.executeCommand('ui.operation.open-find-dialog')
       return
     case 'dv-dropdown-open':
-      openActiveDataValidationDropdown(runtime)
+      // Excel's Alt+ArrowDown: open data-validation dropdown if present, else
+      // fall back to Pick From Drop-down List (I-M11).
+      if (!openActiveDataValidationDropdown(runtime)) {
+        void runtime.univerAPI.executeCommand(PICK_FROM_LIST_COMMAND_ID)
+      }
       return
     case 'scroll-to-active': {
       const active = runtime.univerAPI.getActiveWorkbook()?.getActiveCell()
@@ -887,8 +897,11 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         return
       }
       // Opens the note editor popup at the primary selected cell; the
-      // journal snapshots the sheet's notes and ⌘S writes legacy comments.
-      void runtime.univerAPI.executeCommand('sheet.operation.add-note-popup')
+      // journal snapshots the sheet's notes and Cmd+S writes legacy comments.
+      // Focus the mounted note textarea once React commits the popup (I-M14).
+      void runtime.univerAPI.executeCommand('sheet.operation.add-note-popup').then(() => {
+        focusActiveNoteTextarea()
+      })
       return
     }
     case 'note-delete': {
@@ -2152,14 +2165,36 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         range.setFontColor((argument === 'auto' ? null : argument) as unknown as string)
         break
       case 'sort': {
-        if (range.getHeight() < 2) {
+        if (!worksheet) return
+        const active = runtime.univerAPI
+          .getActiveWorkbook()
+          ?.getActiveSheet()
+          ?.getSelection()
+          ?.getCurrentCell()
+        const plan = planExcelSort(
+          worksheet.getSheet(),
+          {
+            startRow: range.getRow(),
+            endRow: range.getRow() + range.getHeight() - 1,
+            startColumn: range.getColumn(),
+            endColumn: range.getColumn() + range.getWidth() - 1,
+          },
+          active?.actualColumn ?? range.getColumn(),
+        )
+        if (!plan) {
           ctx.setMessage(t('appSortSelectRows'))
           return
         }
         // Set the outcome message first: if the streaming gate cancels the
         // sort command, its explanation lands afterwards and wins.
         ctx.setMessage(argument === 'asc' ? t('appSortedAsc') : t('appSortedDesc'))
-        range.sort({ column: 0, ascending: argument === 'asc' })
+        void runtime.univerAPI.executeCommand('sheet.command.sort-range', {
+          unitId: runtime.univerAPI.getActiveWorkbook()?.getId(),
+          subUnitId: worksheet.getSheetId(),
+          range: plan.range,
+          orderRules: [{ type: argument === 'asc' ? 'asc' : 'desc', colIndex: plan.column }],
+          hasTitle: plan.hasTitle,
+        })
         return
       }
       case 'autofn': {
@@ -2240,19 +2275,22 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         return
       }
       case 'insert-now': {
-        // Excel's Ctrl+; / Ctrl+Shift+;: static current date / time into the
-        // ACTIVE cell (not the selection origin) as a real serial with a
-        // date/time format (silent, like Excel — typing-equivalent write, so
-        // the streaming guards apply).
-        if (!worksheet) return
+        // Excel's Ctrl+; / Ctrl+Shift+;: insert current date or time (H:mm,
+        // without seconds) into the cell editor, working in both Ready state
+        // and Edit mode (I-M10).
         const now = new Date()
+        const text =
+          argument === 'time' ? formatCurrentTimeForEditor(now) : formatCurrentDateForEditor(now)
+        if (insertTextIntoActiveCellEditor(runtime, text)) return
+        // Headless fallback when editor cannot mount in a non-DOM harness.
+        if (!worksheet) return
         const localAsUtc = Date.UTC(
           now.getFullYear(),
           now.getMonth(),
           now.getDate(),
           now.getHours(),
           now.getMinutes(),
-          now.getSeconds(),
+          0,
         )
         const serial = (localAsUtc - Date.UTC(1899, 11, 30)) / 86400000
         const primary = ctx.univerRef.current?.univerAPI
@@ -2268,7 +2306,6 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           cell.setValue(serial - Math.floor(serial))
           cell.setNumberFormat('h:mm')
         } else {
-          // 1904-system workbooks store serials 1462 days lower
           const dayShift = ctx.lazyWorkbookRef.current?.file.date1904 === true ? 1462 : 0
           cell.setValue(Math.floor(serial) - dayShift)
           cell.setNumberFormat('yyyy/m/d')
@@ -2350,7 +2387,13 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
           ctx.setMessage(t('appDedupeSelectRows'))
           return
         }
-        const values = range.getValues().map((row) => row.map((value) => value ?? null))
+        const sheetData = worksheet.getSheet()
+        const values = typedDedupeValues(
+          range.getValues(),
+          (r, c) =>
+            sheetData.getCellRaw(range.getRow() + r, range.getColumn() + c)?.t ===
+            CellValueType.BOOLEAN,
+        )
         const { rows, removed } = dedupeRows(values, argument === '1')
         if (removed === 0) {
           ctx.setMessage(t('appNoDuplicates'))
@@ -2370,7 +2413,11 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
             .getRange(startRow + offset, startColumn, 1, range.getWidth())
             // null clears the cell (the facade type omits it, the runtime
             // treats it as a full delete — same as Clear All).
-            .setValues([[...row]] as unknown as ICellData[][])
+            .setValues([
+              row.map((value) =>
+                typeof value === 'boolean' ? { v: value ? 1 : 0, t: CellValueType.BOOLEAN } : value,
+              ),
+            ] as unknown as ICellData[][])
         }
         ctx.setMessage(t('appDuplicatesRemoved', { count: removed }))
         return
@@ -2413,28 +2460,41 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
         if (!worksheet) return
         const targetColumn = range.getColumn()
         const maxColumns = worksheet.getMaxColumns()
-        const startRow = range.getRow()
+        const maxRows = worksheet.getMaxRows()
+        let startRow = range.getRow()
         let endRow = startRow + range.getHeight() - 1
         if (range.getHeight() === 1) {
-          // Single-cell selection: probe downward along the nearest adjacent
-          // populated column (left first, then right for right-side sources).
-          const probeRows = Math.min(1000, worksheet.getMaxRows() - startRow)
-          const probeSpan = (col: number): number => {
-            if (col < 0 || col >= maxColumns) return startRow
-            const probe = worksheet.getRange(startRow, col, probeRows, 1).getValues() as (
-              string | number | boolean | null | undefined
-            )[][]
-            let last = startRow
-            for (const [offset, rowValues] of probe.entries()) {
-              const value = rowValues[0]
-              if (value === null || value === undefined || String(value) === '') break
-              last = startRow + offset
-            }
-            return last
+          // Single-cell selection: probe BOTH upward and downward across the
+          // contiguous data region in adjacent columns so examples typed above
+          // the active cell are discovered (D-M12).
+          const winStart = Math.max(0, startRow - 1000)
+          const winEnd = Math.min(maxRows - 1, startRow + 1000)
+          const winLen = winEnd - winStart + 1
+          const probeCache = new Map<number, (string | number | boolean | null | undefined)[]>()
+          const readProbeCol = (col: number): (string | number | boolean | null | undefined)[] => {
+            const cached = probeCache.get(col)
+            if (cached) return cached
+            const vals = (
+              worksheet.getRange(winStart, col, winLen, 1).getValues() as (
+                string | number | boolean | null | undefined
+              )[][]
+            ).map(([v]) => v)
+            probeCache.set(col, vals)
+            return vals
           }
-          const leftEnd = targetColumn > 0 ? probeSpan(targetColumn - 1) : startRow
-          const rightEnd = targetColumn + 1 < maxColumns ? probeSpan(targetColumn + 1) : startRow
-          endRow = Math.max(leftEnd, rightEnd)
+          const bounds = resolveFlashFillRowBounds(
+            startRow,
+            targetColumn,
+            maxRows,
+            maxColumns,
+            (r, col) => {
+              if (r < winStart || r > winEnd) return false
+              const value = readProbeCol(col)[r - winStart]
+              return value !== null && value !== undefined && String(value) !== ''
+            },
+          )
+          startRow = bounds.startRow
+          endRow = bounds.endRow
         }
         const rowCount = endRow - startRow + 1
         if (rowCount < 2) {
@@ -2618,4 +2678,98 @@ export function handleRibbonCommand(ctx: RibbonCommandContext, command: string):
   } catch (error: unknown) {
     ctx.setMessage(error instanceof Error ? error.message : t('appCommandFailed'))
   }
+}
+
+/**
+ * Focuses Univer's mounted note textarea after `sheet.operation.add-note-popup`
+ * opens (I-M14). Retries across animation frames because Univer's note popup
+ * mounts its textarea on a second React commit after initial state creation.
+ */
+export function focusActiveNoteTextarea(
+  maxAttempts = 15,
+  root: Pick<Document, 'querySelector'> | null = typeof document !== 'undefined' ? document : null,
+): void {
+  if (!root) return
+  let attempts = 0
+  const tryFocus = (): void => {
+    const textarea = root.querySelector<HTMLTextAreaElement>('[data-u-comp="note-textarea"]')
+    if (textarea) {
+      textarea.focus()
+      const len = textarea.value.length
+      try {
+        textarea.setSelectionRange(len, len)
+      } catch {
+        // Ignore if selection range cannot be set in a minimal DOM mock.
+      }
+      return
+    }
+    attempts += 1
+    if (attempts < maxAttempts && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(tryFocus)
+    }
+  }
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(tryFocus)
+  } else {
+    tryFocus()
+  }
+}
+
+/**
+ * Resolves the contiguous vertical data region for single-cell Flash Fill
+ * (Ctrl+E, D-M12) by probing BOTH upward and downward along the nearest
+ * adjacent populated column so example rows above the active cell are included.
+ */
+export function resolveFlashFillRowBounds(
+  activeRow: number,
+  targetColumn: number,
+  maxRows: number,
+  maxColumns: number,
+  cellHasContent: (row: number, col: number) => boolean,
+  maxProbeDistance = 1000,
+): { readonly startRow: number; readonly endRow: number } {
+  const probeCol = (col: number): { startRow: number; endRow: number; hasAny: boolean } => {
+    if (col < 0 || col >= maxColumns) {
+      return { startRow: activeRow, endRow: activeRow, hasAny: false }
+    }
+    const seedAtActive = cellHasContent(activeRow, col)
+    const seedAbove = activeRow > 0 && cellHasContent(activeRow - 1, col)
+    const seedBelow = activeRow + 1 < maxRows && cellHasContent(activeRow + 1, col)
+    if (!seedAtActive && !seedAbove && !seedBelow) {
+      return { startRow: activeRow, endRow: activeRow, hasAny: false }
+    }
+    let top = activeRow
+    if (seedAtActive || seedAbove) {
+      let r = activeRow - 1
+      let steps = 0
+      while (r >= 0 && steps < maxProbeDistance && cellHasContent(r, col)) {
+        top = r
+        r -= 1
+        steps += 1
+      }
+    }
+    let bottom = activeRow
+    if (seedAtActive || seedBelow) {
+      let r = activeRow + 1
+      let steps = 0
+      while (r < maxRows && steps < maxProbeDistance && cellHasContent(r, col)) {
+        bottom = r
+        r += 1
+        steps += 1
+      }
+    }
+    return { startRow: top, endRow: bottom, hasAny: true }
+  }
+
+  const left = probeCol(targetColumn - 1)
+  const right = probeCol(targetColumn + 1)
+  if (left.hasAny && right.hasAny) {
+    return {
+      startRow: Math.min(left.startRow, right.startRow),
+      endRow: Math.max(left.endRow, right.endRow),
+    }
+  }
+  if (left.hasAny) return { startRow: left.startRow, endRow: left.endRow }
+  if (right.hasAny) return { startRow: right.startRow, endRow: right.endRow }
+  return { startRow: activeRow, endRow: activeRow }
 }

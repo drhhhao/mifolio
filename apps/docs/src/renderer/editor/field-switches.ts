@@ -1,4 +1,4 @@
-import { fieldNumberText, isFieldNumberFormat } from '@genoffice/docx-engine'
+import { fieldNumberText, isFieldNumberFormat } from '@mifolio/docx-engine'
 import { datePictureOf, formatDatePicture, parseDateText, toFullWidth } from './date-picture'
 
 /** what a field's result is, which decides the switches that can shape it */

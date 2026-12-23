@@ -652,7 +652,7 @@ describe('dockBandFor', () => {
 })
 
 describe('detached window external-sync & menu-bar parity', () => {
-  it('looks up detached windows by webContents id and surfaces/clears conflict banners', () => {
+  it('looks up detached windows by webContents id and surfaces/clears conflict banners', async () => {
     const view = {
       ...fakeView(44),
       webContents: {
@@ -678,17 +678,28 @@ describe('detached window external-sync & menu-bar parity', () => {
     })
     expect(detached.listDetachedIds()).toEqual(['detached:44'])
 
-    // Surface conflict banner -> title prefixed, snapshot sent, view shifted cleanly
+    // Surface conflict banner -> localized title prefix, snapshot sent, view shifted cleanly
+    const { setUiLang } = await import('@mifolio/i18n')
     const banner = {
       tabId: 'detached:44',
       filePath: '/vault/report.docx',
       status: 'conflict' as const,
       updatedAt: 1234,
     }
+    setUiLang('en')
     expect(detached.setDetachedSyncBanner(44, banner, 36)).toBe(true)
     expect(win.getTitle()).toBe('[Modified externally] report.docx')
     expect(detached.detachedSyncBannerFor(44)).toEqual(banner)
     expect(view.webContents.send).toHaveBeenCalled()
+
+    setUiLang('zh')
+    expect(detached.setDetachedSyncBanner(44, banner, 36)).toBe(true)
+    expect(win.getTitle()).toBe('[文件已被外部修改] report.docx')
+
+    expect(
+      detached.setDetachedSyncBanner(44, { ...banner, status: 'deleted' }, 36),
+    ).toBe(true)
+    expect(win.getTitle()).toBe('[磁盘文件已删除] report.docx')
 
     // Clear banner -> original title restored
     expect(detached.setDetachedSyncBanner(44, null, 0)).toBe(true)

@@ -2,7 +2,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { defaultAiSettings } from '@genoffice/ai-provider'
 import { Home } from '../src/renderer/src/Home'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import type { RecentEntry } from '../src/shared/home-api'
@@ -55,13 +54,7 @@ beforeEach(async () => {
     recents: page(false),
     starred: page(true),
     starredGroups: async () => [],
-    accountStatus: async () => ({ loggedIn: false }),
     onOpenSettings: () => () => {},
-    onAccountLogin: () => () => {},
-    kbList: async () => [],
-    aiGetSettings: async () => defaultAiSettings(),
-    aiGskStatus: async () => ({ loggedIn: false }),
-    onAiSettingsChanged: () => () => {},
   } as unknown as Window['aiOffice']
   container = document.createElement('div')
   document.body.append(container)
@@ -76,8 +69,8 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 function nav(label: string): HTMLButtonElement {
-  return [...container.querySelectorAll<HTMLButtonElement>('.sidebar-nav button')].find(
-    (button) => button.querySelector('.nav-label')?.textContent === label,
+  return [...container.querySelectorAll<HTMLButtonElement>('.home-global-nav-pill')].find(
+    (button) => button.querySelector('span')?.textContent === label,
   )!
 }
 async function click(button: HTMLButtonElement) {
@@ -85,45 +78,35 @@ async function click(button: HTMLButtonElement) {
   await act(async () => button.click())
 }
 function selected(): string[] {
-  return [...container.querySelectorAll('.sidebar-nav .active .nav-label')].map(
-    (label) => label.textContent!,
+  return [...container.querySelectorAll('.home-global-nav-pill.active')].map(
+    (btn) => btn.querySelector('span')?.textContent ?? '',
   )
 }
 
-describe('Home sidebar navigation', () => {
-  it.each(['Recent', 'Starred'])('shows only Ask AI as selected after leaving %s', async (from) => {
-    await click(nav(from))
-    expect(selected()).toEqual([from])
-    await click(nav('Ask AI'))
-    expect(container.querySelector('.kb-ask')).not.toBeNull()
-    expect(selected()).toEqual(['Ask AI'])
-    expect(nav('Ask AI').getAttribute('aria-current')).toBe('page')
-    expect(nav(from).hasAttribute('aria-current')).toBe(false)
-    expect(fetch).not.toHaveBeenCalled()
-    await click(nav(from))
-    expect(selected()).toEqual([from])
-    expect(nav(from).getAttribute('aria-current')).toBe('page')
-    expect(container.querySelector('.kb-ask')).toBeNull()
+describe('Home global navigation', () => {
+  it('switches cleanly between Recent and Starred views', async () => {
+    expect(selected()).toEqual(['Recent'])
     expect(container.querySelector('.content')?.textContent).toContain('brief.docx')
-    if (from === 'Starred')
-      expect(container.querySelector('.content')?.textContent).not.toContain('budget.xlsx')
+    expect(container.querySelector('.content')?.textContent).toContain('budget.xlsx')
+
+    await click(nav('Starred'))
+    expect(selected()).toEqual(['Starred'])
+    expect(nav('Starred').getAttribute('aria-current')).toBe('page')
+    expect(nav('Recent').hasAttribute('aria-current')).toBe(false)
+    expect(container.querySelector('.content')?.textContent).toContain('brief.docx')
+    expect(container.querySelector('.content')?.textContent).not.toContain('budget.xlsx')
+
+    await click(nav('Recent'))
+    expect(selected()).toEqual(['Recent'])
+    expect(container.querySelector('.content')?.textContent).toContain('budget.xlsx')
   })
 
-  it('keeps the file-type filter when returning from Ask AI', async () => {
+  it('filters recent files by file-type pill', async () => {
     const docs = [...container.querySelectorAll<HTMLButtonElement>('.filter-pill')].find(
       (button) => button.textContent === 'Docs',
     )!
     await click(docs)
     expect(container.querySelector('.content')?.textContent).toContain('brief.docx')
     expect(container.querySelector('.content')?.textContent).not.toContain('budget.xlsx')
-    await click(nav('Ask AI'))
-    expect(selected()).toEqual(['Ask AI'])
-    await click(nav('Recent'))
-    expect(container.querySelector('.filter-pill.active')?.textContent).toBe('Docs')
-    expect(container.querySelector('.content')?.textContent).toContain('brief.docx')
-    expect(container.querySelector('.content')?.textContent).not.toContain('budget.xlsx')
-    expect(window.aiOffice.recents).toHaveBeenLastCalledWith(
-      expect.objectContaining({ ext: 'docx' }),
-    )
   })
 })

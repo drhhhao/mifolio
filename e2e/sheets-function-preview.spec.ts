@@ -1,6 +1,6 @@
 /**
  * Insert Function shows the formula being built in its target cell
- * (genspark-ai/genoffice#3172), as Excel and WPS do: `=` while the catalog is
+ * (genspark-ai/mifolio#3172), as Excel and WPS do: `=` while the catalog is
  * open, the call as the arguments are filled. It is drawn only: the stored
  * cell stays empty until OK, and Cancel leaves it as it was.
  */
@@ -10,16 +10,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 /** run `body` with the active worksheet facade as `sheet` */
 const debugSheet = (sheets: Page, body: string) =>
   sheets.evaluate((source) => {
     const debug = (
       window as unknown as {
-        __genofficeDebug: { univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } } }
+        __mifolioDebug: { univerAPI: { getActiveWorkbook(): { getActiveSheet(): unknown } } }
       }
-    ).__genofficeDebug
+    ).__mifolioDebug
     const sheet = debug.univerAPI.getActiveWorkbook().getActiveSheet()
     return new Function('sheet', source)(sheet) as unknown
   }, body)
@@ -33,7 +33,7 @@ const a5 = (sheets: Page) =>
   ) as Promise<{ shown: unknown; formula: string }>
 
 test('the target cell shows the formula while Insert Function is open', async () => {
-  const scratch = await mkdtemp(join(tmpdir(), 'genoffice-fn-preview-'))
+  const scratch = await mkdtemp(join(tmpdir(), 'mifolio-fn-preview-'))
   const launched = await launchShell({ onboardingSeen: true, videoDir: 'sheets-function-preview' })
   try {
     const { app, page } = launched

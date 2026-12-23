@@ -93,7 +93,7 @@ async function media(pptx: string): Promise<Array<{ bytes: string; width: number
 
 test('Compress Pictures on the whole file resamples a picture fill and a layout picture, and one Undo restores them', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-compress-all-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-compress-all-'))
   const pptx = join(dir, 'deck.pptx')
   const deck = await buildDeck()
   await writeFile(pptx, deck.bytes)
@@ -142,7 +142,7 @@ test('Compress Pictures on the whole file resamples a picture fill and a layout 
 
 test('a selected shape offers Picture Format, and Selected pictures only compresses the picture that fills it', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-compress-fill-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-compress-fill-'))
   const pptx = join(dir, 'deck.pptx')
   await writeFile(pptx, (await buildDeck()).bytes)
   const launched = await launchShell({
@@ -215,7 +215,7 @@ function noisePng(w: number, h: number): Buffer {
 
 test('Compress Pictures runs in Slide Master view, takes the slide background, and rewrites an opaque PNG as a JPEG at On-screen', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-compress-master-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-compress-master-'))
   const pptx = join(dir, 'deck.pptx')
   // a 3 x 2.25 in picture of 1200 x 900 noise over a 1600 x 900 background picture
   const opened = await openPptx(await createBlankPptx())
@@ -300,7 +300,7 @@ test('Compress Pictures runs in Slide Master view, takes the slide background, a
 
 test('Compress Pictures runs in Handout Master and Notes Master view on the picture selected there', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-compress-page-master-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-compress-page-master-'))
   const pptx = join(dir, 'deck.pptx')
   const opened = await openPptx(await createBlankPptx())
   const entries = opened.archive.entries as Map<string, Uint8Array>

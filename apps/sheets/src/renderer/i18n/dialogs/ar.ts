@@ -702,4 +702,13 @@ export const ar = {
   dlgSizeMoveOnly: 'نقل دون تغيير الحجم مع الخلايا',
   dlgSizeFixed: 'عدم النقل أو تغيير الحجم مع الخلايا',
   dlgSizeInvalid: 'أدخل حجمًا وتدويرًا صالحين.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

@@ -52,78 +52,80 @@ export function ExternalLinksPanel({
           {notice === 'unsaved' ? t('appLinksUnsaved') : t('appLinksNone')}
         </p>
       ) : (
-        <table className="watch-table">
-          <thead>
-            <tr>
-              <th>{t('appLinksSource')}</th>
-              <th>{t('appLinksStatus')}</th>
-              <th>{t('appLinksSheets')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {links.map((link) => (
-              <tr key={link.index}>
-                <td className="watch-formula">
-                  {link.rawTarget}
-                  {link.source !== null && link.source !== link.rawTarget ? (
-                    <span className="watch-gone"> → {link.source}</span>
-                  ) : null}
-                </td>
-                <td>
-                  {link.reachable === undefined
-                    ? '—'
-                    : link.reachable
-                      ? t('appLinksReachable')
-                      : t('appLinksBroken')}
-                </td>
-                <td>{link.sheetNames.join(', ')}</td>
-                <td>
-                  {link.reachable === true && link.source !== null ? (
-                    <button
-                      className="watch-remove"
-                      data-tip={t('appLinksLocate')}
-                      onClick={() => onReveal(link.index)}
-                    >
-                      📂
-                    </button>
-                  ) : null}
-                  {link.source !== null ? (
-                    <button
-                      className="watch-remove"
-                      data-tip={t('appLinksChangeSource')}
-                      disabled={busy}
-                      onClick={() => onChangeSource(link.index)}
-                    >
-                      🔗
-                    </button>
-                  ) : null}
-                  {confirming === link.index ? (
-                    <button
-                      className="watch-remove"
-                      disabled={busy}
-                      onClick={() => {
-                        setConfirming(null)
-                        onBreak(link.index)
-                      }}
-                    >
-                      {t('appLinksBreakConfirm')}
-                    </button>
-                  ) : (
-                    <button
-                      className="watch-remove"
-                      data-tip={t('appLinksBreak')}
-                      disabled={busy}
-                      onClick={() => setConfirming(link.index)}
-                    >
-                      ✂
-                    </button>
-                  )}
-                </td>
+        <div className="watch-table-wrap">
+          <table className="watch-table watch-table-links">
+            <thead>
+              <tr>
+                <th>{t('appLinksSource')}</th>
+                <th>{t('appLinksStatus')}</th>
+                <th>{t('appLinksSheets')}</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {links.map((link) => (
+                <tr key={link.index}>
+                  <td className="watch-formula">
+                    {link.rawTarget}
+                    {link.source !== null && link.source !== link.rawTarget ? (
+                      <span className="watch-gone"> → {link.source}</span>
+                    ) : null}
+                  </td>
+                  <td>
+                    {link.reachable === undefined
+                      ? '—'
+                      : link.reachable
+                        ? t('appLinksReachable')
+                        : t('appLinksBroken')}
+                  </td>
+                  <td>{link.sheetNames.join(', ')}</td>
+                  <td>
+                    {link.reachable === true && link.source !== null ? (
+                      <button
+                        className="watch-remove"
+                        data-tip={t('appLinksLocate')}
+                        onClick={() => onReveal(link.index)}
+                      >
+                        📂
+                      </button>
+                    ) : null}
+                    {link.source !== null ? (
+                      <button
+                        className="watch-remove"
+                        data-tip={t('appLinksChangeSource')}
+                        disabled={busy}
+                        onClick={() => onChangeSource(link.index)}
+                      >
+                        🔗
+                      </button>
+                    ) : null}
+                    {confirming === link.index ? (
+                      <button
+                        className="watch-remove"
+                        disabled={busy}
+                        onClick={() => {
+                          setConfirming(null)
+                          onBreak(link.index)
+                        }}
+                      >
+                        {t('appLinksBreakConfirm')}
+                      </button>
+                    ) : (
+                      <button
+                        className="watch-remove"
+                        data-tip={t('appLinksBreak')}
+                        disabled={busy}
+                        onClick={() => setConfirming(link.index)}
+                      >
+                        ✂
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )

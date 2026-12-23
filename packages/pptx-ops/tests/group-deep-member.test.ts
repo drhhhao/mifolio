@@ -10,8 +10,8 @@ import {
   type GroupElement,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide, type GroupRenderNode } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide, type GroupRenderNode } from '@mifolio/pptx-render'
 import { runTxn } from '../src/ops/index'
 
 const sp = (id: number, x: number, y: number, locks = '') =>

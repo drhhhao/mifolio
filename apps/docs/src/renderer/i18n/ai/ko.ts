@@ -8,9 +8,9 @@ export const ko = {
   aiStarterPolishAll: '전체 문서를 더 전문적인 어조로 다듬어 줘',
   aiStarterContinue: '지금 내용에 이어서 계속 써 줘',
   aiStarterFillTemplate: '문서의 자리 표시자를 찾아 채워 줘',
-  aiGskLoginBtn: 'Genspark 로그인',
-  aiGskLoginOk: 'Genspark에 로그인했습니다',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Mifolio 로그인',
+  aiGskLoginOk: 'Mifolio에 로그인했습니다',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'AI 도우미 열기',
   aiSummarizeBtn: 'AI 요약',
   aiSummarizePrompt: '이 문서의 주요 내용과 핵심 사항을 요약해 주세요',
@@ -130,7 +130,7 @@ export const ko = {
   aiNetworkError:
     '네트워크에 문제가 있어 AI 서비스에 연결할 수 없습니다. 연결을 확인한 후 다시 시도해 주세요',
   aiCreditsExhausted:
-    'Genspark 크레딧을 모두 사용했습니다. genspark.ai/pricing에서 충전한 후 다시 시도해 주세요',
+    'Mifolio 크레딧을 모두 사용했습니다. genspark.ai/pricing에서 충전한 후 다시 시도해 주세요',
   aiSumReadAttachment: '첨부 파일 읽기',
   aiSumImageAttachment: '이미지 첨부 {name}',
   aiSumRead: '{name} 읽기',

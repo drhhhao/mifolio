@@ -85,7 +85,7 @@ const sectPrs = async (docPath: string) =>
   (await documentXml(docPath)).match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/g) ?? []
 
 async function openDoc(texts: string[]) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-point-forward-undo-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-point-forward-undo-')))
   const docPath = join(dir, 'forward.docx')
   writeFileSync(docPath, await docxWith(texts.map(para).join('') + SECT_PR))
   const launched = await launchShell({

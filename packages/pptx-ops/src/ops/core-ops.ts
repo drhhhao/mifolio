@@ -21,7 +21,7 @@ import {
   type SchemeFillPatch,
   type StrokePatch,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   GuidedError,
   register,

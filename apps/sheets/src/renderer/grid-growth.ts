@@ -24,8 +24,10 @@ import type { UniverRuntime } from './univer-state'
 
 /// Univer's last valid column and row index (0-based). The .xlsx grid caps at
 /// 16384 x 1048576, so growth stops here rather than past it.
-const LAST_COLUMN_INDEX = 16_383
-const LAST_ROW_INDEX = 1_048_575
+export const EXCEL_MAX_COLS = 16_384
+export const EXCEL_MAX_ROWS = 1_048_576
+const LAST_COLUMN_INDEX = EXCEL_MAX_COLS - 1
+const LAST_ROW_INDEX = EXCEL_MAX_ROWS - 1
 
 /// How close the viewport's first column/row gets to the edge before the grid
 /// extends. The extension is only visible once the user reaches it, so a
@@ -225,6 +227,47 @@ function visibleEnd(worksheet: unknown): { endColumn?: number; endRow?: number }
     // no render unit yet
     return {}
   }
+}
+
+/**
+ * Ensures the worksheet's logical grid covers at least `minRows` x `minCols`
+ * (clamped to Excel's 1048576 x 16384 ceiling) using undo-free mutations so
+ * Ctrl+Arrow jumps and whole-row/column/all selections reach Excel bounds
+ * without leaving spurious undo entries or allocating empty cells (I-M4, I-M5).
+ */
+export function ensureWorksheetGridBounds(
+  commandService: { syncExecuteCommand(id: string, params: Record<string, unknown>): boolean },
+  renderManager: { getRenderById(id: string): RenderUnitLike | null | undefined | void } | null,
+  unitId: string,
+  subUnitId: string,
+  currentRows: number,
+  currentCols: number,
+  minRows: number,
+  minCols: number,
+): boolean {
+  const targetRows = Math.min(EXCEL_MAX_ROWS, Math.max(currentRows, minRows))
+  const targetCols = Math.min(EXCEL_MAX_COLS, Math.max(currentCols, minCols))
+  if (targetRows === currentRows && targetCols === currentCols) return false
+  if (targetCols !== currentCols) {
+    commandService.syncExecuteCommand('sheet.mutation.set-worksheet-column-count', {
+      unitId,
+      subUnitId,
+      columnCount: targetCols,
+    })
+  }
+  if (targetRows !== currentRows) {
+    commandService.syncExecuteCommand('sheet.mutation.set-worksheet-row-count', {
+      unitId,
+      subUnitId,
+      rowCount: targetRows,
+    })
+  }
+  try {
+    renderManager?.getRenderById(unitId)?.with<SkeletonManagerLike>(SheetSkeletonManagerService)?.reCalculate()
+  } catch {
+    // Render unit may not exist in headless unit-test harnesses.
+  }
+  return true
 }
 
 export function installGridGrowth(runtime: UniverRuntime): () => void {

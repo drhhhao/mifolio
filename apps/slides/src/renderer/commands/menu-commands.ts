@@ -1,4 +1,4 @@
-import { WORDART_PRESETS } from '@genoffice/ui'
+import { WORDART_PRESETS } from '@mifolio/ui'
 import type { CommandId } from '../../shared/commands'
 import type { InsertKind, MasterViewKind, ReorderDirection, TextVert } from '../../shared/ipc'
 import type { ActionCtx } from '../action-context'

@@ -22,7 +22,7 @@ import * as tableActions from '../src/renderer/table-actions'
 import type { ActionCtx } from '../src/renderer/action-context'
 import { beginReuse, endReuse, pickReuseSource } from '../src/renderer/reuse-slides'
 
-vi.mock('@genoffice/ui', () => ({ WORDART_PRESETS: [{ id: 'blue' }] }))
+vi.mock('@mifolio/ui', () => ({ WORDART_PRESETS: [{ id: 'blue' }] }))
 vi.mock('../src/renderer/insert-presets', () => ({
   CHART_GALLERY: [{ kind: 'bar' }, { kind: 'pie' }],
   SMARTART_GALLERY: [{ layout: 'list' }],

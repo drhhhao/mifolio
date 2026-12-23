@@ -15,7 +15,7 @@ import {
   officeZoomStep,
   useAutoSavePref,
   useDismissablePopover,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import {
   textOf,
   turnOf,

@@ -1,5 +1,5 @@
 /**
- * Canonical op layer (@genoffice/pptx-ops): registry validation with guided errors,
+ * Canonical op layer (@mifolio/pptx-ops): registry validation with guided errors,
  * transaction executor semantics (atomic rollback / per_op / dry-run) — all
  * against a real in-memory deck (createBlankPptx + engine mutations), no mocks.
  */
@@ -18,7 +18,7 @@ import {
   type OpenedPptx,
   type SlideElement,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   runTxn,
   opNames,
@@ -27,7 +27,7 @@ import {
   mapScriptOps,
   normalizeLengthUnits,
   parseLength,
-} from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-ops'
 
 let opened: OpenedPptx
 let titleId: string
@@ -956,7 +956,8 @@ describe('part addressing (master/layout chrome)', () => {
     opened.archive.entries.set(masterPath, Buffer.from(patchSlideXml(master), 'utf8'))
     // Parse-time ids are re-minted on every parse; parts are re-parsed per
     // transaction, so chrome elements are addressed by durable id
-    chromeId = elementDurableId(parseMasterPart(opened.archive, masterPath)!.elements[0]!)!
+    const parsedMaster = parseMasterPart(opened.archive, masterPath)!
+    chromeId = elementDurableId(parsedMaster.elements[parsedMaster.elements.length - 1]!)!
   })
 
   const reparse = () => parseMasterPart(opened.archive, masterPath)!

@@ -8,7 +8,7 @@ import {
   type CommentInfo,
   type TableCell,
   type TableModel,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { pmTableToModel, tableModelToPmNode, type PmMark, type PmNode } from '../editor/convert'
 import { wordTableCell, wordTableModel } from '../editor/new-table'
 import { equationBlockJson, inlineEquationNodeJson } from '../editor/equation'
@@ -124,7 +124,7 @@ export const HTML_RULES = [
  * answer in chat.
  */
 export const AGENT_SYSTEM_PROMPT = [
-  'You are the document assistant built into the local document editor GenOffice Docs. You read and modify the currently open document exclusively through tools; there is no other modification channel.',
+  'You are the document assistant built into the local document editor Mifolio Docs. You read and modify the currently open document exclusively through tools; there is no other modification channel.',
   '',
   '# Intent resolution',
   '- The user asks to modify/generate/translate/format → call the appropriate tools, then summarize what was done in one or two sentences;',
@@ -1000,7 +1000,7 @@ function selectionContextLines(editor: Editor, scope: SelectionScope): string[] 
 }
 
 /**
- * Per-turn context of a "Selection only" run (genspark-ai/genoffice#3161): the
+ * Per-turn context of a "Selection only" run (genspark-ai/mifolio#3161): the
  * selected blocks and where they sit, nothing else. No block list of the rest
  * of the document, no headers, footers, page setup or comments. Edits outside
  * the selected blocks are refused for the run (ai-scope-guard.ts), and the

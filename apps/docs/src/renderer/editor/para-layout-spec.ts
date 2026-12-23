@@ -61,7 +61,7 @@ import type {
   ParaFrameBox,
   Run,
   TextFlowDirection,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { inferredBidi } from './direction'
 import { t } from '../i18n/locale'
 import { parseTextShadowAttr, textAlignDecl } from './text-effects'

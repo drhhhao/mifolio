@@ -20,7 +20,7 @@ import type { Span } from './word-range'
  *    (using Intl.Segmenter with granularity: 'sentence' and a punctuation
  *    fallback), matching Microsoft Word's sentence selection gesture.
  *  - Ctrl/⌘+Drag adds a non-contiguous selection range, preserving the
- *    pre-drag selection alongside the newly dragged range (genoffice#2013).
+ *    pre-drag selection alongside the newly dragged range (mifolio#2013).
  *
  * ProseMirror's Selection is a single `{from, to}` pair, so added
  * non-contiguous ranges live in plugin state and are painted as decorations.

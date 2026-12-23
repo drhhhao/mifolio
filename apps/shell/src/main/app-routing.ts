@@ -1,5 +1,5 @@
 import { basename, extname } from 'node:path'
-import { OPENABLE_FAMILIES, extensionPattern } from '@genoffice/electron-utils/openable-files'
+import { OPENABLE_FAMILIES, extensionPattern } from '@mifolio/electron-utils/openable-files'
 import { VISIO_RE } from '../../../whiteboard/src/shared/visio'
 import type { DocumentTabKind } from '../shared/tabs-api'
 

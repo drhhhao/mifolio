@@ -65,7 +65,7 @@ test('a chart inside a group opens Chart Design, and a layout picked there chang
   expect(wrapped).not.toBe(source)
   zip.file(SLIDE, wrapped)
 
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-group-chart-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-group-chart-'))
   const pptx = join(dir, 'deck.pptx')
   await writeFile(pptx, await zip.generateAsync({ type: 'uint8array' }))
   const launched = await launchShell({

@@ -7,13 +7,13 @@
 /// - PivotTable registry & `GETPIVOTDATA` query engine (`registerPivotTable`,
 ///   `queryGetPivotData`) consumed by `excel-365-functions.ts`.
 
-import { recomputePivotData } from '@genoffice/xlsx-gateway/domain/pivot-engine'
-import { groupLabel } from '@genoffice/xlsx-gateway/domain/pivot-grouping'
+import { recomputePivotData } from '@mifolio/xlsx-gateway/domain/pivot-engine'
+import { groupLabel } from '@mifolio/xlsx-gateway/domain/pivot-grouping'
 import type {
   PivotDefinition,
   PivotLayoutLine,
   PivotSharedItem,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-pivot'
 
 export type PivotSourceCell = string | number | boolean | null | undefined
 
@@ -29,7 +29,7 @@ interface AxisPredicate {
   readonly key: string
 }
 
-/// Case-insensitive pivot bucket key (mirrors `@genoffice/xlsx-gateway/domain/pivot-engine`).
+/// Case-insensitive pivot bucket key (mirrors `@mifolio/xlsx-gateway/domain/pivot-engine`).
 function bucketKey(value: PivotSharedItem | PivotSourceCell): string {
   if (value === null || value === undefined || value === '') return '\u0000blank'
   if (typeof value === 'number') return `n:${value}`

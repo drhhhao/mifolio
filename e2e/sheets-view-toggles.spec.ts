@@ -6,7 +6,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } fr
  * formula bar, headings and Focus Cell — in two columns. Stacked in a single column five
  * of them once needed 83px of a 75px band with `overflow-y: hidden`, and the
  * last one was sliced off where the reader could not find it
- * (genoffice#2081); every toggle has to paint inside the band.
+ * (mifolio#2081); every toggle has to paint inside the band.
  *
  * jsdom cannot compute layout, so the measurement has to come from the real
  * band.

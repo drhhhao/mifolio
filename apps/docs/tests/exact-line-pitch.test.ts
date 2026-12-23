@@ -1,6 +1,6 @@
 /**
  * An exact line rule is a fixed line pitch: a larger run or an inline picture
- * on the line must not grow it (genoffice#2798). Chromium unions every run box
+ * on the line must not grow it (mifolio#2798). Chromium unions every run box
  * with the paragraph strut, and a capped run box still sits on the run's own
  * baseline-relative centre, so a 20pt run in an exact 14pt line grew the line
  * to 17pt and a 30pt inline picture to 34pt (direct rule, style rule and table
@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { DocDefaults, ParsedDocFull, StyleInfo } from '@genoffice/docx-engine'
+import type { DocDefaults, ParsedDocFull, StyleInfo } from '@mifolio/docx-engine'
 import { Editor } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import { docStyleCss } from '../src/renderer/doc-style-css'

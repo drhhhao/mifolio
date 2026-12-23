@@ -4,7 +4,7 @@
  * renders with font-kerning:none unless the document, style or run asks;
  * complex-script runs keep the face's features (Word shapes them in full)
  * (SAS batch 2: unkerned Calibri lines 0.7-1.9px over a cell width wrapped in
- * Word but not in GenOffice).
+ * Word but not in Mifolio).
  */
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -20,7 +20,7 @@ import {
   type StyleDisplay,
   type StyleInfo,
   type TextboxDisplay,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { charSpacingAttrs, charSpacingFromAttrs } from '../src/renderer/components/FontDialog'
 import { docStyleCss } from '../src/renderer/doc-style-css'

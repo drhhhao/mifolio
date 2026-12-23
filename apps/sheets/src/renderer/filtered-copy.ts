@@ -38,13 +38,59 @@ export function hiddenRowsInFilterRange(
   return rows
 }
 
+/**
+ * Excel contiguous paste expansion (D-M4): when pasting a copied block (e.g.
+ * visible rows copied from a filtered range) onto a destination cell such as
+ * E1, Excel writes consecutive target rows E1:E6 rather than skipping rows
+ * hidden by an active auto-filter elsewhere on the sheet.
+ */
+export function expandPasteRangeContiguously(
+  range: { readonly rows: readonly number[]; readonly cols: readonly number[] },
+  colCount: number,
+  rowCount: number,
+): { readonly rows: number[]; readonly cols: number[] } {
+  const startRow = range.rows[0] ?? 0
+  const startCol = range.cols[0] ?? 0
+  const newRows =
+    range.rows.length >= rowCount &&
+    range.rows[rowCount - 1]! - startRow === rowCount - 1
+      ? range.rows.slice(0, rowCount)
+      : Array.from({ length: rowCount }, (_, i) => startRow + i)
+  const newCols =
+    range.cols.length >= colCount &&
+    range.cols[colCount - 1]! - startCol === colCount - 1
+      ? range.cols.slice(0, colCount)
+      : Array.from({ length: colCount }, (_, i) => startCol + i)
+  return { rows: newRows, cols: newCols }
+}
+
+interface ClipboardExpandInternals {
+  _expandOrShrinkRowsCols?: (
+    unitId: string,
+    subUnitId: string,
+    range: { rows: number[]; cols: number[] },
+    colCount: number,
+    rowCount: number,
+  ) => { rows: number[]; cols: number[] }
+}
+
 export function installFilteredCopyHook(runtime: UniverRuntime): { dispose(): void } {
   const injector = runtime.univer.__getInjector()
   const clipboardService = injector.get(ISheetClipboardService)
   const filterService = injector.get(SheetsFilterService)
   const instanceService = injector.get(IUniverInstanceService)
-  return clipboardService.addClipboardHook({
-    id: 'genoffice-filtered-copy',
+
+  // Patch Univer's paste destination expansion so pasting a copied block
+  // writes to contiguous rows instead of skipping filtered-out rows (D-M4).
+  const internals = clipboardService as unknown as ClipboardExpandInternals
+  const origExpand = internals._expandOrShrinkRowsCols?.bind(clipboardService)
+  if (typeof internals._expandOrShrinkRowsCols === 'function') {
+    internals._expandOrShrinkRowsCols = (_unitId, _subUnitId, range, colCount, rowCount) =>
+      expandPasteRangeContiguously(range, colCount, rowCount)
+  }
+
+  const hook = clipboardService.addClipboardHook({
+    id: 'mifolio-filtered-copy',
     getFilteredOutRows: (unitId, subUnitId, range) => {
       const filterModel = filterService.getFilterModel(unitId, subUnitId)
       const worksheet = instanceService.getUniverSheetInstance(unitId)?.getSheetBySheetId(subUnitId)
@@ -58,4 +104,13 @@ export function installFilteredCopyHook(runtime: UniverRuntime): { dispose(): vo
       )
     },
   })
+
+  return {
+    dispose() {
+      hook.dispose()
+      if (origExpand) {
+        internals._expandOrShrinkRowsCols = origExpand
+      }
+    },
+  }
 }

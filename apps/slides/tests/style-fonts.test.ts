@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fontMenuBlock } from '@genoffice/pipelines/slides/prompts'
+import { fontMenuBlock } from '@mifolio/pipelines/slides/prompts'
 import {
   buildFontMenu,
   withNamedFamilies,

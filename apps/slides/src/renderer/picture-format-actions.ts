@@ -7,7 +7,7 @@ import type {
   PictureRenderNode,
   RenderNode,
   RenderSlide,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { ElementTarget, PictureFormatPatch, PictureImageEffects } from '../shared/ipc'
 import type { ActionCtx } from './action-context'
 import { frameChange, reframedBox, type Matrix } from './crop-frame'

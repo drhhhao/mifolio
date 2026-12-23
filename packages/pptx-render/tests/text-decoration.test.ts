@@ -8,7 +8,7 @@ import {
   wavePoints,
   type DecorationSource,
 } from '../src/text-decoration'
-import type { Paragraph } from '@genoffice/pptx-engine'
+import type { Paragraph } from '@mifolio/pptx-engine'
 
 const run = (over: Partial<DecorationSource> = {}): DecorationSource => ({
   fontSizePx: 30,

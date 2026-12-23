@@ -27,7 +27,7 @@ const VIDEO_DIR = 'docs-keyboard-templates-window-gaps'
 const IS_MAC = process.platform === 'darwin'
 
 const scratch = (name: string) =>
-  realpathSync(mkdtempSync(join(tmpdir(), `genoffice-e2e-${name}-`)))
+  realpathSync(mkdtempSync(join(tmpdir(), `mifolio-e2e-${name}-`)))
 
 /** clicks a menu bar item once the renderer has told the menu it is available */
 async function clickMenu(app: ElectronApplication, path: string[]) {

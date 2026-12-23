@@ -1,11 +1,11 @@
-import type { AgentSkill, ToolDisplay } from '@genoffice/agent-core'
+import type { AgentSkill, ToolDisplay } from '@mifolio/agent-core'
 import type {
   GroupRenderNode,
   PictureRenderNode,
   RenderNode,
   RenderSlide,
   ShapeRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { AgentToolCall, AgentToolDef } from '../../shared/ipc'
 import {
   CREATE_DOCUMENT_TYPES,
@@ -14,11 +14,11 @@ import {
   type CreateDocumentResult,
 } from '../../shared/create-document'
 import { pictureAlternates, type PictureAlternates } from '../../shared/picture-alternates'
-import { OP_GROUPS, opGuide, opGuideCatalog, opSignatureIndex } from '@genoffice/pptx-ops/op-docs'
-import { auditSlideLayout, formatAudit } from '@genoffice/pipelines/slides/layout-audit'
-import { generatedPicturePrompts } from '@genoffice/pipelines/slides/outline'
-import { pictureLook } from '@genoffice/pipelines/slides/deck-style'
-import type { NeighborPage, PageImage } from '@genoffice/pipelines/slides/prompts'
+import { OP_GROUPS, opGuide, opGuideCatalog, opSignatureIndex } from '@mifolio/pptx-ops/op-docs'
+import { auditSlideLayout, formatAudit } from '@mifolio/pipelines/slides/layout-audit'
+import { generatedPicturePrompts } from '@mifolio/pipelines/slides/outline'
+import { pictureLook } from '@mifolio/pipelines/slides/deck-style'
+import type { NeighborPage, PageImage } from '@mifolio/pipelines/slides/prompts'
 import { runLayoutScript, type LayoutScriptElement } from './layout-script'
 import {
   extractLayoutSkeleton,

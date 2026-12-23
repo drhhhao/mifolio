@@ -103,6 +103,8 @@ export function currencyForLocale(tag: string): RegionalCurrency {
 
 /// The locale's full date as a format code: `yyyy"년 "mmmm d"일 "dddd` for ko-KR.
 export function longDatePatternForLocale(tag: string): string {
+  // Windows' zh-CN long date (what Excel shows) has no weekday, unlike ICU's.
+  if (regionOf(tag) === 'CN' && tag.startsWith('zh')) return 'yyyy"\u5E74"m"\u6708"d"\u65E5"'
   try {
     const parts = new Intl.DateTimeFormat(tag, {
       dateStyle: 'full',
@@ -130,6 +132,7 @@ export function longDatePatternForLocale(tag: string): string {
 }
 
 let longDate = DEFAULT_LONG_DATE
+let englishDateNames = false
 let currency = DEFAULT_CURRENCY
 
 /// `uiTag` is the UI language's BCP 47 tag; null keeps the canonical en-US
@@ -138,12 +141,17 @@ export function setRegionalFormat(uiTag: string | null, osTag?: string | null): 
   const tag = uiTag ? regionalTag(uiTag, osTag) : DEFAULT_TAG
   longDate = longDatePatternForLocale(tag)
   currency = currencyForLocale(tag)
+  englishDateNames = regionOf(tag) === 'CN' && tag.startsWith('zh')
   setDateNamesLocale(uiTag ? tag : null)
 }
 
 export const regionalLongDatePattern = (): string => longDate
 
 export const regionalCurrency = (): RegionalCurrency => currency
+
+/// A zh-CN Excel spells month, weekday and AM/PM names in English unless the
+/// format code carries a locale tag.
+export const excelEnglishDateNames = (): boolean => englishDateNames
 
 /// The symbol as a format-code token: only a currency sign may stand bare.
 export function currencyToken(symbol: string): string {

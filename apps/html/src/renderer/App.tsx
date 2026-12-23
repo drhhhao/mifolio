@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  Dropdown,
   ExternalReloadToast,
   FindPanel,
   type FindFocusRequest,
@@ -12,11 +11,8 @@ import {
   type FindTarget,
   IS_MAC_PLATFORM,
   isCommandKey,
-} from '@genoffice/ui'
-import {
-  pollUntilReady,
-  runHeadlessRendererExport,
-} from '@genoffice/electron-utils/headless-export'
+} from '@mifolio/ui'
+import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
 import { parseDocText, serializeDocText, type Envelope } from './document/envelope'
 import { SourceEditor, type CursorInfo, type SourceEditorHandle } from './source/SourceEditor'
@@ -32,7 +28,7 @@ import {
   type CanvasMode,
   type ViewMode,
 } from './components/Ribbon'
-import { CropDialog, CutoutDialog, type ImageDialogLabels } from '@genoffice/ui'
+import { CropDialog, CutoutDialog, type ImageDialogLabels } from '@mifolio/ui'
 import { FloatToolbar } from './components/FloatToolbar'
 import {
   insertOp,
@@ -1320,19 +1316,32 @@ export default function App() {
       })()
     })
     const offRenamed = window.htmlApi.onFileRenamed((next) => setPath(next))
+    const samePath = (a: string | null | undefined, b: string | null | undefined): boolean => {
+      if (!a || !b) return false
+      if (a === b) return true
+      const norm = (p: string) => {
+        const slashed = p.replace(/\\/g, '/')
+        return /^[a-zA-Z]:\//.test(slashed) ? slashed.toLowerCase() : slashed
+      }
+      return norm(a) === norm(b)
+    }
     const offDisk = window.htmlApi.onFileChangedOnDisk((event) => {
       const changedPath = typeof event === 'string' ? event : event.path
       const hosted = typeof event === 'string' ? false : event.hostedByShell
       setHostedByShell(hosted)
       // the watcher keeps refusing saves until the change is acknowledged; a
-      // change parked behind the conflict bar stays unacknowledged until the user decides
-      let awaitingUser = false
-      let didReload = false
+      // change parked behind the conflict bar stays unacknowledged until the user decides,
+      // and a transient read/loading miss asks the watcher to retry instead of swallowing it
+      let outcome: 'ack' | 'reloaded' | 'conflict' | 'retry' = 'retry'
       void (async () => {
         try {
-          if (changedPath !== pathRef.current || statusRef.current !== 'ready') return
+          if (!samePath(changedPath, pathRef.current) || statusRef.current !== 'ready') return
           const raw = await window.htmlApi.readFile(changedPath)
-          if (changedPath !== pathRef.current || raw === diskTextRef.current) return
+          if (!samePath(changedPath, pathRef.current)) return
+          if (raw === diskTextRef.current) {
+            outcome = 'ack'
+            return
+          }
           // uncommitted style pokes are edits too, even though the text still equals the saved text
           const dirtyNow =
             textRef.current !== savedTextRef.current ||
@@ -1342,16 +1351,20 @@ export default function App() {
             diskTextRef.current = raw
             setDiskNotice('changed')
             window.htmlApi.reportExternalConflict?.(changedPath)
-            awaitingUser = true
+            outcome = 'conflict'
             return
           }
           reloadFromDisk(raw, { showToast: true })
-          didReload = true
+          outcome = 'reloaded'
         } catch (err) {
           console.error('[html] reload after external change failed:', err)
         } finally {
-          if (!awaitingUser) {
-            window.htmlApi.ackFileChangedOnDisk(didReload ? { reloaded: true } : undefined)
+          if (outcome === 'reloaded') {
+            window.htmlApi.ackFileChangedOnDisk({ reloaded: true })
+          } else if (outcome === 'ack') {
+            window.htmlApi.ackFileChangedOnDisk()
+          } else if (outcome === 'retry') {
+            window.htmlApi.ackFileChangedOnDisk({ retry: true })
           }
         }
       })()
@@ -1364,7 +1377,7 @@ export default function App() {
           window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
           return
         }
-        const current = pathRef.current
+        const current = command.path ?? pathRef.current
         if (!current || statusRef.current !== 'ready') {
           window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
           return
@@ -1378,7 +1391,10 @@ export default function App() {
           return
         }
         try {
-          const raw = await window.htmlApi.readFile(current)
+          const raw =
+            typeof command.text === 'string'
+              ? command.text
+              : await window.htmlApi.readFile(current)
           reloadFromDisk(raw, { showToast: true })
           window.htmlApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
         } catch (err) {
@@ -1573,6 +1589,14 @@ export default function App() {
         canInsertSkeleton={canvasMode === 'edit' && docEmpty}
         canvasMode={canvasMode}
         onPresent={startPresent}
+        panelOpen={panelShown}
+        onTogglePanel={() => {
+          if (panelShown) setPanelOpen(false)
+          else {
+            setPanelDismissedSid(null)
+            setPanelOpen(true)
+          }
+        }}
       />
 
       <div className="app-main">
@@ -1726,19 +1750,19 @@ export default function App() {
                 </span>
               )}
               <span className="status-item">{t('charCount', { n: text.length })}</span>
-              <Dropdown
-                className="device-dd"
-                value={device}
-                ariaLabel={t('device')}
-                tip={t('device')}
-                options={DEVICES.map((d) => ({
-                  value: d,
-                  label: t(
-                    d === 'desktop' ? 'devDesktop' : d === 'tablet' ? 'devTablet' : 'devPhone',
-                  ),
-                }))}
-                onPick={setDevice}
-              />
+              <div className="sb-device-seg" role="group" aria-label={t('device')}>
+                {DEVICES.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    className={`sb-device-item${device === d ? ' active' : ''}`}
+                    aria-pressed={device === d}
+                    onClick={() => setDevice(d)}
+                  >
+                    {t(d === 'desktop' ? 'devDesktop' : d === 'tablet' ? 'devTablet' : 'devPhone')}
+                  </button>
+                ))}
+              </div>
               <div className="status-zoom">
                 <button
                   type="button"

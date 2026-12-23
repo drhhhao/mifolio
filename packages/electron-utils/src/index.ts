@@ -218,6 +218,22 @@ export {
   type ReleaseOfficeLockOptions,
 } from './office-lockfile'
 export {
+  askSaveElsewhere,
+  documentAccessNotice,
+  fileProblemOfError,
+  isReadOnlyFile,
+  onDocumentOpenFailed,
+  openFailedMessage,
+  openedRestrictedMessage,
+  probeReadable,
+  probeWritable,
+  probeWritableSettled,
+  reportDocumentOpenFailed,
+  saveBlockedMessage,
+  type DocumentOpenFailure,
+  type FileProblem,
+} from './file-access'
+export {
   LEGACY_IMPORT_KINDS,
   LEGACY_IMPORT_SKIP_KEY,
   readLegacyImportPrompt,

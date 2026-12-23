@@ -1,5 +1,5 @@
 /**
- * genoffice#2788: printing a selection of pages builds and reads only those
+ * mifolio#2788: printing a selection of pages builds and reads only those
  * pages. Page bodies are built when emitted, and each reads its own cells.
  */
 import { describe, expect, it } from 'vitest'
@@ -76,7 +76,7 @@ const layout = (sheet: PrintWorksheet, overrides: Partial<EffectivePageSetup> = 
     },
   )
 
-describe('printing selected pages (genoffice#2788)', () => {
+describe('printing selected pages (mifolio#2788)', () => {
   it('reads only the selected page of a 2,000-row sheet', () => {
     const ws = worksheet(2000, 20)
     const document = layout(ws.sheet)

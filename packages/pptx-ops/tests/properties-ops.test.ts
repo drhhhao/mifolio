@@ -6,7 +6,7 @@ import {
   readReadOnlyRecommended,
   savePptx,
   writeReadOnlyRecommendedXml,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import { patchAppContentsXml, readDeckContents, readDeckProperties } from '../src/ops/index'
 import { slideTitle } from '../src/ops/properties-ops'

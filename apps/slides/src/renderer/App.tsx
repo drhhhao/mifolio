@@ -7,7 +7,7 @@ import type {
   ChartRenderNode,
   PictureRenderNode,
   TableRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { handleSlidesControl, type ControlRequest } from './control'
 import type {
   AnimEffectKind,
@@ -145,13 +145,17 @@ import {
   IconAlignCenter,
   IconAlignLeft,
   IconAlignRight,
+  IconArrangeAll,
   IconBullets,
   IconFillColor,
+  IconFitWindow,
   IconFormatPainter,
   IconGrowFont,
   IconNotes,
   IconPageBorders,
   IconPlayBoxed,
+  IconPrintLayout,
+  IconReadMode,
   IconShrinkFont,
 } from './components/icons'
 import { PresenterView } from './components/PresenterView'
@@ -268,7 +272,7 @@ import {
   ColorPickerThemeContext,
   type ThemeColorPick,
   type ThemePaletteCell,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { ToastHost } from './components/toast'
 import { showToast } from './components/toast-bus'
@@ -309,7 +313,7 @@ import * as clipboardActions from './clipboard-actions'
 import * as insertActions from './insert-actions'
 import * as model3dActions from './model3d/actions'
 import { Model3dTurnHandle } from './model3d/Model3dTurnHandle'
-import type { Model3dRotation } from '@genoffice/pptx-engine/model3d'
+import type { Model3dRotation } from '@mifolio/pptx-engine/model3d'
 import { bytesToBase64 } from './insert-actions'
 import { classifyDroppedFile, fileExt } from '../shared/media-kinds'
 import * as animationActions from './animation-actions'
@@ -1249,6 +1253,7 @@ export function App() {
   const [notesFor, setNotesFor] = useState(-1)
   /** Unsaved notes draft (flushed before page switch/save) */
   const notesDraftRef = useRef<NotesDraft | null>(null)
+  const [notesDrafting, setNotesDrafting] = useState(false)
   /** Notes as last read from the document, so a draft knows what it started from */
   const notesLoadedRef = useRef<LoadedNotes | null>(null)
   /** Notes pane height (px): default shows ~4 lines (PowerPoint-like), drag-resizable */
@@ -1451,9 +1456,13 @@ export function App() {
   /** Write the notes draft back to the main process (called on page switch / blur / before save). */
   const flushNotes = useCallback(async () => {
     const pending = notesDraftRef.current
-    if (!pending) return
+    if (!pending) {
+      setNotesDrafting(false)
+      return
+    }
     notesDraftRef.current = null
     const ok = await window.slidesApi.setNotes({ slideIndex: pending.index, text: pending.text })
+    if (!notesDraftRef.current) setNotesDrafting(false)
     if (!ok) return
     setDirty(true)
     // read back: the document normalizes what it stores (trailing empty paragraphs), and the
@@ -1860,6 +1869,13 @@ export function App() {
       window.removeEventListener('mouseup', up)
     }
   }, [])
+  // main must not swap in another program's change over input it has not received yet
+  useEffect(() => {
+    window.slidesApi.setUncommittedInput?.(
+      Boolean(editing || editingCell || smartArtInline || notesDrafting),
+    )
+  }, [editing, editingCell, smartArtInline, notesDrafting])
+
   useEffect(() => {
     if (!autoSave || !path) return
     let saving = false
@@ -2299,6 +2315,7 @@ export function App() {
         setEnteredGroupId(null)
         setEditing(null)
         setEditingCell(null)
+        setMasterView('slide')
         setDirty(false)
         setUngroupedSets([])
         setExternalReloadedAt(Date.now())
@@ -2691,8 +2708,14 @@ export function App() {
   }, [])
   const openHeaderFooter = useCallback(() => insertActions.openHeaderFooter(ctxRef.current), [])
   const applyHf = useCallback(
-    (opts: { footer: string | null; slideNum: boolean; date: string | null; dateAuto: boolean }) =>
-      insertActions.applyHf(ctxRef.current, opts),
+    (opts: {
+      footer: string | null
+      slideNum: boolean
+      date: string | null
+      dateAuto: boolean
+      hideOnTitle?: boolean
+      scope?: 'current' | 'all'
+    }) => insertActions.applyHf(ctxRef.current, opts),
     [],
   )
   const insertEquation = useCallback(
@@ -3293,6 +3316,7 @@ export function App() {
       // the box still shows the slide just left: what is typed now would be stored against this one
       if (!notesLoadedFor(notesLoadedRef.current, current)) return
       setNotesText(text)
+      setNotesDrafting(true)
       notesDraftRef.current = startNotesDraft(
         notesDraftRef.current,
         notesLoadedRef.current,
@@ -4895,6 +4919,7 @@ export function App() {
     setBrushFormat,
     brushMode,
     setBrushMode,
+    canRedo: histState.canRedo,
     inkTool,
     setInkTool,
     viewMode,
@@ -5673,9 +5698,9 @@ export function App() {
 
   const _fileName = slide ? path?.split('/').pop() || t('appUntitledPresentation') : undefined
 
-  // genoffice CLI (`open --slide/--el`, `selection`): the shell evaluates this hook
+  // mifolio CLI (`open --slide/--el`, `selection`): the shell evaluates this hook
   useEffect(() => {
-    ;(window as unknown as Record<string, unknown>).__genofficeControl = (req: ControlRequest) =>
+    ;(window as unknown as Record<string, unknown>).__mifolioControl = (req: ControlRequest) =>
       handleSlidesControl(req, {
         slides,
         path,
@@ -7231,20 +7256,59 @@ export function App() {
                 </button>
               )}
               {hasDoc && (
-                <button
-                  className="status-play-btn"
-                  data-tip={t('ribbonFromCurrentTip')}
-                  aria-label={t('ribbonFromCurrentTip')}
-                  onClick={() => startSlideShow(false)}
-                >
-                  <IconPlayBoxed size={18} />
-                </button>
+                <div className="status-view-switcher" role="group" aria-label={t('ribbonTabView')}>
+                  <button
+                    className={`status-view-btn${viewMode === 'normal' ? ' on' : ''}`}
+                    data-tip={t('ribbonViewNormal')}
+                    aria-label={t('ribbonViewNormal')}
+                    aria-pressed={viewMode === 'normal'}
+                    onClick={() => setViewMode('normal')}
+                  >
+                    <IconPrintLayout size={16} />
+                  </button>
+                  <button
+                    className={`status-view-btn${viewMode === 'sorter' ? ' on' : ''}`}
+                    data-tip={t('ribbonViewSorter')}
+                    aria-label={t('ribbonViewSorter')}
+                    aria-pressed={viewMode === 'sorter'}
+                    onClick={() => setViewMode('sorter')}
+                  >
+                    <IconArrangeAll size={16} />
+                  </button>
+                  <button
+                    className={`status-view-btn${viewMode === 'reading' ? ' on' : ''}`}
+                    data-tip={t('ribbonViewReading')}
+                    aria-label={t('ribbonViewReading')}
+                    aria-pressed={viewMode === 'reading'}
+                    onClick={() => setViewMode('reading')}
+                  >
+                    <IconReadMode size={16} />
+                  </button>
+                  <button
+                    className="status-play-btn status-view-btn"
+                    data-tip={t('ribbonFromCurrentTip')}
+                    aria-label={t('ribbonFromCurrentTip')}
+                    onClick={() => startSlideShow(false)}
+                  >
+                    <IconPlayBoxed size={16} />
+                  </button>
+                </div>
               )}
               <ZoomControls
                 zoom={zoom}
                 onPreview={previewZoom}
                 onOpenZoomDialog={() => setViewZoomOpen(true)}
               />
+              {hasDoc && (
+                <button
+                  className="status-fit-btn"
+                  data-tip={t('ribbonFitWindowTip')}
+                  aria-label={t('ribbonFitWindow')}
+                  onClick={zoomToFit}
+                >
+                  <IconFitWindow size={16} />
+                </button>
+              )}
             </div>
           </footer>
         </div>

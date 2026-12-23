@@ -474,4 +474,8 @@ export const it = {
   appStatusSummaryZoomInserted: 'Diapositiva zoom riepilogo inserita con {count} riquadri',
   appSectionSummary: 'Sezione riepilogo',
   appSectionN: 'Sezione {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

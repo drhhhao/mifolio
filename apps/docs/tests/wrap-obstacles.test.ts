@@ -243,7 +243,7 @@ describe('firstWord', () => {
   })
 })
 
-describe('pageBoxObstacles (genoffice#3029, frames placed on the page)', () => {
+describe('pageBoxObstacles (mifolio#3029, frames placed on the page)', () => {
   const rectOf = (left: number, width: number) => () =>
     ({ left, width, top: 0, height: 0, right: left + width, bottom: 0 }) as DOMRect
   const pm = document.createElement('div')

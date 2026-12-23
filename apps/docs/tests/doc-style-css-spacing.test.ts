@@ -6,7 +6,7 @@
  *   direct w:contextualSpacing w:val="0" re-enables the paragraph's own spacing.
  */
 import { describe, expect, it } from 'vitest'
-import type { ParsedDocFull, StyleDisplay, StyleInfo } from '@genoffice/docx-engine'
+import type { ParsedDocFull, StyleDisplay, StyleInfo } from '@mifolio/docx-engine'
 import { docStyleCss } from '../src/renderer/doc-style-css'
 import { cssFontFamily } from '../src/renderer/text-layout/font-rules/css-chains'
 import { latinLineFactor } from '../src/renderer/text-layout/font-rules/latin-slot'

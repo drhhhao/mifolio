@@ -135,7 +135,7 @@ async function caretIn(page: Page, text: string, offset: number, length = 0) {
 }
 
 async function newDoc(alphaExtra = '') {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-collapse-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-collapse-')))
   const docPath = join(dir, 'headings.docx')
   const docx = await withWordPart(await docxWith(body(alphaExtra)), 'styles', STYLES)
   writeFileSync(docPath, docx)

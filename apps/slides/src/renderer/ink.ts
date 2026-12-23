@@ -1,4 +1,4 @@
-import type { PictureRenderNode, RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderNode, RenderSlide } from '@mifolio/pptx-render'
 import type { InkPartOp, InkStrokeOp } from '../shared/ipc'
 
 /**

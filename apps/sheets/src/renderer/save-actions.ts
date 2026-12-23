@@ -6,6 +6,7 @@
  * per call so refs and state never go stale.
  */
 import type { WorkbookFile, WorkbookFilterState, WorkbookSaveRequest } from '../shared/desktop-api'
+import { keepsLoadedCache } from './excel-parity/load-baseline'
 import {
   carryLateJournalCells,
   isSheetRemoved,
@@ -37,12 +38,12 @@ import {
   serializeActiveSheetCsv,
 } from './csv-export'
 import { settleFormulas } from './formula-settle'
-import type { CellScalar, CellState } from '@genoffice/xlsx-gateway/domain/workbook.types'
-import type { SheetRedactionState } from '@genoffice/xlsx-gateway/gateway/xlsx-redaction'
+import type { CellScalar, CellState } from '@mifolio/xlsx-gateway/domain/workbook.types'
+import type { SheetRedactionState } from '@mifolio/xlsx-gateway/gateway/xlsx-redaction'
 /// The slicerState member of a save request (zod: non-strict object shape).
 type WorkbookSlicerSaveState = NonNullable<WorkbookSaveRequest['slicerState']>
 import type { ExternalLinkOps } from '../shared/desktop-api'
-import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { formatAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
 import { isErrorResult, verifiedFormulaValues } from './formula-values'
 import { COORDINATE_SHIFTING_OPS } from './formula-cached-fallback'
 import { t } from './i18n/locale'
@@ -74,6 +75,8 @@ export interface SaveContext {
   ) => void | Promise<boolean>
   /** pending-edit badge; the reopen resets it to 0 before late edits are carried over */
   setPendingEdits?: (count: number) => void
+  /** Export PDF directly to an authorized Save-As path (C-H5). */
+  exportPdfToPath?: (outPath: string) => Promise<boolean>
   /** live cell readout, for the cached values of formulas an MCP batch wrote (optional in tests) */
   readCells?: (addresses: string[], sheetId: string) => Record<string, CellState>
   /**
@@ -296,7 +299,7 @@ function formulaTextOf(
 
 /**
  * Cache refreshes the recalc overlay cannot contribute, read from the live
- * model at save time (genoffice#2466). In closure 'idle' — the full-load path
+ * model at save time (mifolio#2466). In closure 'idle' — the full-load path
  * where Univer's own engine computes every formula — no sidecar recalc ever
  * runs, so until now a formula typed into the grid was saved as text alone
  * (the journal deliberately drops the engine's `fromFormula` results) and a
@@ -412,6 +415,7 @@ export function liveFormulaCacheValues(
         // The guards the recalc overlay applies to a sidecar result (see
         // univer-sync.ts): a verdict that only means "the engine cannot
         // compute this" must not replace Excel's own cached value.
+        if (keepsLoadedCache(state, sheetId, entry.key, live)) continue
         const formatted = typeof live === 'string' ? live : String(live)
         const formulaText = formulaTextOf(state, sheetId, entry)
         if (recalcResultKeepsCache(formatted, formulaText, entry.cache, hasEdits)) continue
@@ -588,7 +592,7 @@ export async function handleSave(
   // engine's fromFormula results are dropped on purpose), and a dependent
   // keeps the cached value from before its precedent's edit — the recalc
   // overlay only covers the sidecar's streamed-mode windows, never the
-  // engine-backed full-load path (genoffice#2466).
+  // engine-backed full-load path (mifolio#2466).
   const refreshedValues = ctx.readCells ? liveFormulaCacheValues(state, ctx.readCells) : []
   // freshest last: the overlay's sidecar windows < this save's live reads
   const formulaValues = dedupeFormulaValues([
@@ -916,6 +920,10 @@ export async function handleSave(
           },
           result.csvSaveAsPath,
         )
+        return { ok: false }
+      }
+      if (result.pdfSaveAsPath !== undefined) {
+        await ctx.exportPdfToPath?.(result.pdfSaveAsPath)
         return { ok: false }
       }
       ctx.setMessage(t('appSaveCanceled'))

@@ -1,12 +1,12 @@
 # XLSX round-trip accuracy — styled workbook class
 
 Attribute = a formatting/structure fact the fixture baked in. intact = present
-with its original value on the original cell. The genoffice run saves with two
+with its original value on the original cell. The mifolio run saves with two
 edits (Data!B2 = 5, and bold OFF on the probe cell that also carries double
 underline + fill + double border + a custom format); the LibreOffice run is its
 own open + re-save of the untouched fixture.
 
-| attribute                              | genoffice | soffice                                           |
+| attribute                              | mifolio | soffice                                           |
 | -------------------------------------- | --------- | ------------------------------------------------- |
 | cell text: title                       | ✓         | ✓                                                 |
 | title style: bold 14 + fill + thin box | ✓         | degraded: A1 style parts                          |
@@ -31,4 +31,4 @@ own open + re-save of the untouched fixture.
 | column width survives                  | ✓         | lost: col width                                   |
 | table header text                      | ✓         | ✓                                                 |
 
-genoffice intact 22/22; LibreOffice intact 17/22.
+mifolio intact 22/22; LibreOffice intact 17/22.

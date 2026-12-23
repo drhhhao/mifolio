@@ -111,11 +111,11 @@ describe('the layouts written as real diagrams', () => {
 
   it.each(NEW)('%s is a definition of our own, under our own id and no version', (layout) => {
     const xml = buildDgmLayoutXml(layout)
-    expect(xml).toContain(`uniqueId="urn:genoffice/officeart/layout/${layout}"`)
+    expect(xml).toContain(`uniqueId="urn:mifolio/officeart/layout/${layout}"`)
     expect(xml).not.toContain('microsoft')
     expect(ownDgmLayout(xml)).toBe(layout)
     expect(ownDgmLayout(xml.replace(`${layout}"`, `${layout}#4"`))).toBe(layout)
-    expect(dgmLayoutId(layout)).toBe(`urn:genoffice/officeart/layout/${layout}`)
+    expect(dgmLayoutId(layout)).toBe(`urn:mifolio/officeart/layout/${layout}`)
     // only Basic Process has an older definition to be told from
     expect(ownDgmLayoutVersion(xml)).toBe(2)
   })
@@ -691,7 +691,7 @@ describe('the new layouts in a deck', () => {
         back.archive.readText('ppt/diagrams/data1.xml')!,
         4572000,
         4572000,
-        { colorsXml: back.archive.readText('ppt/diagrams/colors1.xml')!, face: 'Calibri' },
+        { colorsXml: back.archive.readText('ppt/diagrams/colors1.xml')!, face: 'Aptos' },
       ),
     )
   })

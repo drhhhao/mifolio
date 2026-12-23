@@ -34,14 +34,14 @@ import type {
   RenderNode,
   Scene3DProps,
   ShapeRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type {
   GradientFillSpec,
   SchemeFillSpec,
   SetEffectsPatch,
   TextEffectsPatch,
 } from '../../shared/ipc'
-import { Dropdown, useDismissablePopover, type ThemeColorPick } from '@genoffice/ui'
+import { Dropdown, useDismissablePopover, type ThemeColorPick } from '@mifolio/ui'
 import {
   DECIMALS,
   EMU_PER,
@@ -50,7 +50,7 @@ import {
   parseLengthEmu,
   toUnit,
   twipsPerUnit,
-} from '@genoffice/ui/measurement'
+} from '@mifolio/ui/measurement'
 import { useI18n } from '../i18n/locale'
 import { unitSuffixes as localUnitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import { pathGradientCanvas } from '../konva-adapter'

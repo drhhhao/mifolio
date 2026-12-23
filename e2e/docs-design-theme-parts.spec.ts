@@ -121,7 +121,7 @@ const savedParts = async (docPath: string) => {
 
 test('Design > Themes: headers, footers and footnotes follow a pick at once, undo with it, and equal save and reopen', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-theme-parts-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-theme-parts-')))
   const userDataDir = mkdtempSync(join(dir, 'user-data'))
   const docPath = join(dir, 'themed-parts.docx')
   writeFileSync(docPath, await themedPartsDocx())

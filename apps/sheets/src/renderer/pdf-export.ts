@@ -4,7 +4,7 @@
  * headless CLI `--all-sheets` invocations.
  */
 import type { WorkbookExportPdfRequest, WorkbookExportPdfResult } from '../shared/desktop-api'
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnLabel } from '@mifolio/xlsx-gateway/domain/cell-address'
 import { isSheetRemoved, type PageSetupJournalState } from './edit-journal'
 import { settleFormulas } from './formula-settle'
 import { t } from './i18n/locale'

@@ -65,10 +65,11 @@ describe('findNextGapRange (DOWN)', () => {
     range = findNextGapRange(cellAt(7), Direction.DOWN, sheet)
     expect(range.startRow).toBe(19)
     range = findNextGapRange(cellAt(19), Direction.DOWN, sheet)
-    expect(range.startRow).toBe(999)
+    // I-M4: jumping past the last populated cell reaches Excel's 1,048,576 row edge.
+    expect(range.startRow).toBe(1_048_575)
   })
 
-  it('stops at a formula block whose values are empty strings (r-genoffice-6#1)', () => {
+  it('stops at a formula block whose values are empty strings (r-mifolio-6#1)', () => {
     const sheet = makeSheet({
       0: { 0: { v: 10 } },
       6: { 0: { f: '=IF(B6,"","")', v: '' } },

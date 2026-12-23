@@ -81,48 +81,56 @@ import {
   isBesideDocument,
   sharedPathGrants,
   BUILTIN_AI_ENABLED,
-} from '@genoffice/electron-utils'
-import { createMainProcessProxyDispatcher } from '@genoffice/electron-utils/main-proxy'
-import { fetchRemoteTable } from '@genoffice/electron-utils/remote-table'
+} from '@mifolio/electron-utils'
+import { createMainProcessProxyDispatcher } from '@mifolio/electron-utils/main-proxy'
+import { fetchRemoteTable } from '@mifolio/electron-utils/remote-table'
 import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
-import { createI18n, getUiLang, type Lang, normalizeLang, setUiLang } from '@genoffice/i18n'
-import { decodeCsvBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import'
-import type { CsvImportProgress } from '@genoffice/xlsx-gateway/gateway/csv-import'
+} from '@mifolio/electron-utils/external-sync-bus'
+import {
+  askSaveElsewhere,
+  fileProblemOfError,
+  freeSiblingPath,
+  probeWritableSettled,
+  reportDocumentOpenFailed,
+  saveBlockedLine,
+} from '@mifolio/electron-utils/file-access'
+import { createI18n, getUiLang, type Lang, normalizeLang, setUiLang } from '@mifolio/i18n'
+import { decodeCsvBuffer } from '@mifolio/xlsx-gateway/gateway/csv-import'
+import type { CsvImportProgress } from '@mifolio/xlsx-gateway/gateway/csv-import'
 import { delimitedImportLimit } from './csv-import-limit'
 import {
   csvToXlsxBufferForOpen,
   sheetCsvToXlsxBuffer,
-} from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx'
-import { parseFileToText } from '@genoffice/file-parse'
+} from '@mifolio/xlsx-gateway/gateway/csv-import-xlsx'
+import { parseFileToText } from '@mifolio/file-parse'
 import {
   readWorkbookCalcOptions,
   type CellEdit,
   type SheetStructuralOps,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-gateway'
 import {
   readArchiveEntriesText,
   readArchiveEntryText,
   saveWorkbookViaSidecar,
   type ArchiveClient,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-package-io'
 import {
   connectionSourceOf,
   refreshableQueriesOf,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-connection-refresh'
-import type { PartReader } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
-import { parsePivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
-import { parseSlicerState } from '@genoffice/xlsx-gateway/gateway/xlsx-slicer'
-import { listWorkbookQueries } from '@genoffice/xlsx-gateway/gateway/xlsx-connections'
-import type { SheetEditPlan } from '@genoffice/xlsx-gateway/gateway/xlsx-sheets'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-connection-refresh'
+import type { PartReader } from '@mifolio/xlsx-gateway/gateway/xlsx-connections'
+import { parsePivotDefinition } from '@mifolio/xlsx-gateway/gateway/xlsx-pivot'
+import { parseSlicerState } from '@mifolio/xlsx-gateway/gateway/xlsx-slicer'
+import { listWorkbookQueries } from '@mifolio/xlsx-gateway/gateway/xlsx-connections'
+import type { SheetEditPlan } from '@mifolio/xlsx-gateway/gateway/xlsx-sheets'
 import { manifestNamesSchema, readWorkbookRedactionPart } from './workbook-redactions'
 import type {
   AttachmentAddResult,
@@ -184,14 +192,22 @@ import {
 } from '../shared/desktop-api'
 import { IPC_CHANNELS } from '../shared/ipc-channels'
 import { atomicWriteFile } from './atomic-write'
-import { closeGuardDecision, ShutdownLatch } from './close-guard'
+import {
+  closeGuardDecision,
+  defaultUntitledWorkbookName,
+  filterPdfLabel,
+  formatCloseUnsavedMessage,
+  menuNewWorkbookLabel,
+  ShutdownLatch,
+  workbookDisplayNameFromPath,
+} from './close-guard'
 import { SaveEditsTransferStore } from './save-edits-transfer'
 import { exportPdf, printWorkbook } from './pdf-export'
 import { allowsAutomaticWorkbookRecovery } from './recovery-policy'
 import {
   setSystemShortDate,
   shortDatePatternForSystemLocale,
-} from '@genoffice/xlsx-gateway/shared/short-date'
+} from '@mifolio/xlsx-gateway/shared/short-date'
 import {
   cleanupExpiredPastedFiles,
   cleanupImportTempDirectory,
@@ -200,7 +216,7 @@ import {
 import { XlsxSidecarClient } from './xlsx-sidecar-client'
 import { sessionAfterRename } from './session-rename'
 import {
-  acquireOfficeLockfile,
+  checkOfficeLockfile,
   buildBuiltinTemplateXlsx,
   convertXlsxBufferToXltx,
   isBuiltinTemplateId,
@@ -223,7 +239,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel 启用宏的工作簿',
     odsImportMsg: '转换 .{ext} 工作簿？',
     odsImportDetail:
-      'GenOffice 只编辑 .xlsx，不编辑 ODF。数值、公式和日期会被转换过来（公式改写为 Excel 语法，无法安全改写的只保留它的当前结果）；图片、合并单元格和列宽行高会一并带过来；边框等样式和图表不会保留。原文件不会被修改，转换出的副本首次保存时另存为 .xlsx。', // public-hygiene: allow
+      'Mifolio 只编辑 .xlsx，不编辑 ODF。数值、公式和日期会被转换过来（公式改写为 Excel 语法，无法安全改写的只保留它的当前结果）；图片、合并单元格和列宽行高会一并带过来；边框等样式和图表不会保留。原文件不会被修改，转换出的副本首次保存时另存为 .xlsx。', // public-hygiene: allow
     odsImportConvertBtn: '转换并打开',
     importSkipConfirm: '下次直接转换，不再提示',
     dlgAddAttachment: '添加附件',
@@ -287,7 +303,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel Macro-Enabled Workbooks',
     odsImportMsg: 'Convert this .{ext} workbook?',
     odsImportDetail:
-      'GenOffice edits .xlsx, not ODF. Values, formulas and dates carry over (formulas are rewritten into Excel syntax, and any that cannot be rewritten safely keeps its current result). Pictures, merged cells, column widths and row heights come along too; other styling such as borders, and charts, are not carried over. The original file is never changed; the converted copy saves as .xlsx the first time you save.',
+      'Mifolio edits .xlsx, not ODF. Values, formulas and dates carry over (formulas are rewritten into Excel syntax, and any that cannot be rewritten safely keeps its current result). Pictures, merged cells, column widths and row heights come along too; other styling such as borders, and charts, are not carried over. The original file is never changed; the converted copy saves as .xlsx the first time you save.',
     odsImportConvertBtn: 'Convert and open',
     importSkipConfirm: 'Convert without asking next time',
     dlgAddAttachment: 'Add Attachments',
@@ -356,7 +372,7 @@ const tMain = createI18n({
     filterXlsm: 'Sổ làm việc Excel hỗ trợ Macro',
     odsImportMsg: 'Chuyển đổi sổ làm việc .{ext} này?',
     odsImportDetail:
-      'GenOffice chỉnh sửa .xlsx chứ không chỉnh sửa ODF. Giá trị, công thức và ngày tháng sẽ được chuyển đổi (công thức viết lại theo cú pháp Excel, công thức không viết lại an toàn được sẽ giữ kết quả hiện tại). Hình ảnh, ô đã gộp, độ rộng cột và chiều cao hàng cũng được chuyển sang; các định dạng khác như đường viền, và biểu đồ, thì không. Tệp gốc không bao giờ bị sửa; bản sau chuyển đổi sẽ lưu thành .xlsx khi lưu lần đầu.',
+      'Mifolio chỉnh sửa .xlsx chứ không chỉnh sửa ODF. Giá trị, công thức và ngày tháng sẽ được chuyển đổi (công thức viết lại theo cú pháp Excel, công thức không viết lại an toàn được sẽ giữ kết quả hiện tại). Hình ảnh, ô đã gộp, độ rộng cột và chiều cao hàng cũng được chuyển sang; các định dạng khác như đường viền, và biểu đồ, thì không. Tệp gốc không bao giờ bị sửa; bản sau chuyển đổi sẽ lưu thành .xlsx khi lưu lần đầu.',
     odsImportConvertBtn: 'Chuyển đổi và mở',
     importSkipConfirm: 'Lần sau chuyển đổi ngay, không hỏi lại',
     dlgAddAttachment: 'Thêm tệp đính kèm',
@@ -427,7 +443,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel Makro İçerebilen Çalışma Kitapları',
     odsImportMsg: 'Bu .{ext} çalışma kitabı dönüştürülsün mü?',
     odsImportDetail:
-      'GenOffice ODF değil, .xlsx düzenler. Değerler, formüller ve tarihler aktarılır (formüller Excel söz dizimine yeniden yazılır; güvenle yeniden yazılamayanlar mevcut sonucunu korur). Resimler, birleştirilmiş hücreler, sütun genişlikleri ve satır yükseklikleri de aktarılır; kenarlıklar gibi diğer biçimlendirmeler ve grafikler aktarılmaz. Özgün dosya asla değiştirilmez; dönüştürülen kopya ilk kaydettiğinizde .xlsx olarak kaydedilir.',
+      'Mifolio ODF değil, .xlsx düzenler. Değerler, formüller ve tarihler aktarılır (formüller Excel söz dizimine yeniden yazılır; güvenle yeniden yazılamayanlar mevcut sonucunu korur). Resimler, birleştirilmiş hücreler, sütun genişlikleri ve satır yükseklikleri de aktarılır; kenarlıklar gibi diğer biçimlendirmeler ve grafikler aktarılmaz. Özgün dosya asla değiştirilmez; dönüştürülen kopya ilk kaydettiğinizde .xlsx olarak kaydedilir.',
     odsImportConvertBtn: 'Dönüştür ve aç',
     importSkipConfirm: 'Bir dahaki sefere sormadan dönüştür',
     dlgAddAttachment: 'Ek Ekle',
@@ -498,7 +514,7 @@ const tMain = createI18n({
     filterXlsm: 'Makróbarát Excel-munkafüzetek',
     odsImportMsg: 'Átalakítsuk ezt a .{ext} munkafüzetet?',
     odsImportDetail:
-      'A GenOffice .xlsx fájlokat szerkeszt, az ODF-et nem. Az értékek, képletek és dátumok átjönnek (a képletek Excel-szintaxisra íródnak át, és ami nem alakítható át biztonságosan, az megtartja jelenlegi eredményét). A képek, az egyesített cellák, az oszlopszélességek és a sormagasságok szintén átjönnek; más formázások, például a szegélyek, valamint a diagramok nem kerülnek át. Az eredeti fájl soha nem módosul; az átalakított másolat első mentéskor .xlsx formátumban kerül mentésre.',
+      'A Mifolio .xlsx fájlokat szerkeszt, az ODF-et nem. Az értékek, képletek és dátumok átjönnek (a képletek Excel-szintaxisra íródnak át, és ami nem alakítható át biztonságosan, az megtartja jelenlegi eredményét). A képek, az egyesített cellák, az oszlopszélességek és a sormagasságok szintén átjönnek; más formázások, például a szegélyek, valamint a diagramok nem kerülnek át. Az eredeti fájl soha nem módosul; az átalakított másolat első mentéskor .xlsx formátumban kerül mentésre.',
     odsImportConvertBtn: 'Átalakítás és megnyitás',
     importSkipConfirm: 'Átalakítás a jövőben kérdezés nélkül',
     dlgAddAttachment: 'Mellékletek hozzáadása',
@@ -571,7 +587,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel マクロ有効ブック',
     odsImportMsg: 'この .{ext} ワークブックを変換しますか？',
     odsImportDetail:
-      'GenOffice は ODF ではなく .xlsx を編集します。値・数式・日付は変換されます（数式は Excel の構文に書き換えられ、安全に書き換えられないものは現在の値だけが残ります）。画像、結合セル、列の幅と行の高さも引き継がれますが、罫線などその他の書式とグラフは引き継がれません。元のファイルは変更されず、変換後のコピーは最初に保存する際 .xlsx として保存されます。',
+      'Mifolio は ODF ではなく .xlsx を編集します。値・数式・日付は変換されます（数式は Excel の構文に書き換えられ、安全に書き換えられないものは現在の値だけが残ります）。画像、結合セル、列の幅と行の高さも引き継がれますが、罫線などその他の書式とグラフは引き継がれません。元のファイルは変更されず、変換後のコピーは最初に保存する際 .xlsx として保存されます。',
     odsImportConvertBtn: '変換して開く',
     importSkipConfirm: '次回から確認せずに変換する',
     dlgAddAttachment: '添付ファイルを追加',
@@ -643,7 +659,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel 매크로 사용 통합 문서',
     odsImportMsg: '이 .{ext} 워크북을 변환할까요?',
     odsImportDetail:
-      'GenOffice은 ODF가 아니라 .xlsx를 편집합니다. 값, 수식, 날짜는 변환됩니다(수식은 Excel 구문으로 다시 쓰이며, 안전하게 다시 쓸 수 없는 수식은 현재 값만 남습니다). 그림, 병합된 셀, 열 너비와 행 높이도 함께 옮겨지지만 테두리 등 그 밖의 서식과 차트는 옮겨지지 않습니다. 원본 파일은 변경되지 않으며, 변환된 사본은 처음 저장할 때 .xlsx로 저장됩니다.',
+      'Mifolio은 ODF가 아니라 .xlsx를 편집합니다. 값, 수식, 날짜는 변환됩니다(수식은 Excel 구문으로 다시 쓰이며, 안전하게 다시 쓸 수 없는 수식은 현재 값만 남습니다). 그림, 병합된 셀, 열 너비와 행 높이도 함께 옮겨지지만 테두리 등 그 밖의 서식과 차트는 옮겨지지 않습니다. 원본 파일은 변경되지 않으며, 변환된 사본은 처음 저장할 때 .xlsx로 저장됩니다.',
     odsImportConvertBtn: '변환 후 열기',
     importSkipConfirm: '다음부터 묻지 않고 변환',
     dlgAddAttachment: '첨부 파일 추가',
@@ -715,7 +731,7 @@ const tMain = createI18n({
     filterXlsm: 'Classeurs Excel prenant en charge les macros',
     odsImportMsg: 'Convertir ce classeur .{ext} ?',
     odsImportDetail:
-      'GenOffice modifie des .xlsx, pas de l’ODF. Les valeurs, les formules et les dates sont converties (les formules sont réécrites en syntaxe Excel ; celles qui ne peuvent pas l’être en sécurité gardent leur résultat actuel). Les images, les cellules fusionnées, les largeurs de colonne et les hauteurs de ligne sont également reprises ; les autres mises en forme, comme les bordures, et les graphiques ne le sont pas. Le fichier d’origine n’est jamais modifié ; la copie convertie s’enregistre en .xlsx lors du premier enregistrement.',
+      'Mifolio modifie des .xlsx, pas de l’ODF. Les valeurs, les formules et les dates sont converties (les formules sont réécrites en syntaxe Excel ; celles qui ne peuvent pas l’être en sécurité gardent leur résultat actuel). Les images, les cellules fusionnées, les largeurs de colonne et les hauteurs de ligne sont également reprises ; les autres mises en forme, comme les bordures, et les graphiques ne le sont pas. Le fichier d’origine n’est jamais modifié ; la copie convertie s’enregistre en .xlsx lors du premier enregistrement.',
     odsImportConvertBtn: 'Convertir et ouvrir',
     importSkipConfirm: 'La prochaine fois, convertir sans demander',
     dlgAddAttachment: 'Ajouter des pièces jointes',
@@ -788,7 +804,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel-Arbeitsmappen mit Makros',
     odsImportMsg: 'Diese .{ext}-Arbeitsmappe konvertieren?',
     odsImportDetail:
-      'GenOffice bearbeitet .xlsx, nicht ODF. Werte, Formeln und Datumsangaben werden konvertiert (Formeln werden in Excel-Syntax umgeschrieben; was sich nicht sicher umschreiben lässt, behält seinen aktuellen Wert). Bilder, verbundene Zellen, Spaltenbreiten und Zeilenhöhen werden ebenfalls übernommen; andere Formatierungen wie Rahmen sowie Diagramme entfallen. Die Originaldatei bleibt unverändert; die konvertierte Kopie wird beim ersten Speichern als .xlsx angelegt.',
+      'Mifolio bearbeitet .xlsx, nicht ODF. Werte, Formeln und Datumsangaben werden konvertiert (Formeln werden in Excel-Syntax umgeschrieben; was sich nicht sicher umschreiben lässt, behält seinen aktuellen Wert). Bilder, verbundene Zellen, Spaltenbreiten und Zeilenhöhen werden ebenfalls übernommen; andere Formatierungen wie Rahmen sowie Diagramme entfallen. Die Originaldatei bleibt unverändert; die konvertierte Kopie wird beim ersten Speichern als .xlsx angelegt.',
     odsImportConvertBtn: 'Konvertieren und öffnen',
     importSkipConfirm: 'Nächstes Mal ohne Nachfrage konvertieren',
     dlgAddAttachment: 'Anlagen hinzufügen',
@@ -860,7 +876,7 @@ const tMain = createI18n({
     filterXlsm: 'Libros de Excel habilitados para macros',
     odsImportMsg: '¿Convertir este libro .{ext}?',
     odsImportDetail:
-      'GenOffice edita .xlsx, no ODF. Los valores, las fórmulas y las fechas se convierten (las fórmulas se reescriben con sintaxis de Excel; las que no se pueden reescribir con seguridad conservan su resultado actual). Las imágenes, las celdas combinadas, el ancho de columna y el alto de fila también se conservan; otros formatos, como los bordes, y los gráficos no. El archivo original nunca se modifica; la copia convertida se guarda como .xlsx la primera vez que se guarda.',
+      'Mifolio edita .xlsx, no ODF. Los valores, las fórmulas y las fechas se convierten (las fórmulas se reescriben con sintaxis de Excel; las que no se pueden reescribir con seguridad conservan su resultado actual). Las imágenes, las celdas combinadas, el ancho de columna y el alto de fila también se conservan; otros formatos, como los bordes, y los gráficos no. El archivo original nunca se modifica; la copia convertida se guarda como .xlsx la primera vez que se guarda.',
     odsImportConvertBtn: 'Convertir y abrir',
     importSkipConfirm: 'La próxima vez, convertir sin preguntar',
     dlgAddAttachment: 'Agregar datos adjuntos',
@@ -932,7 +948,7 @@ const tMain = createI18n({
     filterXlsm: 'เวิร์กบุ๊ก Excel ที่เปิดใช้งานแมโคร',
     odsImportMsg: 'แปลงเวิร์กบุ๊ก .{ext} นี้ไหม?',
     odsImportDetail:
-      'GenOffice แก้ไข .xlsx ไม่ใช่ ODF ค่า สูตร และวันที่จะถูกแปลง (สูตรเขียนใหม่เป็นไวยากรณ์ Excel และสูตรที่เขียนใหม่อย่างปลอดภัยไม่ได้จะคงค่าปัจจุบันไว้) รูปภาพ เซลล์ที่ผสาน ความกว้างคอลัมน์ และความสูงแถวจะถูกโอนมาด้วย ส่วนการจัดรูปแบบอื่น เช่น เส้นขอบ และแผนภูมิจะไม่ถูกโอนมา ไฟล์ต้นทางจะไม่ถูกแก้ไข และสำเนาที่แปลงแล้วจะบันทึกเป็น .xlsx ในการบันทึกครั้งแรก',
+      'Mifolio แก้ไข .xlsx ไม่ใช่ ODF ค่า สูตร และวันที่จะถูกแปลง (สูตรเขียนใหม่เป็นไวยากรณ์ Excel และสูตรที่เขียนใหม่อย่างปลอดภัยไม่ได้จะคงค่าปัจจุบันไว้) รูปภาพ เซลล์ที่ผสาน ความกว้างคอลัมน์ และความสูงแถวจะถูกโอนมาด้วย ส่วนการจัดรูปแบบอื่น เช่น เส้นขอบ และแผนภูมิจะไม่ถูกโอนมา ไฟล์ต้นทางจะไม่ถูกแก้ไข และสำเนาที่แปลงแล้วจะบันทึกเป็น .xlsx ในการบันทึกครั้งแรก',
     odsImportConvertBtn: 'แปลงแล้วเปิด',
     importSkipConfirm: 'ครั้งถัดไปแปลงทันทีโดยไม่ต้องถาม',
     dlgAddAttachment: 'เพิ่มสิ่งที่แนบ',
@@ -1003,7 +1019,7 @@ const tMain = createI18n({
     filterXlsm: 'Buku kerja Excel dengan makro aktif',
     odsImportMsg: 'Konversi buku kerja .{ext} ini?',
     odsImportDetail:
-      'GenOffice mengedit .xlsx, bukan ODF. Nilai, rumus, dan tanggal ikut terkonversi (rumus ditulis ulang ke sintaks Excel; rumus yang tidak bisa ditulis ulang dengan aman mempertahankan hasilnya). Gambar, sel gabungan, lebar kolom, dan tinggi baris juga ikut dibawa; gaya lain seperti garis tepi, serta grafik, tidak. File asli tidak pernah diubah; hasil konversi disimpan sebagai .xlsx saat penyimpanan pertama.',
+      'Mifolio mengedit .xlsx, bukan ODF. Nilai, rumus, dan tanggal ikut terkonversi (rumus ditulis ulang ke sintaks Excel; rumus yang tidak bisa ditulis ulang dengan aman mempertahankan hasilnya). Gambar, sel gabungan, lebar kolom, dan tinggi baris juga ikut dibawa; gaya lain seperti garis tepi, serta grafik, tidak. File asli tidak pernah diubah; hasil konversi disimpan sebagai .xlsx saat penyimpanan pertama.',
     odsImportConvertBtn: 'Konversi dan buka',
     importSkipConfirm: 'Lain kali langsung konversi tanpa bertanya',
     dlgAddAttachment: 'Tambahkan lampiran',
@@ -1072,7 +1088,7 @@ const tMain = createI18n({
     filterXlsm: 'Книги Excel с поддержкой макросов',
     odsImportMsg: 'Преобразовать эту книгу .{ext}?',
     odsImportDetail:
-      'GenOffice редактирует .xlsx, а не ODF. Значения, формулы и даты переносятся (формулы переписываются в синтаксис Excel; те, что нельзя переписать безопасно, сохраняют текущий результат). Изображения, объединённые ячейки, ширина столбцов и высота строк тоже переносятся; прочее оформление, например границы, и диаграммы — нет. Исходный файл никогда не изменяется; преобразованная копия при первом сохранении записывается как .xlsx.',
+      'Mifolio редактирует .xlsx, а не ODF. Значения, формулы и даты переносятся (формулы переписываются в синтаксис Excel; те, что нельзя переписать безопасно, сохраняют текущий результат). Изображения, объединённые ячейки, ширина столбцов и высота строк тоже переносятся; прочее оформление, например границы, и диаграммы — нет. Исходный файл никогда не изменяется; преобразованная копия при первом сохранении записывается как .xlsx.',
     odsImportConvertBtn: 'Преобразовать и открыть',
     importSkipConfirm: 'В следующий раз конвертировать без запроса',
     dlgAddAttachment: 'Добавить вложения',
@@ -1143,7 +1159,7 @@ const tMain = createI18n({
     filterXlsm: 'مصنفات Excel ممكّنة بوحدات الماكرو',
     odsImportMsg: 'تحويل دفتر عمل .{ext} هذا؟',
     odsImportDetail:
-      'يحرّر GenOffice ملفات ‎.xlsx ولا يحرّر ODF. تُحوَّل القيم والصيغ والتواريخ (تُعاد كتابة الصيغ بصيغة Excel، والصيغ التي لا يمكن إعادة كتابتها بأمان تحتفظ بنتيجتها الحالية). تُنقل أيضًا الصور والخلايا المدمجة وعرض الأعمدة وارتفاع الصفوف؛ أما التنسيقات الأخرى مثل الحدود، والرسوم البيانية، فلا تُنقل. لا يتغيّر الملف الأصلي أبدًا؛ والنسخة المحوّلة تُحفظ بصيغة ‎.xlsx عند أول حفظ.',
+      'يحرّر Mifolio ملفات ‎.xlsx ولا يحرّر ODF. تُحوَّل القيم والصيغ والتواريخ (تُعاد كتابة الصيغ بصيغة Excel، والصيغ التي لا يمكن إعادة كتابتها بأمان تحتفظ بنتيجتها الحالية). تُنقل أيضًا الصور والخلايا المدمجة وعرض الأعمدة وارتفاع الصفوف؛ أما التنسيقات الأخرى مثل الحدود، والرسوم البيانية، فلا تُنقل. لا يتغيّر الملف الأصلي أبدًا؛ والنسخة المحوّلة تُحفظ بصيغة ‎.xlsx عند أول حفظ.',
     odsImportConvertBtn: 'تحويل وفتح',
     importSkipConfirm: 'في المرة القادمة، حوّل دون سؤال',
     dlgAddAttachment: 'إضافة مرفقات',
@@ -1211,7 +1227,7 @@ const tMain = createI18n({
     filterXlsm: 'Pastas de Trabalho Habilitadas para Macro do Excel',
     odsImportMsg: 'Converter este livro .{ext}?',
     odsImportDetail:
-      'O GenOffice edita .xlsx, não ODF. Valores, fórmulas e datas são convertidos (as fórmulas são reescritas na sintaxe do Excel; as que não podem ser reescritas com segurança mantêm o resultado atual). Imagens, células mescladas, largura de coluna e altura de linha também são mantidas; outras formatações, como bordas, e gráficos não são. O arquivo original nunca é alterado; a cópia convertida é salva como .xlsx no primeiro salvamento.',
+      'O Mifolio edita .xlsx, não ODF. Valores, fórmulas e datas são convertidos (as fórmulas são reescritas na sintaxe do Excel; as que não podem ser reescritas com segurança mantêm o resultado atual). Imagens, células mescladas, largura de coluna e altura de linha também são mantidas; outras formatações, como bordas, e gráficos não são. O arquivo original nunca é alterado; a cópia convertida é salva como .xlsx no primeiro salvamento.',
     odsImportConvertBtn: 'Converter e abrir',
     importSkipConfirm: 'Da próxima vez, converter sem perguntar',
     dlgAddAttachment: 'Adicionar Anexos',
@@ -1282,7 +1298,7 @@ const tMain = createI18n({
     filterXlsm: 'Cartelle di lavoro di Excel con attivazione macro',
     odsImportMsg: 'Convertire questa cartella di lavoro .{ext}?',
     odsImportDetail:
-      'GenOffice modifica .xlsx, non ODF. Valori, formule e date vengono convertiti (le formule sono riscritte nella sintassi di Excel; quelle che non possono essere riscritte in sicurezza mantengono il risultato attuale). Immagini, celle unite, larghezza colonne e altezza righe vengono riportate; altre formattazioni, come i bordi, e i grafici no. Il file originale non viene mai modificato; la copia convertita si salva come .xlsx al primo salvataggio.',
+      'Mifolio modifica .xlsx, non ODF. Valori, formule e date vengono convertiti (le formule sono riscritte nella sintassi di Excel; quelle che non possono essere riscritte in sicurezza mantengono il risultato attuale). Immagini, celle unite, larghezza colonne e altezza righe vengono riportate; altre formattazioni, come i bordi, e i grafici no. Il file originale non viene mai modificato; la copia convertita si salva come .xlsx al primo salvataggio.',
     odsImportConvertBtn: 'Converti e apri',
     importSkipConfirm: 'La prossima volta converti senza chiedere',
     dlgAddAttachment: 'Aggiungi allegati',
@@ -1354,7 +1370,7 @@ const tMain = createI18n({
     filterXlsm: 'Skoroszyty programu Excel z obsługą makr',
     odsImportMsg: 'Skonwertować ten skoroszyt .{ext}?',
     odsImportDetail:
-      'GenOffice edytuje .xlsx, a nie ODF. Wartości, formuły i daty są konwertowane (formuły są przepisywane na składnię Excela; te, których nie można przepisać bezpiecznie, zachowują bieżący wynik). Obrazy, scalone komórki, szerokości kolumn i wysokości wierszy również są przenoszone; inne formatowanie, np. obramowania, oraz wykresy nie. Plik oryginalny nigdy nie jest zmieniany; skonwertowana kopia zapisuje się jako .xlsx przy pierwszym zapisaniu.',
+      'Mifolio edytuje .xlsx, a nie ODF. Wartości, formuły i daty są konwertowane (formuły są przepisywane na składnię Excela; te, których nie można przepisać bezpiecznie, zachowują bieżący wynik). Obrazy, scalone komórki, szerokości kolumn i wysokości wierszy również są przenoszone; inne formatowanie, np. obramowania, oraz wykresy nie. Plik oryginalny nigdy nie jest zmieniany; skonwertowana kopia zapisuje się jako .xlsx przy pierwszym zapisaniu.',
     odsImportConvertBtn: 'Konwertuj i otwórz',
     importSkipConfirm: 'Następnym razem konwertuj bez pytania',
     dlgAddAttachment: 'Dodaj załączniki',
@@ -1425,7 +1441,7 @@ const tMain = createI18n({
     filterXlsm: 'Sešity Excelu s podporou maker',
     odsImportMsg: 'Převést tento sešit .{ext}?',
     odsImportDetail:
-      'GenOffice upravuje .xlsx, nikoli ODF. Hodnoty, vzorce a data se převedou (vzorce se přepíší do syntaxe Excelu; ty, které nelze přepsat bezpečně, ponechají si aktuální výsledek). Obrázky, sloučené buňky, šířky sloupců a výšky řádků se přenesou také; ostatní formátování, například ohraničení, a grafy se nepřenesou. Původní soubor se nikdy nemění; převedená kopie se při prvním uložení uloží jako .xlsx.',
+      'Mifolio upravuje .xlsx, nikoli ODF. Hodnoty, vzorce a data se převedou (vzorce se přepíší do syntaxe Excelu; ty, které nelze přepsat bezpečně, ponechají si aktuální výsledek). Obrázky, sloučené buňky, šířky sloupců a výšky řádků se přenesou také; ostatní formátování, například ohraničení, a grafy se nepřenesou. Původní soubor se nikdy nemění; převedená kopie se při prvním uložení uloží jako .xlsx.',
     odsImportConvertBtn: 'Převést a otevřít',
     importSkipConfirm: 'Příště převést bez ptaní',
     dlgAddAttachment: 'Přidat přílohy',
@@ -1496,7 +1512,7 @@ const tMain = createI18n({
     filterXlsm: "Excel-werkmappen met macro's",
     odsImportMsg: 'Deze .{ext}-werkmap converteren?',
     odsImportDetail:
-      'GenOffice bewerkt .xlsx, niet ODF. Waarden, formules en datums worden geconverteerd (formules worden herschreven in Excel-syntaxis; formules die niet veilig herschreven kunnen worden houden hun huidige resultaat). Afbeeldingen, samengevoegde cellen, kolombreedtes en rijhoogten worden ook overgenomen; andere opmaak zoals randen, en diagrammen, niet. Het oorspronkelijke bestand wordt nooit gewijzigd; de geconverteerde kop slaat bij het eerste opslaan op als .xlsx.',
+      'Mifolio bewerkt .xlsx, niet ODF. Waarden, formules en datums worden geconverteerd (formules worden herschreven in Excel-syntaxis; formules die niet veilig herschreven kunnen worden houden hun huidige resultaat). Afbeeldingen, samengevoegde cellen, kolombreedtes en rijhoogten worden ook overgenomen; andere opmaak zoals randen, en diagrammen, niet. Het oorspronkelijke bestand wordt nooit gewijzigd; de geconverteerde kop slaat bij het eerste opslaan op als .xlsx.',
     odsImportConvertBtn: 'Converteren en openen',
     importSkipConfirm: 'Volgende keer converteren zonder te vragen',
     dlgAddAttachment: 'Bijlagen toevoegen',
@@ -1568,7 +1584,7 @@ const tMain = createI18n({
     filterXlsm: 'Buku Kerja Excel Didayakan Makro',
     odsImportMsg: 'Tukar buku kerja .{ext} ini?',
     odsImportDetail:
-      'GenOffice menyunting .xlsx, bukan ODF. Nilai, formula dan tarikh ditukar (formula ditulis semula dalam sintaks Excel; yang tidak dapat ditulis semula dengan selamat mengekalkan hasil semasanya). Gambar, sel bercantum, lebar lajur dan tinggi baris turut dibawa; gaya lain seperti sempadan, serta carta, tidak. Fail asal tidak pernah diubah; salinan yang ditukar disimpan sebagai .xlsx pada simpanan pertama.',
+      'Mifolio menyunting .xlsx, bukan ODF. Nilai, formula dan tarikh ditukar (formula ditulis semula dalam sintaks Excel; yang tidak dapat ditulis semula dengan selamat mengekalkan hasil semasanya). Gambar, sel bercantum, lebar lajur dan tinggi baris turut dibawa; gaya lain seperti sempadan, serta carta, tidak. Fail asal tidak pernah diubah; salinan yang ditukar disimpan sebagai .xlsx pada simpanan pertama.',
     odsImportConvertBtn: 'Tukar dan buka',
     importSkipConfirm: 'Lain kali terus tukar tanpa bertanya',
     dlgAddAttachment: 'Tambah Lampiran',
@@ -1639,7 +1655,7 @@ const tMain = createI18n({
     filterXlsm: 'חוברות עבודה של Excel מותאמות מאקרו',
     odsImportMsg: 'להמיר חוברת עבודה .{ext} זו?',
     odsImportDetail:
-      'GenOffice עורך קבצי .xlsx ולא ODF. ערכים, נוסחאות ותאריכים מומרים (נוסחאות נכתבות מחדש בתחביר Excel; כאלה שאי אפשר לכתוב מחדש בבטחה שומרות על התוצאה הנוכחית). תמונות, תאים ממוזגים, רוחב עמודות וגובה שורות עוברים גם הם; עיצוב אחר כגון גבולות, ותרשימים, לא עוברים. קובץ המקור לעולם אינו משתנה; העותק שהומר נשמר כקובץ .xlsx בשמירה הראשונה.',
+      'Mifolio עורך קבצי .xlsx ולא ODF. ערכים, נוסחאות ותאריכים מומרים (נוסחאות נכתבות מחדש בתחביר Excel; כאלה שאי אפשר לכתוב מחדש בבטחה שומרות על התוצאה הנוכחית). תמונות, תאים ממוזגים, רוחב עמודות וגובה שורות עוברים גם הם; עיצוב אחר כגון גבולות, ותרשימים, לא עוברים. קובץ המקור לעולם אינו משתנה; העותק שהומר נשמר כקובץ .xlsx בשמירה הראשונה.',
     odsImportConvertBtn: 'המר ופתח',
     importSkipConfirm: 'בפעם הבאה להמיר בלי לשאול',
     dlgAddAttachment: 'הוספת קבצים מצורפים',
@@ -1705,7 +1721,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel मैक्रो-सक्षम कार्यपुस्तिकाएँ',
     odsImportMsg: 'इस .{ext} वर्कबुक को बदलें?',
     odsImportDetail:
-      'GenOffice .xlsx संपादित करता है, ODF नहीं। मान, सूत्र और तारीखें बदल दी जाती हैं (सूत्र Excel सिंटैक्स में फिर से लिखे जाते हैं; जिन्हें सुरक्षित रूप से नहीं लिखा जा सका वे अपना वर्तमान मान रखते हैं)। चित्र, मर्ज की गई सेल, कॉलम चौड़ाई और पंक्ति ऊँचाई भी साथ आती हैं; बॉर्डर जैसी अन्य स्टाइलिंग और चार्ट नहीं आते। मूल फ़ाइल कभी नहीं बदलती; बदली हुई प्रति पहली बार सहेजते समय .xlsx के रूप में सहेजी जाती है।',
+      'Mifolio .xlsx संपादित करता है, ODF नहीं। मान, सूत्र और तारीखें बदल दी जाती हैं (सूत्र Excel सिंटैक्स में फिर से लिखे जाते हैं; जिन्हें सुरक्षित रूप से नहीं लिखा जा सका वे अपना वर्तमान मान रखते हैं)। चित्र, मर्ज की गई सेल, कॉलम चौड़ाई और पंक्ति ऊँचाई भी साथ आती हैं; बॉर्डर जैसी अन्य स्टाइलिंग और चार्ट नहीं आते। मूल फ़ाइल कभी नहीं बदलती; बदली हुई प्रति पहली बार सहेजते समय .xlsx के रूप में सहेजी जाती है।',
     odsImportConvertBtn: 'बदलकर खोलें',
     importSkipConfirm: 'अगली बार बिना पूछे बदलें',
     dlgAddAttachment: 'अनुलग्नक जोड़ें',
@@ -1776,7 +1792,7 @@ const tMain = createI18n({
     filterXlsm: 'Excel 啟用巨集的活頁簿',
     odsImportMsg: '轉換這個 .{ext} 工作簿？',
     odsImportDetail:
-      'GenOffice 只編輯 .xlsx，不編輯 ODF。數值、公式與日期會被轉換（公式改寫為 Excel 語法，無法安全改寫的僅保留其目前結果）；圖片、合併儲存格與欄寬列高會一併帶入；框線等其他樣式與圖表不會保留。原始檔案不會被修改，轉換後的複本第一次儲存時會另存為 .xlsx。', // public-hygiene: allow
+      'Mifolio 只編輯 .xlsx，不編輯 ODF。數值、公式與日期會被轉換（公式改寫為 Excel 語法，無法安全改寫的僅保留其目前結果）；圖片、合併儲存格與欄寬列高會一併帶入；框線等其他樣式與圖表不會保留。原始檔案不會被修改，轉換後的複本第一次儲存時會另存為 .xlsx。', // public-hygiene: allow
     odsImportConvertBtn: '轉換並開啟',
     importSkipConfirm: '下次直接轉換，不再提示',
     dlgAddAttachment: '新增附件',
@@ -1909,7 +1925,7 @@ interface SheetsRuntimeConfig {
   rendererFile: string
   /** absolute path to the Rust xlsx-sidecar binary */
   sidecarPath?: string | undefined
-  /** Shell router used to open exported/AI-generated files in a new GenOffice tab. */
+  /** Shell router used to open exported/AI-generated files in a new Mifolio tab. */
   openGeneratedPath?: (path: string) => boolean
   /** Host-owned cross-app document creator (the shell routes docx/pdf/md into Docs). */
   createDocument?: (request: SheetsAiHostDocumentRequest) => Promise<WorkbookCreateDocumentResult>
@@ -1931,7 +1947,7 @@ export function configureSheetsRuntime(config: SheetsRuntimeConfig): void {
  * not report the write itself as failed — the file is already persisted. */
 function openGeneratedFile(path: string): void {
   // Headless export must stay silent: no tab, no file-manager window
-  // (same guard as markdown-main's openExportedPdf, genoffice#1815).
+  // (same guard as markdown-main's openExportedPdf, mifolio#1815).
   if (isHeadlessMode()) return
   try {
     if (runtime.openGeneratedPath?.(path)) return
@@ -1969,7 +1985,7 @@ async function createStandaloneSheetsDocument(
   request: SheetsAiHostDocumentRequest,
 ): Promise<WorkbookCreateDocumentResult> {
   if (request.type === 'docx') {
-    return { ok: false, error: 'Creating DOCX files requires the GenOffice shell or Docs app.' }
+    return { ok: false, error: 'Creating DOCX files requires the Mifolio shell or Docs app.' }
   }
   const title = sanitizeGeneratedFileBase(request.title)
   try {
@@ -2040,6 +2056,7 @@ interface SheetsTabSession {
   watchedPath: string | null
   saveInFlight: number
   externalReloadInFlight: boolean
+  pendingExternalReloadPath: string | null
   readonly disposeSyncHandlers: () => void
 }
 
@@ -2141,7 +2158,7 @@ function isLocalMediaPathAllowed(ref: string, roots: readonly string[]): boolean
 function sheetsMediaRoots(wcId: number): string[] {
   const tab = sheetsTabs.get(wcId)
   const workbookDirs = tab ? [...tab.sessions.values()].map((s) => dirname(s.path)) : []
-  return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'genoffice-pasted'))
+  return localMediaRoots(...workbookDirs, join(app.getPath('temp'), 'mifolio-pasted'))
 }
 
 /** Chat-attachment reads verify against what this view's user put in front of
@@ -2304,7 +2321,10 @@ async function handleSheetsExternalChange(
   const currentSha = await retryOnTransientReadError(() => sha256File(changedPath)).catch(
     () => undefined,
   )
-  if (currentSha === undefined) return
+  if (currentSha === undefined) {
+    entry.watcher.resetReported()
+    return
+  }
   const expectedSha =
     primary.session.csvSourcePath === changedPath
       ? primary.session.csvSourceSha
@@ -2315,17 +2335,19 @@ async function handleSheetsExternalChange(
     await entry.watcher.acknowledge()
     return
   }
-  if (
-    sheetsPendingEditCount(entry.webContents.id) > 0 ||
-    entry.saveInFlight > 0 ||
-    entry.externalReloadInFlight
-  ) {
+  if (sheetsPendingEditCount(entry.webContents.id) > 0 || entry.saveInFlight > 0) {
     emitExternalSyncEvent({
       wcId: entry.webContents.id,
       filePath: changedPath,
       kind: 'conflict',
       timestamp: Date.now(),
     })
+    return
+  }
+  // A rapid back-to-back external write while a clean reload is already running
+  // must queue a follow-up reload instead of raising a false conflict.
+  if (entry.externalReloadInFlight) {
+    entry.pendingExternalReloadPath = changedPath
     return
   }
   await requestSheetsExternalReload(entry, changedPath, false)
@@ -2375,7 +2397,19 @@ async function requestSheetsExternalReload(
         requestId,
       })
     })
-    if (!ok || entry.webContents.isDestroyed()) return false
+    if (!ok || entry.webContents.isDestroyed()) {
+      // the renderer refused (a cell still being typed) or could not reload:
+      // say the disk moved on rather than leave the tab silently stale
+      if (!force && !entry.webContents.isDestroyed()) {
+        emitExternalSyncEvent({
+          wcId,
+          filePath: targetPath,
+          kind: 'conflict',
+          timestamp: Date.now(),
+        })
+      }
+      return false
+    }
     await entry.watcher.acknowledge()
     pendingEditCounts.set(wcId, 0)
     reportSheetsDirtyState(wcId, false)
@@ -2387,6 +2421,11 @@ async function requestSheetsExternalReload(
     return true
   } finally {
     entry.externalReloadInFlight = false
+    const queued = entry.pendingExternalReloadPath
+    entry.pendingExternalReloadPath = null
+    if (queued && !entry.webContents.isDestroyed() && entry.watchedPath === queued) {
+      void handleSheetsExternalChange(entry, queued)
+    }
   }
 }
 
@@ -2453,6 +2492,7 @@ function registerSheetsSession(webContents: WebContents, client: XlsxSidecarClie
     watchedPath: null,
     saveInFlight: 0,
     externalReloadInFlight: false,
+    pendingExternalReloadPath: null,
     disposeSyncHandlers,
   })
   activeSheetsWebContents = webContents
@@ -2617,7 +2657,7 @@ export function setSheetsWorkbookOpenedHook(
 
 /** forward an application-menu File command into the sheets renderer */
 export function sendSheetsMenuAction(
-  action: 'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo',
+  action: 'new' | 'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo',
 ): void {
   activeSheetsWebContents?.send(IPC_CHANNELS.menuAction, action)
 }
@@ -2906,7 +2946,7 @@ export async function createSheetsWindow(
     minWidth: 720,
     minHeight: 550,
     show: false,
-    title: 'GenOffice Sheets',
+    title: 'Mifolio Sheets',
     // Traffic lights sit inside the toolbar row.
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {}),
     webPreferences: {
@@ -3100,7 +3140,7 @@ const ATTACHMENT_TEXT_EXTS = new Set([
   'sql',
   'css',
 ])
-/** office/pdf formats extract text via @genoffice/file-parse; images skip text
+/** office/pdf formats extract text via @mifolio/file-parse; images skip text
  * extraction and go multimodal (sheets:files-read-image) */
 const ATTACHMENT_EXTS = new Set([
   ...ATTACHMENT_TEXT_EXTS,
@@ -3173,7 +3213,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
         ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
         : null
   if (!bytes || bytes.byteLength === 0) return null
-  const dir = join(app.getPath('temp'), 'genoffice-pasted')
+  const dir = join(app.getPath('temp'), 'mifolio-pasted')
   mkdirSync(dir, { recursive: true })
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
   const filePath = join(dir, `pasted-${stamp}-${++pastedImageSeq}.${cleanExt}`)
@@ -3181,7 +3221,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   return filePath
 }
 
-/** Attachment text extraction via @genoffice/file-parse (docx/pdf/pptx/xlsx/plain text) */
+/** Attachment text extraction via @mifolio/file-parse (docx/pdf/pptx/xlsx/plain text) */
 async function extractAttachmentText(filePath: string): Promise<string> {
   const stat = statSync(filePath)
   const stamp = `${stat.mtimeMs}:${stat.size}`
@@ -3267,10 +3307,16 @@ export async function requestSheetsClose(
     shuttingDown: shutdownLatch.active,
   })
   if (decision === 'proceed') return true
+  const tabSessions = [...(sheetsTabs.get(contents.id)?.sessions.values() ?? [])]
+  const activeSession = tabSessions[tabSessions.length - 1]
+  const workbookPath =
+    activeSession?.suggestSaveAs ?? activeSession?.restoreTarget ?? activeSession?.path
+  const lang = getUiLang()
+  const workbookName = workbookDisplayNameFromPath(workbookPath, lang)
   const options = {
     // On macOS 'warning' shows the system warning triangle + app-icon badge
     type: 'warning' as const,
-    message: tm('closeUnsavedMsg', { count }),
+    message: formatCloseUnsavedMessage(lang, workbookName),
     detail: tm('closeUnsavedDetail'),
     buttons: [tm('menuSave'), tm('btnDontSave'), tm('btnCancel')],
     defaultId: 0,
@@ -3317,6 +3363,26 @@ function grantCsvExportTarget(wcId: number, path: string): void {
     webContents.fromId(wcId)?.once('destroyed', () => csvExportGrantsByWc.delete(wcId))
   }
   grants.add(path)
+}
+
+const pdfExportGrantsByWc = new Map<number, Set<string>>()
+
+function grantPdfExportTarget(wcId: number, path: string): void {
+  let grants = pdfExportGrantsByWc.get(wcId)
+  if (!grants) {
+    grants = new Set()
+    pdfExportGrantsByWc.set(wcId, grants)
+    webContents.fromId(wcId)?.once('destroyed', () => pdfExportGrantsByWc.delete(wcId))
+  }
+  grants.add(path)
+}
+
+function consumePdfExportTarget(wcId: number, path: string | undefined): string | undefined {
+  if (!path) return undefined
+  const grants = pdfExportGrantsByWc.get(wcId)
+  if (!grants?.has(path)) return undefined
+  grants.delete(path)
+  return path
 }
 
 export function registerSheetsIpc(): void {
@@ -3375,8 +3441,7 @@ export function registerSheetsIpc(): void {
   ipcMain.removeHandler('sheets:get-number-locale')
   ipcMain.handle(
     'sheets:get-number-locale',
-    () =>
-      process.env.GENOFFICE_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
+    () => process.env.MIFOLIO_NUMBER_LOCALE ?? (isHeadlessMode() ? 'en-US' : app.getSystemLocale()),
   )
   // the same rule for month names, the long date and the default currency
   ipcMain.removeHandler('sheets:is-headless-export')
@@ -3428,6 +3493,7 @@ export function registerSheetsIpc(): void {
     event: IpcMainInvokeEvent,
     explicitPath?: string,
     password?: string,
+    onPathPicked?: (pickedPath: string) => void,
   ) => {
     const entry = sessionFor(event)
     let path = explicitPath ?? queuedWorkbookPaths.get(event.sender.id) ?? forcedWorkbookPath
@@ -3442,6 +3508,7 @@ export function registerSheetsIpc(): void {
       if (selection.canceled || !selection.filePaths[0]) return null
       path = selection.filePaths[0]
     }
+    onPathPicked?.(path)
     // Password first, recovery prompt second: the prompt's Restore/Discard
     // choice is consumed by prepareWorkbookForOpen, so asking for the
     // password (or rejecting a wrong one) must happen before it runs.
@@ -3570,13 +3637,40 @@ export function registerSheetsIpc(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.selectWorkbook, async (event) => {
+    // a view created for a file holds no workbook yet: if that file cannot be
+    // opened, the host says why and closes the view rather than leave a blank grid.
+    // Opening a locked/unreadable file from inside an existing tab reports the
+    // error dialog too, with emptyView=false so the current workbook stays open.
+    const queued = queuedWorkbookPaths.get(event.sender.id)
+    let pickedPath: string | undefined = queued
+    const reportFailure = (error: unknown) => {
+      if (isHeadlessMode()) return
+      const emptyView = (sheetsTabs.get(event.sender.id)?.sessions.size ?? 0) === 0
+      const targetPath = pickedPath ?? queued
+      if (!targetPath) return
+      // A canceled open dialog or declined optional conversion from an existing
+      // tab is not an error; only an empty view waiting for a queued file closes.
+      if (error === null && (!queued || !emptyView)) return
+      const problem = error === null ? null : fileProblemOfError(error)
+      reportDocumentOpenFailed({
+        wcId: event.sender.id,
+        filePath: targetPath,
+        problem,
+        emptyView,
+        ...(problem === 'unreadable' && error instanceof Error ? { note: error.message } : {}),
+      })
+    }
     try {
-      const result = await openSelectedWorkbook(event)
+      const result = await openSelectedWorkbook(event, undefined, undefined, (p) => {
+        pickedPath = p
+      })
       if (result !== null && 'passwordRequired' in result) {
         failHeadlessExport(event.sender.id, 'the input workbook is password-protected')
       }
+      if (result === null) reportFailure(null)
       return result
     } catch (err) {
+      reportFailure(err)
       // A headless export has no dialog to report a failed open through, and
       // its renderer would poll to the deadline waiting for a workbook that
       // will never arrive — settle the run with the real reason instead.
@@ -3842,7 +3936,7 @@ export function registerSheetsIpc(): void {
     if (selection.canceled || selection.filePaths.length === 0) return null
     return selection.filePaths[0] ?? null
   })
-  // ── cross-workbook range picking (genoffice#2109) ──────────────────────
+  // ── cross-workbook range picking (mifolio#2109) ──────────────────────
   // One pick armed at a time: the tab editing a formula arms it, the user
   // clicks a range in another workbook's tab, that tab reports the
   // selection, and main relays it back and re-activates the editor.
@@ -4167,7 +4261,8 @@ export function registerSheetsIpc(): void {
   ipcMain.handle(IPC_CHANNELS.exportPdf, async (event, input: unknown) => {
     sessionFor(event)
     const request = workbookExportPdfRequestSchema.parse(input)
-    const result = await exportPdf(event, request)
+    const authorizedOutPath = consumePdfExportTarget(event.sender.id, request.outPath)
+    const result = await exportPdf(event, request, authorizedOutPath)
     // a job sent in parts has its file once the last part is joined, not before
     const written = !request.part || request.part.index === request.part.count - 1
     if (written && !result.canceled && result.path) openGeneratedFile(result.path)
@@ -4338,7 +4433,7 @@ export function registerSheetsIpc(): void {
     // A CSV session's plain Save keeps the CSV identity: the xlsx save lands
     // on the temp copy and the serialized csvContent is written back to the
     // original .csv afterwards.
-    const csvInPlace = request.mode === 'save' && session.csvSourcePath !== undefined
+    let csvInPlace = request.mode === 'save' && session.csvSourcePath !== undefined
     let targetPath = session.path
     // MCP explicit-path save (planning/mcp-server.md): dialog-free Save As to
     // an exact path with a clobber guard — docs:save-to parity. Only the xlsx
@@ -4378,13 +4473,21 @@ export function registerSheetsIpc(): void {
         session.restoreTarget ??
         session.path
       const proposed = request.defaultName ? sanitizeAutoRenameBase(request.defaultName) : null
+      const pdfFilter = { name: filterPdfLabel(getUiLang()), extensions: ['pdf'] }
       const selection = await saveFileDialog(event, {
         defaultPath: proposed ? join(dirname(fallbackPath), `${proposed}.${ext}`) : fallbackPath,
         filters: macroEnabled
-          ? [{ name: tm('filterXlsm'), extensions: ['xlsm'] }]
-          : [
+          ? [
+              { name: tm('filterXlsm'), extensions: ['xlsm'] },
               { name: tm('filterXlsx'), extensions: ['xlsx'] },
               { name: tm('filterCsv'), extensions: ['csv'] },
+              pdfFilter,
+            ]
+          : [
+              { name: tm('filterXlsx'), extensions: ['xlsx'] },
+              { name: tm('filterXlsm'), extensions: ['xlsm'] },
+              { name: tm('filterCsv'), extensions: ['csv'] },
+              pdfFilter,
             ],
         // CSV import: explain why the save goes through .xlsx (CSV keeps values only)
         ...(session.csvImport
@@ -4392,15 +4495,22 @@ export function registerSheetsIpc(): void {
           : {}),
       })
       if (selection.canceled || !selection.filePath) return { canceled: true }
+      const lowerPick = selection.filePath.toLowerCase()
       // A CSV pick can't ride the xlsx pipeline: hand the path back so the
       // renderer serializes the active sheet through the CSV export channel.
-      if (!macroEnabled && selection.filePath.toLowerCase().endsWith('.csv')) {
+      if (lowerPick.endsWith('.csv')) {
         grantCsvExportTarget(event.sender.id, selection.filePath)
         return { canceled: true, csvSaveAsPath: selection.filePath }
       }
-      targetPath = selection.filePath.toLowerCase().endsWith(`.${ext}`)
-        ? selection.filePath
-        : `${selection.filePath}.${ext}`
+      // A PDF pick hands the path back so the renderer runs PDF export to it.
+      if (lowerPick.endsWith('.pdf')) {
+        grantPdfExportTarget(event.sender.id, selection.filePath)
+        return { canceled: true, pdfSaveAsPath: selection.filePath }
+      }
+      targetPath =
+        lowerPick.endsWith('.xlsx') || lowerPick.endsWith('.xlsm')
+          ? selection.filePath
+          : `${selection.filePath}.${ext}`
     } else if (session.restoreTarget !== undefined) {
       // Restored crash-recovery copy: the restore prompt was the confirmation,
       // so Save writes straight back to the original — unless someone else
@@ -4429,6 +4539,34 @@ export function registerSheetsIpc(): void {
       if (csvSha !== undefined && csvSha !== session.csvSourceSha) {
         throw new Error(tm('errDiskChanged'))
       }
+    }
+
+    // A target that cannot be written (Excel holds it, read-only, no rights,
+    // folder gone) is not attempted: the user is offered a copy elsewhere.
+    let blockedOriginal: string | undefined
+    for (;;) {
+      const writeTarget = csvInPlace ? session.csvSourcePath! : targetPath
+      const blocked = await probeWritableSettled(writeTarget)
+      if (!blocked) break
+      if (request.quiet || request.targetPath !== undefined) {
+        throw new Error(saveBlockedLine(getUiLang(), writeTarget, blocked))
+      }
+      const parent = dialogParent(event)
+      const saveElsewhere = await askSaveElsewhere(getUiLang(), writeTarget, blocked, (options) =>
+        parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
+      )
+      if (!saveElsewhere) return { canceled: true }
+      const ext = /\.xlsm$/i.test(session.restoreTarget ?? session.path) ? 'xlsm' : 'xlsx'
+      const selection = await saveFileDialog(event, {
+        defaultPath: freeSiblingPath(writeTarget.replace(/\.[^.\\/]+$/, `.${ext}`)),
+        filters: [{ name: tm(ext === 'xlsm' ? 'filterXlsm' : 'filterXlsx'), extensions: [ext] }],
+      })
+      if (selection.canceled || !selection.filePath) return { canceled: true }
+      targetPath = selection.filePath.toLowerCase().endsWith(`.${ext}`)
+        ? selection.filePath
+        : `${selection.filePath}.${ext}`
+      csvInPlace = false
+      blockedOriginal ??= writeTarget
     }
 
     const quietUnsavedNew = targetPath === session.path && session.unsavedNew === true
@@ -4549,6 +4687,7 @@ export function registerSheetsIpc(): void {
     )
     // The file on disk now carries these edits
     clearWorkbookRecovery(targetPath)
+    if (blockedOriginal !== undefined) clearWorkbookRecovery(blockedOriginal)
     if (session.suggestSaveAs !== undefined) {
       if (session.unsavedNew) forgetUnsavedNewRecovery(session.suggestSaveAs)
       else clearWorkbookRecovery(session.suggestSaveAs)
@@ -4661,10 +4800,33 @@ export function registerSheetsIpc(): void {
     return listWorkbookTemplates(userTemplatesDir())
   })
 
+  let blankWorkbookSeq = 0
+  ipcMain.handle('sheets:create-blank', async (event) => {
+    const entry = sessionFor(event)
+    blankWorkbookSeq += 1
+    const baseName = defaultUntitledWorkbookName(getUiLang(), blankWorkbookSeq)
+    const suggestName = `${baseName}.xlsx`
+    const directory = join(app.getPath('temp'), 'mifolio-imports', randomUUID())
+    await mkdir(directory, { recursive: true })
+    const openPath = join(directory, suggestName)
+    try {
+      await writeFile(openPath, (await csvToXlsxBufferForOpen('', 'Sheet1')).buffer)
+      const suggestSaveAs = join(configuredDefaultSaveDir(app), suggestName)
+      return await openWorkbookSession(entry.client, openPath, entry.sessions, {
+        suggestSaveAs,
+        importTempDir: directory,
+        unsavedNew: true,
+      })
+    } catch (error) {
+      await cleanupImportTempDirectory(app.getPath('temp'), directory)
+      throw error
+    }
+  })
+
   ipcMain.handle('sheets:create-from-template', async (event, input: unknown) => {
     const { templateId } = z.object({ templateId: z.string().min(1) }).parse(input)
     const entry = sessionFor(event)
-    const directory = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+    const directory = join(app.getPath('temp'), 'mifolio-imports', randomUUID())
     await mkdir(directory, { recursive: true })
     let openPath: string
     let suggestName: string
@@ -4993,7 +5155,11 @@ async function writeWorkbookTo(
     row: edit.row,
     column: edit.column,
     writeValue: edit.writeValue,
-    cell: { value: edit.value, formula: edit.formula },
+    cell: {
+      value: edit.value,
+      formula: edit.formula,
+      ...(edit.isError ? { isError: true } : {}),
+    },
     style: edit.style,
     rich: edit.rich,
     styleReset: edit.styleReset,
@@ -5201,7 +5367,7 @@ async function writeWorkbookTo(
       })),
     })) ?? null
   const encryptedSaveTempDir = session.password
-    ? await mkdtemp(join(app.getPath('temp'), 'genoffice-encrypted-save-'))
+    ? await mkdtemp(join(app.getPath('temp'), 'mifolio-encrypted-save-'))
     : undefined
   const plainTargetPath = encryptedSaveTempDir
     ? join(encryptedSaveTempDir, 'workbook.xlsx')
@@ -5279,7 +5445,7 @@ let sessionSnapshotDirectoryPromise: Promise<string> | undefined
 
 /** Create a private per-process snapshot directory and sweep abandoned sessions. */
 async function createSessionSnapshotDirectory(): Promise<string> {
-  const root = join(app.getPath('temp'), 'genoffice-sheets-sessions')
+  const root = join(app.getPath('temp'), 'mifolio-sheets-sessions')
   await mkdir(root, { recursive: true, mode: 0o700 })
   const directory = join(root, `${process.pid}-${randomUUID()}`)
   await mkdir(directory, { mode: 0o700 })
@@ -5345,7 +5511,7 @@ let cachedShortDate: string | undefined
 function systemShortDate(): string {
   if (cachedShortDate === undefined) {
     cachedShortDate = shortDatePatternForSystemLocale(
-      process.env.GENOFFICE_NUMBER_LOCALE ?? app.getSystemLocale(),
+      process.env.MIFOLIO_NUMBER_LOCALE ?? app.getSystemLocale(),
     )
     setSystemShortDate(cachedShortDate)
   }
@@ -5407,9 +5573,15 @@ async function openWorkbookSession(
   // copy. The digest also describes exactly those bytes.
   const snapshotPath = await snapshotWorkbook(path, snapshotBytes)
   const lockTargetPath = importTempDir === undefined && !unsavedNew ? (restoreTarget ?? path) : null
-  const lockResult = lockTargetPath
-    ? await acquireOfficeLockfile(lockTargetPath, configuredAuthorName(app) || 'GenOffice')
-    : { lockPath: null, externallyLocked: false, externalOwner: null }
+  // Passive MS Office ~$ lockfile check only: Mifolio never creates ~$
+  // lockfiles on disk so external AI tools can edit open workbooks in place
+  // and hot-reload never collides with its own previous session lockfile.
+  const externalLock = lockTargetPath ? await checkOfficeLockfile(lockTargetPath) : null
+  const lockResult = {
+    lockPath: null as string | null,
+    externallyLocked: externalLock?.locked === true,
+    externalOwner: externalLock?.owner ?? null,
+  }
   if (lockResult.externallyLocked && lockTargetPath) {
     console.warn(
       `[sheets] Detected external MS Office lockfile for ${lockTargetPath} (owner: ${lockResult.externalOwner ?? 'unknown'}).`,
@@ -5506,7 +5678,7 @@ async function openEmptyXlsx(path: string): Promise<{
   restoreTarget: string
   emptySource: true
 }> {
-  const directory = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+  const directory = join(app.getPath('temp'), 'mifolio-imports', randomUUID())
   await mkdir(directory, { recursive: true })
   const openPath = join(directory, basename(path))
   try {
@@ -5666,7 +5838,7 @@ async function prepareWorkbookForOpen(
     return { openPath: path }
   }
   const stem = basename(path).replace(/\.[^.]+$/, '')
-  const directory = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+  const directory = join(app.getPath('temp'), 'mifolio-imports', randomUUID())
   await mkdir(directory, { recursive: true })
   const openPath = join(directory, `${stem}.xlsx`)
   let emptyCsv = false
@@ -5732,6 +5904,12 @@ export function setSheetsExtraFileMenuItems(items: MenuItemConstructorOptions[])
   extraFileMenuItems = items
 }
 
+/** optional host hook to open a brand-new sheets tab on CmdOrCtrl+N */
+let newWorkbookHook: (() => void) | null = null
+export function setSheetsNewWorkbookHook(fn: (() => void) | null): void {
+  newWorkbookHook = fn
+}
+
 /** tab mode: closes the sheets tab instead of the whole shell window (Cmd+W / role:'close') */
 let closeActiveTabHook: (() => void) | null = null
 export function setSheetsCloseTabHook(fn: (() => void) | null): void {
@@ -5754,6 +5932,14 @@ function installApplicationMenu(): void {
         label: tm('menuFile'),
         submenu: [
           {
+            label: menuNewWorkbookLabel(getUiLang()),
+            accelerator: 'CmdOrCtrl+N',
+            click: () => {
+              if (newWorkbookHook) newWorkbookHook()
+              else sendMenuAction('new')
+            },
+          },
+          {
             label: tm('menuOpenWorkbook'),
             accelerator: 'CmdOrCtrl+O',
             click: () => sendMenuAction('open'),
@@ -5771,6 +5957,31 @@ function installApplicationMenu(): void {
             label: tm('menuSaveAs'),
             accelerator: 'Shift+CmdOrCtrl+S',
             click: () => sendMenuAction('save-as'),
+          },
+          // Office F12-series alias accelerators (C-M1)
+          {
+            label: tm('menuSaveAs'),
+            accelerator: 'F12',
+            visible: false,
+            click: () => sendMenuAction('save-as'),
+          },
+          {
+            label: tm('menuSave'),
+            accelerator: 'Shift+F12',
+            visible: false,
+            click: () => sendMenuAction('save'),
+          },
+          {
+            label: tm('menuOpenWorkbook'),
+            accelerator: 'CmdOrCtrl+F12',
+            visible: false,
+            click: () => sendMenuAction('open'),
+          },
+          {
+            label: tm('menuPrint'),
+            accelerator: 'CmdOrCtrl+Shift+F12',
+            visible: false,
+            click: () => sendMenuAction('print'),
           },
           { type: 'separator' },
           {
@@ -5857,7 +6068,7 @@ async function applyMainProcessProxy(): Promise<void> {
     try {
       const { setGlobalDispatcher } = await import('undici')
       // loopback stays direct: a Custom provider on 127.0.0.1 must not ride
-      // the proxy as an absolute-form request (genoffice#2084)
+      // the proxy as an absolute-form request (mifolio#2084)
       setGlobalDispatcher(await createMainProcessProxyDispatcher(proxyUrl))
       // strip user:pass credentials before logging
       console.log('[proxy] main-process fetch via', proxyUrl.replace(/\/\/[^@/]*@/, '//***@'))
@@ -5896,17 +6107,17 @@ export function startSheetsStandalone(): void {
   registerRendererScheme()
   installNavigationGuard(app)
   installContextMenu(app, () => contextMenuLabels(getUiLang()))
-  // GENOFFICE_USER_DATA: test drivers point this at a scratch dir so automated
+  // MIFOLIO_USER_DATA: test drivers point this at a scratch dir so automated
   // instances get their own userData AND single-instance lock (the lock is scoped
   // to userData), allowing parallel instances alongside a normal dev run.
   // Same dev-only hook as apps/slides/src/main/slides-main.ts.
-  if (!app.isPackaged && process.env.GENOFFICE_USER_DATA) {
-    app.setPath('userData', process.env.GENOFFICE_USER_DATA)
+  if (!app.isPackaged && process.env.MIFOLIO_USER_DATA) {
+    app.setPath('userData', process.env.MIFOLIO_USER_DATA)
   }
   void applyMainProcessProxy()
   app.whenReady().then(() => {
     installRendererProtocol({ sheets: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(process.env.MIFOLIO_LANG ?? app.getLocale()))
     installApplicationMenu()
     startCaptureServer()
     return createSheetsWindow()

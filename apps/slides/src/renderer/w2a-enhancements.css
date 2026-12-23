@@ -3,18 +3,22 @@
 /* Floating Live Transform HUD (drag X,Y / resize W x H / rotate angle) */
 .canvas-transform-hud {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-ribbon);
   pointer-events: none;
-  padding: 3px 8px;
+  padding-block: 3px;
+  padding-inline: 8px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-6);
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
+  background: var(--surface-glass);
+  backdrop-filter: blur(8px);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-pill);
 }
 
 /* Crop mode outer full-image corner scale handles */
@@ -32,11 +36,11 @@
   display: flex;
   flex-direction: column;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8);
-  box-shadow: var(--shadow-menu);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
   overflow: hidden;
-  z-index: 80;
+  z-index: var(--z-popover);
 }
 
 .fp-color-pop-shell .fp-color-pop-inner {
@@ -51,14 +55,16 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 6px 10px;
+  padding-block: 7px;
+  padding-inline: 10px;
   border: none;
   border-top: 1px solid var(--border-subtle);
   background: transparent;
-  color: var(--text);
+  color: var(--text-primary);
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .fp-eyedropper-btn:hover {
@@ -83,7 +89,8 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 2px 8px;
+  padding-block: 3px;
+  padding-inline: 10px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-subtle);
   flex-shrink: 0;
@@ -95,22 +102,27 @@
   justify-content: center;
   min-width: 22px;
   height: 20px;
-  padding: 0 5px;
+  padding-block: 0;
+  padding-inline: 5px;
   border: none;
   border-radius: var(--radius-6);
   background: transparent;
-  color: var(--toolbar-ink);
+  color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .notes-rich-btn:hover {
-  background: var(--toolbar-hover);
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .notes-rich-btn.active {
-  background: var(--toolbar-pressed);
+  background: var(--seg-track-bg);
   color: var(--text-primary);
 }
 
@@ -125,14 +137,14 @@
 }
 
 .notes-line.notes-bullet {
-  padding-left: 16px;
+  padding-inline-start: 16px;
   position: relative;
 }
 
 .notes-line.notes-bullet::before {
   content: '\2022';
   position: absolute;
-  left: 4px;
+  inset-inline-start: 4px;
   color: var(--text-secondary);
 }
 

@@ -6,7 +6,7 @@ import {
   type OpenedPptx,
   type Paragraph,
   type TableElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import { applyEditParagraphs } from '../src/edit-text'
 import '../src/ops/index'

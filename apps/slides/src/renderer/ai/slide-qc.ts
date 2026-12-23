@@ -9,11 +9,11 @@ import {
   type AgentImage,
   type AgentSkill,
   type AgentTransport,
-} from '@genoffice/agent-core'
-import { endpointSupportsVision, type AiSettings } from '@genoffice/ai-provider/browser'
-import { auditSlideLayout } from '@genoffice/pipelines/slides/layout-audit'
+} from '@mifolio/agent-core'
+import { endpointSupportsVision, type AiSettings } from '@mifolio/ai-provider/browser'
+import { auditSlideLayout } from '@mifolio/pipelines/slides/layout-audit'
 import { createSlidesSkill, formatSlideDump, type DeckAccess } from './slides-skill'
-import { DESIGN_PARTS, fillTemplate } from '@genoffice/pipelines/slides/design-parts'
+import { DESIGN_PARTS, fillTemplate } from '@mifolio/pipelines/slides/design-parts'
 import qcLookMd from './prompts/qc-look.md?raw'
 import qcVisualMd from './prompts/qc-visual.md?raw'
 import qcGeometryPrompt from './prompts/qc-geometry.md?raw'

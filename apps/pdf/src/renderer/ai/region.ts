@@ -16,7 +16,7 @@ export interface DisplayRect {
 }
 
 /**
- * A region the user dragged on a page for the AI (genspark-ai/genoffice#3161):
+ * A region the user dragged on a page for the AI (genspark-ai/mifolio#3161):
  * the text inside it, where it is, and a picture of it when it holds no text.
  */
 export interface AiRegion {

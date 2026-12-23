@@ -164,7 +164,7 @@ async function openDeck(objects: string): Promise<{
   dir: string
   pptx: string
 }> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-effects-merge-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-effects-merge-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx, objects)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -176,7 +176,7 @@ async function openDeck(objects: string): Promise<{
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()

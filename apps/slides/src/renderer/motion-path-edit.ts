@@ -2,7 +2,7 @@
  * A motion path as the canvas edits it: absolute M/L/C/Z commands in slide px, the
  * path's own 0,0 being where its object sits. The file keeps fractions of the slide.
  */
-import { motionPathTokenRe } from '@genoffice/pptx-engine/anim-presets'
+import { motionPathTokenRe } from '@mifolio/pptx-engine/anim-presets'
 import { deleteVertex, insertVertex, moveControl, vertices, type PathCmd } from './edit-points'
 
 interface Frame {

@@ -11,7 +11,7 @@ import {
   type GroupMemberRow,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 
 export interface AnimRef {
   id: string

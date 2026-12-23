@@ -8,7 +8,7 @@ import {
   type ChartElement,
   type ChartModel,
   type NewChartKind,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { buildChartNode } from '../src/build-chart'
 import { HeuristicMetrics } from '../src/metrics'
 import { makeViewport } from '../src/coords'

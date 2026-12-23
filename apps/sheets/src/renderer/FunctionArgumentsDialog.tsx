@@ -42,7 +42,7 @@ export function FunctionArgumentsDialog({
   readonly error: string | null
   readonly onOk: (args: readonly string[]) => void
   readonly onCancel: () => void
-  /** every edit of the arguments, for the target cell's live formula preview (genoffice#3172) */
+  /** every edit of the arguments, for the target cell's live formula preview (mifolio#3172) */
   readonly onArgsChange?: (args: readonly string[]) => void
 }): React.JSX.Element {
   const { t } = useI18n()
@@ -51,7 +51,7 @@ export function FunctionArgumentsDialog({
   const [collapsed, setCollapsed] = useState(false)
   const [previews, setPreviews] = useState<ReadonlyMap<string, string>>(new Map())
   /// Linked workbooks of the edited file: open ones take a grid pick through
-  /// another tab, closed ones a typed range (genoffice#2109).
+  /// another tab, closed ones a typed range (mifolio#2109).
   const [pickTargets, setPickTargets] = useState<readonly ExternalPickTarget[]>([])
   const [pickingName, setPickingName] = useState<string | null>(null)
   const [typedSheets, setTypedSheets] = useState<ReadonlyMap<number, string>>(new Map())

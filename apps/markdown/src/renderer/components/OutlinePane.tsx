@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
-import type { PointerEvent, ReactElement } from 'react'
+import type { PointerEvent, ReactElement, ReactNode } from 'react'
 import { useI18n } from '../i18n/locale'
 import type { OutlineItem } from '../editor/outline'
 
 export const OUTLINE_MIN_WIDTH = 160
 export const OUTLINE_MAX_WIDTH = 480
-const OUTLINE_DEFAULT_WIDTH = 232
+const OUTLINE_DEFAULT_WIDTH = 220
 
 export function clampOutlineWidth(width: number): number {
   return Math.min(OUTLINE_MAX_WIDTH, Math.max(OUTLINE_MIN_WIDTH, Math.round(width)))
@@ -18,14 +18,18 @@ export function clampOutlineWidth(width: number): number {
  */
 export function OutlinePane({
   items,
+  activePos,
   onJump,
   width,
   onResize,
+  switcher,
 }: {
   items: OutlineItem[]
+  activePos?: number | null
   onJump: (pos: number) => void
   width?: number
   onResize: (width: number) => void
+  switcher?: ReactNode
 }): ReactElement {
   const { t } = useI18n()
   const [dragging, setDragging] = useState(false)
@@ -50,24 +54,33 @@ export function OutlinePane({
   return (
     <>
       <aside className="md-outline" aria-label={t('outline')} style={{ width: current }}>
-        <div className="md-outline-title">{t('outline')}</div>
+        {switcher}
+        <div className="md-side-meta">
+          <span className="md-outline-title">{t('outline')}</span>
+          <span className="md-count-chip">{items.length}</span>
+        </div>
         {items.length === 0 ? (
           <div className="md-outline-empty">{t('outlineEmpty')}</div>
         ) : (
           <nav className="md-outline-list">
-            {items.map((item, index) => (
-              <button
-                key={`${item.pos}-${index}`}
-                type="button"
-                className="md-outline-item"
-                style={{ paddingLeft: 10 + (item.level - 1) * 14 }}
-                data-tip={item.text}
-                title={item.text}
-                onClick={() => onJump(item.pos)}
-              >
-                {item.text}
-              </button>
-            ))}
+            {items.map((item, index) => {
+              const isActive =
+                activePos !== undefined && activePos !== null && item.pos === activePos
+              return (
+                <button
+                  key={`${item.pos}-${index}`}
+                  type="button"
+                  className={`md-outline-item md-ol-h${Math.min(6, Math.max(1, item.level))}${isActive ? ' active' : ''}`}
+                  data-level={item.level}
+                  data-tip={item.text}
+                  title={item.text}
+                  onClick={() => onJump(item.pos)}
+                >
+                  <span className="md-ol-lvl">H{item.level}</span>
+                  <span className="md-ol-text">{item.text}</span>
+                </button>
+              )
+            })}
           </nav>
         )}
       </aside>

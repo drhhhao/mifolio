@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
-import { parseDocx } from '@genoffice/docx-engine'
+import { parseDocx } from '@mifolio/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { blocksToPmDoc } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
@@ -362,7 +362,7 @@ describe('the first save of a document that has never been on disk', () => {
     const opened = await open('')
     await save(ctxFor(opened, t('appUntitledDocx'), null), false)
     expect(sent).toHaveLength(0)
-    expect(saved).toEqual([{ kind: 'new', name: t('appUntitledDocx') }])
+    expect(saved).toEqual([{ kind: 'as', name: t('appUntitledDocx') }])
   })
 
   it('does not ask the model when the caller already carries a name', async () => {
@@ -378,7 +378,7 @@ describe('the first save of a document that has never been on disk', () => {
       'AI \u5199\u597d\u7684\u6807\u9898.docx',
     )
     expect(sent).toHaveLength(0)
-    expect(saved).toEqual([{ kind: 'new', name: 'AI \u5199\u597d\u7684\u6807\u9898.docx' }])
+    expect(saved).toEqual([{ kind: 'as', name: 'AI \u5199\u597d\u7684\u6807\u9898.docx' }])
   })
 
   it('asks nobody however many times the save is retried', async () => {

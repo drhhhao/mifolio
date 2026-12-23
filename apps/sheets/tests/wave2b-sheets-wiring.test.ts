@@ -424,7 +424,7 @@ describe('Wave 2B Sheets shell, app, and main wiring contracts', () => {
     expect(shellSrc).toContain('useKeyTips(')
     expect(shellSrc).toContain('<KeyTipBadge')
     expect(shellSrc).toContain('usePaneCycle(')
-    expect(shellSrc).toContain("useQatPrefs('genoffice-sheets-qat'")
+    expect(shellSrc).toContain("useQatPrefs('mifolio-sheets-qat'")
     expect(shellSrc).toContain('<QatBar')
     expect(shellSrc).toContain('<CommandSearchBox')
     expect(shellSrc).toContain('collapse.onTabClick(tab, activeTab, setActiveTab)')

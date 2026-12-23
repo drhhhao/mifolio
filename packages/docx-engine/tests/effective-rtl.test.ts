@@ -1,7 +1,7 @@
 /**
  * A run is right-to-left by w:rtl, its own or from its character style,
  * paragraph style or the document defaults; w:cs alone selects the Cs set and
- * leaves the direction alone (genoffice#2994).
+ * leaves the direction alone (mifolio#2994).
  */
 import { describe, expect, it } from 'vitest'
 import { parseDocx } from '../src/index'

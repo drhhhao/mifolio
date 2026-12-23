@@ -6,7 +6,7 @@
  */
 import { fontTargets, hasTextBody, selectionNodes } from './selection-targets'
 import type { ElementTarget } from '../shared/ipc'
-import type { ParaFormat, RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { ParaFormat, RenderNode, ShapeRenderNode } from '@mifolio/pptx-render'
 import { editCommitted, flushActiveEdit } from './active-edit'
 import type { ActionCtx } from './action-context'
 import * as styleActions from './style-actions'

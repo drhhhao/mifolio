@@ -14,8 +14,8 @@ import {
   savePptx,
   setSlideBackground,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide } from '@mifolio/pptx-render'
 import { THEME_PRESETS } from '../src/renderer/themes'
 
 const FIT = 1280
@@ -41,14 +41,14 @@ describe('patchThemeXml', () => {
     // Latin font replaced, East Asian untouched (empty slot + per-script entries survive)
     expect(out).toMatch(/<a:majorFont><a:latin typeface="Segoe UI"\/>/)
     expect(out).toContain('<a:ea typeface=""')
-    expect((out.match(/<a:font script=/g) ?? []).length).toBe(8)
+    expect((out.match(/<a:font script=/g) ?? []).length).toBe(24)
 
     const parsed = parseTheme(out)
     expect(parsed.colors.dk1).toBe('#F2F2F2')
     expect(parsed.colors.accent2).toBe('#FFB74D')
     expect(parsed.majorFont).toBe('Segoe UI')
     expect(parsed.majorEaFont).toBeUndefined()
-    expect(parsed.majorScriptFonts?.Hans).toBe('\u7b49\u7ebf')
+    expect(parsed.majorScriptFonts?.Hans).toBe('\u7b49\u7ebf Light')
   })
 })
 

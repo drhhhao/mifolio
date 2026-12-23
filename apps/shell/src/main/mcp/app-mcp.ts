@@ -44,7 +44,7 @@ export interface McpRuntimeDeps {
   whiteboardControl?: WhiteboardControl
   /** resolves the whiteboard tools' `document` argument to an open whiteboard tab */
   resolveWhiteboardTarget?: WhiteboardTargetResolver
-  /** the bundled genoffice CLI, backing the headless create/read tools; absent when unavailable */
+  /** the bundled mifolio CLI, backing the headless create/read tools; absent when unavailable */
   cliRunner?: CliRunner
   /**
    * documents the user has open (list/read/close); absent in headless runs,
@@ -150,11 +150,11 @@ function buildTools(): McpToolDefinition[] {
         // headless create_docx is opt-in: off by default so the default surface is
         // the visible document session
         background: currentSettings.background,
-        // open_in_genoffice reports ok only when the file routed to a tab
+        // open_in_mifolio reports ok only when the file routed to a tab
         openInTab: (filePath) => {
           if (!deps) return
           const opened = deps.openPath(filePath)
-          if (!opened) throw new Error(`could not open ${filePath} in GenOffice`)
+          if (!opened) throw new Error(`could not open ${filePath} in Mifolio`)
         },
         docs: deps.docsControl,
         extraFormats,

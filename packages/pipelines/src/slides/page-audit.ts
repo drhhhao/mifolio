@@ -1,10 +1,10 @@
-import { openPptx } from '@genoffice/pptx-engine'
+import { openPptx } from '@mifolio/pptx-engine'
 import {
   buildRenderSlide,
   EMU_PER_PX_96,
   type FontMetricsProvider,
   type RenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { auditSlideFindings } from './layout-audit'
 import type { PageSpec, SpecElement } from './page-spec'
 

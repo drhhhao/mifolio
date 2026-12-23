@@ -20,20 +20,22 @@ export function SourcePane({ value, onChange, onFocusChange }: Props) {
 
   return (
     <div className="source-pane">
-      <div className="source-head">
-        <span className="source-title">{t('sourceView')}</span>
-        <span className="source-hint">{t('sourceViewHint')}</span>
+      <div className="source-sheet">
+        <div className="source-head">
+          <span className="source-title">{t('sourceView')}</span>
+          <span className="source-hint">{t('sourceViewHint')}</span>
+        </div>
+        <textarea
+          ref={ref}
+          className="source-textarea"
+          value={value}
+          spellCheck={false}
+          wrap="off"
+          onFocus={onFocusChange}
+          onBlur={onFocusChange}
+          onChange={(e) => onChange(e.target.value)}
+        />
       </div>
-      <textarea
-        ref={ref}
-        className="source-textarea"
-        value={value}
-        spellCheck={false}
-        wrap="off"
-        onFocus={onFocusChange}
-        onBlur={onFocusChange}
-        onChange={(e) => onChange(e.target.value)}
-      />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 /**
  * Paste and Match Style (⌥⇧⌘V, Ctrl+Shift+V elsewhere) pastes the clipboard's
- * text literally (genoffice#2856): the menu click arms a one-shot plain-paste flag in
+ * text literally (mifolio#2856): the menu click arms a one-shot plain-paste flag in
  * the renderer and the editor's paste lanes consume it instead of running the
  * Markdown conversion that a plain Ctrl+V of Markdown-looking text still gets.
  * The editor here carries the App paste lanes this fix touches, trimmed to
@@ -106,7 +106,7 @@ const hasNode = (editor: Editor, type: string) => {
   return found
 }
 
-describe('paste and match style pastes literally (genoffice#2856)', () => {
+describe('paste and match style pastes literally (mifolio#2856)', () => {
   it('inserts Markdown-looking clipboard text as literal characters', () => {
     const editor = makeEditor()
     caretAtEnd(editor)

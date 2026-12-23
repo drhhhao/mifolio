@@ -691,4 +691,13 @@ export const zhTW = {
   dlgSizeMoveOnly: '大小固定，位置隨儲存格而變',
   dlgSizeFixed: '大小、位置均固定',
   dlgSizeInvalid: '請輸入有效的大小和旋轉角度。',
+  dlgPrintPageOrder: "頁面順序",
+  dlgPrintDownThenOver: "先列後欄",
+  dlgPrintOverThenDown: "先欄後列",
+  dlgPrintTitleRows: "頂端標題列",
+  dlgPrintTitleCols: "左端標題欄",
+  dlgPrintCenterH: "水平置中",
+  dlgPrintCenterV: "垂直置中",
+  dlgPrintBlackAndWhite: "黑白列印",
+  dlgPrintDraftQuality: "草稿品質",
 } satisfies Record<keyof typeof zh, string>

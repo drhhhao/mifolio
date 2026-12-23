@@ -7,12 +7,12 @@
  * updates. Nothing about the file travels on the clipboard.
  */
 import type { Editor } from '@tiptap/core'
-import { LINK_SOURCE_PREFIX, wordLinkInstruction } from '@genoffice/docx-engine'
+import { LINK_SOURCE_PREFIX, wordLinkInstruction } from '@mifolio/docx-engine'
 import { collectBookmarks } from './cross-reference'
 import { insertAsLinkResult } from './link-fields'
 import { pastePayload, type ClipboardPayload } from './paste-actions'
 
-const TOKEN = /<meta\b[^>]*\bname="genoffice-link"[^>]*\bcontent="([\w-]+)"/i
+const TOKEN = /<meta\b[^>]*\bname="mifolio-link"[^>]*\bcontent="([\w-]+)"/i
 const MARK = 'docRangeBookmark'
 
 /** the token a copy made in a document of this app left in the clipboard markup */
@@ -56,7 +56,7 @@ export function offerCopiesAsLinkSource(editor: Editor, hasFile: () => boolean):
     const token = crypto.randomUUID()
     event.clipboardData!.setData(
       'text/html',
-      `${html}<meta name="genoffice-link" content="${token}">`,
+      `${html}<meta name="mifolio-link" content="${token}">`,
     )
     copied = { token, from, to }
     window.desktop.offerLinkSource(token)

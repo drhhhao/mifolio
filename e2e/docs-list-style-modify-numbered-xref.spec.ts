@@ -116,7 +116,7 @@ async function openListStyles(app: ElectronApplication, page: Page) {
 
 test('List Styles > Modify… changes the levels of the style for every list that follows it, and renames a style of the user', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-list-style-modify-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-list-style-modify-')))
   const docPath = join(dir, 'plain.docx')
   writeFileSync(docPath, await docxWith(['alpha', 'beta', 'gamma', 'delta'].map(para).join('')))
   const options = (dialog: ReturnType<Page['locator']>) =>
@@ -320,7 +320,7 @@ const fieldsOf = (xml: string): string[] =>
 
 test('Cross-reference > Numbered item: the references show the paragraph number, follow the numbering, and are saved with their result', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-numbered-xref-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-numbered-xref-')))
   const docPath = join(dir, 'contract.docx')
   writeFileSync(docPath, await contractDocx())
   const refs = (page: Page) => page.locator('.doc-page .doc-ref-field')

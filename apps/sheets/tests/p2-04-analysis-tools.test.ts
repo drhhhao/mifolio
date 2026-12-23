@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { ErrorType, StringValueObject } from '@univerjs/engine-formula'
-import type { PivotDefinition } from '@genoffice/xlsx-gateway/gateway/xlsx-pivot'
+import type { PivotDefinition } from '@mifolio/xlsx-gateway/gateway/xlsx-pivot'
 
 import {
   createEvaluateSession,

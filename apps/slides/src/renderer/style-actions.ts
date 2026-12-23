@@ -6,7 +6,7 @@
 import { targetCellRefs } from './table-actions'
 import { fontTargets } from './selection-targets'
 import { pickedSmartArtNode } from './smartart-design'
-import type { RenderNode, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { RenderNode, ShapeRenderNode } from '@mifolio/pptx-render'
 import { mergeSlideUpdate } from '../shared/slide-update'
 import type {
   EditBackgroundOp,
@@ -16,10 +16,11 @@ import type {
   GradientFillSpec,
   SchemeFillSpec,
 } from '../shared/ipc'
-import type { ThemeColorPick } from '@genoffice/ui'
-import type { FontSizeStep } from '@genoffice/pptx-ops/font-size'
+import type { ThemeColorPick } from '@mifolio/ui'
+import type { FontSizeStep } from '@mifolio/pptx-ops/font-size'
 import type { ActionCtx } from './action-context'
 import { FIT_WIDTH } from './app-constants'
+import { recordRepeatableAction } from './repeat-action'
 import {
   applySelectionFontFamily,
   applySelectionParagraphFormat,
@@ -45,6 +46,7 @@ export function onFontFamily(ctx: ActionCtx, family: string): void {
     return
   }
   if (!ctx.selectedIds.length) return
+  recordRepeatableAction((nextCtx) => onFontFamily(nextCtx, family))
   const groupId = ctx.groupIdOf(ctx.selectedIds[0]!)
   const cells = targetCellRefs(ctx)
   void window.slidesApi
@@ -64,6 +66,7 @@ export function onFontSize(ctx: ActionCtx, pt: number): void {
     return
   }
   if (!ctx.selectedIds.length) return
+  recordRepeatableAction((nextCtx) => onFontSize(nextCtx, pt))
   const groupId = ctx.groupIdOf(ctx.selectedIds[0]!)
   const cells = targetCellRefs(ctx)
   void window.slidesApi
@@ -84,6 +87,7 @@ export function onFontSizeStep(ctx: ActionCtx, step: FontSizeStep): void {
     return
   }
   if (!ctx.selectedIds.length) return
+  recordRepeatableAction((nextCtx) => onFontSizeStep(nextCtx, step))
   const groupId = ctx.groupIdOf(ctx.selectedIds[0]!)
   const cells = targetCellRefs(ctx)
   void window.slidesApi
@@ -112,6 +116,7 @@ export function onAlign(ctx: ActionCtx, align: 'left' | 'center' | 'right' | 'ju
     return
   }
   if (!ctx.selectedIds.length) return
+  recordRepeatableAction((nextCtx) => onAlign(nextCtx, align))
   const groupId = ctx.groupIdOf(ctx.selectedIds[0]!)
   const cells = targetCellRefs(ctx)
   void window.slidesApi
@@ -131,6 +136,7 @@ export function onTextToggle(
   kind: 'bold' | 'italic' | 'underline' | 'strike',
 ): void {
   if (!ctx.selectedIds.length) return
+  recordRepeatableAction((nextCtx) => onTextToggle(nextCtx, kind))
   const cells = targetCellRefs(ctx)
   // a group answers with the text of its members, through the groups inside it
   const textsOf = (node: RenderNode | undefined): Array<ShapeRenderNode['text']> =>
@@ -173,6 +179,7 @@ export function onTextToggle(
 // Change font color directly on a selected element (editing mode goes through execCommand on the selection)
 export function onElementTextColor(ctx: ActionCtx, hex: string, theme?: ThemeColorPick): void {
   if (!ctx.selectedIds.length) return
+  recordRepeatableAction((nextCtx) => onElementTextColor(nextCtx, hex, theme))
   const groupId = ctx.groupIdOf(ctx.selectedIds[0]!)
   const cells = targetCellRefs(ctx)
   void window.slidesApi
@@ -303,6 +310,9 @@ export async function onFill(
   sourceId: string,
   fill: string | GradientFillSpec | SchemeFillSpec,
 ): Promise<void> {
+  recordRepeatableAction(async (nextCtx) => {
+    for (const id of nextCtx.selectedIds) await onFill(nextCtx, id, fill)
+  })
   const groupId = ctx.groupIdOf(sourceId)
   const updated = await window.slidesApi.editFill({
     slideIndex: ctx.current,
@@ -319,6 +329,9 @@ export async function onStroke(
   sourceId: string,
   stroke: EditStrokeOp['stroke'],
 ): Promise<void> {
+  recordRepeatableAction(async (nextCtx) => {
+    for (const id of nextCtx.selectedIds) await onStroke(nextCtx, id, stroke)
+  })
   const groupId = ctx.groupIdOf(sourceId)
   const updated = await window.slidesApi.editStroke({
     slideIndex: ctx.current,

@@ -2,7 +2,7 @@ import { Fragment, Slice, type Node as PmNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import type { TextboxDisplay } from '@genoffice/docx-engine'
+import type { TextboxDisplay } from '@mifolio/docx-engine'
 import { shapeWrapOf } from './floating-z-order'
 import { selectBoxAt, selectedBoxIndex } from './selected-box'
 

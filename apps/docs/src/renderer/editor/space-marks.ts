@@ -2,7 +2,7 @@ import type { EditorView } from '@tiptap/pm/view'
 
 /**
  * Word's dot on every ordinary space while formatting marks are on
- * (genoffice#2809). A long document has a space every few characters, so the
+ * (mifolio#2809). A long document has a space every few characters, so the
  * dots are not decorations: one SVG beside the editor draws those near the
  * viewport, placed from the rendered text. The editor DOM is untouched, so
  * the marks cannot change layout and cost nothing off screen. Being outside

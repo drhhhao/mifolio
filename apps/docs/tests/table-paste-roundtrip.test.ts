@@ -80,7 +80,7 @@ const tables = (editor: Editor) => {
   return found
 }
 
-describe('a copied table keeps its formatting when pasted (genoffice#3037)', () => {
+describe('a copied table keeps its formatting when pasted (mifolio#3037)', () => {
   it('restores table, row and cell formatting', () => {
     const editor = copyThenPaste()
     const [source, pasted] = tables(editor)

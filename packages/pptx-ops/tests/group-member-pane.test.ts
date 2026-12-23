@@ -7,8 +7,8 @@ import {
   savePptx,
   type GroupElement,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide, type GroupRenderNode } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide, type GroupRenderNode } from '@mifolio/pptx-render'
 import { runTxn } from '../src/ops/index'
 
 const XFRM =

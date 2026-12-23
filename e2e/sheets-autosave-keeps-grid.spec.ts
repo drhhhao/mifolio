@@ -9,7 +9,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 /**
  * AutoSave used to reopen the workbook after every write: the grid was torn
  * down and rebuilt, and a cell editor opened while the save was in flight was
- * closed under the reader, losing what had been typed (genoffice#3207).
+ * closed under the reader, losing what had been typed (mifolio#3207).
  */
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 
@@ -33,7 +33,7 @@ function savedText(path: string): string {
 }
 
 test('sheets: AutoSave writes the file without rebuilding the grid or closing the cell editor', async () => {
-  const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-autosave-'))
+  const scratch = await mkdtemp(join(tmpdir(), 'mifolio-sheets-autosave-'))
   const workbook = join(scratch, 'autosave.xlsx')
   await copyFile(FIXTURE, workbook)
 

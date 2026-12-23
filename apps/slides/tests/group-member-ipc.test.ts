@@ -44,8 +44,8 @@ import {
   openPptx,
   type GroupElement,
   type TextElement,
-} from '@genoffice/pptx-engine'
-import type { GroupRenderNode, RenderSlide } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import type { GroupRenderNode, RenderSlide } from '@mifolio/pptx-render'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import type { ObjectActions } from '../src/shared/ipc'

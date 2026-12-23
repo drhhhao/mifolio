@@ -3,13 +3,13 @@ import {
   arabicContextualForms,
   familyVerticalMetrics,
   isFamilyInstalled,
-} from '@genoffice/font-metrics'
+} from '@mifolio/font-metrics'
 import {
   HeuristicMetrics,
   type FontMetrics,
   type FontMetricsProvider,
   type RunStyle,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 
 const FORM = /[\ufb50-\ufbff\ufe80-\ufefc]/
 

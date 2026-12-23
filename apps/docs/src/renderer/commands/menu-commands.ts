@@ -1,5 +1,6 @@
 import { updateLabels } from '../mail-merge/label-sheet'
 import { insertHorizontalLine } from '../editor/horizontal-line'
+import { turnedPage } from '../page-margins'
 import type { Editor } from '@tiptap/core'
 import { clampDropCapLines, setDropCapFont } from '../editor/drop-cap'
 import {
@@ -43,7 +44,7 @@ import type {
   ThemeColors,
   ThemeFonts,
   ThemeFormat,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   BUILT_IN_TABLE_NORMAL_XML,
   CITATION_STYLES,
@@ -55,8 +56,8 @@ import {
   builtInTableStyle,
   type CellBorder,
   type StyleSetId,
-} from '@genoffice/docx-engine'
-import { WORDART_PRESETS } from '@genoffice/ui'
+} from '@mifolio/docx-engine'
+import { WORDART_PRESETS } from '@mifolio/ui'
 import { runUiOps } from '../ai/ops'
 import {
   TEXTBOX_HEIGHT_EMU,
@@ -92,7 +93,7 @@ import {
   grammarEditorOf,
   ignoreGrammarFinding,
 } from '../editor/grammar-marks'
-import { repeatable, runRecorded } from './repeat'
+import { recordCustomRepeat, recordTypedInput, repeatableAction, runRecorded } from './repeat'
 import type { EqLayoutKind } from '../editor/eq-layout'
 import { fontSymbolContent, parseFontSymbolPayload } from '../editor/font-symbol'
 import { ALIGN_FRAMES, ALIGN_MODES, alignSelectedObjects } from '../editor/object-align'
@@ -262,6 +263,8 @@ export interface CommandHost {
   clearFormatting(): void
   /** the numbering definition a new list takes: one the body already uses, or a new one */
   listNumId(kind: 'bullet' | 'ordered', reuse: boolean): string | null
+  /** ensure Word's built-in ListBullet paragraph style exists and return its styleId */
+  ensureListBulletStyle?(numId: string): string
   /** writes a numbering definition for custom levels; null when it cannot */
   createListDef(levels: CustomNumberingLevel[]): string | null
   /** the list that follows a named list style; null when the style is unknown or has no levels */
@@ -794,12 +797,25 @@ const toggleList =
       return
     }
     if (target.isActive('docListItem', { kind })) {
-      if (!keep) chain().setNode('docParagraph').run()
+      if (!keep) {
+        chain().setNode('docParagraph').run()
+        return
+      }
+      if (kind === 'bullet') {
+        const curNumId =
+          String(target.getAttributes('docListItem').numId ?? '') ||
+          (host.listNumId(kind, true) ?? '')
+        const styleId = curNumId ? (host.ensureListBulletStyle?.(curNumId) ?? 'ListBullet') : 'ListBullet'
+        chain().updateAttributes('docListItem', { styleId }).run()
+      }
       return
     }
-    chain()
-      .setNode('docListItem', { kind, numId: host.listNumId(kind, true), ilvl: 0 })
-      .run()
+    const numId = host.listNumId(kind, true)
+    const attrs: Record<string, unknown> = { kind, numId, ilvl: 0 }
+    if (keep && kind === 'bullet' && numId) {
+      attrs.styleId = host.ensureListBulletStyle?.(numId) ?? 'ListBullet'
+    }
+    chain().setNode('docListItem', attrs).run()
   }
 
 /** list galleries act on body paragraphs only; a text box keeps its own marker */
@@ -1301,8 +1317,20 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
       host.editor.chain().focus().redo().run()
       return
     }
-    const again = repeatable(repeatEditors(host))
-    if (again) runMenuCommand(host, again.command, again.payload)
+    const again = repeatableAction(repeatEditors(host))
+    if (!again) return
+    if (again.kind === 'command') {
+      runMenuCommand(host, again.command, again.payload)
+    } else if (again.kind === 'custom') {
+      recordCustomRepeat(() => repeatEditors(host), again.replay, again.replay)
+    } else if (again.kind === 'typing') {
+      const target = formatTarget(host)
+      if (!target) return
+      const startPos = target.state.selection.from
+      target.chain().focus().insertContent(again.text).run()
+      // Replace (not append) so repeated F4/Alt+Enter replays the same text once per press.
+      recordTypedInput(target, again.text, startPos, startPos + again.text.length, target.state.doc, true)
+    }
   },
   'zoom-in': (host) => host.stepZoom(1),
   'zoom-out': (host) => host.stepZoom(-1),
@@ -2415,7 +2443,7 @@ export const MENU_COMMAND_HANDLERS: Record<ActionCommandId, Handler> = {
   'page-orientation': pageSetup((section, orientation) =>
     (orientation === 'portrait' || orientation === 'landscape') &&
     section.orientation !== orientation
-      ? { ...section, orientation, pageWidth: section.pageHeight, pageHeight: section.pageWidth }
+      ? turnedPage(section, orientation)
       : null,
   ),
   // payload: the paper's portrait width,height in twips
@@ -2721,7 +2749,7 @@ const repeatEditors = (host: Pick<CommandHost, 'editor'>): (Editor | null)[] => 
 
 /** the last command can run again: the document is as that command left it */
 export const canRepeatCommand = (host: Pick<CommandHost, 'editor'>): boolean =>
-  repeatable(repeatEditors(host)) !== null
+  repeatableAction(repeatEditors(host)) !== null
 
 /** the browser reports a click's selection a moment after the click: a command sent in between reads it here */
 function readPendingSelection(editor: Editor | null | undefined): void {

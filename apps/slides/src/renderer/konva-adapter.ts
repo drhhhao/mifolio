@@ -16,8 +16,8 @@ import type {
   ShapeRenderNode,
   PictureRenderNode,
   GlyphRun,
-} from '@genoffice/pptx-render'
-import { decorationLines, patternGrid, wavePoints } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
+import { decorationLines, patternGrid, wavePoints } from '@mifolio/pptx-render'
 import { classifyCjkScript } from '../shared/cjk-script'
 
 /**
@@ -1616,8 +1616,12 @@ const FONT_STACK: Record<string, string> = {
   '\u534e\u6587\u884c\u6977': "STXingkai, 'Xingkai SC', KaiTi, serif",
   '\u534e\u6587\u4eff\u5b8b': "STFangsong, FangSong, 'Songti SC', serif",
   '\u534e\u6587\u9ed1\u4f53': "STHeiti, SimHei, 'Heiti SC', sans-serif",
-  等线: "DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif",
-  dengxian: "DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif",
+  等线: "DengXian, '等线', 'Microsoft YaHei', 'PingFang SC', sans-serif",
+  '等线 light':
+    "'等线 Light', 'DengXian Light', DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif",
+  dengxian: "DengXian, '等线', 'Microsoft YaHei', 'PingFang SC', sans-serif",
+  'dengxian light':
+    "'DengXian Light', '等线 Light', DengXian, 'Microsoft YaHei', 'PingFang SC', sans-serif",
   // Western: consistent with the main-process metrics alias chain (calibri→Carlito→Arial etc.),
   // otherwise metrics use Arial while drawing falls back to the system default font, misaligning word spacing/line breaks.
   calibri: 'Calibri, Carlito, Arial, sans-serif',
@@ -1693,10 +1697,10 @@ declare global {
   interface Window {
     /** The drawing font stack, for main's ground-truth measureText (shaped-metrics.ts): glyphs a
      *  face lacks must measure in the same fallback font they draw in, or word gaps drift. */
-    __genofficeDisplayFontFamily?: (name: string) => string
+    __mifolioDisplayFontFamily?: (name: string) => string
   }
 }
-if (typeof window !== 'undefined') window.__genofficeDisplayFontFamily = displayFontFamily
+if (typeof window !== 'undefined') window.__mifolioDisplayFontFamily = displayFontFamily
 
 /**
  * Baseline anchoring for painted text, measured per family/style at a fixed size

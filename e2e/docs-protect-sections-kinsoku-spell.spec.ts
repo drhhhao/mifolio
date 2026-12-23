@@ -88,7 +88,7 @@ async function typeInto(page: Page, paragraph: Locator, text: string) {
 
 test('Protect Document > Sections\u2026 keeps the unchecked section editable under forms protection', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-formprot-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-formprot-')))
   const docPath = join(dir, 'sections.docx')
   const mixedPath = join(dir, 'mixed.docx')
   writeFileSync(
@@ -241,7 +241,7 @@ test('Protect Document > Sections\u2026 keeps the unchecked section editable und
 
 test('Typography > Kinsoku > Custom replaces the line-start and line-end lists for its language', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-kinsoku-custom-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-kinsoku-custom-')))
   const docPath = join(dir, 'custom.docx')
   const KANJI = '\u56fd'
   const KANA = '\u3042'
@@ -372,7 +372,7 @@ test('Typography > Kinsoku > Custom replaces the line-start and line-end lists f
 
 test('AutoCorrect replaces a misspelling with the spelling checker\u2019s only suggestion, and Backspace brings it back', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-spell-suggest-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-spell-suggest-')))
   const docPath = join(dir, 'spell.docx')
   writeFileSync(docPath, await docxWith(para('head') + para('') + sectPr()))
   const option = 'Automatically use suggestions from the spelling checker'

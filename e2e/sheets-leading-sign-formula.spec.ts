@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
-// the preload exposes window.__genofficeDebug only under this env var; the
+// the preload exposes window.__mifolioDebug only under this env var; the
 // spec seeds cells and reads them back through Univer's Facade
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 type Rect = { x: number; y: number; width: number; height: number }
 
@@ -22,7 +22,7 @@ interface FacadeRange {
 function range(page: Page, row: number, column: number) {
   return page.evaluateHandle(
     ([r, c]) => {
-      const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+      const debug = (window as unknown as Record<string, unknown>).__mifolioDebug as {
         univerAPI: {
           getActiveWorkbook(): {
             getActiveSheet(): { getRange(row: number, column: number): FacadeRange }
@@ -43,12 +43,12 @@ async function cell(page: Page, row: number, column: number) {
 }
 
 /**
- * genoffice#3065: an entry typed with a leading + or - is a formula, as in
+ * mifolio#3065: an entry typed with a leading + or - is a formula, as in
  * Excel, and a cell clicked while typing it adds its reference.
  */
 test.describe('sheets: entries that start with + or -', () => {
   test('+20*20 computes, clicks and arrows add references, values and text stay', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-leading-sign-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-sheets-leading-sign-'))
     const launched = await launchShell({ onboardingSeen: true, videoDir: 'sheets-leading-sign' })
     try {
       const { app, page } = launched

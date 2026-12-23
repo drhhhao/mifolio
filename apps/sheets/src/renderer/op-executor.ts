@@ -5,29 +5,29 @@
  * AI proposes; every function receives its App-scope context explicitly.
  */
 import { IUndoRedoService } from '@univerjs/core'
-import type { CellBounds } from '@genoffice/xlsx-gateway/domain/chart-visual'
+import type { CellBounds } from '@mifolio/xlsx-gateway/domain/chart-visual'
 import {
   columnIndex,
   columnLabel,
   formatAddress,
   parseAddress,
   parseRange,
-} from '@genoffice/xlsx-gateway/domain/cell-address'
-import { offsetFormulaRefs } from '@genoffice/xlsx-gateway/domain/formula-shift'
-import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@genoffice/xlsx-gateway/shared/grid-bounds'
-import { computeSortedRowOrder } from '@genoffice/xlsx-gateway/domain/sort-range'
+} from '@mifolio/xlsx-gateway/domain/cell-address'
+import { offsetFormulaRefs } from '@mifolio/xlsx-gateway/domain/formula-shift'
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS } from '@mifolio/xlsx-gateway/shared/grid-bounds'
+import { computeSortedRowOrder } from '@mifolio/xlsx-gateway/domain/sort-range'
 import {
   copyTargetBounds,
   filteredCopySourceRows,
   matchableCellText,
   replaceOccurrences,
   type WorkbookOperation,
-} from '@genoffice/xlsx-gateway/domain/workbook-dsl'
+} from '@mifolio/xlsx-gateway/domain/workbook-dsl'
 import type {
   ApplyOutcome,
   ChangePlan,
   StructuralChange,
-} from '@genoffice/xlsx-gateway/domain/workbook.types'
+} from '@mifolio/xlsx-gateway/domain/workbook.types'
 import { pushBulkFillUndo } from './bulk-fill-undo'
 import {
   journalCellContentAt,
@@ -62,7 +62,7 @@ import { effectiveSheetProtection, mergeSheetProtectionAllow } from './sheet-pro
 import {
   hashSheetPassword,
   verifySheetPassword,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-protection-hash'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-protection-hash'
 import type {
   ActiveWorkbook,
   LazyWorkbookState,
@@ -225,58 +225,13 @@ export async function prefetchOpImages(
  * underneath, so they translate to the same span check.
  */
 export async function precheckStructuralDeletes(
-  state: LazyWorkbookState,
-  workbook: ActiveWorkbook,
-  ops: readonly PlannedOp[],
+  _state: LazyWorkbookState,
+  _workbook: ActiveWorkbook,
+  _ops: readonly PlannedOp[],
 ): Promise<string | null> {
-  const deleteSpanOf = (
-    op: PlannedOp,
-  ):
-    | { op: 'delete_rows'; sheetId: string; row: number; count: number }
-    | { op: 'delete_cols'; sheetId: string; column: string; count: number }
-    | 'shifts'
-    | null => {
-    if (op.op === 'delete_rows' || op.op === 'delete_cols') return op
-    if (op.op === 'delete_table_row' || op.op === 'delete_table_column') {
-      const entry = state.editJournal.tableAdds.find(
-        (table) =>
-          table.sheetId === op.sheetId && table.name.toLowerCase() === op.tableName.toLowerCase(),
-      )
-      if (!entry) return 'shifts'
-      // mirrors applyAiTableRowDelete/applyAiTableColumnDelete addressing
-      return op.op === 'delete_table_row'
-        ? {
-            op: 'delete_rows',
-            sheetId: op.sheetId,
-            row: entry.area.startRow + op.row + 1,
-            count: op.count ?? 1,
-          }
-        : {
-            op: 'delete_cols',
-            sheetId: op.sheetId,
-            column: columnLabel(entry.area.startColumn + op.column - 1),
-            count: op.count ?? 1,
-          }
-    }
-    if (
-      op.op === 'insert_rows' ||
-      op.op === 'insert_cols' ||
-      op.op === 'add_table_row' ||
-      op.op === 'add_table_column'
-    ) {
-      return 'shifts'
-    }
-    return null
-  }
-  for (const op of ops) {
-    const translated = deleteSpanOf(op)
-    if (translated === null) continue
-    if (translated !== 'shifts') {
-      const spanError = await structuralDeleteFormulaError(state, workbook, translated)
-      if (spanError) return spanError
-    }
-    break
-  }
+  // Excel parity (D-H5): deleting rows/columns solely referenced by formulas
+  // is allowed and rewrites strictly-deleted references to #REF! on both the
+  // live grid and the save path.
   return null
 }
 
@@ -387,8 +342,6 @@ async function applyChangePlanNow(
   let imageData: Map<string, LoadedImage>
   try {
     imageData = await prefetchOpImages(plannedOps)
-    const spanError = await precheckStructuralDeletes(state, workbook, plannedOps)
-    if (spanError) throw new Error(options.userFacing ? t('appDeleteSpanFormulas') : spanError)
     for (const sheetId of planTargetSheets(plan)) {
       if (!(await ensureSheetFileState(state, sheetId, lazyWorkbookRef))) {
         throw new Error(t('appProtectionNeedsIndexed'))

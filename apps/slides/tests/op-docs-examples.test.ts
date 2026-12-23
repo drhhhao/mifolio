@@ -23,9 +23,9 @@ import {
   type GroupElement,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
-import { OP_DOCS } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
+import { OP_DOCS } from '@mifolio/pptx-ops'
 
 const PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='

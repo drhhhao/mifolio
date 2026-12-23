@@ -18,7 +18,7 @@ import {
   type TabStop,
   effectiveCellBorders,
   effectiveCellFill,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   autoSpacingPt,
   autospaceMode,

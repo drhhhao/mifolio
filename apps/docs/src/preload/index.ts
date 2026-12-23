@@ -3,8 +3,8 @@ import type { IpcRendererEvent } from 'electron'
 import { VIEW_IMAGE_CHANNEL, type MarkdownImage, type PdfInternalLink } from '../shared/ipc'
 import { toCommandMenuState, type CommandMenuState } from '../shared/commands'
 import type { KeyOverrides } from '../shared/keybindings'
-import type { AiPanelPrefs } from '@genoffice/ui'
-import { MEASUREMENT_UNIT_CHANNELS } from '@genoffice/ui/measurement'
+import type { AiPanelPrefs } from '@mifolio/ui'
+import { MEASUREMENT_UNIT_CHANNELS } from '@mifolio/ui/measurement'
 import type {
   AiChatRequest,
   AiSettings,
@@ -22,8 +22,8 @@ import type {
   MergeOutputRequest,
   TemplatePreviewRect,
 } from '../shared/ipc'
-import type { ProjectApi } from '@genoffice/project-store'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+import type { ProjectApi } from '@mifolio/project-store'
+import { installDropOpenBridge } from '@mifolio/electron-utils/drop-open'
 
 let pendingPdfBookmarks: unknown[] | null = null
 
@@ -101,6 +101,7 @@ const api: DesktopApi = {
   respondToZotero: (response) => ipcRenderer.send('zotero:response', response),
   openDocx: () => ipcRenderer.invoke('docs:open'),
   openDocxPath: (path: string) => ipcRenderer.invoke('docs:open-path', path),
+  reportOpenFailed: (path: string) => ipcRenderer.send('docs:open-failed', path),
   confirmDocumentReplace: () => ipcRenderer.invoke('docs:confirm-document-replace'),
   convertAltChunkHtml: (html: string) => ipcRenderer.invoke('docs:altchunk-html-to-docx', html),
   openDocxDecrypt: (path: string, password: string) =>
@@ -260,6 +261,10 @@ const api: DesktopApi = {
     images: MarkdownImage[],
     outPath?: string,
   ) => ipcRenderer.invoke('docs:export-markdown', defaultName, markdown, images, outPath),
+  exportText: (defaultName: string, text: string, outPath?: string) =>
+    ipcRenderer.invoke('docs:export-txt', defaultName, text, outPath),
+  exportTemplate: (defaultName: string, data: ArrayBuffer, outPath?: string) =>
+    ipcRenderer.invoke('docs:export-template', defaultName, data, outPath),
   printPdfBuffer: (pageWidthTwips: number, pageHeightTwips: number, scale?: number) =>
     ipcRenderer.invoke('docs:print-pdf-buffer', pageWidthTwips, pageHeightTwips, scale),
   collectPrintGarbage: () => ipcRenderer.invoke('docs:collect-print-garbage'),
@@ -382,11 +387,17 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener('docs:key-overrides-changed', listener)
   },
   setDocumentKeyOverrides: (overrides) => ipcRenderer.send('docs:doc-key-overrides', overrides),
-  reportCloseCheck: (state: { dirty: boolean; autoSave: boolean; filePath?: string | null }) =>
+  reportCloseCheck: (state: {
+    dirty: boolean
+    autoSave: boolean
+    filePath?: string | null
+    fileName?: string | null
+  }) =>
     ipcRenderer.send('docs:close-check-result', {
       dirty: state?.dirty === true,
       autoSave: state?.autoSave === true,
       filePath: typeof state?.filePath === 'string' ? state.filePath : null,
+      fileName: typeof state?.fileName === 'string' ? state.fileName : null,
     }),
   onCloseSaveRequest: (handler: () => void) => {
     const listener = () => handler()

@@ -10,7 +10,7 @@ import {
   useDismissablePopover,
   wordArtSolidColor,
   type WordArtPreset,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import {
   buildLineParagraphXml,
   buildShapeParagraphXml,
@@ -21,7 +21,7 @@ import {
   type StyleInfo,
   type TextboxDisplay,
   type TextboxVert,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { DocsTabInfo } from '../../shared/ipc'
 import { runUiOps } from '../ai/ops'
 import { defaultParagraphStyleId, headingStyleId, type StyleMap } from '../style-gallery'
@@ -294,10 +294,12 @@ export function applyParagraphStyleId(
           targets.push({ pos, node })
         return false
       })
+      const isNormal =
+        !headingLevel && (styleId === null || styleId.toLowerCase() === 'normal')
       for (const { pos, node } of targets) {
         let type = headingLevel
           ? schema.nodes.docHeading
-          : node.type.name === 'docHeading'
+          : node.type.name === 'docHeading' || (isNormal && node.type.name === 'docListItem')
             ? schema.nodes.docParagraph
             : node.type
         const $p = tr.doc.resolve(pos)
@@ -307,6 +309,11 @@ export function applyParagraphStyleId(
         if (type === schema.nodes.docHeading) {
           attrs.level = headingLevel ?? node.attrs.level
           attrs.outlineOnly = null
+        }
+        if (node.type.name === 'docListItem' && type === schema.nodes.docParagraph) {
+          delete attrs.kind
+          delete attrs.numId
+          delete attrs.ilvl
         }
         tr.setNodeMarkup(pos, type === node.type ? undefined : type, attrs)
         shedMajorityDirectFormatting(tr, pos)
@@ -927,7 +934,7 @@ export function ReviewTab({
           <button
             className={`rb-big ${showAccessibilityPane ? 'active' : ''}`}
             disabled={!hasDoc}
-            data-tip="Check Accessibility"
+            data-tip={t('ribbonCheckAccessibility')}
             onClick={() => runCommand('tools-accessibility')}
           >
             <span className="rb-big-icon">
@@ -946,10 +953,10 @@ export function ReviewTab({
                 <path d="M5 8.5h14M12 8.5v5.5m0 0-3.5 6m3.5-6 3.5 6" />
               </svg>
             </span>
-            <span>Check Accessibility</span>
+            <span>{t('ribbonCheckAccessibility')}</span>
           </button>
         </div>
-        <div className="ribbon-group-label">Accessibility</div>
+        <div className="ribbon-group-label">{t('ribbonGroupAccessibility')}</div>
       </div>
 
       <div className="ribbon-sep" />
@@ -1609,7 +1616,7 @@ export function ViewTab({
                     }}
                   >
                     {w.focused ? '✓ ' : ''}
-                    {w.title || 'GenOffice Docs'}
+                    {w.title || 'Mifolio Docs'}
                   </button>
                 ))}
               </div>
@@ -1756,7 +1763,7 @@ export function DrawTab({
                   aria-label={kindLabel(preset.kind)}
                   onClick={() => pickSlot(preset)}
                 >
-                  {/* one glyph family for every pen (@genoffice/ui): the outline
+                  {/* one glyph family for every pen (@mifolio/ui): the outline
                       stays the toolbar ink and the pen's colour fills the tip
                       alone, so a pale ink such as the yellow highlighter still
                       reads on the band */}

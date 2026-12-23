@@ -18,7 +18,7 @@ import {
   type CommentInfo,
   type NoteInfo,
   type ParsedDocFull,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import { authorName } from './author-name'
 import type { CompareRequest, CompareSide } from './compare-request'
@@ -111,6 +111,37 @@ export interface ReviewContext {
 }
 
 // ---- References: footnotes / endnotes ----
+
+/** Insert an empty footnote or endnote directly at the caret (matching Word's Ctrl+Alt+F / Ctrl+Alt+D) and return its id. */
+export function insertNoteInline(
+  ctx: ReviewContext,
+  kind: 'footnote' | 'endnote',
+  customMark?: string,
+): string | null {
+  if (!ctx.editor) return null
+  const list = kind === 'footnote' ? ctx.footnotes : ctx.endnotes
+  const setList = kind === 'footnote' ? ctx.setFootnotes : ctx.setEndnotes
+  const newId = nextNoteId(list)
+  setList([
+    ...list,
+    customMark
+      ? { id: newId, text: `${customMark} `, noRefMark: true, customMark, created: true }
+      : { id: newId, text: '', created: true },
+  ])
+  ctx.editor
+    .chain()
+    .focus()
+    .insertContent({
+      type: 'docNoteRef',
+      attrs: { kind, id: newId, num: list.length + 1, mark: customMark ?? null },
+    } as never)
+    .run()
+  const tr = ctx.editor.state.tr
+  renumber(tr, kind)
+  if (tr.docChanged) ctx.editor.view.dispatch(tr)
+  ctx.setNotesDirty(true)
+  return newId
+}
 
 /** dialog submit: create a new note (+ caret marker) or update an existing one */
 export function submitNote(ctx: ReviewContext, text: string): void {

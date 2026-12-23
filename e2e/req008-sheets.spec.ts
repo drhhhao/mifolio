@@ -44,7 +44,7 @@ interface DebugApi {
 
 declare global {
   interface Window {
-    __genofficeDebug?: DebugApi
+    __mifolioDebug?: DebugApi
   }
 }
 
@@ -114,7 +114,7 @@ async function focusGridA1(page: Page): Promise<{ x: number; y: number }> {
 async function activateCell(page: Page, row: number, col: number): Promise<void> {
   await page.evaluate(
     ([r, c]) => {
-      const wb = window.__genofficeDebug?.univerAPI.getActiveWorkbook()
+      const wb = window.__mifolioDebug?.univerAPI.getActiveWorkbook()
       if (!wb) throw new Error('Active workbook unavailable')
       wb.setActiveRange(wb.getActiveSheet().getRange(r, c))
     },
@@ -131,7 +131,7 @@ async function activateRange(
 ): Promise<void> {
   await page.evaluate(
     ([r, c, nr, nc]) => {
-      const wb = window.__genofficeDebug?.univerAPI.getActiveWorkbook()
+      const wb = window.__mifolioDebug?.univerAPI.getActiveWorkbook()
       if (!wb) throw new Error('Active workbook unavailable')
       wb.setActiveRange(wb.getActiveSheet().getRange(r, c, nr, nc))
     },
@@ -141,21 +141,21 @@ async function activateRange(
 
 async function getCellValue(page: Page, a1: string): Promise<unknown> {
   return page.evaluate((ref) => {
-    const wb = window.__genofficeDebug?.univerAPI.getActiveWorkbook()
+    const wb = window.__mifolioDebug?.univerAPI.getActiveWorkbook()
     return wb?.getActiveSheet()?.getRange(ref)?.getValue() ?? null
   }, a1)
 }
 
 async function getCellFormula(page: Page, a1: string): Promise<string> {
   return page.evaluate((ref) => {
-    const wb = window.__genofficeDebug?.univerAPI.getActiveWorkbook()
+    const wb = window.__mifolioDebug?.univerAPI.getActiveWorkbook()
     return wb?.getActiveSheet()?.getRange(ref)?.getFormula() ?? ''
   }, a1)
 }
 
 async function getActiveSelection(page: Page): Promise<CellRange | null> {
   return page.evaluate(() => {
-    const r = window.__genofficeDebug?.univerAPI.getActiveWorkbook()?.getActiveRange()?.getRange()
+    const r = window.__mifolioDebug?.univerAPI.getActiveWorkbook()?.getActiveRange()?.getRange()
     return r
       ? {
           startRow: r.startRow,
@@ -511,7 +511,7 @@ async function buildChartExAndCfXlsx(): Promise<Buffer> {
 test.describe('REQ-008 Sheets real Electron E2E', () => {
   test('Test 1: P0 Chrome, Windows File Tab, Zoom %, zh-TW Univer Localization & Templates', async () => {
     test.setTimeout(180_000)
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-req008-t1-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-req008-t1-'))
     const workbookPath = join(scratch, 'chrome-fixture.xlsx')
     await writeFile(
       workbookPath,
@@ -529,7 +529,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'en' },
       videoDir: 'req008-sheets-t1-en',
       openFile: workbookPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launchedEn.app, '://sheets/')
@@ -610,7 +610,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'zh-TW' },
       videoDir: 'req008-sheets-t1-zhtw',
       openFile: workbookPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launchedTw.app, '://sheets/')
@@ -649,7 +649,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
 
   test('Test 2: P0 Core Grid Muscle Memory (Enter paste, Alt+= AutoSum, F2 Point->Edit, Shift+Enter/Tab, Insert Copied/Cut Cells)', async () => {
     test.setTimeout(150_000)
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-req008-t2-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-req008-t2-'))
     const workbookPath = join(scratch, 'grid-muscle-memory.xlsx')
     await writeFile(workbookPath, await buildMinimalXlsx(''))
 
@@ -659,7 +659,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'en' },
       videoDir: 'req008-sheets-t2',
       openFile: workbookPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
@@ -667,7 +667,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
 
       // Seed A1=10, A2=20, A3=30 and focus the grid
       await sheets.evaluate(async () => {
-        const sheet = window.__genofficeDebug!.univerAPI.getActiveWorkbook().getActiveSheet()
+        const sheet = window.__mifolioDebug!.univerAPI.getActiveWorkbook().getActiveSheet()
         await sheet.getRange(0, 0).setValue(10)
         await sheet.getRange(1, 0).setValue(20)
         await sheet.getRange(2, 0).setValue(30)
@@ -816,7 +816,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
 
   test('Test 3: P1 Suite Chrome & Excel-Parity Dialogs', async () => {
     test.setTimeout(180_000)
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-req008-t3-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-req008-t3-'))
     const workbookPath = join(scratch, 'dialogs-fixture.xlsx')
     await writeFile(
       workbookPath,
@@ -844,7 +844,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'en' },
       videoDir: 'req008-sheets-t3',
       openFile: workbookPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launched.app, '://sheets/')
@@ -1147,7 +1147,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
 
   test('Test 4: P2 Advanced Calc, Formula Audit, Page Layout Inline Edit, chartEx Waterfall, CF/Chart OOXML Preservation & .xltx', async () => {
     test.setTimeout(240_000)
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-req008-t4-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-req008-t4-'))
 
     // Part A: Calc Options, Iterative Calc, Ctrl+Alt+F9, Evaluate Formula, Multi-level Trace Precedents, Page Layout inline edit
     const calcPath = join(scratch, 'calc-audit-layout.xlsx')
@@ -1171,7 +1171,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'en' },
       videoDir: 'req008-sheets-t4-calc',
       openFile: calcPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launchedCalc.app, '://sheets/')
@@ -1315,7 +1315,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'en' },
       videoDir: 'req008-sheets-t4-visual',
       openFile: visualPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launchedVisual.app, '://sheets/')
@@ -1329,7 +1329,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
 
       // Modify a cell and also edit the CF rule via Univer Facade so CF serialization runs
       await sheets.evaluate(async () => {
-        const sheet = window.__genofficeDebug!.univerAPI.getActiveWorkbook().getActiveSheet()
+        const sheet = window.__mifolioDebug!.univerAPI.getActiveWorkbook().getActiveSheet()
         await sheet.getRange(1, 1).setValue(110)
         const rules = sheet.getConditionalFormattingRules?.() ?? []
         if (rules.length > 0 && sheet.setConditionalFormattingRule) {
@@ -1398,7 +1398,7 @@ test.describe('REQ-008 Sheets real Electron E2E', () => {
       settings: { lang: 'en' },
       videoDir: 'req008-sheets-t4-xltx',
       openFile: xltxPath,
-      env: { GENOFFICE_E2E_SILENT: '1', GENOFFICE_DEBUG_HOOKS: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1', MIFOLIO_DEBUG_HOOKS: '1' },
     })
     try {
       const sheets = await waitForPageWithUrl(launchedXltx.app, '://sheets/')

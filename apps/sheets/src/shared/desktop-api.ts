@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { normalizeCustomProfile } from '@genoffice/ai-provider/browser'
+import { normalizeCustomProfile } from '@mifolio/ai-provider/browser'
 
 import {
   HEADER_FOOTER_PICTURE_POSITION,
@@ -14,11 +14,11 @@ import {
   SAVE_EDITS_CHUNK_JSON_MAX,
   SAVE_EDITS_CHUNK_MAX,
 } from './ipc-channels'
-import { ADDABLE_SHAPE_TYPES } from '@genoffice/xlsx-gateway/shared/shape-types'
+import { ADDABLE_SHAPE_TYPES } from '@mifolio/xlsx-gateway/shared/shape-types'
 import {
   PIVOT_AGGREGATIONS,
   PIVOT_SHOW_DATA_AS,
-} from '@genoffice/xlsx-gateway/domain/pivot-value-modes'
+} from '@mifolio/xlsx-gateway/domain/pivot-value-modes'
 import {
   CHART_CATEGORY_WIRE_MAX,
   CHART_TEXT_WIRE_MAX,
@@ -29,7 +29,7 @@ import {
   workbookChartEditSchema,
   workbookStyleEditSchema,
   workbookVisualEditSchema,
-} from '@genoffice/xlsx-gateway/shared/edit-schemas'
+} from '@mifolio/xlsx-gateway/shared/edit-schemas'
 import type {
   AiChatRequest,
   AiChatResponse,
@@ -37,8 +37,8 @@ import type {
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-import type { AiPanelPrefs } from '@genoffice/ui'
+} from '@mifolio/ai-provider'
+import type { AiPanelPrefs } from '@mifolio/ui'
 
 // edit schemas shared with the xlsx gateway package; re-exported so IPC consumers keep one import site
 export {
@@ -49,13 +49,13 @@ export {
   workbookChartEditSchema,
   workbookStyleEditSchema,
   workbookVisualEditSchema,
-} from '@genoffice/xlsx-gateway/shared/edit-schemas'
+} from '@mifolio/xlsx-gateway/shared/edit-schemas'
 export type {
   WorkbookChartEdit,
   WorkbookRichRun,
   WorkbookStyleEdit,
   WorkbookVisualEdit,
-} from '@genoffice/xlsx-gateway/shared/edit-schemas'
+} from '@mifolio/xlsx-gateway/shared/edit-schemas'
 
 const MAX_RANGE_CELLS = 100_000
 const cellScalarSchema = z.union([z.string(), z.number().finite(), z.boolean(), z.null()])
@@ -1494,6 +1494,8 @@ export const workbookCellEditSchema = z
     writeValue: z.boolean(),
     value: cellScalarSchema,
     formula: z.string().min(1).max(8_192).optional(),
+    /// True when a non-formula string value is an Excel error literal (`t="e"`).
+    isError: z.boolean().optional(),
     style: workbookStyleEditSchema.optional(),
     /// Per-run styling for a rich-text value; `value` holds the joined text.
     rich: z.array(richRunSchema).max(1_000).optional(),
@@ -2348,7 +2350,7 @@ const copyEmfBorderSchema = z
 
 /// A copied range as the Windows clipboard helper consumes it: displayed text
 /// plus per-cell alignment, visual styling, and geometry in the grid's pixel
-/// units (genoffice#1985 — the helper turns this into an EMF so CAD paste
+/// units (mifolio#1985 — the helper turns this into an EMF so CAD paste
 /// dialogs offer a "Picture (Enhanced Metafile)" entry).
 export const copyEmfRequestSchema = z
   .object({
@@ -2726,6 +2728,9 @@ export const workbookSaveResultSchema = z.union([
       /// written; the renderer serializes the active sheet to this path via
       /// the CSV export channel instead.
       csvSaveAsPath: z.string().min(1).optional(),
+      /// The user picked the PDF format in the Save As dialog: no xlsx was
+      /// written; the renderer exports PDF to this path instead.
+      pdfSaveAsPath: z.string().min(1).optional(),
     })
     .strict(),
   z
@@ -3183,7 +3188,7 @@ export const externalLinkUsageResultSchema = z
   .strict()
 export type ExternalLinkUsageResult = z.infer<typeof externalLinkUsageResultSchema>
 
-// ── cross-workbook range picking (genoffice#2109) ──────────────────────
+// ── cross-workbook range picking (mifolio#2109) ──────────────────────
 
 /// Another open workbook tab, as the picker's book list shows it.
 export const workbookTabSchema = z
@@ -3243,7 +3248,7 @@ export type WorkbookPivotAdd = z.infer<typeof workbookPivotAddSchema>
 export type WorkbookCellStyle = z.infer<typeof cellStyleSchema>
 export type WorkbookConditionalRule = z.infer<typeof conditionalRuleSchema>
 
-// ---- AI settings + chat/stream: canonical types live in @genoffice/ai-provider,
+// ---- AI settings + chat/stream: canonical types live in @mifolio/ai-provider,
 // shared with apps/docs. Validated here like every other renderer→main request in
 // this file; the validated shape is cast to AiSettings at the main-process call
 // site, which has every known provider key once merged through
@@ -3654,7 +3659,7 @@ export interface AttachmentImageResult {
 export type UiTheme = 'light' | 'dark' | 'system'
 
 /**
- * Document page theme preference (genoffice#1811): what the editors' canvas/paper does
+ * Document page theme preference (mifolio#1811): what the editors' canvas/paper does
  * relative to the UI theme. 'follow' keeps the previous single-theme behavior.
  */
 export type DocTheme = 'follow' | 'light' | 'dark'
@@ -3714,7 +3719,7 @@ export interface DesktopApi {
   /** app-wide measurement unit (Settings ▸ General), a MeasurementUnitState from the shell */
   getMeasurementUnit?(): Promise<unknown>
   onMeasurementUnitChanged?(handler: (state: unknown) => void): () => void
-  /** current document page theme preference (genoffice#1811, persisted by the shell in app-settings.json) */
+  /** current document page theme preference (mifolio#1811, persisted by the shell in app-settings.json) */
   getDocumentTheme(): Promise<DocTheme>
   /** document page theme switched from the shell home page */
   onDocumentThemeChanged(handler: (theme: DocTheme) => void): () => void
@@ -3884,7 +3889,7 @@ export interface DesktopApi {
   openAiModelSettings(): Promise<void>
   /// shell only: switch to Home and open Settings › Integrations (the skills list)
   openSkillsSettings(): Promise<void>
-  /// the skills installed into GenOffice's own folder
+  /// the skills installed into Mifolio's own folder
   skillsList(): Promise<UserSkillEntry[]>
   /// one installed skill's body, by name; the main process resolves the path
   skillText(name: string): Promise<string>
@@ -3935,6 +3940,8 @@ export interface DesktopApi {
   setPendingCalcOptions?(options: WorkbookCalcOptions | null): void
   /// Lists built-in starter templates and user `.xltx`/`.xltm` templates.
   listTemplates(): Promise<WorkbookTemplateInfo[]>
+  /// Creates and opens a fresh blank unsaved workbook session.
+  createBlankWorkbook(): Promise<WorkbookFile>
   /// Creates and opens an unsaved workbook session from a template id.
   createFromTemplate(templateId: string): Promise<WorkbookFile>
   /// Saves the open workbook session as an Excel template (`.xltx`).
@@ -3942,7 +3949,7 @@ export interface DesktopApi {
 }
 
 export type MenuAction =
-  'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo'
+  'new' | 'open' | 'save' | 'save-as' | 'print' | 'export-pdf' | 'export-csv' | 'undo' | 'redo'
 
 export interface WebSearchResult {
   results: Array<{ title: string; url: string; snippet: string }>
@@ -3974,7 +3981,7 @@ export interface GenerateImageResult {
 /// A workbook's data connections that can be refreshed: a web query fills a
 /// range on a sheet, and its URL lives in the workbook's connection part.
 /// Text queries are not listed yet: a local path cannot go through the SSRF
-/// gate, so refreshing one would only fail (genoffice#2363 review).
+/// gate, so refreshing one would only fail (mifolio#2363 review).
 export const workbookConnectionSchema = z
   .object({
     id: z.string(),

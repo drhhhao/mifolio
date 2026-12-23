@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('the selected objects are copied as a picture of just those objects', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-copy-image-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-copy-image-'))
   const source = join(dir, 'picture.whiteboard')
   const box = (id: string, x: number, color: string) => ({
     id,

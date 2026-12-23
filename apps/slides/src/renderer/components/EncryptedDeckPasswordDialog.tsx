@@ -1,6 +1,6 @@
 /**
  * Password prompt shown when opening an ECMA-376 encrypted `.pptx` deck.
- * Matches the modal contract and theme-token conventions of GenOffice Slides
+ * Matches the modal contract and theme-token conventions of Mifolio Slides
  * so Wave 1B can mount it directly in `App.tsx`.
  */
 import { useState } from 'react'

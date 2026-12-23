@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 // Insert Function shows the formula being built in its target cell
-// (genspark-ai/genoffice#3172): `=` while the catalog is open, then the call
+// (genspark-ai/mifolio#3172): `=` while the catalog is open, then the call
 // as the arguments are filled; Cancel stops drawing it and OK writes it.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'

@@ -1,14 +1,14 @@
 import { fontsDetail } from '../formats/font-menu'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
-import { imageGenerationAvailable } from '@genoffice/ai-provider'
+import { imageGenerationAvailable } from '@mifolio/ai-provider'
 import {
   generateImageTool,
   hasGskAuth,
   imageSearchTool,
   localMediaRoots,
   readAiSettingsFile,
-} from '@genoffice/ai-search'
+} from '@mifolio/ai-search'
 import { aiSettingsPath, prepareCloud } from '../cloud'
 import { PickError, resolveDeckImages, writeContactSheets } from '../formats/deck-images'
 import { loadGeneratedImage } from './image'
@@ -48,9 +48,9 @@ import {
   type PageRepairRequest,
   type PageRequest,
   type StyleRequest,
-} from '@genoffice/pipelines/slides'
+} from '@mifolio/pipelines/slides'
 import { readOpsInput } from '../ops-input'
-import type { TxnResult } from '@genoffice/pptx-ops'
+import type { TxnResult } from '@mifolio/pptx-ops'
 import type { CommandContext, CommandDef } from '../registry'
 import { CliError, EXIT, type CommandResult } from '../result'
 import { txnDetail, txnFailure } from './txn'
@@ -134,7 +134,7 @@ export const slidesCommand: CommandDef = {
     {
       name: 'force',
       description:
-        'apply: overwrite an existing --out file, or write while GenOffice has the file open',
+        'apply: overwrite an existing --out file, or write while Mifolio has the file open',
     },
     {
       name: 'page',
@@ -180,7 +180,7 @@ export const slidesCommand: CommandDef = {
           undefined,
           {
             reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-            suggestion: 'run `genoffice help slides`',
+            suggestion: 'run `mifolio help slides`',
           },
         )
     }
@@ -471,7 +471,7 @@ async function check(
       notes: style
         ? []
         : ['no style.json beside the outline: write the deck style before the pages'],
-      next: 'write pages/01.json … one file per outline page, running `genoffice slides check <page.json>` on each',
+      next: 'write pages/01.json … one file per outline page, running `mifolio slides check <page.json>` on each',
     }
     if (errors.length) {
       throw new CliError(
@@ -557,7 +557,7 @@ async function images(
   const max = Math.min(MAX_CANDIDATES, resultCount(flagString(args, 'max')) ?? DEFAULT_CANDIDATES)
   await prepareCloud(ctx.env)
   const settings = aiSettingsPath(ctx.env)
-  // pictures are generated where GenOffice has image generation configured, and not planned for otherwise
+  // pictures are generated where Mifolio has image generation configured, and not planned for otherwise
   const canGenerate = imageGenerationAvailable(readAiSettingsFile(settings), hasGskAuth())
   // the style of this deck is the one beside its outline, not one a folder above
   const styleFile = join(dirname(path), 'style.json')
@@ -614,7 +614,7 @@ async function images(
   if (failed.length && queries.every((q) => q.candidates.length === 0)) {
     throw new CliError(EXIT.app, failed[0]!.error!, undefined, {
       suggestion:
-        'run `genoffice capabilities --json`: without image search, plan pages that need no photo',
+        'run `mifolio capabilities --json`: without image search, plan pages that need no photo',
     })
   }
   const notes = failed.map(
@@ -728,12 +728,12 @@ async function replace(
         : null,
       offPalette: r.stage?.offPalette ?? [],
       notes: stage.notes,
-      next: 'element ids on the rebuilt slide are new: run `genoffice slides read` before targeting them',
+      next: 'element ids on the rebuilt slide are new: run `mifolio slides read` before targeting them',
     },
   }
 }
 
-/** One PNG per slide, through the app's PDF export (hidden GenOffice process) and pdfium. */
+/** One PNG per slide, through the app's PDF export (hidden Mifolio process) and pdfium. */
 async function render(
   file: string | undefined,
   args: Parameters<CommandDef['run']>[0],

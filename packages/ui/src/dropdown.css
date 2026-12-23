@@ -1,5 +1,5 @@
 /* Shared select-replacement dropdown (Dropdown in dropdown.tsx): themed
- * trigger + anchored popover. Colors are chrome tokens only; apps size the
+ * trigger + anchored popover. Colors are v3 chrome tokens only; apps size the
  * control via a class on the .gs-dd wrapper. */
 
 .gs-dd {
@@ -16,18 +16,25 @@
   gap: 6px;
   width: 100%;
   min-width: 0;
-  height: 26px;
-  /* right 5px: caret glyph right edge lands 6px from the outer edge, matching
-   * the format-pane caret alignment line */
-  padding: 0 5px 0 6px;
+  height: 28px;
+  padding-block: 0;
+  padding-inline: 8px 6px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    background var(--transition-fast);
+}
+
+.gs-dd-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-hover);
 }
 
 .gs-dd-btn:focus-visible {
@@ -36,7 +43,8 @@
 }
 
 .gs-dd-btn:disabled {
-  color: var(--text-dim);
+  color: var(--text-tertiary);
+  opacity: 0.55;
   cursor: default;
 }
 
@@ -52,41 +60,42 @@
 .gs-dd-caret {
   flex-shrink: 0;
   display: flex;
-  color: var(--text-dim);
+  color: var(--text-secondary);
 }
 
-/* fixed + anchored so scroll-container overflow never clips the popover or
- * its shadow; flips above the trigger near the viewport bottom */
+/* Fixed + anchored so scroll-container overflow never clips the popover or
+ * its shadow; flips above the trigger near the viewport bottom. */
 .gs-dd-pop {
   position: fixed;
   position-anchor: --gs-dd;
-  top: calc(anchor(bottom) + 2px);
+  top: calc(anchor(bottom) + 4px);
   left: anchor(left);
   min-width: anchor-size(width);
-  /* flip-inline: a popover wider than its trigger near the window's right edge would
-   * otherwise run offscreen and clip (fixed positioning clips at the viewport) —
-   * flipping right-aligns it to the trigger so it grows leftwards instead */
+  /* flip-inline: a popover wider than its trigger near the window's right edge
+   * would otherwise run offscreen and clip (fixed positioning clips at the
+   * viewport) — flipping right-aligns it to the trigger so it grows leftwards. */
   position-try-fallbacks:
     flip-block,
     flip-inline,
     flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 80;
+  z-index: var(--z-popover);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-width: calc(100vw - 16px);
   max-height: 320px;
   overflow-y: auto;
-  padding: 4px;
+  padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  box-shadow: var(--shadow-menu);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
-/* with a filter box the popover stops scrolling itself: the box stays put
- * above an inner scroller, so it never rides out of view with the list */
+/* With a filter box the popover stops scrolling itself: the box stays put
+ * above an inner scroller, so it never rides out of view with the list. */
 .gs-dd-pop.has-search {
   overflow: hidden;
 }
@@ -106,12 +115,14 @@
 .gs-dd-search {
   box-sizing: border-box;
   flex-shrink: 0;
-  margin: 0 0 2px;
-  padding: 4px 6px;
+  margin-block: 0 3px;
+  margin-inline: 0;
+  padding-block: 5px;
+  padding-inline: 8px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
   outline: none;
@@ -125,15 +136,20 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: none;
   background: none;
-  color: var(--text);
-  border-radius: 3px;
-  padding: 5px 6px;
+  color: var(--text-primary);
+  border-radius: var(--radius-8);
+  padding-block: 5px;
+  padding-inline: 8px;
   font-family: inherit;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .gs-dd-item.active {
@@ -141,10 +157,12 @@
 }
 
 .gs-dd-item:disabled {
-  color: var(--text-dim);
+  color: var(--text-tertiary);
+  opacity: 0.55;
   cursor: default;
 }
 
 .gs-dd-item.selected {
   background: var(--accent-soft);
+  font-weight: 500;
 }

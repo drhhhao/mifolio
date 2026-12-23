@@ -18,11 +18,12 @@
   padding: 10px 12px;
   background: var(--surface-subtle);
   border: 1px solid var(--border);
-  border-radius: var(--radius-8);
+  border-radius: var(--radius-11);
 }
 
 .reveal-layer-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -37,6 +38,7 @@
 }
 
 .reveal-layer-title {
+  flex-shrink: 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -60,6 +62,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 3px 8px;
   font-size: 11px;
   font-weight: 500;
@@ -84,11 +87,11 @@
 }
 
 .reveal-kbd {
-  padding: 1px 4px;
+  padding: 1px 5px;
   font-size: 10px;
-  font-family: inherit;
-  color: var(--text-dim);
-  background: var(--surface-subtle);
+  font-family: var(--font-mono);
+  color: var(--text-tertiary);
+  background: var(--kbd-bg);
   border: 1px solid var(--border);
   border-radius: 4px;
 }
@@ -113,14 +116,14 @@
   padding: 4px 10px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-brand-secondary);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-6);
+  color: var(--accent-text);
+  background: var(--ghost-bg);
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 
 .reveal-quick-link:hover {
-  background: var(--hover);
-  border-color: var(--color-border-brand);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
 }

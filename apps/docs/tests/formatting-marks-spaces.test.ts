@@ -1,5 +1,5 @@
 /**
- * Formatting marks show Word's dot in every ordinary space (genoffice#2809).
+ * Formatting marks show Word's dot in every ordinary space (mifolio#2809).
  * The dots are one path beside the editor, drawn for the text near the
  * viewport only: the editor DOM stays as it is with the marks off, and finding
  * the text to mark does not visit the whole document.

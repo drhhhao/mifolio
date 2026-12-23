@@ -123,7 +123,7 @@ async function openLinks(app: ElectronApplication, page: Page) {
 test('a page code typed between field braces in a header is the live page number', async () => {
   test.skip(!IS_MAC, 'Cmd+F9 is a chord of Word for Mac; other platforms keep their own')
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-header-braces-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-header-braces-')))
   const docPath = join(dir, 'header.docx')
   const header = `<?xml version="1.0" encoding="UTF-8"?><w:hdr ${W} ${R}><w:p>${run('Sheet')}</w:p></w:hdr>`
   writeFileSync(
@@ -172,7 +172,7 @@ test('a page code typed between field braces in a header is the live page number
 
 test('link fields of a header, a footnote and a text box are listed under Edit > Links, locked, given another source and broken; Undo takes the header lock back', async () => {
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-parts-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-links-parts-')))
   const docPath = join(dir, 'host.docx')
   const otherPath = join(dir, 'other.docx')
   writeFileSync(otherPath, await docxWith(para('Other terms')))
@@ -342,7 +342,7 @@ const linkedPicture = (id: number, linkId: string) =>
 
 test('Update Now reads a linked BMP, and Change Picture takes a WebP from the clipboard: both are kept as PNG', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-picture-formats-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-picture-formats-')))
   const docPath = join(dir, 'pictures.docx')
   const bmpPath = join(dir, 'logo.bmp')
   writeFileSync(bmpPath, bmp(40, 20, [220, 40, 40]))
@@ -432,7 +432,7 @@ test('Update Now reads a linked BMP, and Change Picture takes a WebP from the cl
 
 test('an index page range whose bookmark opens and closes between paragraphs lists its range; a SET whose bookmark closes behind the field is in an editable paragraph', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-index-set-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-index-set-')))
   const docPath = join(dir, 'index.docx')
   const xe = (code: string) => fld('begin') + instr(code) + fld('end')
   const ranSet =

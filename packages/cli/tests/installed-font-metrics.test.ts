@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isFamilyInstalled } from '@genoffice/font-metrics'
-import { HeuristicMetrics } from '@genoffice/pptx-render'
+import { isFamilyInstalled } from '@mifolio/font-metrics'
+import { HeuristicMetrics } from '@mifolio/pptx-render'
 import { InstalledFontMetrics } from '../src/formats/installed-font-metrics'
 
 const style = (fontFamily: string) => ({ fontFamily, fontSizePx: 24, bold: false, italic: false })

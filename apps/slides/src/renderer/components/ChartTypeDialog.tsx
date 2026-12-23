@@ -9,7 +9,7 @@ import {
   isChartexKind,
   type ChartPresetDef,
 } from '../insert-presets'
-import type { ChartStyleInfo } from '@genoffice/pptx-render'
+import type { ChartStyleInfo } from '@mifolio/pptx-render'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useModalDialog } from './modal-dialog'
 

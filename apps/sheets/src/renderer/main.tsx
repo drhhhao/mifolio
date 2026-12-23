@@ -1,15 +1,15 @@
 import ReactDOM from 'react-dom/client'
-import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
-import { installScreenTips } from '@genoffice/ui'
+import { htmlDir, htmlLang, type Lang } from '@mifolio/i18n'
+import { installScreenTips } from '@mifolio/ui'
 
-import '@genoffice/ui/tokens.css'
-import '@genoffice/ui/screentip.css'
-import '@genoffice/ui/external-reload-toast.css'
-import '@genoffice/ui/color-picker.css'
-import '@genoffice/ui/dropdown.css'
-import '@genoffice/ui/ribbon-collapse.css'
-import '@genoffice/ui/ribbon-edge-scroll.css'
-import '@genoffice/ui/image-viewer.css'
+import '@mifolio/ui/tokens.css'
+import '@mifolio/ui/screentip.css'
+import '@mifolio/ui/external-reload-toast.css'
+import '@mifolio/ui/color-picker.css'
+import '@mifolio/ui/dropdown.css'
+import '@mifolio/ui/ribbon-collapse.css'
+import '@mifolio/ui/ribbon-edge-scroll.css'
+import '@mifolio/ui/image-viewer.css'
 import '@univerjs/preset-sheets-core/lib/index.css'
 
 import { App } from './App'
@@ -18,7 +18,7 @@ import {
   registerTextDingbatsFace,
   untilCellFontsLoaded,
 } from './cell-font-fallback'
-import { connectMeasurementUnit } from '@genoffice/ui/use-measurement-unit'
+import { connectMeasurementUnit } from '@mifolio/ui/use-measurement-unit'
 import { DATE_LOCALES, LocaleProvider, setModuleLang } from './i18n/locale'
 import { separatorsForLocale, setNumberSeparators } from './number-separators'
 import { setRegionalFormat } from './regional-format'
@@ -46,7 +46,7 @@ function applyTheme(theme: UiTheme): void {
 }
 
 function applyDocumentTheme(theme: DocTheme): void {
-  // data-doc-theme drives the canvas/paper (genoffice#1811); absent means 'follow' the UI theme
+  // data-doc-theme drives the canvas/paper (mifolio#1811); absent means 'follow' the UI theme
   if (theme === 'follow') document.documentElement.removeAttribute('data-doc-theme')
   else document.documentElement.setAttribute('data-doc-theme', theme)
 }

@@ -15,7 +15,7 @@
  * screen, W/, white screen; digits + Enter go to that slide number; Esc exit.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type {
   ActionTargetOp,
   AnimationItem,
@@ -515,8 +515,9 @@ export function PresenterView({
       setEnded(false)
       return
     }
+    if (player.stepBack()) return
     if (pos > 0) goTo(pos - 1, false)
-  }, [ended, pos, goTo])
+  }, [ended, pos, goTo, player.stepBack]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Action Settings on the current slide: jumps, sounds and highlights, as in the full-screen show
   const actionsRef = useSlideActions(slides.length)
@@ -711,7 +712,12 @@ export function PresenterView({
       }
       if (taken !== 'run') return
       if (showGridRef.current) {
-        if (e.key === 'Escape' || e.key === 'g' || e.key === 'G') {
+        if (
+          e.key === 'Escape' ||
+          e.key === 'g' ||
+          e.key === 'G' ||
+          ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 's' || e.key === 'S'))
+        ) {
           spentKeys.add(e)
           e.preventDefault()
           e.stopPropagation()
@@ -737,6 +743,14 @@ export function PresenterView({
           return
         case 'toggleZoom':
           if (!ended) setZoom((z) => toggleShowZoom(z))
+          return
+        case 'zoomOut':
+          if (ended) return
+          if (zoomRef.current.scale > 1 || zoomRef.current.active) {
+            setZoom(INITIAL_SHOW_ZOOM)
+          } else {
+            setShowGrid(true)
+          }
           return
         case 'nextHidden':
           showHidden()

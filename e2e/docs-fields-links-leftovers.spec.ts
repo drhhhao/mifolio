@@ -169,7 +169,7 @@ const externalImage = (id: string, file: string) =>
 
 test('linked pictures in a table cell and a text box are listed, updated, relinked by an insert and broken', async () => {
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-links-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-links-outside-')))
   const docPath = join(dir, 'host.docx')
   const logoPath = join(dir, 'logo.png')
   const boxedPath = join(dir, 'boxed.png')
@@ -326,7 +326,7 @@ const selection = (page: Page) =>
 test('Lock, Unlock and Unlink Fields act on a table of contents and on the page field of a footer', async () => {
   test.skip(!IS_MAC, 'the field chords are Word for Mac’s; other platforms keep their own')
   test.setTimeout(360_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-field-tables-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-field-tables-')))
   const docPath = join(dir, 'report.docx')
   const body =
     TOC +
@@ -460,7 +460,7 @@ test('Lock, Unlock and Unlink Fields act on a table of contents and on the page 
 
 test('Update Field writes the counting formats of the standard, where a heading is, and the page of a bookmark in a table', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-field-formats-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-field-formats-')))
   const docPath = join(dir, 'fields.docx')
   const waiting = (code: string) => field(code, run('?'), ' w:dirty="true"')
   const body =
@@ -509,7 +509,7 @@ const big = (page: Page, name: string | RegExp) =>
 
 test('Preview Results asks the Fill-in question of each record once and shows the answer', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-preview-asks-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-preview-asks-')))
   const docPath = join(dir, 'letter.docx')
   const listPath = join(dir, 'people.csv')
   writeFileSync(docPath, await docxWith(para('Dear') + para('Regards') + SECT_PR))
@@ -629,7 +629,7 @@ const caretAtDocEnd = (page: Page) =>
 
 test('the AutoText a document carries is offered while typing and under Insert > AutoText', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-doc-autotext-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-doc-autotext-')))
   const docPath = join(dir, 'letter.docx')
   writeFileSync(docPath, await docxWithAutoText())
   const { launched, app, page } = await open(docPath)
@@ -683,7 +683,7 @@ const labelOf = (dialog: Locator, text: string) =>
 
 test('Define styles based on your formatting acts while Track Changes records, as a tracked formatting change', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-define-tracked-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-define-tracked-')))
   const docPath = join(dir, 'letter.docx')
   writeFileSync(docPath, await docxWith(para('Opening line') + para('') + SECT_PR))
   const { launched, app, page } = await open(docPath)

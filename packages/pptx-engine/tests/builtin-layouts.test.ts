@@ -19,7 +19,59 @@ import {
 import { placeholderSpXml } from '../src/layout'
 import { relsPathFor } from '../src/zip'
 
-const open = async () => openPptx(await createBlankPptx())
+/** Minimal 1-layout placeholder-less deck (the shape of an AI-generated deck that triggers built-in layouts). */
+const open = async () => {
+  const opened = await openPptx(await createBlankPptx())
+  const { archive } = opened
+  // Keep only the Blank layout (slideLayout7) renamed as slideLayout1 so the deck has 1 placeholder-less layout
+  const blankXml = archive.readText('ppt/slideLayouts/slideLayout7.xml')!
+  const blankRels = archive.readText('ppt/slideLayouts/_rels/slideLayout7.xml.rels')!
+  for (const k of [...archive.entries.keys()]) {
+    if (/^ppt\/slideLayouts\//.test(k)) archive.entries.delete(k)
+  }
+  archive.entries.set('ppt/slideLayouts/slideLayout1.xml', Buffer.from(blankXml, 'utf8'))
+  archive.entries.set('ppt/slideLayouts/_rels/slideLayout1.xml.rels', Buffer.from(blankRels, 'utf8'))
+  archive.entries.set(
+    'ppt/slides/_rels/slide1.xml.rels',
+    Buffer.from(
+      archive.readText('ppt/slides/_rels/slide1.xml.rels')!.replace('slideLayout7.xml', 'slideLayout1.xml'),
+      'utf8',
+    ),
+  )
+  archive.entries.set(
+    'ppt/slideMasters/slideMaster1.xml',
+    Buffer.from(
+      archive
+        .readText('ppt/slideMasters/slideMaster1.xml')!
+        .replace(
+          /<p:sldLayoutIdLst>[\s\S]*?<\/p:sldLayoutIdLst>/,
+          '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>',
+        ),
+      'utf8',
+    ),
+  )
+  archive.entries.set(
+    'ppt/slideMasters/_rels/slideMaster1.xml.rels',
+    Buffer.from(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/>' +
+        '</Relationships>',
+      'utf8',
+    ),
+  )
+  archive.entries.set(
+    '[Content_Types].xml',
+    Buffer.from(
+      archive
+        .readText('[Content_Types].xml')!
+        .replace(/<Override PartName="\/ppt\/slideLayouts\/slideLayout(?:[2-9]|1[01])\.xml"[^>]*\/>/g, ''),
+      'utf8',
+    ),
+  )
+  return openPptx(await savePptx(opened))
+}
 
 describe('builtinLayoutInfos', () => {
   it('offers the standard set minus name collisions, geometry scaled to the deck size', async () => {

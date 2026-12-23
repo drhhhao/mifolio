@@ -35,6 +35,8 @@ export interface HeaderFooterOptions {
   date?: string | null
   /** Use a dynamic date field (auto-updates when opened in PowerPoint) */
   dateAuto?: boolean
+  /** Omit date/footer/slide-number placeholders on title slides (layout type="title") */
+  hideOnTitle?: boolean
 }
 
 type HfType = 'dt' | 'ftr' | 'sldNum'
@@ -298,10 +300,24 @@ function hfSpXml(
   )
 }
 
+/** Whether a slide uses a Title Slide layout (OOXML sldLayout type="title" or ctrTitle placeholder). */
+export function isTitleSlide(opened: OpenedPptx, slide: Slide): boolean {
+  const chain = opened.archive.resolveSlideChain(slide.path)
+  if (chain.layoutPath) {
+    const layoutXml = opened.archive.readText(chain.layoutPath)
+    if (layoutXml) {
+      const m = /<p:sldLayout\b[^>]*\btype="([^"]+)"/.exec(layoutXml)
+      if (m) return m[1] === 'title'
+    }
+  }
+  return slide.elements.some((el) => el.placeholder === 'ctrTitle')
+}
+
 /**
  * Apply header/footer to the given slides (all slides by default).
  * Removes existing dt/ftr/sldNum placeholder elements first, then appends new
- * ones per the toggles. Returns whether any slide was modified.
+ * ones per the toggles (skipping title slides when opts.hideOnTitle is true).
+ * Returns whether any slide was modified.
  */
 export function applyHeaderFooter(
   opened: OpenedPptx,
@@ -332,8 +348,11 @@ export function applyHeaderFooter(
     pruneTimingForSpids(slide, removedIds)
     let dirty = slide.elements.length !== before
 
+    const suppressOnThisSlide = !!opts.hideOnTitle && isTitleSlide(opened, slide)
     const hfCtx =
-      opts.date || opts.footer || opts.slideNum ? loadSlideHfContext(opened, slide) : null
+      !suppressOnThisSlide && (opts.date || opts.footer || opts.slideNum)
+        ? loadSlideHfContext(opened, slide)
+        : null
 
     // 2) Append enabled placeholders (order: dt left → ftr center → sldNum right)
     const pushSp = (xml: string) => {

@@ -64,7 +64,7 @@ const labelled = (xml: string) =>
 test('a shape without text saves a new rotation and wrap', async () => {
   test.setTimeout(240_000)
   const dir = realpathSync(
-    mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'genoffice-e2e-textless-shape-')),
+    mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'mifolio-e2e-textless-shape-')),
   )
   const userDataDir = join(dir, 'user-data')
   mkdirSync(userDataDir)

@@ -16,9 +16,9 @@ export const ru = {
   aiQcPageFailed: 'Страница {n}: проверка не удалась ({error})',
   aiQcPageSkipped: 'Страница {n}: автоматическая проверка макета пропущена',
   aiQcStopped: 'Проверка макета остановлена',
-  aiGskLoginBtn: 'Войти в Genspark',
-  aiGskLoginOk: 'Выполнен вход в Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Войти в Mifolio',
+  aiGskLoginOk: 'Выполнен вход в Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'Открыть ИИ-помощника',
   aiFactCheckBtn: 'ИИ-фактчекинг',
   aiFactCheckPrompt:
@@ -119,7 +119,7 @@ export const ru = {
   aiErrNetwork:
     'Проблема с сетью: не удалось подключиться к сервису ИИ. Проверьте подключение и повторите попытку',
   aiCreditsExhausted:
-    'Кредиты Genspark исчерпаны. Пополните баланс на genspark.ai/pricing и повторите попытку',
+    'Кредиты Mifolio исчерпаны. Пополните баланс на genspark.ai/pricing и повторите попытку',
   aiErrRequestFailed: 'Не удалось отправить запрос: {msg}',
   aiErrGenerateFailed: 'Сбой генерации',
   aiErrRegenFailed: 'Не удалось переделать слайд',

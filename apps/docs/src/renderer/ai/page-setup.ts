@@ -5,8 +5,9 @@ import {
   gutterSide,
   type SectionInfo,
   type SectionSettings,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { AgentToolDef } from '../../shared/ipc'
+import { turnedPage } from '../page-margins'
 
 /**
  * Page setup as the AI sees it: one entry per section, block ranges in live
@@ -357,17 +358,19 @@ export function resolvePageSetup(
 
   const gutter0 = cur.gutter ?? 0
   const side = gutterSide(cur)
+  // an orientation change turns the margins with the sheet, as Word does
+  const turned = input.orientation !== undefined ? turnedPage(cur, orientation) : cur
   const margins = {
-    top: cur.marginTop - (side === 'top' ? gutter0 : 0),
-    right: cur.marginRight - (side === 'right' ? gutter0 : 0),
-    bottom: cur.marginBottom,
-    left: cur.marginLeft - (side === 'left' ? gutter0 : 0),
+    top: turned.marginTop - (side === 'top' ? gutter0 : 0),
+    right: turned.marginRight - (side === 'right' ? gutter0 : 0),
+    bottom: turned.marginBottom,
+    left: turned.marginLeft - (side === 'left' ? gutter0 : 0),
     header: cur.headerDist ?? 720,
     footer: cur.footerDist ?? 720,
     gutter: gutter0,
   }
-  let marginTopFixed = cur.marginTopFixed
-  let marginBottomFixed = cur.marginBottomFixed
+  let marginTopFixed = turned.marginTopFixed
+  let marginBottomFixed = turned.marginBottomFixed
   if (input.margins !== undefined) {
     if (!input.margins || typeof input.margins !== 'object' || Array.isArray(input.margins)) {
       return {

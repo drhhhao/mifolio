@@ -8,7 +8,7 @@ import {
   tiffToDataUrlAsync,
   type MediaReductionTarget,
   type RasterInfo,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { NodeSelection, type EditorState } from '@tiptap/pm/state'
 import { selectedObjectUnits } from './editor/object-multi-select'

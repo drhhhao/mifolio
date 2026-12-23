@@ -9,7 +9,7 @@ import {
 } from '@tiptap/pm/tables'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
-import { parseDocx, saveDocx } from '@genoffice/docx-engine'
+import { parseDocx, saveDocx } from '@mifolio/docx-engine'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -704,7 +704,8 @@ describe('native editable tables', () => {
     editor.destroy()
   })
 
-  it('deletes a full CellSelection with forward Delete but preserves partial selections', async () => {
+  // Word: Delete on the whole table empties it, only Backspace removes it
+  it('clears a full CellSelection with forward Delete and keeps the table', async () => {
     const partial = await openTable()
     const partialCells = cellPositions(partial.editor)
     partial.editor.view.dispatch(
@@ -723,8 +724,12 @@ describe('native editable tables', () => {
         CellSelection.create(whole.editor.state.doc, allCells[0], allCells.at(-1)!),
       ),
     )
-    expect(whole.editor.commands.keyboardShortcut('Delete')).toBe(true)
-    expect(whole.editor.state.doc.firstChild?.type.name).not.toBe('docTable')
+    // a real key press: the keyboardShortcut command re-maps the steps of a multi-step edit
+    whole.editor.view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', cancelable: true }),
+    )
+    expect(whole.editor.state.doc.firstChild?.type.name).toBe('docTable')
+    expect(whole.editor.state.doc.firstChild?.textContent).toBe('')
     whole.editor.destroy()
   })
 

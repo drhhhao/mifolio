@@ -88,7 +88,7 @@ describe('the third set of layouts', () => {
     const dataPath = [...opened.archive.entries.keys()].find((p) => /data\d+\.xml$/.test(p))!
     expect(ownDgmLayout(opened.archive.readText(layoutPath)!)).toBe(layout)
     expect(opened.archive.readText(layoutPath)).toContain(
-      `uniqueId="urn:genoffice/officeart/layout/${layout}"`,
+      `uniqueId="urn:mifolio/officeart/layout/${layout}"`,
     )
     expect(setDiagramItems(opened, 0, added!.elementId, [...THREE, 'Four'])).not.toBeNull()
     expect(readDgmItems(opened.archive.readText(dataPath)!).map((n) => n.text)).toEqual([

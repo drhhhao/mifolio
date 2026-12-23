@@ -3,7 +3,7 @@
  * spanning a rectangle, as a spreadsheet selection. Rows and columns are the
  * render model's (col is the tc index); a merged cell counts as its anchor.
  */
-import type { TableCellRender } from '@genoffice/pptx-render'
+import type { TableCellRender } from '@mifolio/pptx-render'
 
 export interface CellRef {
   row: number

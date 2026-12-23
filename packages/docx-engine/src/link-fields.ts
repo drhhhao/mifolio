@@ -280,8 +280,8 @@ export function linkFieldRewrites(
     const add = (para: number, span: Span, xml: string, field: FoundField) =>
       edits.set(para, [...(edits.get(para) ?? []), { span, xml, field }])
     for (const f of fields) {
-      add(f.beginPara, f.begin, markField(`GENOFFICE.LINKBEGIN ${f.instr}`, f.lock), f)
-      add(f.endPara, f.end, markField('GENOFFICE.LINKEND'), f)
+      add(f.beginPara, f.begin, markField(`MIFOLIO.LINKBEGIN ${f.instr}`, f.lock), f)
+      add(f.endPara, f.end, markField('MIFOLIO.LINKEND'), f)
     }
     const out = new Map<number, string>()
     const failed = new Set<FoundField>()

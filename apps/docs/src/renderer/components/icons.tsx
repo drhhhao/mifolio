@@ -2026,7 +2026,7 @@ export function IconGear(props: IconProps) {
 /** collapse the left-docked AI panel: sheets-parity glyph (16-canvas, 1.248 units =
  *  the 1.17px chrome line at 15px), self-contained so the shared Svg wrapper's pinned
  *  stroke doesn't alter its weight */
-export { IconSidebarCollapse } from '@genoffice/ui'
+export { IconSidebarCollapse } from '@mifolio/ui'
 
 export function IconClock(props: IconProps) {
   return (
@@ -2047,8 +2047,6 @@ export function IconPaperclip(props: IconProps) {
     </Svg>
   )
 }
-
-export { IconNewChat } from '@genoffice/ui'
 
 /* ---------- titlebar quick access ---------- */
 
@@ -2290,10 +2288,6 @@ export function IconClose(props: IconProps) {
     </Svg>
   )
 }
-
-/** Genspark brand mark (rounded-square sparkle badge), inline so it renders
- * crisply at device resolution instead of going through <img> rasterization */
-export { GensparkMark } from '@genoffice/ui'
 
 export function IconReplace(props: IconProps) {
   return (

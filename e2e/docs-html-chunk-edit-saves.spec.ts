@@ -110,7 +110,7 @@ const beforeCaret = (page: Page) =>
 
 test('an edit in a document that is one HTML chunk is saved into its content', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-html-chunk-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-html-chunk-')))
   const docPath = join(dir, 'chunk.docx')
   writeFileSync(
     docPath,

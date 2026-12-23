@@ -37,7 +37,7 @@ async function launch(dir: string, pptx: string): Promise<ElectronApplication> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   return app
@@ -81,7 +81,7 @@ const isTheme = (name: string): boolean => /^ppt\/theme\/theme\d+\.xml$/.test(na
 for (const width of [1100, 1600])
   test(`a variant swaps the theme colours and nothing else, in one step that Undo takes back (${width} wide)`, async () => {
     test.setTimeout(240_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-variants-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-variants-'))
     const pptx = join(dir, 'deck.pptx')
     await copyFile(FIXTURE, pptx)
     const before = await parts(pptx)
@@ -154,7 +154,7 @@ for (const width of [1100, 1600])
 
 test('a deck saved as a template opens as a new untitled presentation', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-template-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-template-'))
   const pptx = join(dir, 'deck.pptx')
   const potx = join(dir, 'brand.potx')
   const fresh = join(dir, 'from-template.pptx')

@@ -101,7 +101,7 @@ describe('the choices of Change Colors', () => {
     expect(DGM_COLOR_CHOICES).toHaveLength(38)
     expect(new Set(DGM_COLOR_CHOICES.map((c) => c.id)).size).toBe(38)
     for (const c of DGM_COLOR_CHOICES) {
-      expect(c.id).toBe(`urn:genoffice/officeart/colors/${c.key}`)
+      expect(c.id).toBe(`urn:mifolio/officeart/colors/${c.key}`)
       expect(buildDgmChoiceColorsXml(c)).not.toContain('microsoft')
     }
   })
@@ -372,7 +372,7 @@ describe('the choices of SmartArt Styles', () => {
       'Bird’s Eye Scene',
     ])
     for (const s of DGM_QUICK_STYLES) {
-      expect(s.id).toBe(`urn:genoffice/officeart/quickstyle/${s.key}`)
+      expect(s.id).toBe(`urn:mifolio/officeart/quickstyle/${s.key}`)
       expect(buildDgmChoiceQuickStyleXml(s)).not.toContain('microsoft')
     }
   })
@@ -556,7 +556,7 @@ describe('a quick style part of PowerPoint’s own on a diagram this app lays ou
 
 describe('the choices the galleries mark', () => {
   const OFFICE_COLORS = 'urn:microsoft.com/office/officeart/2005/8/colors/'
-  const own = 'urn:genoffice/officeart/layout/basicProcess'
+  const own = 'urn:mifolio/officeart/layout/basicProcess'
   /** One diagram in Colorful and Intense Effect, its parts changed as a reading path needs */
   async function read(change: (part: string, xml: string) => string): Promise<OpenedPptx> {
     const made = await openPptx(await createBlankPptx())
@@ -676,7 +676,7 @@ describe('colours and a style on a diagram that holds a picture', () => {
         Buffer.from(
           made.archive
             .readText(part)!
-            .split('urn:genoffice/officeart/layout/verticalPictureAccentList')
+            .split('urn:mifolio/officeart/layout/verticalPictureAccentList')
             .join(`${OFFICE_LAYOUT}vList3`),
         ),
       )

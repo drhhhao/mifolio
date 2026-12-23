@@ -211,7 +211,7 @@ import {
   spliceCharColors,
 } from './color-runs'
 import type { CharStyle } from './color-runs'
-import { platformShortcuts } from '@genoffice/i18n'
+import { platformShortcuts } from '@mifolio/i18n'
 import {
   Dropdown,
   ExternalReloadToast,
@@ -221,7 +221,7 @@ import {
   useDismissablePopover,
   useRibbonCollapse,
   isCommandKey,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
 import { useAutosave } from './useAutosave'
@@ -464,7 +464,7 @@ const STALE_RELOAD_MS = 3000
 
 export default function App() {
   const { lang, t } = useI18n()
-  const collapse = useRibbonCollapse('genoffice-pdf-ribbon-collapsed', {
+  const collapse = useRibbonCollapse('mifolio-pdf-ribbon-collapsed', {
     collapse: t('ribbonCollapse'),
     expand: t('ribbonExpand'),
     // ⌥⌘K / Ctrl+Alt+K: the icon-only middle density (docs parity, see #362)
@@ -1525,7 +1525,7 @@ export default function App() {
         }
         // A page that cannot be probed no longer destroys the document: the
         // tile renders as an error placeholder and the rest of the book opens
-        // (genoffice#2366 — one broken page deep in a large file used to blank
+        // (mifolio#2366 — one broken page deep in a large file used to blank
         // the whole viewer with the reason only in the console)
         if (probe.failures.length > 0) {
           setFailedPages(new Set(probe.failures.map((f) => f.page)))
@@ -2185,9 +2185,9 @@ export default function App() {
     el.scrollTop = rowTop(rowOfVis(target - 1)) - PAGE_GAP / 2
   }
 
-  // genoffice CLI (`open --page`, `selection`): the shell evaluates this hook
+  // mifolio CLI (`open --page`, `selection`): the shell evaluates this hook
   useEffect(() => {
-    ;(window as unknown as Record<string, unknown>).__genofficeControl = (req: ControlRequest) =>
+    ;(window as unknown as Record<string, unknown>).__mifolioControl = (req: ControlRequest) =>
       handlePdfControl(req, {
         loaded: doc !== null,
         pageCount,
@@ -7806,16 +7806,19 @@ export default function App() {
   }
 
   if (status !== 'ready' || !doc) {
+    const isError = status === 'error'
     return (
       <div className="app">
-        <div className="pdf-placeholder">
-          {status === 'loading'
-            ? t('loading')
-            : status === 'error'
-              ? openError
-                ? `${t('loadError')}: ${openError}`
-                : t('loadError')
-              : t('noFile')}
+        <div className={`pdf-placeholder${isError ? ' pdf-placeholder--error' : ''}`}>
+          <div className="pdf-placeholder-card">
+            {status === 'loading'
+              ? t('loading')
+              : isError
+                ? openError
+                  ? `${t('loadError')}: ${openError}`
+                  : t('loadError')
+                : t('noFile')}
+          </div>
         </div>
       </div>
     )
@@ -8104,6 +8107,8 @@ export default function App() {
       if (!filePath || !doc) {
         if (requestId !== undefined) {
           window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
+        } else {
+          window.pdfApi.ackFileChangedOnDisk?.({ retry: true })
         }
         return
       }
@@ -8112,6 +8117,14 @@ export default function App() {
           window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
         } else {
           window.pdfApi.ackFileChangedOnDisk?.({ conflict: true })
+        }
+        return
+      }
+      if (loadsInFlightRef.current > 0) {
+        if (requestId !== undefined) {
+          window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
+        } else {
+          window.pdfApi.ackFileChangedOnDisk?.({ retry: true })
         }
         return
       }
@@ -8143,15 +8156,20 @@ export default function App() {
           window.pdfApi.sendExternalSyncResult?.({ requestId, ok: false })
           return
         }
-        // still being written: look again once it settles; gone or unreadable,
-        // the pages already shown stay
+        // still being written or transiently locked: retry on the next watcher poll
+        window.pdfApi.ackFileChangedOnDisk?.({ retry: true })
         if (err instanceof StaleSourceError && doc) staleSourceRef.current(doc)
       }
     },
   }
   staleReloadRef.current = staleReload
   externalReloadHandlerRef.current = (event) => {
-    if (event.path !== filePath) {
+    const norm = (p: string | null) => {
+      if (!p) return ''
+      const slashed = p.replace(/\\/g, '/')
+      return /^[a-zA-Z]:\//.test(slashed) ? slashed.toLowerCase() : slashed
+    }
+    if (!filePath || norm(event.path) !== norm(filePath)) {
       if (event.requestId !== undefined) {
         window.pdfApi.sendExternalSyncResult?.({ requestId: event.requestId, ok: false })
       }
@@ -8335,71 +8353,75 @@ export default function App() {
     <div className="app" inert={redactionCopyInFlight} aria-busy={redactionCopyInFlight}>
       <div className={`ribbon ${collapse.rootClass}`} ref={collapse.rootRef}>
         <div className="ribbon-tabs" onDoubleClick={collapse.onTabsDoubleClick}>
-          <button
-            className="qa-btn"
-            data-tip={`${t('save')} (${platformShortcuts('⌘S')})`}
-            aria-label={t('save')}
-            disabled={!dirty || saveState === 'saving'}
-            onClick={() => void save()}
-          >
-            <IconSave />
-          </button>
-          <button
-            className="qa-btn"
-            data-tip={`${t('undo')} (${platformShortcuts('⌘Z')})`}
-            aria-label={`${t('undo')} (${platformShortcuts('⌘Z')})`}
-            disabled={undoStack.length === 0 && written.undo === 0}
-            onClick={undo}
-          >
-            <IconUndo />
-          </button>
-          <button
-            className="qa-btn"
-            data-tip={`${t('redo')} (${platformShortcuts('⇧⌘Z')})`}
-            aria-label={`${t('redo')} (${platformShortcuts('⇧⌘Z')})`}
-            disabled={redoStack.length === 0 && written.redo === 0}
-            onClick={redo}
-          >
-            <IconRedo />
-          </button>
-          <span className="qa-sep" />
-          {RIBBON_TABS.map(({ id, labelKey }) => (
+          <div className="pdf-qat">
             <button
-              key={id}
-              className={`ribbon-tab ${collapse.tabClass(ribbonTab === id)}`}
-              data-tip={collapse.tabTip(ribbonTab === id)}
-              onClick={() => {
-                collapse.onTabPress(ribbonTab === id)
-                setRibbonTab(id)
-              }}
+              className="qa-btn"
+              data-tip={`${t('save')} (${platformShortcuts('⌘S')})`}
+              aria-label={t('save')}
+              disabled={!dirty || saveState === 'saving'}
+              onClick={() => void save()}
             >
-              {t(labelKey)}
+              <IconSave />
             </button>
-          ))}
-          {!readOnly && (
             <button
-              className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'fillForm')}`}
-              data-tip={collapse.tabTip(ribbonTab === 'fillForm')}
-              onClick={() => {
-                collapse.onTabPress(ribbonTab === 'fillForm')
-                setRibbonTab('fillForm')
-              }}
+              className="qa-btn"
+              data-tip={`${t('undo')} (${platformShortcuts('⌘Z')})`}
+              aria-label={`${t('undo')} (${platformShortcuts('⌘Z')})`}
+              disabled={undoStack.length === 0 && written.undo === 0}
+              onClick={undo}
             >
-              {t('ribbonTabFillForm')}
+              <IconUndo />
             </button>
-          )}
-          {!readOnly && (
             <button
-              className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'formDesign')}`}
-              data-tip={collapse.tabTip(ribbonTab === 'formDesign')}
-              onClick={() => {
-                collapse.onTabPress(ribbonTab === 'formDesign')
-                setRibbonTab('formDesign')
-              }}
+              className="qa-btn"
+              data-tip={`${t('redo')} (${platformShortcuts('⇧⌘Z')})`}
+              aria-label={`${t('redo')} (${platformShortcuts('⇧⌘Z')})`}
+              disabled={redoStack.length === 0 && written.redo === 0}
+              onClick={redo}
             >
-              {t('ribbonTabFormDesign')}
+              <IconRedo />
             </button>
-          )}
+          </div>
+          <div className="ribbon-tab-track">
+            {RIBBON_TABS.map(({ id, labelKey }) => (
+              <button
+                key={id}
+                className={`ribbon-tab ${collapse.tabClass(ribbonTab === id)}`}
+                data-tip={collapse.tabTip(ribbonTab === id)}
+                onClick={() => {
+                  collapse.onTabPress(ribbonTab === id)
+                  setRibbonTab(id)
+                }}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+            {!readOnly && <span className="ribbon-tab-sep" aria-hidden="true" />}
+            {!readOnly && (
+              <button
+                className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'fillForm')}`}
+                data-tip={collapse.tabTip(ribbonTab === 'fillForm')}
+                onClick={() => {
+                  collapse.onTabPress(ribbonTab === 'fillForm')
+                  setRibbonTab('fillForm')
+                }}
+              >
+                {t('ribbonTabFillForm')}
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'formDesign')}`}
+                data-tip={collapse.tabTip(ribbonTab === 'formDesign')}
+                onClick={() => {
+                  collapse.onTabPress(ribbonTab === 'formDesign')
+                  setRibbonTab('formDesign')
+                }}
+              >
+                {t('ribbonTabFormDesign')}
+              </button>
+            )}
+          </div>
           <span className="ribbon-tabs-spacer" />
           {readOnly && <span className="tb-readonly">{t('roEncrypted')}</span>}
           {/* The file on disk is only touched by an explicit save until then. */}
@@ -9633,7 +9655,9 @@ export default function App() {
             )}
             {(sidebar === 'thumbs' ||
               (sidebar === 'outline' && !!outline) ||
-              sidebar === 'comments') && (
+              sidebar === 'comments' ||
+              sidebar === 'compare' ||
+              sidebar === 'attachments') && (
               <div className="pdf-side-resizer" onPointerDown={startSidebarResize} />
             )}
             <div

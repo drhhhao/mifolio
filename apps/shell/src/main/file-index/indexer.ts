@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads'
 import type { Extracted } from './extract'
 import type { WorkerRequest, WorkerResponse } from './extract-worker'
 import { isSupportedTreeFile } from '../folder-tree'
-import { isUnderExcludedFolder } from '@genoffice/electron-utils'
+import { isUnderExcludedFolder } from '@mifolio/electron-utils'
 import { statOrNull, type ScannedFile } from './scan'
 import type { FileIndexStore } from './store'
 
@@ -20,7 +20,7 @@ export interface IndexerSources {
   /** files outside the roots that should still be searchable (recents, starred) */
   extraPaths: () => readonly string[]
   /** folders the user excluded from search: roots inside them are skipped and
-   *  the walk prunes them from the trees it does enter (genoffice#2844) */
+   *  the walk prunes them from the trees it does enter (mifolio#2844) */
   excludedFolders?: () => readonly string[]
 }
 

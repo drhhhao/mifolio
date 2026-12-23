@@ -1,6 +1,6 @@
 /**
  * Process-wide in-memory bridge between the 7 editor main-process modules and
- * the shell's external-sync coordinator. Living in @genoffice/electron-utils
+ * the shell's external-sync coordinator. Living in @mifolio/electron-utils
  * keeps all editor apps decoupled from apps/shell with zero circular imports.
  */
 

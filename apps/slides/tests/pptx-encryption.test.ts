@@ -14,7 +14,7 @@ import {
   openPptx,
   savePptx,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { cfbKind } from '../src/main/cfb-sniff'
 import {
   clearPendingDecrypt,
@@ -41,7 +41,7 @@ import {
 const tempDirs: string[] = []
 
 async function makeTempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-slides-enc-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-slides-enc-'))
   tempDirs.push(dir)
   return dir
 }

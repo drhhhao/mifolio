@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { DEFAULT_THEME_COLORS, type TextFill, type ThemeColors } from '@genoffice/docx-engine'
+import { DEFAULT_THEME_COLORS, type TextFill, type ThemeColors } from '@mifolio/docx-engine'
 import {
   FX_COLORS,
   GLOW_SIZES_PT,

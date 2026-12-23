@@ -2,7 +2,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
-import type { SectionSettings } from '@genoffice/docx-engine'
+import type { SectionSettings } from '@mifolio/docx-engine'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { insertTableAt } from '../src/renderer/components/ribbon-tabs'
 import {

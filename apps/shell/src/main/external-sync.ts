@@ -8,7 +8,7 @@ import {
   onDocumentDirtyChanged,
   onExternalSyncEvent,
   type ExternalSyncEvent,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   AI_PULSE_DURATION_MS,
   EXTERNAL_SYNC_CHANNELS,
@@ -409,7 +409,15 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
     const wc = tabWc ?? detached?.webContentsFor?.(tabId)
     if (!wc || wc.isDestroyed()) return false
     const conflict = conflictsByTabId.get(tabId)
-    const ok = await invokeExternalSyncReload(wc.id, { force: true })
+    let ok = await invokeExternalSyncReload(wc.id, { force: true })
+    if (!ok && !wc.isDestroyed()) {
+      // One short retry absorbs transient Windows file locks or renderer-boot races.
+      await new Promise((resolveRetry) => setTimeout(resolveRetry, 300))
+      if (!wc.isDestroyed()) ok = await invokeExternalSyncReload(wc.id, { force: true })
+    }
+    if (!ok) {
+      console.warn(`[external-sync] reloadTab failed for tab=${tabId} wcId=${wc.id}`)
+    }
     if (ok) {
       const ts = now()
       conflictsByTabId.delete(tabId)
@@ -450,6 +458,9 @@ export function installExternalSync(deps: ExternalSyncDeps): ExternalSyncControl
   ipcMain.handle(EXTERNAL_SYNC_CHANNELS.ackPulse, (_event, filePath: unknown) => {
     if (typeof filePath !== 'string' || !filePath) return
     const key = normalizeSyncPath(filePath)
+    // Clicking a conflicted file in the sidebar focuses the tab without erasing its unresolved conflict badge.
+    const existing = pulsesByPath.get(key)
+    if (!existing || existing.state === 'conflict') return
     if (pulsesByPath.delete(key)) {
       broadcastSnapshot()
     }

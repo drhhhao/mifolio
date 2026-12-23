@@ -8,9 +8,9 @@ export const en = {
   aiStarterPolishAll: 'Polish the whole document for a more professional tone',
   aiStarterContinue: 'Continue writing from where the document leaves off',
   aiStarterFillTemplate: 'Find and fill in the placeholders in this document',
-  aiGskLoginBtn: 'Sign in to Genspark',
-  aiGskLoginOk: 'Signed in to Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Sign in to Mifolio',
+  aiGskLoginOk: 'Signed in to Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'Open AI assistant',
   aiSummarizeBtn: 'AI Summarize',
   aiSummarizePrompt: 'Summarize the main content and key points of this document',
@@ -130,7 +130,7 @@ export const en = {
   aiNetworkError:
     'Network problem: could not reach the AI service. Check your connection and try again',
   aiCreditsExhausted:
-    'Your Genspark credits have run out. Visit genspark.ai/pricing to top up, then try again',
+    'Your Mifolio credits have run out. Visit genspark.ai/pricing to top up, then try again',
   aiSumReadAttachment: 'Read attachment',
   aiSumImageAttachment: 'Image attachment {name}',
   aiSumRead: 'Read {name}',

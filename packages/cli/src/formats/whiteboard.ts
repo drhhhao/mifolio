@@ -205,8 +205,8 @@ export function whiteboardCatalog(): OpCatalog {
 }
 
 export const WHITEBOARD_GUIDE_NOTES = [
-  'Whiteboard ops (genoffice whiteboard apply --ops): a JSON array; every entry has "op".',
-  '"id" is one object id or an array of ids from `genoffice whiteboard read`; "add" may name its object with "id" so later ops in the same list can use it.',
+  'Whiteboard ops (mifolio whiteboard apply --ops): a JSON array; every entry has "op".',
+  '"id" is one object id or an array of ids from `mifolio whiteboard read`; "add" may name its object with "id" so later ops in the same list can use it.',
   'Coordinates are board pixels, x right and y down, top-left corner of the object.',
   `"shape": ${ADD_SHAPES.join(', ')}.`,
   `Colors are #rrggbb; the palette is ${Object.entries(OP_COLORS)

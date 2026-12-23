@@ -2,7 +2,7 @@ import {
   AI_PROVIDERS,
   normalizeCustomProfile,
   type AiSettings,
-} from '@genoffice/ai-provider/browser'
+} from '@mifolio/ai-provider/browser'
 import { isOfflinePrompt } from './deterministic-planner'
 
 /**
@@ -31,7 +31,7 @@ export function agentConfigured(settings: AiSettings | null | undefined): boolea
  * Where a sent message goes. An incomplete setup (no key, no model) keeps the
  * offline planner for the three commands it understands; anything else runs
  * the agent path so the main process answers with the actual reason instead
- * of the planner's syntax hint (genoffice#2967).
+ * of the planner's syntax hint (mifolio#2967).
  */
 export function sendRoute(
   settings: AiSettings | null | undefined,

@@ -3,6 +3,8 @@ export interface DocsCloseState {
   autoSave: boolean
   /** Open file path (for recovery-copy cleanup on "Don't Save") */
   filePath?: string | null
+  /** Display file name for the unsaved-changes confirmation prompt */
+  fileName?: string | null
   /** The renderer never replied to the close check (busy or wedged) */
   unresponsive?: boolean
 }

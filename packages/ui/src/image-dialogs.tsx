@@ -16,7 +16,7 @@ import type {
 import { removeBackground, sampleBackgroundColors, type PixelImage, type RGB } from './cutout'
 import { useModalKeys } from './modal-keys'
 import { CROP_EDGE_LABELS } from './strings-crop-edges'
-import type { Lang } from '@genoffice/i18n'
+import type { Lang } from '@mifolio/i18n'
 
 export interface ImageDialogLabels {
   cancel: string
@@ -241,7 +241,7 @@ export function CutoutDialog({
         role="dialog"
         aria-modal="true"
         aria-label={labels.cutoutTitle}
-        style={{ maxWidth: PREVIEW_MAX + 48 }}
+        style={{ maxWidth: `min(${PREVIEW_MAX + 48}px, calc(100vw - 32px))` }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="gs-imgdlg-title">{labels.cutoutTitle}</div>

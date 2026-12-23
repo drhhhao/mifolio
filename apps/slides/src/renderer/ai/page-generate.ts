@@ -1,4 +1,4 @@
-import { applyPagePatch } from '@genoffice/pipelines/slides/page-patch'
+import { applyPagePatch } from '@mifolio/pipelines/slides/page-patch'
 import {
   PAGE_TRUNCATED_ERROR,
   pagePatchFollowUp,
@@ -6,7 +6,7 @@ import {
   pageRepairFollowUp,
   pageTruncatedFollowUp,
   type PagePromptVariant,
-} from '@genoffice/pipelines/slides/prompts'
+} from '@mifolio/pipelines/slides/prompts'
 import type { LocalPageResult } from '../../shared/ipc'
 
 export interface PageGenDeps {

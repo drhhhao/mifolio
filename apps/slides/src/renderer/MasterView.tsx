@@ -5,8 +5,8 @@
  * refreshes all slides after exit.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { RenderFill, RenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
-import { useEscapeLayer } from '@genoffice/ui'
+import type { RenderFill, RenderNode, RenderSlide, ShapeRenderNode } from '@mifolio/pptx-render'
+import { useEscapeLayer } from '@mifolio/ui'
 import { SlideCanvas } from './SlideCanvas'
 import { SlideThumb } from './SlideThumb'
 import { TextEditOverlay } from './TextEditOverlay'
@@ -41,7 +41,7 @@ import type {
   LayoutPlaceholderKind,
   MasterTextStylePatch,
   MasterTextStyleRole,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 
 export const MASTER_PLACEHOLDER_CHOICES: ReadonlyArray<{
   kind: LayoutPlaceholderKind
@@ -854,7 +854,7 @@ export function MasterView({
         hPx: Math.round(spec.h),
         fitWidthPx,
         ...(isLineDrawKind(kind)
-          ? { stroke: { color: '#000000', widthPt: 1 } }
+          ? { themeStyle: true }
           : kind === 'textbox'
             ? { bodyPr: box!.bodyPr }
             : defaultShapeStyle()),

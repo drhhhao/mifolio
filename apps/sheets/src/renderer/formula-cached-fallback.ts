@@ -11,6 +11,7 @@ import { CellValueType } from '@univerjs/core'
 import { ERROR_TYPE_SET, ErrorType } from '@univerjs/engine-formula'
 import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/sheets'
 
+import { keepsLoadedCache } from './excel-parity/load-baseline'
 import type { LazyWorkbookState, UniverRuntime } from './univer-state'
 
 /// Journal ops that renumber rows/columns; the recorded cache coordinates are
@@ -62,8 +63,30 @@ export function installCachedValueFallbackInterceptor(
     priority: 9997,
     handler: (cell, location, next) => {
       const value = cell?.v
+      const shown = (cached: string | number | boolean) =>
+        next({
+          ...cell,
+          v: cached,
+          t:
+            typeof cached === 'number'
+              ? CellValueType.NUMBER
+              : typeof cached === 'boolean'
+                ? CellValueType.BOOLEAN
+                : CellValueType.STRING,
+        })
       if (typeof value !== 'string' || !ERROR_TYPE_SET.has(value as ErrorType)) {
-        return next(cell)
+        // A result the engine got differently from Excel before any edit.
+        const state = lazyWorkbookRef.current
+        const raw = location.rawData
+        if (!state || !raw?.f || raw.v === undefined || raw.v === null) return next(cell)
+        const sheetId = location.subUnitId
+        const key = `${location.row}:${location.col}`
+        if (!keepsLoadedCache(state, sheetId, key, raw.v, raw.t ?? undefined)) return next(cell)
+        const ops = state.editJournal.structuralOps.get(sheetId)
+        if (ops?.some((op) => COORDINATE_SHIFTING_OPS.has(op.kind))) return next(cell)
+        if (state.editJournal.cells.get(sheetId)?.get(key)?.hasValue) return next(cell)
+        const cached = state.cachedFormulaValues.get(sheetId)?.get(key)
+        return cached === undefined ? next(cell) : shown(cached)
       }
       if (value === ErrorType.VALUE) {
         const formula = location.rawData?.f
@@ -84,23 +107,21 @@ export function installCachedValueFallbackInterceptor(
       // #N/A, ...) may be the true result of the new inputs — keep it.
       // #NAME? still falls back: the engine cannot evaluate that formula
       // under any inputs, so the file's value remains the best display.
+      // Similarly, if the formula already differed from Excel on load and its
+      // computed error has not changed (e.g. unsupported union ref
+      // SUM((A1:A2,A4)) after editing an unrelated cell), keep showing the
+      // file's cached value, matching save-actions.
       if (value !== ErrorType.NAME && edits) {
-        for (const entry of edits.values()) {
-          if (entry.hasValue) return next(cell)
+        const keep = keepsLoadedCache(state, sheetId, key, value, location.rawData?.t ?? undefined)
+        if (!keep) {
+          for (const entry of edits.values()) {
+            if (entry.hasValue) return next(cell)
+          }
         }
       }
       const cached = state.cachedFormulaValues.get(sheetId)?.get(key)
       if (cached === undefined || cached === value) return next(cell)
-      return next({
-        ...cell,
-        v: cached,
-        t:
-          typeof cached === 'number'
-            ? CellValueType.NUMBER
-            : typeof cached === 'boolean'
-              ? CellValueType.BOOLEAN
-              : CellValueType.STRING,
-      })
+      return shown(cached)
     },
   })
 }

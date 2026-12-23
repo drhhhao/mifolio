@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { SlideElement, TextElement } from '@genoffice/pptx-engine'
+import type { SlideElement, TextElement } from '@mifolio/pptx-engine'
 import { mergeOutlines, ringsArea, shapeOutline, type MergeMode } from '../src/merge-shapes'
 
 const M = 1_000_000

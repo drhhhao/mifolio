@@ -1,4 +1,4 @@
-import type { CustGeomPathCmd } from '@genoffice/pptx-engine'
+import type { CustGeomPathCmd } from '@mifolio/pptx-engine'
 
 const ARG_COUNT: Record<string, number> = {
   M: 2,

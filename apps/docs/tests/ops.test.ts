@@ -1219,7 +1219,7 @@ describe('UI ops: the ribbon issues the same ops as the model', () => {
     expect(editor.state.doc.child(1).attrs.indentLeft).toBe(720)
     runUiOps(editor, [{ op: 'stepHangingIndent', target: { blockIndexes: [1] }, delta: 1 }])
     expect(editor.state.doc.child(1).attrs.indentLeft).toBe(1440)
-    expect(editor.state.doc.child(1).attrs.indentFirstLine).toBe(-720)
+    expect(editor.state.doc.child(1).attrs.indentFirstLine).toBe(-1440)
     const bad = executeOps(
       editor,
       [{ op: 'stepIndent', target: { blockIndexes: [1] }, delta: 2 }],

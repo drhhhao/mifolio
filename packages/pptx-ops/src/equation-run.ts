@@ -5,8 +5,8 @@
  * wrapping when the shape is written. The run carries the block as
  * TextRun.rawXml, with a one-line reading as its text.
  */
-import { latexToOmml, ommlToLatex } from '@genoffice/docx-engine/math'
-import { ommlToText, type TextRun } from '@genoffice/pptx-engine'
+import { latexToOmml, ommlToLatex } from '@mifolio/docx-engine/math'
+import { ommlToText, type TextRun } from '@mifolio/pptx-engine'
 
 const M_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
 /** the run properties PowerPoint writes on every run of an equation */

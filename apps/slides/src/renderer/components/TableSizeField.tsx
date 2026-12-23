@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { formatLength, parseLengthEmu } from '@genoffice/ui/measurement'
+import { formatLength, parseLengthEmu } from '@mifolio/ui/measurement'
 
 import { useI18n } from '../i18n/locale'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { HeuristicMetrics, layoutText, makeViewport } from '@genoffice/pptx-render'
-import type { Paragraph } from '@genoffice/pptx-engine'
-import type { ShapeRenderNode } from '@genoffice/pptx-render'
+import { HeuristicMetrics, layoutText, makeViewport } from '@mifolio/pptx-render'
+import type { Paragraph } from '@mifolio/pptx-engine'
+import type { ShapeRenderNode } from '@mifolio/pptx-render'
 import { TextEditOverlay, markSelectionColorScheme } from '../src/renderer/TextEditOverlay'
 import type { EditParagraph } from '../src/shared/ipc'
 

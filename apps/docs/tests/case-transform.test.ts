@@ -25,10 +25,10 @@ describe('transformCase', () => {
     expect(transformCase(transformCase(mixed, 'fullWidth'), 'halfWidth')).toBe(mixed)
   })
 
-  it('leaves the Shift+F3 ring at lower / upper / title', () => {
-    expect(nextCaseMode('hello')).toBe('upper')
-    expect(nextCaseMode('HELLO')).toBe('title')
-    expect(nextCaseMode('Hello')).toBe('lower')
+  it('follows Word 2024 Shift+F3 ring: lower -> title -> upper -> lower', () => {
+    expect(nextCaseMode('hello')).toBe('title')
+    expect(nextCaseMode('Hello')).toBe('upper')
+    expect(nextCaseMode('HELLO')).toBe('lower')
   })
 })
 

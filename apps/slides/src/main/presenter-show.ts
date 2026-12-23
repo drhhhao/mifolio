@@ -6,7 +6,7 @@
  * get-transition…) works naturally, and it sees the in-memory document
  * (including unsaved changes) without re-reading from disk.
  */
-import { rendererUrl } from '@genoffice/electron-utils'
+import { rendererUrl } from '@mifolio/electron-utils'
 import { BrowserWindow, ipcMain, screen } from 'electron'
 import type { WebContents } from 'electron'
 import type { AudienceNavAction, ShowInkEvent, ShowSyncState } from '../shared/ipc'
@@ -32,7 +32,7 @@ function presenterHostWindow(wc: WebContents): BrowserWindow | null {
 
 /** True when E2E runs request invisible, non-focus-stealing windows. */
 function isSilentE2e(): boolean {
-  return process.env.GENOFFICE_E2E === '1' && process.env.GENOFFICE_E2E_SILENT === '1'
+  return process.env.MIFOLIO_E2E === '1' && process.env.MIFOLIO_E2E_SILENT === '1'
 }
 
 /** Fullscreen a window on a given display. macOS uses simpleFullScreen to avoid Spaces animations and cross-screen move restrictions */
@@ -81,7 +81,7 @@ export function registerPresenterIpc(): void {
     const external =
       screen.getAllDisplays().find((d) => d.id !== hostDisplay.id) ??
       // the e2e host has one display: the audience window shares it
-      (process.env.GENOFFICE_E2E_AUDIENCE === '1' ? hostDisplay : undefined)
+      (process.env.MIFOLIO_E2E_AUDIENCE === '1' ? hostDisplay : undefined)
     if (!external || !session) return { audience: false }
 
     const silent = isSilentE2e()

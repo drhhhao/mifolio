@@ -33,7 +33,7 @@ async function launch(dir: string, pptx: string): Promise<ElectronApplication> {
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   return app
@@ -89,7 +89,7 @@ const plain = (xml: string): string =>
 
 test('Reuse Slides lists another presentation in a pane; a click puts that page after the current slide', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-reuse-slides-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-reuse-slides-'))
   const pptx = join(dir, 'deck.pptx')
   const source = join(dir, 'source.pptx')
   await copyFile(FIXTURE, pptx)
@@ -141,7 +141,7 @@ test('Reuse Slides lists another presentation in a pane; a click puts that page 
 
 test('Slides From Outline makes a slide per top-level line, with the lines under it as body levels', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-outline-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-outline-'))
   const pptx = join(dir, 'deck.pptx')
   const outline = join(dir, 'outline.txt')
   await copyFile(FIXTURE, pptx)
@@ -175,7 +175,7 @@ test('Slides From Outline makes a slide per top-level line, with the lines under
 
 test('File starts with New Presentation, New from Template, Open and Open Recent, which lists the deck just opened', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-file-menu-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-file-menu-'))
   const pptx = join(dir, 'deck.pptx')
   await copyFile(FIXTURE, pptx)
   const app = await launch(dir, pptx)

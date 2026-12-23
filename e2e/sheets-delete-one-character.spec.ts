@@ -1,5 +1,5 @@
 /**
- * genspark-ai/genoffice#3166: in a cell editor, Backspace and Delete remove one
+ * genspark-ai/mifolio#3166: in a cell editor, Backspace and Delete remove one
  * character, also in Arabic, where Univer lays a word out as one shaped glyph
  * and used to delete the whole word.
  */
@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 const FIXTURE = resolve(__dirname, '../apps/sheets/fixtures/generated/compatibility-basic.xlsx')
 const ARABIC = 'مرحبا' // مرحبا
@@ -17,7 +17,7 @@ const ARABIC = 'مرحبا' // مرحبا
 /** the cell editor's text, without its paragraph end */
 const editorText = (page: Page) =>
   page.evaluate(() => {
-    const api = (window as unknown as { __genofficeDebug: { univerAPI: any } }).__genofficeDebug
+    const api = (window as unknown as { __mifolioDebug: { univerAPI: any } }).__mifolioDebug
       .univerAPI
     const body = api.getUniverDoc('__INTERNAL_EDITOR__DOCS_NORMAL')?.getSnapshot()?.body
     return String(body?.dataStream ?? '').replace(/\r\n$/, '')
@@ -25,7 +25,7 @@ const editorText = (page: Page) =>
 
 test('Backspace and Delete remove one character in an Arabic word', async () => {
   test.setTimeout(180_000)
-  const scratch = await mkdtemp(join(tmpdir(), 'genoffice-delete-char-'))
+  const scratch = await mkdtemp(join(tmpdir(), 'mifolio-delete-char-'))
   const workbook = join(scratch, 'delete.xlsx')
   await copyFile(FIXTURE, workbook)
   const launched = await launchShell({

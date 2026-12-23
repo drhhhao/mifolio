@@ -15,7 +15,9 @@ import {
   type Nullable,
 } from '@univerjs/core'
 import { IEditorService } from '@univerjs/docs-ui'
-import { columnLabel } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { IEditorBridgeService } from '@univerjs/sheets-ui'
+import { columnLabel } from '@mifolio/xlsx-gateway/domain/cell-address'
+import { getSystemShortDate } from '@mifolio/xlsx-gateway/shared/short-date'
 
 import type { UniverRuntime } from './univer-state'
 
@@ -164,6 +166,79 @@ export function openCellEditorWithDraft(
       { startOffset: selectStart, endOffset: selectEnd, collapsed: selectStart === selectEnd },
     ])
     return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Formats the current local date using the system short-date order (e.g.
+ * `2026/12/22`, `12/22/2026`, or `22/12/2026`) for Ctrl+; (I-M10).
+ */
+export function formatCurrentDateForEditor(
+  now: Date = new Date(),
+  shortDatePattern: string = getSystemShortDate(),
+): string {
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  const day = now.getDate()
+  const sep = shortDatePattern.includes('-')
+    ? '-'
+    : shortDatePattern.includes('.')
+      ? '.'
+      : '/'
+  if (shortDatePattern.startsWith('d')) return `${day}${sep}${month}${sep}${year}`
+  if (shortDatePattern.startsWith('m')) return `${month}${sep}${day}${sep}${year}`
+  return `${year}${sep}${month}${sep}${day}`
+}
+
+/**
+ * Formats the current local time as `H:mm` (without seconds, matching Excel's
+ * Ctrl+Shift+; behavior, I-M10).
+ */
+export function formatCurrentTimeForEditor(now: Date = new Date()): string {
+  const hours = now.getHours()
+  const minutes = String(now.getMinutes()).padStart(2, '0')
+  return `${hours}:${minutes}`
+}
+
+interface EditableDocLike {
+  getDocumentData?: () => { body?: { dataStream?: string } } | null
+  getSelectionRanges?: () => Array<{ startOffset: number; endOffset: number; collapsed: boolean }>
+  replaceText?: (
+    value: string,
+    resetCursor?: boolean | Array<{ startOffset: number; endOffset: number; collapsed: boolean }>,
+  ) => void
+}
+
+/**
+ * Inserts `text` into the cell editor for Ctrl+; / Ctrl+Shift+; (I-M10):
+ * - When already editing (in-cell or formula bar), splices `text` at the active
+ *   selection/caret and keeps the editor open.
+ * - When in Ready state, opens the cell editor in Enter mode with `text`
+ *   inserted and caret at the end so the user can keep typing (e.g. Ctrl+;,
+ *   Space, Ctrl+Shift+;).
+ */
+export function insertTextIntoActiveCellEditor(runtime: UniverRuntime, text: string): boolean {
+  try {
+    const injector = runtime.univer.__getInjector()
+    const bridge = injector.get(IEditorBridgeService)
+    const editorService = injector.get(IEditorService)
+    if (bridge?.isVisible().visible) {
+      const editor = (editorService.getFocusEditor?.() ??
+        editorService.getEditor(DOCS_NORMAL_EDITOR_UNIT_ID_KEY)) as EditableDocLike | undefined
+      if (!editor?.replaceText) return false
+      const rawStream = editor.getDocumentData?.()?.body?.dataStream ?? ''
+      const existing = rawStream.replace(/\r?\n$/, '').replace(/\r$/, '')
+      const range = editor.getSelectionRanges?.()?.[0]
+      const start = range ? Math.max(0, Math.min(existing.length, range.startOffset)) : existing.length
+      const end = range ? Math.max(start, Math.min(existing.length, range.endOffset)) : existing.length
+      const next = `${existing.slice(0, start)}${text}${existing.slice(end)}`
+      const caret = start + text.length
+      editor.replaceText(next, [{ startOffset: caret, endOffset: caret, collapsed: true }])
+      return true
+    }
+    return openCellEditorWithDraft(runtime, text, text.length, text.length)
   } catch {
     return false
   }

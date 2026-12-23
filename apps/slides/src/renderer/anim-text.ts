@@ -8,7 +8,7 @@ import type {
   RenderTextLayout,
   ShapeRenderNode,
   TextLine,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { AnimTextVariant } from '../shared/ipc'
 import type { NodeAnimState } from './animation-play'
 import {

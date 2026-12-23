@@ -114,7 +114,8 @@ describe('r157: Enter does not clone pageBreakBefore', () => {
     expect(shape(editor)).toEqual([
       ['docParagraph', false, 'before'],
       ['docParagraph', true, 'Title'],
-      ['docParagraph', true, 'Tail'],
+      ['docParagraph', false, ''], // the break character's own paragraph
+      ['docParagraph', false, 'Tail'],
       ['docParagraph', false, 'after'],
     ])
     editor.destroy()

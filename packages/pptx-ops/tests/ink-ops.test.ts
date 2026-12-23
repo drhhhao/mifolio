@@ -1,6 +1,6 @@
 /** addInk: ink written as an InkML content part, never offered to the AI. */
 import { describe, it, expect } from 'vitest'
-import { createBlankPptx, openPptx, solidPng, type PictureElement } from '@genoffice/pptx-engine'
+import { createBlankPptx, openPptx, solidPng, type PictureElement } from '@mifolio/pptx-engine'
 import { OP_DOCS } from '../src/op-docs'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'

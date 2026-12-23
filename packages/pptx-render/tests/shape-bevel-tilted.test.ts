@@ -1,6 +1,6 @@
 /** A shape's top bevel reaches the drawn faces when the shape is tilted or extruded, and stays the flat bands when it is neither. */
 import { describe, expect, it } from 'vitest'
-import type { Slide } from '@genoffice/pptx-engine'
+import type { Slide } from '@mifolio/pptx-engine'
 import { buildRenderSlide } from '../src/build-slide'
 import type { ShapeRenderNode } from '../src/render-tree'
 

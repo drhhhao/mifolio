@@ -2,7 +2,7 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getCommonStrings, htmlLang, LANGS } from '@genoffice/i18n'
+import { getCommonStrings, htmlLang, LANGS } from '@mifolio/i18n'
 import { ExternalReloadToast, resolveExternalReloadLabel } from '../src/ExternalReloadToast'
 
 let host: HTMLDivElement

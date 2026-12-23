@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Block } from '@genoffice/docx-engine'
+import type { Block } from '@mifolio/docx-engine'
 import {
   CELL_BLOCKS,
   CHARS_PER_BLOCK,

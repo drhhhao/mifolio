@@ -41,7 +41,7 @@ import {
   columnIndex,
   columnLabel,
   formatAddress,
-} from '@genoffice/xlsx-gateway/domain/cell-address'
+} from '@mifolio/xlsx-gateway/domain/cell-address'
 import { sharedFormulaResolverFor } from './shared-formula-journal'
 import type { UniverRuntime } from './univer-state'
 

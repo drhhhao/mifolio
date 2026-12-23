@@ -17,9 +17,9 @@ export const cs = {
   aiQcPageFailed: 'Stránka {n}: kontrola se nezdařila ({error})',
   aiQcPageSkipped: 'Stránka {n}: automatická kontrola rozložení přeskočena',
   aiQcStopped: 'Kontrola rozložení zastavena',
-  aiGskLoginBtn: 'Přihlásit se ke Genspark',
-  aiGskLoginOk: 'Přihlášeno ke Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Přihlásit se ke Mifolio',
+  aiGskLoginOk: 'Přihlášeno ke Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'Otevřít asistenta AI',
   aiFactCheckBtn: 'Ověření faktů AI',
   aiFactCheckPrompt:
@@ -119,7 +119,7 @@ export const cs = {
   aiErrNetwork:
     'Problém se sítí: službu AI se nepodařilo kontaktovat. Zkontrolujte připojení a zkuste to znovu',
   aiCreditsExhausted:
-    'Vaše kredity Genspark byly vyčerpány. Navštivte genspark.ai/pricing, dobijte je a zkuste to znovu',
+    'Vaše kredity Mifolio byly vyčerpány. Navštivte genspark.ai/pricing, dobijte je a zkuste to znovu',
   aiErrRequestFailed: 'Odeslání požadavku se nezdařilo: {msg}',
   aiErrGenerateFailed: 'Generování se nezdařilo',
   aiErrRegenFailed: 'Přepracování snímku se nezdařilo',

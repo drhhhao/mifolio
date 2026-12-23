@@ -7,8 +7,8 @@
  * same floating-object posOffset attrs the move handle uses.
  */
 import type { Editor } from '@tiptap/core'
-import { shapeClipCss } from '@genoffice/ui'
-import { LINE_KINDS } from '@genoffice/docx-engine'
+import { shapeClipCss } from '@mifolio/ui'
+import { LINE_KINDS } from '@mifolio/docx-engine'
 import { isStraightLineKind, shapeBackgroundImage } from './shape-svg'
 import { snappedPoint } from './drawing-grid'
 

@@ -11,6 +11,7 @@ import {
   addMedia,
   addOleObject,
   isOlePackageExt,
+  materializeSlide,
   setOleObjectData,
   OLE_PACKAGE_KINDS,
   type OleObjectExt,
@@ -49,7 +50,7 @@ import {
   type Paragraph,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   coerceBytes,
   dataUrlExt,
@@ -200,7 +201,7 @@ register({
     }
   },
   apply(op, ctx): OpRecord {
-    const { slide } = resolveSlide(ctx, op, { allowPart: true })
+    const { slide, index } = resolveSlide(ctx, op, { allowPart: true })
     const el = addElement(slide, {
       kind: String(op.kind),
       offset: reqRect(op),
@@ -213,7 +214,15 @@ register({
       ...(op.adjustments
         ? { adjustments: op.adjustments as NewElementOptions['adjustments'] }
         : {}),
+      ...(op.themeStyle === true ? { themeStyle: true } : {}),
     })
+    // colors and fonts of a styled element come from the theme: only a reparse resolves them
+    // (a master/layout part is reparsed by the master view's own commit)
+    if (op.themeStyle === true && index >= 0) {
+      const fresh = materializeSlide(ctx.opened, index)
+      const made = fresh?.elements[fresh.elements.length - 1]
+      if (made) return { op, created: [made.id] }
+    }
     return { op, created: [el.id] }
   },
 })

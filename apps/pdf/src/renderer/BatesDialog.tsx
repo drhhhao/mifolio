@@ -138,7 +138,7 @@ export function BatesDialog({
         <div className="pdf-modal-title">{t('batesTitle')}</div>
         <div className="pdf-modal-hint">{t('batesHint')}</div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <label className="pdf-perm-row">
             <span>{t('batesPrefix')}</span>
             <input
@@ -166,7 +166,7 @@ export function BatesDialog({
           </label>
         </div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <div className="pdf-modal-hint">{t('batesColor')}</div>
           <div className="pdf-perm-row">
             {COLOR_CHOICES.map((choice) => (
@@ -187,7 +187,7 @@ export function BatesDialog({
           </div>
         </div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <div className="pdf-modal-hint">{t('batesPosition')}</div>
           <div className="pdf-bates-positions">
             {POSITIONS.map((candidate) => (
@@ -204,7 +204,7 @@ export function BatesDialog({
           </div>
         </div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <label className="pdf-perm-row">
             <span>{t('batesFirstPage')}</span>
             {numberInput(firstPage, setFirstPage, { min: 1 })}
@@ -215,7 +215,7 @@ export function BatesDialog({
           </label>
         </div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <div className="pdf-modal-hint">{t('batesPreview')}</div>
           <div className="pdf-bates-preview">
             <div
@@ -245,7 +245,7 @@ export function BatesDialog({
         </div>
 
         {error && (
-          <div className="pdf-field">
+          <div className="pdf-field-group">
             <div className="pdf-cert-error" role="alert">
               {error}
             </div>

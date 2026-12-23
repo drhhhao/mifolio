@@ -7,7 +7,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
 import type { HandoutPick } from '../../shared/handout-page'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import { useI18n } from '../i18n/locale'
 import {
   buildPrintDocumentHtml,
@@ -535,7 +535,7 @@ export function PrintDialog({
               </label>
             </fieldset>
             <fieldset>
-              <legend>Color</legend>
+              <legend>{t('appPrintColorMode')}</legend>
               <label className="print-radio">
                 <input
                   type="radio"
@@ -544,7 +544,7 @@ export function PrintDialog({
                   checked={colorMode === 'color'}
                   onChange={() => setColorMode('color')}
                 />
-                Color
+                {t('appPrintColor')}
               </label>
               <label className="print-radio">
                 <input
@@ -554,7 +554,7 @@ export function PrintDialog({
                   checked={colorMode === 'grayscale'}
                   onChange={() => setColorMode('grayscale')}
                 />
-                Grayscale
+                {t('appPrintGrayscale')}
               </label>
               <label className="print-radio">
                 <input
@@ -564,7 +564,7 @@ export function PrintDialog({
                   checked={colorMode === 'pureBW'}
                   onChange={() => setColorMode('pureBW')}
                 />
-                Pure Black and White
+                {t('appPrintPureBW')}
               </label>
             </fieldset>
             <fieldset>

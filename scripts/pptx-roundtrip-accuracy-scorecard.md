@@ -4,7 +4,7 @@ Attribute = a content/structure fact the fixture baked in. intact = present
 with its original value. The engine row is openPptx → savePptx (every save);
 the LibreOffice row is its own open + re-save of the same fixture.
 
-| attribute                | genoffice | soffice                                       |
+| attribute                | mifolio | soffice                                       |
 | ------------------------ | --------- | --------------------------------------------- |
 | slide count              | ✓         | ✓                                             |
 | slide size               | ✓         | ✓                                             |
@@ -22,4 +22,4 @@ the LibreOffice row is its own open + re-save of the same fixture.
 | image bytes verbatim     | ✓         | ✓                                             |
 | speaker notes            | ✓         | ✓                                             |
 
-genoffice intact 15/15; LibreOffice intact 14/15.
+mifolio intact 15/15; LibreOffice intact 14/15.

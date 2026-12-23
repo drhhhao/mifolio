@@ -189,7 +189,7 @@ export function installCellImageClear(
   })
 
   const paste = injector.get(ISheetClipboardService).addClipboardHook({
-    id: 'genoffice-cell-image-clear',
+    id: 'mifolio-cell-image-clear',
     onPasteCells: (pasteFrom, pasteTo, _data, payload) => {
       if (FORMAT_ONLY_PASTES.includes(payload.pasteType)) return none()
       const pasted = cellImageClearMutations(
@@ -222,7 +222,7 @@ export function installCellImageClear(
   })
 
   const fill = injector.get(IAutoFillService).addHook({
-    id: 'genoffice.cell-image-clear',
+    id: 'mifolio.cell-image-clear',
     type: AUTO_FILL_HOOK_TYPE.APPEND,
     onFillData: (location, _direction, applyType) =>
       applyType === AUTO_FILL_APPLY_TYPE.ONLY_FORMAT

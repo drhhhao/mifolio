@@ -5,11 +5,11 @@ import { join, resolve } from 'node:path'
 import JSZip from 'jszip'
 import { describe, expect, it, vi } from 'vitest'
 
-import { readBasicWorkbook } from '@genoffice/xlsx-gateway/gateway/xlsx-gateway'
+import { readBasicWorkbook } from '@mifolio/xlsx-gateway/gateway/xlsx-gateway'
 import {
   readArchiveEntryText,
   saveWorkbookViaSidecar,
-} from '@genoffice/xlsx-gateway/gateway/xlsx-package-io'
+} from '@mifolio/xlsx-gateway/gateway/xlsx-package-io'
 import { XlsxSidecarClient } from '../src/main/xlsx-sidecar-client'
 import {
   acquireOfficeLockfile,

@@ -36,7 +36,7 @@ const body = Array.from({ length: PAGES }, (_, i) => (i ? pageTurn : '') + pictu
 
 test('full-page pictures split by page breaks each show on their own page', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-pictures-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-pictures-')))
   const docPath = join(dir, 'pictures.docx')
   writeFileSync(docPath, await docxWith(body))
   const launched = await launchShell({

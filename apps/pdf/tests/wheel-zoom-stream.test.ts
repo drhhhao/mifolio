@@ -4,7 +4,7 @@ import { URL as NodeURL } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { afterEach, expect, it } from 'vitest'
-import { createZoomWheelClassifier, officeZoomStep } from '@genoffice/ui'
+import { createZoomWheelClassifier, officeZoomStep } from '@mifolio/ui'
 import { MAX_SCALE, MIN_SCALE } from '../src/renderer/view-config'
 
 // Execute the actual PDF wheel zoom effect from App.tsx so mouse notches and

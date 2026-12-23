@@ -14,8 +14,8 @@ import {
   savePptx,
   type OpenedPptx,
   type TableElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
 
 let opened: OpenedPptx
 let tableId: string

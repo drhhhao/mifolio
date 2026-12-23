@@ -1,7 +1,7 @@
 import { placeholderInstruction } from './redact'
 import { redactLabelsOf } from './redact-view'
 import type { Editor } from '@tiptap/core'
-import type { AgentSkill } from '@genoffice/agent-core'
+import type { AgentSkill } from '@mifolio/agent-core'
 import {
   AGENT_SYSTEM_PROMPT,
   buildDocContext,
@@ -52,7 +52,7 @@ export function createDocsSkill(
   getNotes?: () => AiNotesAccess | undefined,
   /** same as imageGenAvailable, for analyze_media (seeing pictures that are in the document) */
   mediaAnalysisAvailable?: () => boolean,
-  /** the panel's "Selection only" toggle (genoffice#3161): a run with a selection sends and may change only that selection */
+  /** the panel's "Selection only" toggle (mifolio#3161): a run with a selection sends and may change only that selection */
   selectionOnly?: () => boolean,
 ): AgentSkill {
   // Selection frozen per run: tools act on the range the prompt described,

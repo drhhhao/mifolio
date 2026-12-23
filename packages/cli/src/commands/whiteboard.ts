@@ -41,7 +41,7 @@ export const whiteboardCommand: CommandDef = {
     {
       name: 'force',
       description:
-        'apply: overwrite an existing --out file, or write while GenOffice has the file open',
+        'apply: overwrite an existing --out file, or write while Mifolio has the file open',
     },
   ],
   async run(args, ctx) {
@@ -54,7 +54,7 @@ export const whiteboardCommand: CommandDef = {
       undefined,
       {
         reason: verb === undefined ? 'missing_argument' : 'invalid_argument',
-        suggestion: 'run `genoffice help whiteboard`',
+        suggestion: 'run `mifolio help whiteboard`',
       },
     )
   },
@@ -111,7 +111,7 @@ async function apply(
       {
         reason: first?.reason ?? 'missing_argument',
         suggestion: first
-          ? 'fix the op (`genoffice guide whiteboard` lists the ops, `genoffice whiteboard read <file> --json` the ids), then resend the whole batch; --best-effort keeps the ops that can apply'
+          ? 'fix the op (`mifolio guide whiteboard` lists the ops, `mifolio whiteboard read <file> --json` the ids), then resend the whole batch; --best-effort keeps the ops that can apply'
           : undefined,
       },
     )

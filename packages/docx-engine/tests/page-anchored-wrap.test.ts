@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDocx } from '../src/parse'
 import { buildDocx } from './helpers/build-docx'
 
-// IeumOffice divergence (genoffice#2331): Word places a page/margin-relative
+// IeumOffice divergence (mifolio#2331): Word places a page/margin-relative
 // anchor at its page position whatever the wrap kind; wrap only decides how
 // the body text flows around it. Cover pages built from wrapTopAndBottom /
 // wrapSquare rectangles were stacked into the flow, shifted by the margins.
@@ -297,7 +297,7 @@ describe('page-anchored wrapped shapes keep their page position', () => {
     expect(box.bandBottomPx).toBe(70)
   })
 
-  // genoffice#3029: an authorization letter's ID-card frames, two to a row
+  // mifolio#3029: an authorization letter's ID-card frames, two to a row
   // in the middle of the page; Word lays the paragraphs of the page below them
   it('marks a mid-page wrapTopAndBottom row for the page obstacle pass', async () => {
     const frame = (posH: string, wrap: string) =>

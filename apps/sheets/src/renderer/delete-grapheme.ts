@@ -1,6 +1,6 @@
 /**
  * Backspace / Delete in a cell or the formula bar remove one character, also
- * in connected scripts (genspark-ai/genoffice#3166).
+ * in connected scripts (genspark-ai/mifolio#3166).
  *
  * Univer lays a run of connected Arabic letters out as one shaped glyph and
  * its delete commands remove a whole glyph (`glyph.count` characters), so one

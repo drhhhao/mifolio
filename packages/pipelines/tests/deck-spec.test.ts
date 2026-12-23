@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getSlideNotes, getSlideTransition, openPptx } from '@genoffice/pptx-engine'
+import { getSlideNotes, getSlideTransition, openPptx } from '@mifolio/pptx-engine'
 import { buildDeckPptx, MAX_DECK_SPEC_RAW_CHARS, parseDeckSpec } from '../src/slides/deck-spec'
 import { parsePageSpec } from '../src/slides/page-spec'
 import type { OutlinePage } from '../src/slides/outline'

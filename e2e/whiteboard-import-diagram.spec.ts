@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('Mermaid, draw.io and Excalidraw files are imported as objects to edit', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-import-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-import-'))
   const mermaid = join(dir, 'flow.mmd')
   const drawio = join(dir, 'page.drawio')
   const scene = join(dir, 'scene.excalidraw')

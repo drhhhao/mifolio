@@ -5,7 +5,7 @@ import type { BrowserWindow } from 'electron'
 import { autoUpdater, CancellationToken } from 'electron-updater'
 import { installResumeDownload } from './update-resume'
 import type { UpdateInfo } from 'electron-updater'
-import { createI18n, getUiLang, htmlLang } from '@genoffice/i18n'
+import { createI18n, getUiLang, htmlLang } from '@mifolio/i18n'
 import type {
   UpdateChannel,
   UpdatePhase,
@@ -28,7 +28,7 @@ import {
  * the update channel prefix (production builds only). The packaged app reads
  * that URL from resources/app-update.yml, which electron-builder bakes in
  * from the `publish` config in apps/shell/electron-builder.cjs — the URL
- * itself is injected at build time via the GENOFFICE_UPDATE_URL env var and
+ * itself is injected at build time via the MIFOLIO_UPDATE_URL env var and
  * is intentionally not committed to the repo.
  *
  * UX is the strong-guidance modal card (update-window.ts), not a native
@@ -41,7 +41,7 @@ import {
  * pkexec prompt. That install is offered on the card's explicit "Restart to
  * install" button only — see `autoInstallOnAppQuit` below.
  *
- * Dev preview: GENOFFICE_FAKE_UPDATE=<version> in an unpacked run opens the
+ * Dev preview: MIFOLIO_FAKE_UPDATE=<version> in an unpacked run opens the
  * window with a simulated download so the UI can be exercised end to end.
  */
 
@@ -448,7 +448,7 @@ const MANUAL_FALLBACK_AFTER = 2
 // and signing track, so a stable/legacy-track user could land on the wrong
 // build. Preferred is the CDN installer derived from the user's own update
 // feed (see manualDownloadUrlFor), which matches channel, track, and arch.
-const DOWNLOAD_PAGE_URL = 'https://github.com/genspark-ai/genoffice/releases/latest'
+const DOWNLOAD_PAGE_URL = 'https://github.com/genspark-ai/mifolio/releases/latest'
 
 /// Trusted HTTPS base URL baked into resources/app-update.yml. Manual download
 /// links are always rebuilt from this base rather than trusting URLs supplied
@@ -535,7 +535,7 @@ function manualDownloadUrlFor(info: UpdateInfo): string | null {
 let started = false
 // version the user declined this session — don't nag again until next launch
 let dismissedVersion: string | null = null
-// re-shows the GENOFFICE_FAKE_UPDATE window so the manual check is
+// re-shows the MIFOLIO_FAKE_UPDATE window so the manual check is
 // exercisable in dev runs too
 let fakeShowAgain: (() => void) | null = null
 let manualCheckInFlight = false
@@ -553,7 +553,7 @@ let updaterActive = false
 
 // The check in flight is quiet when a background timer started it: the package
 // then downloads in the background and the app installs it when it quits
-// (genoffice#2389). A check the user asked for — the Help entry, the About
+// (mifolio#2389). A check the user asked for — the Help entry, the About
 // dialog button, a channel switch — opens the update card instead.
 let quietCheck = false
 
@@ -668,7 +668,7 @@ export async function checkForUpdatesNow(): Promise<void> {
 export function initAutoUpdater(
   getWindow: () => BrowserWindow | null,
   initialChannel: UpdateChannel = 'stable',
-  /** Settings › "Check for updates automatically"; read at every background check (genoffice#2127) */
+  /** Settings › "Check for updates automatically"; read at every background check (mifolio#2127) */
   autoCheckEnabled: () => boolean = () => true,
   /** Settings › "Install updates silently" (off by default): a background check
    *  downloads the package quietly and installs it on quit instead of opening the card */
@@ -679,8 +679,8 @@ export function initAutoUpdater(
   setUpdateParentWindow(getWindow)
 
   // dev preview of the update window with a simulated download
-  if (!app.isPackaged && process.env.GENOFFICE_FAKE_UPDATE) {
-    initFakeUpdate(getWindow, process.env.GENOFFICE_FAKE_UPDATE)
+  if (!app.isPackaged && process.env.MIFOLIO_FAKE_UPDATE) {
+    initFakeUpdate(getWindow, process.env.MIFOLIO_FAKE_UPDATE)
     return
   }
   // Unpacked runs have no app-update.yml and must not hit the CDN with a
@@ -692,7 +692,7 @@ export function initAutoUpdater(
   // and to deb installs (electron-updater reads the baked
   // resources/package-type file and installs through DebUpdater). Prompting
   // those users to update manually — "Automatic update failed…" on a plain
-  // check — because the updater never started is genoffice#2325.
+  // check — because the updater never started is mifolio#2325.
   if (!app.isPackaged) return
   const isLinuxAppImage = process.platform === 'linux' && Boolean(process.env.APPIMAGE)
   const isLinuxDeb =
@@ -840,7 +840,7 @@ export function initAutoUpdater(
     log('update available:', info.version)
     if (quietCheck && silentInstallEnabled() && !isLinuxDeb) {
       // quiet path: no card, the package downloads in the background and the
-      // app installs it when it quits (genoffice#2389). Not for a deb: its
+      // app installs it when it quits (mifolio#2389). Not for a deb: its
       // install is the pkexec-backed `dpkg -i` that only the explicit
       // "Restart to install" button may start, so a silent download with no
       // card would leave the package sitting there uninstalled
@@ -878,7 +878,7 @@ export function initAutoUpdater(
     // turned off: only an explicit check (Help › Check for Updates…, a channel switch) asks the feed
     if (!autoCheckEnabled()) return
     // a background check is quiet: the package downloads in the background and
-    // the app installs it when it quits (genoffice#2389)
+    // the app installs it when it quits (mifolio#2389)
     quietCheck = true
     autoUpdater.checkForUpdates().catch((err) => log('check failed:', err?.message ?? err))
   }

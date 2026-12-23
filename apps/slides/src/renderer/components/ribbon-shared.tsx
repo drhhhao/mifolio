@@ -26,15 +26,15 @@ import type {
 import type { InkTool } from '../ink'
 import type { EraserKind } from '../ink-erase'
 import type { InkPreset } from '../ink-presets'
-import type { ThemeColorPick, WordArtPreset } from '@genoffice/ui'
+import type { ThemeColorPick, WordArtPreset } from '@mifolio/ui'
 import type { EffectPaneSection } from '../effect-presets'
 import type { ChartPresetDef, IconDef, SmartArtDef } from '../insert-presets'
 import type { ZoomMode } from '../zoom-actions'
 import type { SlideThemePreset } from '../themes'
 import type { ThemeScheme } from '../theme-variants'
-import type { ChartStyleInfo } from '@genoffice/pptx-render'
-import { BUILTIN_FONT_FAMILIES } from '@genoffice/ui'
-import type { Model3dRotation } from '@genoffice/pptx-engine/model3d'
+import type { ChartStyleInfo } from '@mifolio/pptx-render'
+import { BUILTIN_FONT_FAMILIES } from '@mifolio/ui'
+import type { Model3dRotation } from '@mifolio/pptx-engine/model3d'
 import type { ContextElementType, ContextTabRequest } from './context-tabs'
 import type { DiagramNode, SmartArtPick } from '../smartart-design'
 import type { CommandId } from '../../shared/commands'
@@ -131,7 +131,7 @@ export type SlidesViewMode = 'normal' | 'outline' | 'sorter' | 'notes' | 'readin
 export const FONT_FAMILIES = BUILTIN_FONT_FAMILIES
 
 /** Font size dropdown candidates (pt): the same ladder grow/shrink font walks */
-export { FONT_SIZES } from '@genoffice/pptx-ops/font-size'
+export { FONT_SIZES } from '@mifolio/pptx-ops/font-size'
 
 /** Font color palette (applied with onMouseDown while editing, so the native picker doesn't steal focus and commit the edit) */
 export const TEXT_COLORS = [
@@ -235,10 +235,18 @@ export function LayoutList({
   layouts,
   size,
   onPick,
+  keyTipScope,
+  renderKeyTip,
 }: {
   layouts: GetLayoutsResult['layouts'] | null
   size: GetLayoutsResult['size'] | null
   onPick: (path: string) => void
+  keyTipScope?: string
+  renderKeyTip?: (
+    scope: string,
+    tip: string,
+    position?: 'bottom' | 'bottom-right' | 'top-right' | 'inline',
+  ) => ReactNode
 }) {
   const { t } = useI18n()
   const W = 120
@@ -248,8 +256,9 @@ export function LayoutList({
   const list = layouts ?? []
   return (
     <div className="rb-layout-list">
-      {list.map((lay) => {
+      {list.map((lay, idx) => {
         const name = layoutLabel(lay.name, t)
+        const tip = idx < 9 ? String(idx + 1) : undefined
         return (
           <button
             key={lay.path}
@@ -257,6 +266,7 @@ export function LayoutList({
             onClick={() => onPick(lay.path)}
             data-tip={name}
           >
+            {keyTipScope && tip && renderKeyTip?.(keyTipScope, tip, 'top-right')}
             <div className="rb-layout-preview">
               {lay.placeholders.map((ph, i) => (
                 <div
@@ -903,8 +913,20 @@ export interface RibbonTabCtx extends Pick<
     disabled?: boolean,
     /** lays out as a small row at the ribbon's `rows` step (ribbon-fit.ts) */
     fitRow?: boolean,
+    keyTip?: { scope: string; tip: string },
   ) => ReactNode
-  fmtBtn: (cmd: FormatCmd, label: ReactNode, title: string, className?: string) => ReactNode
+  fmtBtn: (
+    cmd: FormatCmd,
+    label: ReactNode,
+    title: string,
+    className?: string,
+    keyTip?: { scope: string; tip: string },
+  ) => ReactNode
+  renderKeyTip?: (
+    scope: string,
+    tip: string,
+    position?: 'bottom' | 'bottom-right' | 'top-right' | 'inline',
+  ) => ReactNode
   fontOpen: boolean
   iconColor: string
   insertDrop: InsertDropKey | null

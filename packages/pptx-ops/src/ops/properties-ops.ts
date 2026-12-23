@@ -23,7 +23,7 @@ import {
   setAppElementXml,
   type CustomPropertyKind,
   type PropertyValue,
-} from '@genoffice/docx-engine/doc-properties'
+} from '@mifolio/docx-engine/doc-properties'
 import {
   addContentTypeOverride,
   appendRelationship,
@@ -34,7 +34,7 @@ import {
   setReadOnlyRecommended,
   unescapeXml,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { GuidedError, register, type OpRecord } from './registry'
 
 const CUSTOM_PATH = 'docProps/custom.xml'

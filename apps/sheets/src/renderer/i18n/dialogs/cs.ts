@@ -708,4 +708,13 @@ export const cs = {
   dlgSizeMoveOnly: 'Přesouvat, ale neměnit velikost s buňkami',
   dlgSizeFixed: 'Nepřesouvat ani neměnit velikost s buňkami',
   dlgSizeInvalid: 'Zadejte platnou velikost a otočení.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

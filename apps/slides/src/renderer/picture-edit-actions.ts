@@ -2,7 +2,7 @@
  * Picture crop and cutout (background removal) actions. Extracted from
  * App.tsx; functions read the latest App state through ActionCtx.
  */
-import type { PictureRenderNode } from '@genoffice/pptx-render'
+import type { PictureRenderNode } from '@mifolio/pptx-render'
 import { FIT_WIDTH } from './app-constants'
 import { frameChange, isIdentity, multiply, reframedBox, turnMatrix } from './crop-frame'
 import { cropPicture, memberSelectionKeeper } from './picture-format-actions'

@@ -94,7 +94,7 @@ async function launch(
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()
@@ -207,7 +207,7 @@ async function inShow(
 
 test('an effect on a trigger plays when its object is clicked in the show, not when the slide advances', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-anim-trigger-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-anim-trigger-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const pick = { timeout: 15_000 }

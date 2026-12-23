@@ -10,10 +10,11 @@
 import { eqLayoutText } from './editor/eq-layout'
 import {
   computeListMarkerInfos,
+  type FieldDisplay,
   type ListItemRef,
   type NumberingDef,
   type TableModel,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Selection } from '@tiptap/pm/state'
 
@@ -132,7 +133,7 @@ export function textStats(text: string): TextStats {
 /**
  * Words inside the current selection, for the status bar's "selected/total"
  * figure. Word shows that pair while a selection exists and the plain total
- * once the caret collapses; GenOffice reported only the total, so the selected
+ * once the caret collapses; Mifolio reported only the total, so the selected
  * figure was reachable from the AI panel alone.
  *
  * Every no-selection case falls out of the counting rule itself: a collapsed
@@ -265,7 +266,44 @@ export function listLabelText(
 
 export function documentTextForWordCount(doc: ProseMirrorNode): string {
   // ProseMirror textContent skips Tiptap renderText serializers on atomic leaves.
-  return doc.textBetween(0, doc.content.size, ' ', leafTextForWordCount)
+  // one \n per paragraph boundary: Word counts no character for a paragraph mark
+  return doc.textBetween(0, doc.content.size, '\n', leafTextForWordCount)
+}
+
+/** Word's text figures for the whole document, or for a selected range of it */
+export function rangeStats(
+  doc: ProseMirrorNode,
+  defs: Map<string, NumberingDef> | null | undefined,
+  range?: { from: number; to: number },
+): TextStats {
+  const from = range?.from ?? 0
+  const to = range?.to ?? doc.content.size
+  const stats = textStats(doc.textBetween(from, to, '\n', leafTextForWordCount))
+  // Word counts the paragraphs that have text, those inside table cells included
+  let paragraphs = 0
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.isTextblock) {
+      const start = Math.max(from - pos - 1, 0)
+      const end = Math.min(to - pos - 1, node.content.size)
+      if (end > start && node.textBetween(start, end, '\n', leafTextForWordCount).trim())
+        paragraphs++
+      return false
+    }
+    if (node.type.name === 'docProtected' && leafTextForWordCount(node).trim()) paragraphs++
+    return true
+  })
+  // Word counts list numbers as words, not as characters
+  const labels = listLabels(doc, defs)
+    .filter((l) => !range || (l.pos + 1 >= from && l.pos + 1 < to))
+    .map((l) => l.text)
+    .join(' ')
+  return {
+    ...stats,
+    words: stats.words + countWords(labels),
+    asianChars: stats.asianChars + asianCharCount(labels),
+    nonAsianWords: stats.nonAsianWords + nonAsianWordCount(labels),
+    paragraphs,
+  }
 }
 
 /** a nested table's paragraph texts, cell by cell, deeper nested tables included */
@@ -284,11 +322,17 @@ export function tableModelText(model: TableModel | null | undefined): string {
 /**
  * Text an atomic leaf contributes to a word count. No doc schema defines
  * `spec.leafText`, so the nodes with text of their own are named here: inline
- * math, equation numbers, a ruby base, and a table nested in a cell (an atom drawn from its
- * model, whose words Word counts like any other); every other atom
+ * math, equation numbers, a ruby base, a table nested in a cell (an atom drawn from its
+ * model, whose words Word counts like any other) and the visible result of a
+ * protected field block (a table of contents line); every other atom
  * contributes nothing.
  */
 export function leafTextForWordCount(leaf: ProseMirrorNode): string {
+  if (leaf.type.name === 'docProtected') {
+    const shown = leaf.attrs.fieldDisplay as FieldDisplay | null | undefined
+    if (!shown || shown.deleted || shown.kind === 'pageBreak') return ''
+    return [shown.num, shown.left, shown.right].filter(Boolean).join('\t')
+  }
   if (leaf.type.name === 'docInlineMath' || leaf.type.name === 'docMathTypeField')
     return String(leaf.attrs.text ?? '')
   if (leaf.type.name === 'docRuby') return String(leaf.attrs.base ?? '')

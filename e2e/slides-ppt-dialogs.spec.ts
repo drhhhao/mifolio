@@ -87,7 +87,7 @@ interface Deck {
 }
 
 async function openDeck(): Promise<Deck> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-ppt-dialogs-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-ppt-dialogs-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -101,10 +101,10 @@ async function openDeck(): Promise<Deck> {
     ],
     env: {
       ...env,
-      GENOFFICE_USER_DATA: join(dir, 'user-data'),
-      GENOFFICE_LANG: 'en',
+      MIFOLIO_USER_DATA: join(dir, 'user-data'),
+      MIFOLIO_LANG: 'en',
       // on macOS Insert > Symbol… would otherwise open the system Character Viewer
-      GENOFFICE_E2E: '1',
+      MIFOLIO_E2E: '1',
     },
   })
   holdEvaluations(app)

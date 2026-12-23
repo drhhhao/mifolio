@@ -348,7 +348,7 @@ describe('vector SVG print and Color / Grayscale / Pure B&W modes', () => {
       colorMode: 'pureBW',
     })
     expect(bw).toContain('<body class="print-color-purebw">')
-    expect(bw).toContain('id="genoffice-pure-bw"')
-    expect(bw).toContain('filter: url(#genoffice-pure-bw)')
+    expect(bw).toContain('id="mifolio-pure-bw"')
+    expect(bw).toContain('filter: url(#mifolio-pure-bw)')
   })
 })

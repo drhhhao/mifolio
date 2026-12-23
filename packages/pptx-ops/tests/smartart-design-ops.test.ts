@@ -7,7 +7,7 @@ import {
   type OpenedPptx,
   type PassthroughElement,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import '../src/ops/index'
 

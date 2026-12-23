@@ -44,14 +44,14 @@
   "note": "Aptos Display: the heading cut, Word cloud-font cache (letters ~Carlito, space -15%).\nThe per-bucket size-adjust faces drew letters of one word at different heights\n(a 20 pt heading with 23.6 pt s next to 17.6 pt r); the ranged faces are now one\nadvance-matched derivative per cut (AptosDisplayGO-*.ttf), like Aptos GO.",
   "faces": [
     {
-      "src": "url('@genoffice/ui/fonts/Carlito-Regular.ttf')",
+      "src": "url('@mifolio/ui/fonts/Carlito-Regular.ttf')",
       "sizeAdjust": 98.7,
       "ascentOverride": 75.89,
       "descentOverride": 25.3,
       "lineGapOverride": 22.33
     },
     {
-      "src": "url('@genoffice/ui/fonts/Carlito-Bold.ttf')",
+      "src": "url('@mifolio/ui/fonts/Carlito-Bold.ttf')",
       "sizeAdjust": 102.2,
       "ascentOverride": 73.33,
       "descentOverride": 24.44,
@@ -59,7 +59,7 @@
       "weight": "bold"
     },
     {
-      "src": "url('@genoffice/ui/fonts/Carlito-Italic.ttf')",
+      "src": "url('@mifolio/ui/fonts/Carlito-Italic.ttf')",
       "sizeAdjust": 99.2,
       "ascentOverride": 75.54,
       "descentOverride": 25.18,
@@ -67,7 +67,7 @@
       "style": "italic"
     },
     {
-      "src": "url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf')",
+      "src": "url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf')",
       "sizeAdjust": 102.6,
       "ascentOverride": 73.03,
       "descentOverride": 24.34,

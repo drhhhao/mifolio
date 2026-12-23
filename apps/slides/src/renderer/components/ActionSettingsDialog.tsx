@@ -1,6 +1,6 @@
 /** Insert › Action Settings…: what a click on the object, or the pointer over it, does in the show */
 import { useState } from 'react'
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@mifolio/ui'
 import type {
   ActionFilePick,
   ActionInfo,
@@ -156,7 +156,7 @@ function LinkToCustomShowDialog({
               onClick={() => setId(s.id)}
               onDoubleClick={() => onPick(s.id, showReturn)}
             >
-              {s.name}
+              <span className="csd-item-label">{s.name}</span>
             </button>
           ))}
         </div>
@@ -218,7 +218,7 @@ function LinkToSlideDialog({
               onClick={() => setSlide(i + 1)}
               onDoubleClick={() => onPick(i + 1)}
             >
-              {`${i + 1}. ${title}`}
+              <span className="csd-item-label">{`${i + 1}. ${title}`}</span>
             </button>
           ))}
         </div>

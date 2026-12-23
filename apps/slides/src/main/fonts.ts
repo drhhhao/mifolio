@@ -29,7 +29,7 @@ import { basename, join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { createHash } from 'node:crypto'
 import * as opentype from 'opentype.js'
-import type { EmbeddedFontFace } from '@genoffice/pptx-engine'
+import type { EmbeddedFontFace } from '@mifolio/pptx-engine'
 import {
   OpentypeMetrics,
   HeuristicMetrics,
@@ -38,7 +38,7 @@ import {
   type GlyphOutline,
   type OpentypeFontLike,
   type RunStyle,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { classifyCjkScript, classifyCjkScriptByNameScript } from '../shared/cjk-script'
 import { scanFontDirs, type ScanTask } from './font-scan'
 import {
@@ -49,10 +49,10 @@ import {
   type ShapedPrefFace,
   gtMeasure,
 } from './shaped-metrics'
-import carlitoRegular from '@genoffice/ui/fonts/Carlito-Regular.ttf?asset'
-import carlitoBold from '@genoffice/ui/fonts/Carlito-Bold.ttf?asset'
-import carlitoItalic from '@genoffice/ui/fonts/Carlito-Italic.ttf?asset'
-import carlitoBoldItalic from '@genoffice/ui/fonts/Carlito-BoldItalic.ttf?asset'
+import carlitoRegular from '@mifolio/ui/fonts/Carlito-Regular.ttf?asset'
+import carlitoBold from '@mifolio/ui/fonts/Carlito-Bold.ttf?asset'
+import carlitoItalic from '@mifolio/ui/fonts/Carlito-Italic.ttf?asset'
+import carlitoBoldItalic from '@mifolio/ui/fonts/Carlito-BoldItalic.ttf?asset'
 
 /** Fonts shipped with the app (metric substitutes for fonts most decks assume, e.g. Calibri→Carlito). */
 const BUNDLED_FONTS: Record<string, string> = {
@@ -84,7 +84,7 @@ export function getUserFontDir(): string | null {
  * the same private FontFace channel as Office DFonts. Registrations are process-wide and
  * live until the app exits — like PowerPoint keeping embedded fonts while the deck is open.
  */
-const EMBEDDED_FONT_DIR = join(tmpdir(), 'genoffice-embedded-fonts')
+const EMBEDDED_FONT_DIR = join(tmpdir(), 'mifolio-embedded-fonts')
 /** norm(typeface) -> styleKey ('<bold><italic>') -> extracted sfnt path */
 const embeddedFaces = new Map<string, Map<string, string>>()
 
@@ -255,6 +255,11 @@ const ALIASES: Record<string, string[]> = {
   // the English name has no file of its own here; msyh.ttc is indexed as MSYH (probe: Latin
   // text in "Microsoft YaHei" fell to Calibri, 15% narrower than PowerPoint)
   'microsoft yahei': ['MSYH', '微软雅黑'],
+  // DengXian ships on Windows as Deng.ttf / Dengb.ttf / Dengl.ttf
+  等线: ['Deng', 'DengXian'],
+  '等线 light': ['DengL', 'DengXian Light', 'Deng', 'DengXian'],
+  dengxian: ['Deng', 'DengXian'],
+  'dengxian light': ['DengL', 'DengXian Light', 'Deng', 'DengXian'],
   楷体: ['KaiTi', 'Kaiti SC'],
   仿宋: ['FangSong', 'STFangsong'],
   // Legacy GB2312-suffixed Windows names are the same faces

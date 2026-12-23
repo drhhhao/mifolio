@@ -1,7 +1,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GroupRenderNode } from '@genoffice/pptx-render'
+import type { GroupRenderNode } from '@mifolio/pptx-render'
 import type { SmartArtEdit } from '../src/shared/ipc'
 import { SmartArtTextPane } from '../src/renderer/components/SmartArtTextPane'
 import { diagramOf, queuedEdit, type DiagramNode } from '../src/renderer/smartart-design'

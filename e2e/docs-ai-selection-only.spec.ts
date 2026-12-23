@@ -1,5 +1,5 @@
 /**
- * "Selection only" in the Docs AI panel (genspark-ai/genoffice#3161), in the
+ * "Selection only" in the Docs AI panel (genspark-ai/mifolio#3161), in the
  * real app with a stubbed model: the request carries only the selection (no
  * outline, no earlier turns), an edit outside the selection is refused, and
  * the edit inside it lands while every other paragraph stays as it was.
@@ -28,8 +28,8 @@ interface RecordedRequest {
 
 test('a Selection only request sends and changes only the selected paragraph', async () => {
   test.setTimeout(180_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-docs-scope-'))
-  const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-docs-scope-user-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-docs-scope-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'mifolio-docs-scope-user-'))
   const docPath = join(dir, 'cv.docx')
   await writeFile(docPath, await docxWith(LINES.map(para).join('')))
   await writeFile(

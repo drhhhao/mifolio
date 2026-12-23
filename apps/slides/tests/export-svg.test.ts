@@ -8,7 +8,7 @@ import type {
   RenderTextLayout,
   ShapeRenderNode,
   TableRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 
 import { arcPath, polylinePath, renderSlideToSvg, rotatedBounds } from '../src/renderer/export-svg'
 import { textMirrorsBack } from '../src/shared/text-flip'

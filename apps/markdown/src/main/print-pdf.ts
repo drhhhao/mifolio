@@ -6,10 +6,10 @@ import { BrowserWindow } from 'electron'
 /** Shared pagination for PDF and PNG export. Document scripts remain disabled. */
 export async function printMarkdownPdf(
   html: string,
-  /** Sheet the reader picked (genoffice#2950), in inches; absent = the stock A4 */
+  /** Sheet the reader picked (mifolio#2950), in inches; absent = the stock A4 */
   pageSize?: { width: number; height: number },
 ): Promise<Buffer> {
-  const workDir = await mkdtemp(join(tmpdir(), 'genoffice-md-print-'))
+  const workDir = await mkdtemp(join(tmpdir(), 'mifolio-md-print-'))
   let printWin: BrowserWindow | undefined
   try {
     printWin = new BrowserWindow({

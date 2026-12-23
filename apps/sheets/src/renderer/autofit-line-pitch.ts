@@ -151,6 +151,7 @@ const WIN_METRICS: Record<string, FacePitch> = {
     'Microsoft YaHei UI',
     '\u5FAE\u8F6F\u96C5\u9ED1',
   ),
+  ...faces([1760 / 2048, 440 / 2048], 'DengXian', '\u7B49\u7EBF'),
 }
 
 const ROW_PADDING_PX = 2
@@ -166,6 +167,9 @@ const MAC_ROW_PITCH_PX: Record<string, Record<number, number>> = {
   'liberation sans': { 11: 20 },
   calibri: { 12: 20 },
   carlito: { 12: 20 },
+  // zh-CN Excel 2024 default (DengXian 11): standard row height 14 pt (18.67 px).
+  dengxian: { 11: (14 * 96) / 72 },
+  '\u7B49\u7EBF': { 11: (14 * 96) / 72 },
 }
 
 export interface LineMetrics {

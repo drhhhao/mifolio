@@ -462,4 +462,8 @@ export const ja = {
   appStatusSummaryZoomInserted: 'サマリー ズーム スライドを挿入しました（タイル {count} 個）',
   appSectionSummary: 'サマリー セクション',
   appSectionN: 'セクション {n}',
+  appPrintColorMode: "Color",
+  appPrintColor: "Color",
+  appPrintGrayscale: "Grayscale",
+  appPrintPureBW: "Pure Black and White",
 } satisfies Record<keyof typeof zh, string>

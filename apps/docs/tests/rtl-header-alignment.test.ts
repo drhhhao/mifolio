@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseDocx, type HfParagraph } from '@genoffice/docx-engine'
+import { parseDocx, type HfParagraph } from '@mifolio/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { hfCellParaBox, hfCellSegStyle, makeGapHfEl } from '../src/renderer/editor/hf-dom'
 import { hfDocJson, hfValueFromDoc } from '../src/renderer/editor/hf-editor'
 
-// genoffice#3184: a right-to-left header that is not a tab-laid line
+// mifolio#3184: a right-to-left header that is not a tab-laid line
 const ARABIC = 'تقرير سنوي'
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 const BIDI = '<w:pPr><w:bidi/></w:pPr>'

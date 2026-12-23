@@ -92,13 +92,15 @@
   position: fixed;
   z-index: 10000;
   min-width: 224px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
   padding: 10px;
-  border-radius: var(--radius-8);
+  border-radius: var(--radius-11);
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
   color: var(--text-primary);
-  font-family: var(--gs-font-sans);
+  font-family: var(--font-sans);
   font-size: var(--text-caption);
   user-select: none;
 }
@@ -485,27 +487,28 @@
   display: flex;
   gap: 6px;
   padding: 4px 8px;
-  border-radius: var(--radius-6);
-  background: var(--surface);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
   white-space: nowrap;
 }
 
 .doc-canvas-crop-bar button {
-  padding: 3px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--border-strong);
-  background: var(--surface-subtle);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
   color: var(--text-primary);
   font-size: 11px;
   cursor: pointer;
 }
 
 .doc-canvas-crop-bar button.primary {
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
-  border-color: var(--color-btn-primary);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  border-color: var(--cta-bg);
 }
 
 /* Hide editor chrome in crop mode and print */

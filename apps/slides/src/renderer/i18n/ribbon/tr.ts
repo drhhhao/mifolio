@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonTr } from '@genoffice/i18n'
+import { ribbonCommonTr } from '@mifolio/i18n'
 
 export const tr = {
   ...ribbonCommonTr,
@@ -1440,7 +1440,7 @@ export const tr = {
   ribbonPasteFormatHtml: 'HTML Biçimi',
   ribbonPasteFormatText: 'Biçimlendirilmemiş Unicode Metin',
   ribbonPasteFormatPicture: 'Resim (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides Nesnesi',
+  ribbonPasteFormatObject: 'Mifolio Slides Nesnesi',
   ribbonAnimPainter: 'Animasyon Boyacısı',
   ribbonAnimTrigger: 'Tetikleyici',
   ribbonAnimTriggerOnClickOf: 'Tıklandığında',
@@ -1663,4 +1663,15 @@ export const tr = {
   ribbonPicStyleModerateWhite: 'Orta Çerçeve, Beyaz',
   ribbonPicStyleCenterShadow: 'Ortadan Gölgeli Dikdörtgen',
   ribbonPicStyleSoftEdgeOval: 'Yumuşak Kenarlı Oval',
+  ribbonDlgHideOnTitle: "Don't show on title slide",
+  ribbonApplyBtn: "Apply",
+  ribbonQatUndoHistory: "Undo history",
+  ribbonQatRedoHistory: "Redo history",
+  ribbonQatUndoActions: "Undo {n} actions",
+  ribbonQatRedoActions: "Redo {n} actions",
+  ribbonQatCustomize: "Customize Quick Access Toolbar",
+  ribbonQatResetDefault: "Reset to default",
+  ribbonQatToolbar: "Quick Access Toolbar",
+  ribbonSearchPlaceholder: "Tell me what you want to do…",
+  ribbonSearchEmpty: "No matching commands",
 } satisfies Record<keyof typeof zh, string>

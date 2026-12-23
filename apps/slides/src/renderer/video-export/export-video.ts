@@ -5,7 +5,7 @@
  * encodes the frames into an MP4 next to the deck. Progress and cancellation flow through
  * the dialog.
  */
-import type { PictureRenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { PictureRenderNode, RenderSlide } from '@mifolio/pptx-render'
 import { buildSteps, computeNodeStates } from '../animation-play'
 import { mediaOnSlide } from '../group-members'
 import type { FrameRenderer } from './frames'

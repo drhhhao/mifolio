@@ -17,7 +17,7 @@ import type {
   RenderNode,
   RenderSlide,
   ShapeRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { AnimationItem } from '../../shared/ipc'
 import {
   buildSteps,
@@ -81,6 +81,8 @@ export interface AnimPlayer {
   epoch: number
   /** Advance: playing → complete the current step immediately; otherwise play the next step. Returns false when nothing to play */
   advance: () => boolean
+  /** Step backward: undo the last played (or currently playing) animation step on this slide. Returns false when at the start of the slide */
+  stepBack: () => boolean
   /** Ids of the objects whose click plays effects on this page */
   triggerIds: ReadonlySet<string>
   /** A click on a trigger object plays its sequence's next step. Returns false when the object triggers nothing */
@@ -301,6 +303,30 @@ export function useAnimPlayer(canvasHpx: number, canvasWpx?: number): AnimPlayer
     return false
   }, [])
 
+  const stepBack = useCallback((): boolean => {
+    const s = stateRef.current
+    const minPlayed = s.steps[0]?.auto ? 1 : 0
+    if (s.startedAt != null) {
+      // If an auto-entry step is running, let caller navigate to the previous slide
+      if (s.played === 0 && s.steps[0]?.auto) return false
+      setElapsed(0)
+      setState({ ...s, startedAt: null })
+      return true
+    }
+    if (s.played > minPlayed) {
+      const nextPlayed = s.played - 1
+      setElapsed(0)
+      setState({
+        ...s,
+        played: nextPlayed,
+        startedAt: null,
+        starts: s.starts.slice(0, nextPlayed),
+      })
+      return true
+    }
+    return false
+  }, [])
+
   // an effect that repeats past its step keeps the page moving with no step running
   const [now, setNow] = useState(0)
   const live = useMemo(
@@ -354,6 +380,7 @@ export function useAnimPlayer(canvasHpx: number, canvasWpx?: number): AnimPlayer
     played: state.played,
     epoch: state.epoch,
     advance,
+    stepBack,
     triggerIds,
     fire,
     triggerSync,

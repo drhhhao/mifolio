@@ -5,8 +5,8 @@ import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defaultAiSettings, resolveCustomEndpoints } from '@genoffice/ai-provider'
-import type { AiSettings, CodexModelCatalog } from '@genoffice/ai-provider'
+import { defaultAiSettings, resolveCustomEndpoints } from '@mifolio/ai-provider'
+import type { AiSettings, CodexModelCatalog } from '@mifolio/ai-provider'
 import type { HomeApi } from '../src/shared/home-api'
 import { LocaleProvider } from '../src/renderer/src/locale'
 import { SettingsModal } from '../src/renderer/src/SettingsModal'
@@ -555,7 +555,7 @@ describe('request discipline', () => {
   })
 })
 
-// ── OpenAI: its own /models adds to the shipped list (genspark-ai/genoffice#3038) ──
+// ── OpenAI: its own /models adds to the shipped list (genspark-ai/mifolio#3038) ──
 
 describe('the OpenAI picker', () => {
   function openAiSettings(): AiSettings {

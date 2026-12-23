@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
-import type { ReactElement } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PointerEvent, ReactElement, ReactNode } from 'react'
 import { useI18n } from '../i18n/locale'
 import type { WikiBacklink } from '../../shared/ipc'
+import { clampOutlineWidth } from './OutlinePane'
 
 /**
  * The backlinks sidebar: notes whose links land on the open document. The
@@ -13,14 +14,38 @@ import type { WikiBacklink } from '../../shared/ipc'
 export function BacklinksPane({
   path,
   onOpen,
+  width,
+  onResize,
+  switcher,
 }: {
   /** absolute path of the open document; null while untitled */
   path: string | null
   onOpen: (path: string) => void
+  width?: number
+  onResize?: (width: number) => void
+  switcher?: ReactNode
 }): ReactElement {
   const { t } = useI18n()
   const [links, setLinks] = useState<WikiBacklink[] | null>(null)
   const [reload, setReload] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<{ x: number; width: number } | null>(null)
+  const current = clampOutlineWidth(width ?? 220)
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (!onResize || e.button !== 0) return
+    drag.current = { x: e.clientX, width: current }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragging(true)
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !onResize) return
+    onResize(clampOutlineWidth(drag.current.width + e.clientX - drag.current.x))
+  }
+  const onPointerUp = () => {
+    drag.current = null
+    setDragging(false)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -51,37 +76,59 @@ export function BacklinksPane({
   }
 
   return (
-    <aside className="md-backlinks" aria-label={t('backlinks')}>
-      <div className="md-backlinks-head">
-        <span className="md-backlinks-title">{t('backlinks')}</span>
-        <button
-          type="button"
-          className="md-backlinks-refresh"
-          aria-label={t('backlinksRefresh')}
-          title={t('backlinksRefresh')}
-          onClick={() => setReload((n) => n + 1)}
-        >
-          ⟳
-        </button>
-      </div>
-      {links === null ? null : links.length === 0 ? (
-        <div className="md-backlinks-empty">{t('backlinksEmpty')}</div>
-      ) : (
-        <nav className="md-backlinks-list">
-          {links.map((link, index) => (
+    <>
+      <aside
+        className="md-backlinks"
+        aria-label={t('backlinks')}
+        style={onResize ? { width: current } : undefined}
+      >
+        {switcher}
+        <div className="md-backlinks-head">
+          <span className="md-backlinks-title">{t('backlinks')}</span>
+          <div className="md-backlinks-head-right">
+            {links !== null && <span className="md-count-chip">{links.length}</span>}
             <button
-              key={`${link.source}-${link.target}-${index}`}
               type="button"
-              className="md-backlinks-item"
-              title={link.source}
-              onClick={() => onOpen(link.source)}
+              className="md-backlinks-refresh"
+              aria-label={t('backlinksRefresh')}
+              title={t('backlinksRefresh')}
+              onClick={() => setReload((n) => n + 1)}
             >
-              <span className="md-backlinks-name">{name(link.source)}</span>
-              <span className="md-backlinks-target">{link.target}</span>
+              ⟳
             </button>
-          ))}
-        </nav>
+          </div>
+        </div>
+        {links === null ? null : links.length === 0 ? (
+          <div className="md-backlinks-empty">{t('backlinksEmpty')}</div>
+        ) : (
+          <nav className="md-backlinks-list">
+            {links.map((link, index) => (
+              <button
+                key={`${link.source}-${link.target}-${index}`}
+                type="button"
+                className="md-backlinks-item"
+                title={link.source}
+                onClick={() => onOpen(link.source)}
+              >
+                <span className="md-backlinks-name">{name(link.source)}</span>
+                <span className="md-backlinks-target">{link.target}</span>
+              </button>
+            ))}
+          </nav>
+        )}
+      </aside>
+      {onResize && (
+        <div
+          className={`md-outline-resizer${dragging ? ' dragging' : ''}`}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t('outlineResize')}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        />
       )}
-    </aside>
+    </>
   )
 }

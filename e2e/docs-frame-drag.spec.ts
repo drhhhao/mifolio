@@ -31,7 +31,7 @@ const frame =
 test('a text frame is dragged by its border and saved where it was dropped', async () => {
   test.setTimeout(240_000)
   const dir = realpathSync(
-    mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'genoffice-e2e-frame-drag-')),
+    mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'mifolio-e2e-frame-drag-')),
   )
   const userDataDir = join(dir, 'user-data')
   mkdirSync(userDataDir)

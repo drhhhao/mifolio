@@ -9,21 +9,21 @@ export default defineConfig({
     alias: {
       // Resolve sibling sources by path (not via node_modules) so a worktree
       // whose node_modules is linked to another checkout still tests local edits.
-      '@genoffice/pptx-engine/table-grid': resolve(here, '../pptx-engine/src/table-grid.ts'),
-      '@genoffice/pptx-engine/identity': resolve(here, '../pptx-engine/src/identity.ts'),
-      '@genoffice/pptx-engine/background-promote': resolve(
+      '@mifolio/pptx-engine/table-grid': resolve(here, '../pptx-engine/src/table-grid.ts'),
+      '@mifolio/pptx-engine/identity': resolve(here, '../pptx-engine/src/identity.ts'),
+      '@mifolio/pptx-engine/background-promote': resolve(
         here,
         '../pptx-engine/src/background-promote.ts',
       ),
-      '@genoffice/pptx-engine/chart-subkind': resolve(here, '../pptx-engine/src/chart-subkind.ts'),
-      '@genoffice/pptx-engine/chart-workbook': resolve(
+      '@mifolio/pptx-engine/chart-subkind': resolve(here, '../pptx-engine/src/chart-subkind.ts'),
+      '@mifolio/pptx-engine/chart-workbook': resolve(
         here,
         '../pptx-engine/src/chart-workbook.ts',
       ),
-      '@genoffice/pptx-engine/chartex-build': resolve(here, '../pptx-engine/src/chartex-build.ts'),
-      '@genoffice/pptx-engine': resolve(here, '../pptx-engine/src/index.ts'),
-      '@genoffice/pptx-render': resolve(here, '../pptx-render/src/index.ts'),
-      '@genoffice/docx-engine/math': resolve(here, '../docx-engine/src/math.ts'),
+      '@mifolio/pptx-engine/chartex-build': resolve(here, '../pptx-engine/src/chartex-build.ts'),
+      '@mifolio/pptx-engine': resolve(here, '../pptx-engine/src/index.ts'),
+      '@mifolio/pptx-render': resolve(here, '../pptx-render/src/index.ts'),
+      '@mifolio/docx-engine/math': resolve(here, '../docx-engine/src/math.ts'),
     },
   },
   test: {

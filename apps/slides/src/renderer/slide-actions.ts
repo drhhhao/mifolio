@@ -5,6 +5,7 @@
  * state through ActionCtx.
  */
 import { FIT_WIDTH } from './app-constants'
+import { recordRepeatableAction } from './repeat-action'
 import type { ActionCtx } from './action-context'
 import type { SectionInfo } from '../shared/ipc'
 import { renderSlidesToPngBase64 } from './export-render'
@@ -28,6 +29,7 @@ export async function addSlide(ctx: ActionCtx): Promise<void> {
     ctx.setSelectedIds([])
     ctx.setEditing(null)
     ctx.setDirty(true)
+    recordRepeatableAction((nextCtx) => addSlide(nextCtx))
   }
 }
 
@@ -89,6 +91,12 @@ export async function duplicateSlides(ctx: ActionCtx, indexes: number[]): Promis
     ctx.setSelectedIds([])
     ctx.setEditing(null)
     ctx.setDirty(true)
+    recordRepeatableAction((nextCtx) =>
+      duplicateSlides(
+        nextCtx,
+        nextCtx.selectedSlides.length ? nextCtx.selectedSlides : [nextCtx.current],
+      ),
+    )
   }
 }
 

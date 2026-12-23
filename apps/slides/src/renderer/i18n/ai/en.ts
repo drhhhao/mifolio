@@ -16,9 +16,9 @@ export const en = {
   aiQcPageFailed: 'Page {n}: check failed ({error})',
   aiQcPageSkipped: 'Page {n}: automatic layout check skipped',
   aiQcStopped: 'Layout check stopped',
-  aiGskLoginBtn: 'Sign in to Genspark',
-  aiGskLoginOk: 'Signed in to Genspark',
-  aiPanelTitle: 'Genspark',
+  aiGskLoginBtn: 'Sign in to Mifolio',
+  aiGskLoginOk: 'Signed in to Mifolio',
+  aiPanelTitle: 'Mifolio AI',
   aiOpenAssistant: 'Open AI assistant',
   aiFactCheckBtn: 'AI Fact Check',
   aiFactCheckPrompt:
@@ -118,7 +118,7 @@ export const en = {
   aiErrNetwork:
     'Network problem: could not reach the AI service. Check your connection and try again',
   aiCreditsExhausted:
-    'Your Genspark credits have run out. Visit genspark.ai/pricing to top up, then try again',
+    'Your Mifolio credits have run out. Visit genspark.ai/pricing to top up, then try again',
   aiErrRequestFailed: 'Failed to send request: {msg}',
   aiErrGenerateFailed: 'Generation failed',
   aiErrRegenFailed: 'Slide redo failed',

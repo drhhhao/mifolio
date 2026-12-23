@@ -37,14 +37,14 @@ const pressModEnter = (editor: Editor): boolean => {
 const breakCount = (editor: Editor): number => {
   let count = 0
   editor.state.doc.descendants((node) => {
-    if (node.type.name === 'docParagraph' && node.attrs.pageBreakBefore === true) count++
-    return false
+    if (node.type.name === 'hardBreak' && node.attrs.pageBreak === true) count++
+    return true
   })
   return count
 }
 
 describe('Mod-Enter inserts a page break', () => {
-  it('adds a pageBreakBefore paragraph at the caret', () => {
+  it('adds a page break character at the caret', () => {
     const editor = makeEditor()
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, 16)))
     expect(breakCount(editor)).toBe(0)

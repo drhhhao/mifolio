@@ -11,8 +11,8 @@ import {
   savePptx,
   type OpenedPptx,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
 
 let opened: OpenedPptx
 let a: string
@@ -248,13 +248,13 @@ describe('slides by layout name', () => {
     expect(byIndex.applied).toBe(true)
     expect(byIndex.records![0]!.after).toMatchObject({ index: 1 })
     expect(opened.deck.slides).toHaveLength(3)
-    const bad = apply([{ op: 'addSlideWithLayout', layout: 'Title and Content' }])
+    const bad = apply([{ op: 'addSlideWithLayout', layout: 'No Such Layout' }])
     expect(bad.applied).toBe(false)
-    expect(bad.failures![0]!.error).toContain('0: "Blank"')
-    const oor = apply([{ op: 'addSlideWithLayout', layout: 4 }])
-    expect(oor.failures![0]!.error).toContain('out of range (0-0)')
+    expect(bad.failures![0]!.error).toContain('0: "Title Slide"')
+    const oor = apply([{ op: 'addSlideWithLayout', layout: 99 }])
+    expect(oor.failures![0]!.error).toContain('out of range (0-10)')
     const relink = apply([{ op: 'setSlideLayout', target: { slide: 1 }, layout: 'Blank' }])
     expect(relink.applied).toBe(true)
-    expect(relink.records![0]!.after).toBe('ppt/slideLayouts/slideLayout1.xml')
+    expect(relink.records![0]!.after).toBe('ppt/slideLayouts/slideLayout7.xml')
   })
 })

@@ -1,4 +1,4 @@
-import { ribbonCommonZh } from '@genoffice/i18n'
+import { ribbonCommonZh } from '@mifolio/i18n'
 /** ribbon strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   ...ribbonCommonZh,
@@ -34,8 +34,8 @@ export const zh = {
   ribbonTabLayout: '布局',
   ribbonTabReferences: '引用',
   ribbonTabView: '视图',
-  ribbonTabTableDesign: '表格设计',
-  ribbonTabTableLayout: '表格布局',
+  ribbonTabTableDesign: '表设计',
+  ribbonTabTableLayout: '表布局',
   ribbonTabPictureFormat: '图片格式',
   ribbonTabShapeFormat: '形状格式',
   ribbonGroupShapeStyles: '形状样式',

@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib'
 import { launchShell, waitForPageWithUrl, closeAndSaveVideo } from './helpers'
 
 test('Save As of a file saved many times writes the copy without the replaced versions', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-save-as-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-pdf-save-as-'))
   const pdfPath = join(dir, 'two.pdf')
   const copyPath = join(dir, 'copy.pdf')
   const doc = await PDFDocument.create()

@@ -8,7 +8,7 @@
  * (center-cropped to their frame) and text runs on a fixed px canvas.
  *
  * Host facilities (network fetch, image decoding, font metrics) are injected so
- * this module stays testable in plain Node and usable from the genoffice CLI.
+ * this module stays testable in plain Node and usable from the mifolio CLI.
  */
 import {
   addChart,
@@ -38,8 +38,8 @@ import {
   type Paragraph,
   type TextElement,
   type TextRun,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide, EMU_PER_PX_96, type FontMetricsProvider } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide, EMU_PER_PX_96, type FontMetricsProvider } from '@mifolio/pptx-render'
 import { coverCropFractions } from './cover-crop'
 import { MAX_TEXT_PT } from './deck-style'
 import { extractJsonObject } from './lenient-json'

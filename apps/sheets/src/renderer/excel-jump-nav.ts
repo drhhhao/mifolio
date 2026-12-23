@@ -38,11 +38,17 @@ import {
   getSheetCommandTarget,
 } from '@univerjs/sheets'
 import type { ISelectionWithStyle } from '@univerjs/sheets'
+import { IRenderManagerService } from '@univerjs/engine-render'
 import { whenSheetEditorFocused } from '@univerjs/sheets-ui'
+import {
+  EXCEL_MAX_COLS,
+  EXCEL_MAX_ROWS,
+  ensureWorksheetGridBounds,
+} from './grid-growth'
 import type { UniverRuntime } from './univer-state'
 
-const MOVE_JUMP_COMMAND_ID = 'genoffice.command.move-selection-excel-jump'
-const EXPAND_JUMP_COMMAND_ID = 'genoffice.command.expand-selection-excel-jump'
+export const MOVE_JUMP_COMMAND_ID = 'mifolio.command.move-selection-excel-jump'
+export const EXPAND_JUMP_COMMAND_ID = 'mifolio.command.expand-selection-excel-jump'
 
 interface IJumpParams {
   direction: Direction
@@ -125,9 +131,51 @@ function getEdgeOfRange(startRange: IRange, direction: Direction, worksheet: Wor
 }
 
 /**
- * Faithful port of Univer's findNextGapRange with the Excel emptiness test.
- * Walks whole rows/columns of the (merge-aligned) edge range towards
- * `direction`, stopping at data-block boundaries the way Ctrl+Arrow does.
+ * Highest populated row / column index (including merged spans) in O(sparse
+ * populated rows + merges), so jumping into empty space towards Excel's
+ * 1,048,576 x 16,384 boundary completes in O(1) without scanning empty cells.
+ */
+function populatedBounds(worksheet: Worksheet): { maxRow: number; maxCol: number } {
+  let maxRow = -1
+  let maxCol = -1
+  const matrix = worksheet.getCellMatrix?.()
+  if (matrix && matrix.getLength() > 0) {
+    const dataRange = matrix.getDataRange()
+    maxRow = Math.max(maxRow, dataRange.endRow)
+    maxCol = Math.max(maxCol, dataRange.endColumn)
+  }
+  const merges = worksheet.getMergeData?.() ?? []
+  for (const merge of merges) {
+    if (merge.endRow > maxRow) maxRow = merge.endRow
+    if (merge.endColumn > maxCol) maxCol = merge.endColumn
+  }
+  return { maxRow, maxCol }
+}
+
+function isLogicalRowVisible(worksheet: Worksheet, row: number): boolean {
+  if (row >= worksheet.getRowCount()) return true
+  return worksheet.getRowVisible(row)
+}
+
+function isLogicalColVisible(worksheet: Worksheet, col: number): boolean {
+  if (col >= worksheet.getColumnCount()) return true
+  return worksheet.getColVisible(col)
+}
+
+function lastVisibleIndex(limit: number, isVisible: (index: number) => boolean): number {
+  for (let i = limit; i >= 0; i -= 1) {
+    if (isVisible(i)) return i
+  }
+  return limit
+}
+
+/**
+ * Faithful port of Univer's findNextGapRange with Excel's emptiness test and
+ * logical Excel sheet bounds (1,048,576 x 16,384, I-M4).
+ *
+ * Uses sparse `populatedBounds` so jumping across empty space towards the
+ * sheet edge (or jumping back from row 1,048,576 / column XFD) takes O(1)
+ * without iterating through empty cells.
  */
 function findNextGapRange(startRange: IRange, direction: Direction, worksheet: Worksheet): IRange {
   const destRange = { ...startRange }
@@ -143,22 +191,27 @@ function findNextGapRange(startRange: IRange, direction: Direction, worksheet: W
     endRow,
     endColumn,
   ).hasValue
+  const { maxRow, maxCol } = populatedBounds(worksheet)
+  const logicalRowLimit = Math.max(worksheet.getRowCount(), EXCEL_MAX_ROWS)
+  const logicalColLimit = Math.max(worksheet.getColumnCount(), EXCEL_MAX_COLS)
   let firstMove = true
   let shouldContinue = true
   while (shouldContinue) {
     if (Direction.UP === direction) {
       let next = destRange.startRow - 1
-      while (next > -1 && !worksheet.getRowVisible(next)) next -= 1
+      // Fast-path: jumping UP through empty space above `maxRow` skips straight
+      // to `maxRow` (or row 0 if the sheet has no data above).
+      if (!currentPositionHasValue && next > maxRow) {
+        next = maxRow >= 0 ? maxRow : 0
+      }
+      while (next > -1 && !isLogicalRowVisible(worksheet, next)) next -= 1
       if (next === -1) break
-      const { hasValue: nextRangeHasValue, matrix } = rangeHasValue(
-        worksheet,
-        next,
-        destRange.startColumn,
-        next,
-        destRange.endColumn,
-      )
+      const { hasValue: nextRangeHasValue, matrix } =
+        next <= maxRow
+          ? rangeHasValue(worksheet, next, destRange.startColumn, next, destRange.endColumn)
+          : { hasValue: false, matrix: null }
       if (currentPositionHasValue && !nextRangeHasValue && !firstMove) break
-      if (matrix.getLength() !== 0) {
+      if (matrix && matrix.getLength() !== 0) {
         let min = next
         matrix.forValue((row) => {
           min = Math.min(row, min)
@@ -169,21 +222,31 @@ function findNextGapRange(startRange: IRange, direction: Direction, worksheet: W
       }
       destRange.endRow = destRange.startRow
       if (!currentPositionHasValue && nextRangeHasValue) break
+      if (!currentPositionHasValue && next === 0) break
       currentPositionHasValue = nextRangeHasValue
       firstMove = false
     } else if (Direction.DOWN === direction) {
       let next = destRange.endRow + 1
-      while (next < worksheet.getRowCount() && !worksheet.getRowVisible(next)) next += 1
-      if (next === worksheet.getRowCount()) break
-      const { hasValue: nextRangeHasValue, matrix } = rangeHasValue(
-        worksheet,
-        next,
-        destRange.startColumn,
-        next,
-        destRange.endColumn,
-      )
+      // Fast-path: once past `maxRow`, there are no populated cells ahead.
+      if (next > maxRow) {
+        if (currentPositionHasValue && !firstMove) break
+        const edgeRow = lastVisibleIndex(logicalRowLimit - 1, (r) =>
+          isLogicalRowVisible(worksheet, r),
+        )
+        if (edgeRow >= next) {
+          destRange.startRow = edgeRow
+          destRange.endRow = edgeRow
+        }
+        break
+      }
+      while (next < logicalRowLimit && !isLogicalRowVisible(worksheet, next)) next += 1
+      if (next >= logicalRowLimit) break
+      const { hasValue: nextRangeHasValue, matrix } =
+        next <= maxRow
+          ? rangeHasValue(worksheet, next, destRange.startColumn, next, destRange.endColumn)
+          : { hasValue: false, matrix: null }
       if (currentPositionHasValue && !nextRangeHasValue && !firstMove) break
-      if (matrix.getLength() !== 0) {
+      if (matrix && matrix.getLength() !== 0) {
         let max = next
         matrix.forValue((row, _, value) => {
           max = Math.max(row + ((value as MatrixCell).rowSpan || 1) - 1, max)
@@ -198,17 +261,17 @@ function findNextGapRange(startRange: IRange, direction: Direction, worksheet: W
       firstMove = false
     } else if (Direction.LEFT === direction) {
       let next = destRange.startColumn - 1
-      while (next > -1 && !worksheet.getColVisible(next)) next -= 1
+      if (!currentPositionHasValue && next > maxCol) {
+        next = maxCol >= 0 ? maxCol : 0
+      }
+      while (next > -1 && !isLogicalColVisible(worksheet, next)) next -= 1
       if (next === -1) break
-      const { hasValue: nextRangeHasValue, matrix } = rangeHasValue(
-        worksheet,
-        destRange.startRow,
-        next,
-        destRange.endRow,
-        next,
-      )
+      const { hasValue: nextRangeHasValue, matrix } =
+        next <= maxCol
+          ? rangeHasValue(worksheet, destRange.startRow, next, destRange.endRow, next)
+          : { hasValue: false, matrix: null }
       if (currentPositionHasValue && !nextRangeHasValue && !firstMove) break
-      if (matrix.getLength() !== 0) {
+      if (matrix && matrix.getLength() !== 0) {
         let min = next
         matrix.forValue((_, col) => {
           min = Math.min(col, min)
@@ -219,21 +282,30 @@ function findNextGapRange(startRange: IRange, direction: Direction, worksheet: W
       }
       destRange.endColumn = destRange.startColumn
       if (!currentPositionHasValue && nextRangeHasValue) break
+      if (!currentPositionHasValue && next === 0) break
       currentPositionHasValue = nextRangeHasValue
       firstMove = false
     } else if (Direction.RIGHT === direction) {
       let next = destRange.endColumn + 1
-      while (next < worksheet.getColumnCount() && !worksheet.getColVisible(next)) next += 1
-      if (next === worksheet.getColumnCount()) break
-      const { hasValue: nextRangeHasValue, matrix } = rangeHasValue(
-        worksheet,
-        destRange.startRow,
-        next,
-        destRange.endRow,
-        next,
-      )
+      if (next > maxCol) {
+        if (currentPositionHasValue && !firstMove) break
+        const edgeCol = lastVisibleIndex(logicalColLimit - 1, (c) =>
+          isLogicalColVisible(worksheet, c),
+        )
+        if (edgeCol >= next) {
+          destRange.startColumn = edgeCol
+          destRange.endColumn = edgeCol
+        }
+        break
+      }
+      while (next < logicalColLimit && !isLogicalColVisible(worksheet, next)) next += 1
+      if (next >= logicalColLimit) break
+      const { hasValue: nextRangeHasValue, matrix } =
+        next <= maxCol
+          ? rangeHasValue(worksheet, destRange.startRow, next, destRange.endRow, next)
+          : { hasValue: false, matrix: null }
       if (currentPositionHasValue && !nextRangeHasValue && !firstMove) break
-      if (matrix.getLength() !== 0) {
+      if (matrix && matrix.getLength() !== 0) {
         let max = next
         matrix.forValue((_, col, value) => {
           max = Math.max(col + ((value as MatrixCell).colSpan || 1) - 1, max)
@@ -408,9 +480,26 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
       const { range, primary } = selection
       const startRange = getStartRange(range, primary, direction)
       const next = findNextGapRange(startRange, direction, worksheet)
+      const cmdSvc = accessor.get(ICommandService)
+      let renderMgr: IRenderManagerService | null = null
+      try {
+        renderMgr = accessor.get(IRenderManagerService)
+      } catch {
+        renderMgr = null
+      }
+      ensureWorksheetGridBounds(
+        cmdSvc,
+        renderMgr,
+        workbook.getUnitId(),
+        worksheet.getSheetId(),
+        worksheet.getRowCount(),
+        worksheet.getColumnCount(),
+        next.endRow + 1,
+        next.endColumn + 1,
+      )
       const destRange = getCellAtRowCol(next.startRow, next.startColumn, worksheet)
       if (Rectangle.equals(destRange, startRange)) return false
-      return accessor.get(ICommandService).executeCommand(SetSelectionsOperation.id, {
+      return cmdSvc.executeCommand(SetSelectionsOperation.id, {
         unitId: workbook.getUnitId(),
         subUnitId: worksheet.getSheetId(),
         selections: [
@@ -458,6 +547,22 @@ export function registerExcelJumpNav(runtime: UniverRuntime): void {
       if (selection.range.rangeType !== undefined) destRange.rangeType = selection.range.rangeType
       if (Rectangle.equals(destRange, startRange)) return false
       const commandService = accessor.get(ICommandService)
+      let renderMgr: IRenderManagerService | null = null
+      try {
+        renderMgr = accessor.get(IRenderManagerService)
+      } catch {
+        renderMgr = null
+      }
+      ensureWorksheetGridBounds(
+        commandService,
+        renderMgr,
+        unitId,
+        subUnitId,
+        worksheet.getRowCount(),
+        worksheet.getColumnCount(),
+        destRange.endRow + 1,
+        destRange.endColumn + 1,
+      )
       const applied = commandService.syncExecuteCommand(SetSelectionsOperation.id, {
         unitId,
         subUnitId,

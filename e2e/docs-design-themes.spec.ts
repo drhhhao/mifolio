@@ -121,7 +121,7 @@ const FACET = {
 
 test('Design > Themes: the grid of Office themes; a pick repaints table, shape and chart, undoes, and equals save and reopen', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-themes-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-themes-')))
   const userDataDir = mkdtempSync(join(dir, 'user-data'))
   const docPath = join(dir, 'themed.docx')
   writeFileSync(docPath, await themedDocx())
@@ -214,7 +214,7 @@ test('Design > Themes: the grid of Office themes; a pick repaints table, shape a
 
 test('Design > Colors, Fonts, Paragraph Spacing and a style set are undo steps; Thatch keeps its outlined title', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-themes-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-themes-')))
   const docPath = join(dir, 'themed.docx')
   writeFileSync(docPath, await themedDocx())
   const launched = await open(mkdtempSync(join(dir, 'user-data')), docPath)
@@ -309,7 +309,7 @@ test('Design > Colors, Fonts, Paragraph Spacing and a style set are undo steps; 
 
 test('Design > style sets: Save as a New Style Set survives a restart, applies, deletes; Reset to the Default Style Set; Set as Default', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-themes-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-themes-')))
   const userDataDir = mkdtempSync(join(dir, 'user-data'))
   const docPath = join(dir, 'themed.docx')
   writeFileSync(docPath, await themedDocx())

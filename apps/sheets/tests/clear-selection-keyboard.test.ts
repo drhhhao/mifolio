@@ -86,37 +86,47 @@ describe('isClearSelectionHotkey', () => {
 })
 
 describe('shouldInterceptClearSelection', () => {
-  it('intercepts grid-hosted contenteditable (Univer hidden editor)', () => {
+  it('intercepts Delete on single cell and Backspace only on multi-cell selection (I-H4)', () => {
     const hosts = ['[contenteditable="true"]', '#univer-container']
-    expect(shouldInterceptClearSelection(keyEvent('Backspace', hosts), false)).toBe(true)
-    expect(shouldInterceptClearSelection(keyEvent('Delete', hosts), false)).toBe(true)
+    // Single-cell selection: Backspace enters empty edit mode (not intercepted); Delete clears.
+    expect(shouldInterceptClearSelection(keyEvent('Backspace', hosts), false, false)).toBe(false)
+    expect(shouldInterceptClearSelection(keyEvent('Delete', hosts), false, false)).toBe(true)
+    // Multi-cell selection: both Backspace and Delete clear directly.
+    expect(shouldInterceptClearSelection(keyEvent('Backspace', hosts), false, true)).toBe(true)
+    expect(shouldInterceptClearSelection(keyEvent('Delete', hosts), false, true)).toBe(true)
   })
 
   it('does not intercept while a cell is being edited', () => {
-    expect(shouldInterceptClearSelection(keyEvent('Backspace', []), true)).toBe(false)
+    expect(shouldInterceptClearSelection(keyEvent('Backspace', []), true, true)).toBe(false)
   })
 
   it('does not intercept native inputs, including Univer panel fields', () => {
     expect(
-      shouldInterceptClearSelection(keyEvent('Backspace', ['input, textarea, select']), false),
+      shouldInterceptClearSelection(keyEvent('Backspace', ['input, textarea, select']), false, true),
     ).toBe(false)
     expect(
       shouldInterceptClearSelection(
         keyEvent('Backspace', ['[data-u-comp="input"]', '#univer-container']),
         false,
+        true,
       ),
     ).toBe(false)
     expect(
       shouldInterceptClearSelection(
         keyEvent('Backspace', ['[data-u-comp="panel"]', '#univer-container']),
         false,
+        true,
       ),
     ).toBe(false)
   })
 
   it('does not intercept app chrome contenteditable outside the grid', () => {
     expect(
-      shouldInterceptClearSelection(keyEvent('Backspace', ['[contenteditable="true"]']), false),
+      shouldInterceptClearSelection(
+        keyEvent('Backspace', ['[contenteditable="true"]']),
+        false,
+        true,
+      ),
     ).toBe(false)
   })
 
@@ -125,17 +135,18 @@ describe('shouldInterceptClearSelection', () => {
       shouldInterceptClearSelection(
         keyEvent('Backspace', ['[data-u-comp="formula-bar"]', '#univer-container']),
         false,
+        true,
       ),
     ).toBe(false)
-    expect(shouldInterceptClearSelection(keyEvent('Delete', ['.shape-editable']), false)).toBe(
+    expect(shouldInterceptClearSelection(keyEvent('Delete', ['.shape-editable']), false, true)).toBe(
       false,
     )
   })
 
   it('does not intercept dialog fields', () => {
-    expect(shouldInterceptClearSelection(keyEvent('Backspace', ['[role="dialog"]']), false)).toBe(
-      false,
-    )
+    expect(
+      shouldInterceptClearSelection(keyEvent('Backspace', ['[role="dialog"]']), false, true),
+    ).toBe(false)
   })
 
   it('lists Univer chrome hosts in the skip selector', () => {

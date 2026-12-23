@@ -5,7 +5,7 @@
  * rules enter here (or the resolver / the measurement manifests they read),
  * never line-metrics.ts: tools/check-font-rules.mjs enforces it.
  */
-import { faceKey, type SubstituteRule } from '@genoffice/font-metrics/resolve'
+import { faceKey, type SubstituteRule } from '@mifolio/font-metrics/resolve'
 import { resolveDeclaredFace } from '../../font-resolve'
 import { declaredFaceMissing, isBundledFont, isFontAvailable } from './availability'
 import { cssFontFamily } from './css-chains'
@@ -59,7 +59,7 @@ function standInOf(chain: string): string | null {
   for (const raw of chain.split(',')) {
     const fam = raw.trim().replace(/^['"]|['"]$/g, '')
     if (!fam || /^(serif|sans-serif|monospace)$/.test(fam)) return null
-    if (/ GO$/.test(fam) || /^GenOffice /.test(fam) || isBundledFont(fam)) return fam
+    if (/ GO$/.test(fam) || /^Mifolio /.test(fam) || isBundledFont(fam)) return fam
   }
   return null
 }

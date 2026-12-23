@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import { buildBlankDocx, generateTableModelXml, parseDocx } from '@genoffice/docx-engine'
+import { buildBlankDocx, generateTableModelXml, parseDocx, saveDocx } from '@mifolio/docx-engine'
 import { insertTableAt } from '../src/renderer/components/ribbon-tabs'
 import { parseHtmlFragment } from '../src/renderer/ai/protocol'
-import { blocksToPmDoc, pmTableToModel } from '../src/renderer/editor/convert'
+import { blocksToPmDoc, pmDocToSavePlan, pmTableToModel } from '../src/renderer/editor/convert'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import type { PmNode } from '../src/renderer/editor/convert'
 
@@ -35,10 +35,23 @@ function expectWordLook(table: PmNode) {
   const xml = generateTableModelXml(pmTableToModel(table))
   expect(xml).toContain('<w:spacing w:after="0" w:line="240" w:lineRule="auto"/>')
   expect(xml).toContain('<w:vAlign w:val="center"/>')
-  expect(xml).toContain('<w:insideV w:val="single" w:sz="4" w:space="0" w:color="auto"/>')
+  // the lines are the Table Grid style's, not direct formatting
+  expect(xml).toContain('<w:tblStyle w:val="TableGrid"/>')
+  expect(xml).not.toContain('<w:tblBorders>')
 }
 
 describe('new tables look like Word Insert Table', () => {
+  it('saving defines Table Grid in a document that lacks it', async () => {
+    const parsed = await parseDocx(await buildBlankDocx())
+    const editor = await openBlank()
+    insertTableAt(editor, 2, 2)
+    const plan = pmDocToSavePlan(editor.getJSON() as PmNode, parsed.blocks)
+    const bytes = await saveDocx(parsed, plan.saveBlocks)
+    const saved = await parseDocx(bytes)
+    expect(saved.styles.get('TableGrid')?.name).toBe('Table Grid')
+    editor.destroy()
+  })
+
   it('ribbon insert: single borders, cell paragraphs at single spacing with no space after', async () => {
     const editor = await openBlank()
     insertTableAt(editor, 2, 3)

@@ -8,7 +8,7 @@ import { Editor } from '@tiptap/core'
 import { NodeSelection } from '@tiptap/pm/state'
 import { describe, expect, it } from 'vitest'
 import JSZip from 'jszip'
-import { parseDocx, saveDocx, type TextboxDisplay } from '@genoffice/docx-engine'
+import { parseDocx, saveDocx, type TextboxDisplay } from '@mifolio/docx-engine'
 import { docxWith, para, pictureRun, shapeParagraph } from '../../../e2e/docs-objects-fixture'
 import {
   buildDocx,

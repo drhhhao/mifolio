@@ -32,7 +32,7 @@ import type {
   ChartRenderNode,
   PictureRenderNode,
   GroupRenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import { boxPivotProps, fillToKonva, isConnectorNode, isEditableText } from './konva-adapter'
 import {
   tableCellAtPoint,
@@ -601,10 +601,10 @@ export const snapToGridLine = (value: number, step: number | null | undefined): 
  */
 export const CANVAS_BLEED = 160
 
-/* Screenshot-automation hook (fidelity-compare): window.__genofficeHidePhPrompts = true +
- * dispatching 'genoffice:hide-ph-prompts' hides empty-placeholder hints on the edit canvas. */
+/* Screenshot-automation hook (fidelity-compare): window.__mifolioHidePhPrompts = true +
+ * dispatching 'mifolio:hide-ph-prompts' hides empty-placeholder hints on the edit canvas. */
 const hidePhPromptsListeners = new Set<() => void>()
-window.addEventListener('genoffice:hide-ph-prompts', () => {
+window.addEventListener('mifolio:hide-ph-prompts', () => {
   for (const l of hidePhPromptsListeners) l()
 })
 const subscribeHidePhPrompts = (cb: () => void) => {
@@ -614,7 +614,7 @@ const subscribeHidePhPrompts = (cb: () => void) => {
   }
 }
 const getHidePhPrompts = () =>
-  !!(window as { __genofficeHidePhPrompts?: boolean }).__genofficeHidePhPrompts
+  !!(window as { __mifolioHidePhPrompts?: boolean }).__mifolioHidePhPrompts
 
 /** PowerPoint-aligned rotation snapping: free 1 deg rotation by default; Shift snaps to 15 deg steps. */
 export function rotationSnapConfig(shiftHeld: boolean): { snaps: number[]; tolerance: number } {
@@ -1248,12 +1248,17 @@ export function SlideCanvas({
   }, [nodeCount])
 
   // In-flight shape draw gesture (slide coordinates); preview only shows past the click threshold
-  const drawRef = useRef<{ x1: number; y1: number; x2: number; y2: number; shift: boolean } | null>(
-    null,
-  )
+  const drawRef = useRef<{
+    x1: number
+    y1: number
+    x2: number
+    y2: number
+    shift: boolean
+    ctrl: boolean
+  } | null>(null)
   const [drawPreview, setDrawPreview] = useState<DrawRect | null>(null)
 
-  // Draw mode: Escape cancels; toggling Shift mid-drag re-constrains the preview without mouse movement
+  // Draw mode: Escape cancels; toggling Shift/Ctrl mid-drag re-constrains the preview without mouse movement
   useEffect(() => {
     if (!drawMode) {
       drawRef.current = null
@@ -1267,11 +1272,12 @@ export function SlideCanvas({
         onDrawCancel?.()
         return
       }
-      if (ev.key === 'Shift') {
+      if (ev.key === 'Shift' || ev.key === 'Control') {
         const d = drawRef.current
         if (!d) return
-        d.shift = ev.type === 'keydown'
-        setDrawPreview(resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift))
+        if (ev.key === 'Shift') d.shift = ev.type === 'keydown'
+        if (ev.key === 'Control') d.ctrl = ev.type === 'keydown'
+        setDrawPreview(resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift, d.ctrl))
       }
     }
     window.addEventListener('keydown', onKey)
@@ -1649,7 +1655,14 @@ export function SlideCanvas({
             if (!raw) return
             const x = raw.x - CANVAS_BLEED
             const y = raw.y - CANVAS_BLEED
-            drawRef.current = { x1: x, y1: y, x2: x, y2: y, shift: e.evt.shiftKey }
+            drawRef.current = {
+              x1: x,
+              y1: y,
+              x2: x,
+              y2: y,
+              shift: e.evt.shiftKey,
+              ctrl: e.evt.ctrlKey,
+            }
             return
           }
           suppressClickRef.current = false
@@ -1682,9 +1695,10 @@ export function SlideCanvas({
             d.x2 = raw.x - CANVAS_BLEED
             d.y2 = raw.y - CANVAS_BLEED
             d.shift = e.evt.shiftKey
+            d.ctrl = e.evt.ctrlKey
             // Within 3 screen px still counts as a click; don't show the preview yet
             if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) * zoom > 3)
-              setDrawPreview(resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift))
+              setDrawPreview(resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift, d.ctrl))
             return
           }
         }}
@@ -1698,7 +1712,7 @@ export function SlideCanvas({
             const rect =
               Math.hypot(d.x2 - d.x1, d.y2 - d.y1) * zoom <= 3
                 ? { x: d.x1, y: d.y1, ...defaultDrawSize(drawMode.kind), click: true }
-                : resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift)
+                : resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift, d.ctrl)
             onDrawCommit(rect)
             return
           }

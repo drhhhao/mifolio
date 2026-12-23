@@ -258,7 +258,7 @@ export function insertSlideLayout(
   const layoutName = name?.trim() || 'Custom Layout'
   const layoutXml =
     XMLDECL +
-    `<p:sldLayout xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}" type="custom">` +
+    `<p:sldLayout xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}" type="cust">` +
     `<p:cSld name="${escapeXmlAttr(layoutName)}">${EMPTY_SPTREE}</p:cSld>` +
     '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>'
 

@@ -1,5 +1,5 @@
 /**
- * genoffice#3221: dates and the default currency follow the UI language's
+ * mifolio#3221: dates and the default currency follow the UI language's
  * region the way Excel follows the system region. Display only: the format
  * code in the cell and in the file is the same under every language.
  */
@@ -13,7 +13,7 @@ import {
   UniverInstanceType,
 } from '@univerjs/core'
 import { FUniver } from '@univerjs/core/facade'
-import { LANGS } from '@genoffice/i18n'
+import { LANGS } from '@mifolio/i18n'
 import { UniverSheetsPlugin } from '@univerjs/sheets'
 import '@univerjs/sheets/facade'
 import {
@@ -144,7 +144,7 @@ describe('Long Date', () => {
   it.each([
     ['ko-KR', '2026\ub144 12\uc6d4 16\uc77c \uc218\uc694\uc77c'],
     ['ja-JP', '2026\u5E7412\u670816\u65E5\u6C34\u66DC\u65E5'],
-    ['zh-CN', '2026\u5E7412\u670816\u65E5\u661F\u671F\u4E09'],
+    ['zh-CN', '2026\u5E7412\u670816\u65E5'],
     ['en-US', 'Wednesday, December 16, 2026'],
     ['en-GB', 'Wednesday, 16 December 2026'],
     ['de-DE', 'Mittwoch, 16. Dezember 2026'],
@@ -165,7 +165,8 @@ describe('Long Date', () => {
       const pattern = longDatePatternForLocale(DATE_LOCALES[lang])
       expect(numfmt.getFormatInfo(pattern).type, lang).toBe('date')
       expect(pattern, lang).toMatch(/yyyy/)
-      expect(pattern, lang).toMatch(/dddd/)
+      // Windows' zh-CN long date has no weekday (verified in Excel).
+      if (lang !== 'zh') expect(pattern, lang).toMatch(/dddd/)
     }
   })
 

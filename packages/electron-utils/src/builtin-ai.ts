@@ -1,5 +1,5 @@
 /**
- * Main-process compile-time switch matching @genoffice/ui/builtin-ai.
+ * Main-process compile-time switch matching @mifolio/ui/builtin-ai.
  * When false, built-in AI IPC handlers, Genspark auth watchers, AI naming,
  * AI reranking, and in-app AI chat history stores are skipped at startup.
  * External AI bridges (CLI, local MCP server, control socket) stay enabled.

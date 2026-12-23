@@ -13,9 +13,10 @@
   display: grid;
   align-items: center;
   width: 40px;
-  padding: 0 4px;
+  padding-block: 0;
+  padding-inline: 4px;
   border: 0;
-  color: var(--toolbar-ink);
+  color: var(--text-secondary);
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
@@ -28,18 +29,21 @@
    button of its own on the faded band rather than as one more glyph in it.
    The plate is as tall as the band's content: 12px in from the band's top and
    bottom, which on the full band is the top of the upper icon row to the
-   bottom of the lower one, and it follows a shorter band the same way. A plate
-   of its own height floated between the two rows, level with neither. The
-   chevron keeps its 12px (1.15px line: 2.3 units on a 24 canvas), centred. */
+   bottom of the lower one, and it follows a shorter band the same way. */
 .ribbon-edge svg {
   box-sizing: border-box;
   width: 22px;
   height: calc(100% - 24px);
-  padding: 0 4px;
-  border: 1px solid var(--toolbar-field-border);
-  border-radius: 6px;
+  padding-block: 0;
+  padding-inline: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
   background: var(--surface);
+  box-shadow: var(--shadow-pill);
   stroke-width: 2.3;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .ribbon-edge:hover {
@@ -47,7 +51,7 @@
 }
 
 .ribbon-edge:hover svg {
-  border-color: var(--border-strong);
+  border-color: var(--border-hover);
   background: var(--surface-subtle);
 }
 
@@ -79,7 +83,7 @@
   transform: scaleX(-1);
 }
 
-/* right-to-left: the band starts at the right, so the two arrows trade sides */
+/* Right-to-left: the band starts at the right, so the two arrows trade sides */
 .ribbon-edge-end:dir(rtl) {
   right: auto;
   left: anchor(left);

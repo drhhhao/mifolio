@@ -109,7 +109,7 @@ export interface PickImageResult {
   url: string
 }
 
-// ---- mail merge (genoffice#2097) ----
+// ---- mail merge (mifolio#2097) ----
 
 /** the answer to File > Rename… / Move…: the file's new path, or why it stayed where it was */
 export type DocMoveResult =
@@ -169,7 +169,7 @@ export interface MergeOutputResponse {
   error?: string
 }
 
-// ---- AI provider settings/config/streaming: canonical types live in @genoffice/ai-provider ----
+// ---- AI provider settings/config/streaming: canonical types live in @mifolio/ai-provider ----
 
 import type {
   AiChatRequest,
@@ -178,10 +178,10 @@ import type {
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-import type { HeadlessExportTarget } from '@genoffice/electron-utils/headless-export'
-import type { FaceVerticalMetrics } from '@genoffice/font-metrics'
-import type { AiPanelPrefs } from '@genoffice/ui'
+} from '@mifolio/ai-provider'
+import type { HeadlessExportTarget } from '@mifolio/electron-utils/headless-export'
+import type { FaceVerticalMetrics } from '@mifolio/font-metrics'
+import type { AiPanelPrefs } from '@mifolio/ui'
 import type { SaveAsExportFormat } from './save-as-format'
 
 export type { FaceVerticalMetrics }
@@ -196,17 +196,17 @@ export type {
   AiStreamChunk,
   AiStreamRequest,
   GenSparkAccountStatus,
-} from '@genoffice/ai-provider'
-export { AI_PROVIDERS } from '@genoffice/ai-provider/browser'
+} from '@mifolio/ai-provider'
+export { AI_PROVIDERS } from '@mifolio/ai-provider/browser'
 
-// ---- agent protocol: canonical types live in @genoffice/agent-core ----
+// ---- agent protocol: canonical types live in @mifolio/agent-core ----
 
 export type {
   AgentMessage,
   AgentToolCall,
   AgentToolDef,
   AgentToolResult,
-} from '@genoffice/agent-core'
+} from '@mifolio/agent-core'
 
 // ---- PDF export ----
 
@@ -239,7 +239,7 @@ export interface MarkdownImage {
  * for the real `<file>_files` folder once the save path is known. User text
  * can never spell it: `_` is escaped on the way out.
  */
-export const MARKDOWN_MEDIA_DIR_TOKEN = '__genoffice_media__'
+export const MARKDOWN_MEDIA_DIR_TOKEN = '__mifolio_media__'
 
 // ---- chat attachments (local files fed to the agent via tools) ----
 
@@ -294,7 +294,7 @@ export type MenuCommand = ActionCommandId
 export type UiTheme = 'light' | 'dark' | 'system'
 
 /**
- * Document page theme preference (genoffice#1811): what the canvas/paper does relative
+ * Document page theme preference (mifolio#1811): what the canvas/paper does relative
  * to the UI theme. 'follow' keeps the previous single-theme behavior.
  */
 export type DocTheme = 'follow' | 'light' | 'dark'
@@ -484,7 +484,7 @@ export interface DesktopApi {
   getTheme(): Promise<UiTheme>
   /** theme switched from the shell home page */
   onThemeChanged(handler: (theme: UiTheme) => void): () => void
-  /** current document page theme preference (genoffice#1811, persisted by the shell in app-settings.json) */
+  /** current document page theme preference (mifolio#1811, persisted by the shell in app-settings.json) */
   getDocumentTheme(): Promise<DocTheme>
   /** document page theme switched from the shell home page */
   onDocumentThemeChanged(handler: (theme: DocTheme) => void): () => void
@@ -492,7 +492,7 @@ export interface DesktopApi {
   getMeasurementUnit?(): Promise<unknown>
   /** pick the app-wide unit (null = follow the UI language) */
   setMeasurementUnit?(
-    unit: import('@genoffice/ui/measurement').MeasurementUnit | null,
+    unit: import('@mifolio/ui/measurement').MeasurementUnit | null,
   ): Promise<unknown>
   onMeasurementUnitChanged?(handler: (state: unknown) => void): () => void
   /** shell-wide AutoSave default (see useAutoSavePref) */
@@ -526,6 +526,8 @@ export interface DesktopApi {
   respondToZotero(response: ZoteroRendererResponse): void
   openDocx(): Promise<OpenDocxResult>
   openDocxPath(path: string): Promise<OpenDocxResult>
+  /** the opened bytes could not be parsed and no document was open before */
+  reportOpenFailed?(path: string): void
   confirmDocumentReplace(): Promise<boolean>
   /** decrypt-and-open a password-protected docx (path from a needsPassword result) */
   openDocxDecrypt(path: string, password: string): Promise<DecryptOpenResult>
@@ -580,7 +582,10 @@ export interface DesktopApi {
   ): Promise<{
     ok: boolean
     error?: string
-    reason?: 'external-modified'
+    /** 'not-writable': the main process already offered Save As (autosave stays quiet) */
+    reason?: 'external-modified' | 'not-writable'
+    /** set when the save was redirected to a copy: the document lives there now */
+    path?: string
     /** a newer password choice arrived after this save's snapshot */
     passwordIntentPending?: boolean
     /** one-shot URL of the saved document in full when an encrypted save absorbed
@@ -705,7 +710,7 @@ export interface DesktopApi {
   fontMetrics(family: string): Promise<FaceVerticalMetrics | null>
   /** the other spellings of the installed faces behind these names: a localized
    *  (CJK) family name yields the English spelling the browser resolves.
-   *  Only the names that have an alias are answered (genoffice#2449). */
+   *  Only the names that have an alias are answered (mifolio#2449). */
   fontAliases(names: readonly string[]): Promise<Record<string, readonly string[]>>
   getAiSettings(): Promise<AiSettings>
   setAiSettings(settings: AiSettings): Promise<void>
@@ -749,6 +754,16 @@ export interface DesktopApi {
     images: MarkdownImage[],
     outPath?: string,
   ): Promise<{ ok: boolean; path?: string; error?: string; imagesDropped?: number }>
+  exportText(
+    defaultName: string,
+    text: string,
+    outPath?: string,
+  ): Promise<{ ok: boolean; path?: string; error?: string }>
+  exportTemplate(
+    defaultName: string,
+    data: ArrayBuffer,
+    outPath?: string,
+  ): Promise<{ ok: boolean; path?: string; error?: string }>
   /** Mixed paper-size export: produce a set of PDF bytes (base64) at given sizes per the current print layout */
   printPdfBuffer(
     pageWidthTwips: number,
@@ -889,7 +904,12 @@ export interface DesktopApi {
   onPastePlain(handler: () => void): () => void
   /** Close guard: main process queries pre-close state (dirty flag + autosave switch; if autosave is on, save silently without a dialog) */
   onCloseCheck(handler: () => void): () => void
-  reportCloseCheck(state: { dirty: boolean; autoSave: boolean; filePath?: string | null }): void
+  reportCloseCheck(state: {
+    dirty: boolean
+    autoSave: boolean
+    filePath?: string | null
+    fileName?: string | null
+  }): void
   /** Close guard chose "Save": main process asks the renderer to run the full save flow */
   onCloseSaveRequest(handler: () => void): () => void
   reportCloseSaveResult(ok: boolean): void
@@ -907,7 +927,7 @@ export interface DesktopApi {
   skillsList(): Promise<UserSkillEntry[]>
   /** the body of one installed skill, by name — the main process resolves the path */
   skillText(name: string): Promise<string>
-  /** run the bundled genoffice CLI; failures come back as ok:false, never a throw */
+  /** run the bundled mifolio CLI; failures come back as ok:false, never a throw */
   runCli(args: string[]): Promise<UserCliRun>
 }
 
@@ -937,8 +957,8 @@ export interface UserCliRun {
   allowedRoots?: string[]
 }
 
-/** mirrors VIEW_IMAGE_CHANNEL in @genoffice/electron-utils (kept literal so the preload stays free of main-only deps) */
+/** mirrors VIEW_IMAGE_CHANNEL in @mifolio/electron-utils (kept literal so the preload stays free of main-only deps) */
 /** the longest display payload a copied picture hands the clipboard bridge (a drawing's XML rides in it) */
 export const MAX_COPY_IMAGE_META_CHARS = 256 * 1024
 
-export const VIEW_IMAGE_CHANNEL = 'genoffice:view-image'
+export const VIEW_IMAGE_CHANNEL = 'mifolio:view-image'

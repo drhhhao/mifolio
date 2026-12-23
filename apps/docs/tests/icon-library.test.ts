@@ -14,7 +14,7 @@ import {
   inlinePictureDrawingXml,
   parseDocx,
   saveDocx,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { buildDocx, TINY_PNG_BASE64 } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { insertTableAt } from '../src/renderer/components/ribbon-tabs'
 import { blocksToPmDoc, pmDocToSavePlan, type PmNode } from '../src/renderer/editor/convert'

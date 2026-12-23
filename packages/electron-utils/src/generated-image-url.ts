@@ -9,7 +9,7 @@ export const GENERATED_IMAGE_FILE_RE =
 export const GENERATED_IMAGE_URL_PREFIX = '/generated-images/'
 
 /**
- * A store file:// URL cannot be loaded from a `genoffice-app://` page, so the
+ * A store file:// URL cannot be loaded from a `mifolio-app://` page, so the
  * preview uses a same-origin path the renderer protocol serves instead. The
  * insert pipelines keep the original file:// URL — only the displayed <img>
  * source changes. Anything that is not one of our own store URLs is returned
@@ -29,7 +29,7 @@ export function generatedImageDisplayUrl(url: string): string {
   } catch {
     return url
   }
-  const marker = '/genoffice-ai-images/'
+  const marker = '/mifolio-ai-images/'
   const at = pathname.lastIndexOf(marker)
   if (at < 0) return url
   const name = pathname.slice(at + marker.length)

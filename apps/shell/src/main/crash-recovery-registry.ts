@@ -8,7 +8,7 @@ import {
   writeJsonAtomic,
   type RecoveryDocumentKind,
   type RecoveryManifestEntry,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 
 /**
  * Central crash-recovery manifest registry (`userData/recovery-manifest.json`).
@@ -188,7 +188,7 @@ export function installCrashRecoveryRegistry(deps: CrashRecoveryDeps): CrashReco
       const payload = JSON.stringify(entries)
       void wc
         .executeJavaScript(
-          `window.dispatchEvent(new CustomEvent('genoffice:crash-recovery', { detail: ${payload} }))`,
+          `window.dispatchEvent(new CustomEvent('mifolio:crash-recovery', { detail: ${payload} }))`,
         )
         .catch(() => {
           // Renderer may still be booting or torn down.

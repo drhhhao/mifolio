@@ -701,4 +701,13 @@ export const th = {
   dlgSizeMoveOnly: 'ย้ายแต่ไม่ปรับขนาดตามเซลล์',
   dlgSizeFixed: 'ไม่ย้ายหรือปรับขนาดตามเซลล์',
   dlgSizeInvalid: 'ป้อนขนาดและการหมุนที่ถูกต้อง',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

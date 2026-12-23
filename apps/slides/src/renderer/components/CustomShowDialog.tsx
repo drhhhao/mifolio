@@ -115,7 +115,7 @@ export function CustomShowDialog({
                   className={`csd-item${s.id === selId ? ' active' : ''}`}
                   onClick={() => setSelId(s.id)}
                 >
-                  {s.name}
+                  <span className="csd-item-label">{s.name}</span>
                   <span className="csd-item-count">
                     {t('paneCsdPageCount', {
                       n: s.slideIndices.filter((i) => isShowSlideIndex(i, slideCount)).length,

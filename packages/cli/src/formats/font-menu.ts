@@ -1,11 +1,11 @@
-import { FONT_CATALOG } from '@genoffice/electron-utils/font-catalog'
-import { isFamilyInstalled } from '@genoffice/font-metrics'
+import { FONT_CATALOG } from '@mifolio/electron-utils/font-catalog'
+import { isFamilyInstalled } from '@mifolio/font-metrics'
 import {
   JAPANESE_FAMILIES,
   KOREAN_FAMILIES,
   SIMPLIFIED_CJK_FAMILIES,
   TRADITIONAL_CJK_FAMILIES,
-} from '@genoffice/i18n'
+} from '@mifolio/i18n'
 import {
   familySpellings,
   fontMenuGroups,
@@ -15,8 +15,8 @@ import {
   type FontChoice,
   type FontScript,
   type FontSettling,
-} from '@genoffice/pipelines/slides'
-import { BUILTIN_FONT_FAMILIES } from '@genoffice/ui/font-list'
+} from '@mifolio/pipelines/slides'
+import { BUILTIN_FONT_FAMILIES } from '@mifolio/ui/font-list'
 
 function scriptOf(family: string): FontScript {
   if (SIMPLIFIED_CJK_FAMILIES.includes(family)) return 'sc'
@@ -123,7 +123,7 @@ export function fontsDetail(swaps: readonly FontSwap[]): { fonts?: object } {
   return {
     fonts: {
       replaced: swaps,
-      note: 'these names are not families this machine has under that name: the deck is measured and built in `used`; name families from `genoffice capabilities` (detail.fonts)',
+      note: 'these names are not families this machine has under that name: the deck is measured and built in `used`; name families from `mifolio capabilities` (detail.fonts)',
     },
   }
 }

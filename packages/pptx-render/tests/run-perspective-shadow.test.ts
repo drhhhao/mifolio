@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { HeuristicMetrics } from '../src/metrics'
 import { layoutText } from '../src/text-layout'
 import { makeViewport } from '../src/coords'
-import type { Paragraph } from '@genoffice/pptx-engine'
+import type { Paragraph } from '@mifolio/pptx-engine'
 
 const vp = makeViewport({ cx: 9525 * 1000, cy: 9525 * 1000 }, 1000)
 const shadowOf = (shadow: object) =>

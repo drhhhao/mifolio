@@ -9,7 +9,7 @@ import {
   type GroupCorner,
   type TextboxDisplay,
   type UngroupedMember,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { setObjectDragFollower, setSharedDrawingDrag, type ObjectDragFollow } from './extensions'
 import {
   boundsOf,

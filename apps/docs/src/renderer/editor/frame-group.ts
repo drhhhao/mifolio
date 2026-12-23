@@ -6,7 +6,7 @@
  * out: a display-only decoration measured from the DOM.
  */
 import { Extension } from '@tiptap/core'
-import type { ParaFrame } from '@genoffice/docx-engine'
+import type { ParaFrame } from '@mifolio/docx-engine'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'

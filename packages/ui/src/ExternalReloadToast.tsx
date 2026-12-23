@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getCommonStrings, normalizeLang, type Lang } from '@genoffice/i18n'
+import { getCommonStrings, normalizeLang, type Lang } from '@mifolio/i18n'
 
 const LEGACY_DEFAULT_LABELS = new Set(['已自动更新', 'Auto-updated'])
 

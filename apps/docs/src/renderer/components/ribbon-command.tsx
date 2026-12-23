@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import { KeyTipBadge } from '@mifolio/ui'
 import {
   COMMANDS,
   type ActionCommandId,
@@ -24,6 +25,19 @@ export interface RibbonCommandSource {
 }
 
 export const RibbonCommandContext = createContext<RibbonCommandSource | null>(null)
+
+export interface RibbonKeyTipsState {
+  readonly scope: string
+  readonly prefix: string
+  readonly isTipVisible: (scope: string, tip?: string) => boolean
+  readonly tipForCmd: (scope: string, cmd: string) => string | null
+}
+
+export const RibbonKeyTipsContext = createContext<RibbonKeyTipsState | null>(null)
+
+export function useRibbonKeyTips(): RibbonKeyTipsState | null {
+  return useContext(RibbonKeyTipsContext)
+}
 
 /** whether the document and the caret rule a command out; the same rules grey out its menu item */
 function useCommandOff(
@@ -108,6 +122,16 @@ export function RbCommand({
 }) {
   const { t } = useI18n()
   const command = useRibbonCommand(cmd)
+  const kt = useRibbonKeyTips()
+  const keyTip = kt ? kt.tipForCmd(kt.scope, cmd) : null
+  const badge = keyTip ? (
+    <KeyTipBadge
+      tip={keyTip}
+      visible={kt!.isTipVisible(kt!.scope, keyTip)}
+      prefix={kt!.prefix}
+      position="bottom"
+    />
+  ) : null
   const tip = t(command.control.tip)
   const caption = command.control.caption ? t(command.control.caption) : ''
   if (look === 'big') {
@@ -121,6 +145,7 @@ export function RbCommand({
       >
         <span className="rb-big-icon">{children}</span>
         <span>{caption}</span>
+        {badge}
       </button>
     )
   }
@@ -134,6 +159,7 @@ export function RbCommand({
       >
         {children}
         <span className="rb-small-label">{caption}</span>
+        {badge}
       </button>
     )
   }
@@ -146,6 +172,7 @@ export function RbCommand({
       onClick={command.run}
     >
       {children}
+      {badge}
     </button>
   )
 }

@@ -1,4 +1,4 @@
-import { BUILTIN_AI_ENABLED } from '@genoffice/ui/builtin-ai'
+import { BUILTIN_AI_ENABLED } from '@mifolio/ui/builtin-ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCtxItems } from '../src/renderer/context-menu-items'
 import * as styleActions from '../src/renderer/style-actions'

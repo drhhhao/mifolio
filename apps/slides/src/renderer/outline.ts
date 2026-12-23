@@ -1,4 +1,4 @@
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@mifolio/pptx-render'
 
 /** Outline view and the Outline print layout: extract one page's text from the render tree (title = the text box with the largest font size, topmost). */
 export function outlineOf(s: RenderSlide): { title: string; lines: string[] } {

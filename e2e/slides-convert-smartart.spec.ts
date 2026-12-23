@@ -89,7 +89,7 @@ async function openDeck(objects: string): Promise<{
   dir: string
   pptx: string
 }> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-convert-smartart-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-convert-smartart-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx, objects)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -101,7 +101,7 @@ async function openDeck(objects: string): Promise<{
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()
@@ -386,9 +386,9 @@ for (const layout of REAL_LAYOUTS) {
       expect(xml).toContain(`<p:xfrm>${FRAME}</p:xfrm><a:graphic>`)
       const data = await pkg.read('ppt/diagrams/data1.xml')
       expect(texts(data)).toEqual(['Plan', 'Scope', 'Build', 'Ship'])
-      expect(data).toContain(`loTypeId="urn:genoffice/officeart/layout/${layout.id}"`)
+      expect(data).toContain(`loTypeId="urn:mifolio/officeart/layout/${layout.id}"`)
       const definition = await pkg.read('ppt/diagrams/layout1.xml')
-      expect(definition).toContain(`uniqueId="urn:genoffice/officeart/layout/${layout.id}"`)
+      expect(definition).toContain(`uniqueId="urn:mifolio/officeart/layout/${layout.id}"`)
       expect(definition).not.toContain('microsoft.com/office/officeart')
       const drawing = await pkg.read('ppt/diagrams/drawing1.xml')
       for (const [prst, n] of Object.entries(layout.shapes)) {
@@ -528,7 +528,7 @@ test("Convert to SmartArt > Basic Process writes a real diagram with its parts i
     expect(texts(data)).toEqual(['Plan', 'Scope', 'Build', 'Ship'])
     expect(data).not.toContain('type="pres"')
     expect(await pkg.read('ppt/diagrams/layout1.xml')).toContain(
-      'uniqueId="urn:genoffice/officeart/layout/basicProcess"',
+      'uniqueId="urn:mifolio/officeart/layout/basicProcess"',
     )
     // the cached drawing: three steps with two arrows between, the nested item a bullet in its step
     const drawing = await pkg.read('ppt/diagrams/drawing1.xml')
@@ -961,7 +961,7 @@ test('Insert > SmartArt > Basic Pyramid inserts a real diagram of three levels',
     const pkg = await saved(page, pptx)
     expect(count(await pkg.read('ppt/slides/slide1.xml'), /<p:graphicFrame>/g)).toBe(1)
     expect(await pkg.read('ppt/diagrams/layout1.xml')).toContain(
-      'uniqueId="urn:genoffice/officeart/layout/basicPyramid"',
+      'uniqueId="urn:mifolio/officeart/layout/basicPyramid"',
     )
     const drawing = await pkg.read('ppt/diagrams/drawing1.xml')
     expect(count(drawing, /prst="trapezoid"/g)).toBe(3)
@@ -985,7 +985,7 @@ test('Insert > SmartArt > Organization Chart inserts a real chart, its first box
     const pkg = await saved(page, pptx)
     expect(count(await pkg.read('ppt/slides/slide1.xml'), /<p:graphicFrame>/g)).toBe(1)
     expect(await pkg.read('ppt/diagrams/layout1.xml')).toContain(
-      'uniqueId="urn:genoffice/officeart/layout/organizationChart"',
+      'uniqueId="urn:mifolio/officeart/layout/organizationChart"',
     )
     const drawing = await pkg.read('ppt/diagrams/drawing1.xml')
     const tops = drawing
@@ -1095,8 +1095,8 @@ test('SmartArt Design: a step picked on the canvas moves, takes a shape after it
     await page.locator('.rb-menu-wide [data-smartart-layout="cycle"]').click(pick)
     await expect
       .poll(async () => part('layout'), pick)
-      .toContain('uniqueId="urn:genoffice/officeart/layout/basicCycle"')
-    expect(await part('data')).toContain('loTypeId="urn:genoffice/officeart/layout/basicCycle"')
+      .toContain('uniqueId="urn:mifolio/officeart/layout/basicCycle"')
+    expect(await part('data')).toContain('loTypeId="urn:mifolio/officeart/layout/basicCycle"')
     expect(texts(await part('drawing'))).toEqual(['Build', 'Plan', 'Ship'])
     expect(count(await part('drawing'), /prst="ellipse"/g)).toBe(3)
 
@@ -1105,7 +1105,7 @@ test('SmartArt Design: a step picked on the canvas moves, takes a shape after it
     await page.locator('[data-smartart-colors="accent2"]').click(pick)
     await expect
       .poll(async () => part('colors'), pick)
-      .toContain('uniqueId="urn:genoffice/officeart/colors/accent2"')
+      .toContain('uniqueId="urn:mifolio/officeart/colors/accent2"')
     expect(await part('drawing')).toContain('<a:schemeClr val="accent2"/>')
     await page.screenshot({ path: 'e2e/artifacts/screenshots/slides-smartart-design-cycle.png' })
 
@@ -1236,7 +1236,7 @@ test('SmartArt Design: Right to Left mirrors a Basic Process and is kept in the 
     await page.locator('[data-smartart-colors="accent3"]').click(pick)
     await expect
       .poll(async () => part('colors'), pick)
-      .toContain('uniqueId="urn:genoffice/officeart/colors/accent3"')
+      .toContain('uniqueId="urn:mifolio/officeart/colors/accent3"')
     await ctl('saColors').click()
     await expect(page.locator('[data-smartart-colors="accent3"]')).toHaveAttribute(
       'aria-checked',
@@ -1652,7 +1652,7 @@ test('SmartArt Design: Change Colors is PowerPoint\u2019s grouped gallery and Sm
     await page.locator('[data-smartart-colors="colorful"]').click(pick)
     await expect
       .poll(async () => part('colors'), pick)
-      .toContain('uniqueId="urn:genoffice/officeart/colors/colorful"')
+      .toContain('uniqueId="urn:mifolio/officeart/colors/colorful"')
     expect(await stepFills()).toEqual([2, 3, 4].map((n) => `<a:schemeClr val="accent${n}"/>`))
     await ctl('saColors').click()
     await expect(page.locator('[data-smartart-colors="colorful"]')).toHaveAttribute(
@@ -1692,9 +1692,9 @@ test('SmartArt Design: Change Colors is PowerPoint\u2019s grouped gallery and Sm
     await page.locator('.rb-menu-wide [data-smartart-style="whiteOutline"]').click(pick)
     await expect
       .poll(async () => part('quickStyle'), pick)
-      .toContain('uniqueId="urn:genoffice/officeart/quickstyle/whiteOutline"')
+      .toContain('uniqueId="urn:mifolio/officeart/quickstyle/whiteOutline"')
     expect(await part('data')).toContain(
-      'qsTypeId="urn:genoffice/officeart/quickstyle/whiteOutline" qsCatId="simple"',
+      'qsTypeId="urn:mifolio/officeart/quickstyle/whiteOutline" qsCatId="simple"',
     )
     expect(await part('drawing')).toContain('<a:ln w="19050">')
     await ctl('saStyles').click()

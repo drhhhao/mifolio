@@ -130,7 +130,7 @@ async function pdfLineEndHyphens(file: string): Promise<number> {
 
 test('words in capitals, the consecutive limit and the zone change where the page hyphenates and are saved', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-hyphenation-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-hyphenation-')))
   const docPath = join(dir, 'hyphenation.docx')
   writeFileSync(docPath, await fixture('<w:autoHyphenation/>'))
   let session = await open(docPath)
@@ -250,7 +250,7 @@ test('words in capitals, the consecutive limit and the zone change where the pag
 
 test('a document that does not hyphenate carries no break points; the zone is off in a Word 2013 layout', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-hyphenation-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-hyphenation-')))
   const plainPath = join(dir, 'plain.docx')
   const modernPath = join(dir, 'modern.docx')
   writeFileSync(plainPath, await fixture('<w:hyphenationZone w:val="425"/>'))
@@ -286,7 +286,7 @@ test('a document that does not hyphenate carries no break points; the zone is of
 
 test('a document that declares no language is not hyphenated, as in Word; the same text under en-US is', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-hyphenation-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-hyphenation-')))
   const bare = join(dir, 'no-language.docx')
   const declared = join(dir, 'en-US.docx')
   writeFileSync(bare, await fixture('<w:autoHyphenation/>', undefined, null))
@@ -322,7 +322,7 @@ test('a document that declares no language is not hyphenated, as in Word; the sa
 
 test('text that names its own language hyphenates under defaults that name none: a run, its character style, its paragraph style', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-hyphenation-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-hyphenation-')))
   const docPath = join(dir, 'run-language.docx')
   const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
   const styles =
@@ -407,7 +407,7 @@ test('text that names its own language hyphenates under defaults that name none:
 
 test('Manual… asks about each word that could break at a line end and puts an optional hyphen where told', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-hyphenation-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-hyphenation-')))
   const docPath = join(dir, 'manual.docx')
   writeFileSync(docPath, await fixture('', para(LOWER)))
   const session = await open(docPath)

@@ -13,8 +13,8 @@ import {
   type PictureElement,
   type Slide,
   type SlideElement,
-} from '@genoffice/pptx-engine'
-import { runTxn } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-engine'
+import { runTxn } from '@mifolio/pptx-ops'
 import {
   compressOps,
   compressPlan,

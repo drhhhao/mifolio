@@ -6,13 +6,13 @@
  * by index (wrong inheritance when splitting paragraphs).
  */
 import { describe, it, expect } from 'vitest'
-import { layoutText, makeViewport, HeuristicMetrics } from '@genoffice/pptx-render'
+import { layoutText, makeViewport, HeuristicMetrics } from '@mifolio/pptx-render'
 import {
   generateParagraphXml,
   patchTextElementXml,
   type Paragraph,
   type TextElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   populateEditorDom,
   extractParagraphs,
@@ -30,7 +30,7 @@ import {
   readParagraphValues,
 } from '../src/renderer/text-dialogs'
 import type { ActionCtx } from '../src/renderer/action-context'
-import { applyEditParagraphs, collectParagraphFormatPatches } from '@genoffice/pptx-ops'
+import { applyEditParagraphs, collectParagraphFormatPatches } from '@mifolio/pptx-ops'
 
 const vp = makeViewport({ cx: 12192000, cy: 6858000 }, 1280) // scale = 1
 const metrics = new HeuristicMetrics()

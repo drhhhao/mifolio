@@ -3,8 +3,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useI18n } from './i18n/locale'
 import type { UniverRuntime, UniverWorksheet } from './univer-state'
 
-const DROPDOWN_COMPONENT_KEY = 'genoffice-active-data-validation-dropdown'
-const INPUT_MESSAGE_COMPONENT_KEY = 'genoffice-active-data-validation-input-message'
+const DROPDOWN_COMPONENT_KEY = 'mifolio-active-data-validation-dropdown'
+const INPUT_MESSAGE_COMPONENT_KEY = 'mifolio-active-data-validation-input-message'
 const SHOW_DROPDOWN_COMMAND = 'sheet.operation.show-data-validation-dropdown'
 const DROPDOWN_SIZE = 14
 const INPUT_MESSAGE_WIDTH = 108
@@ -119,17 +119,18 @@ function resolveActiveDropdownTarget(runtime: UniverRuntime): ActiveValidationTa
 export function openActiveDataValidationDropdown(
   runtime: UniverRuntime,
   event?: Pick<ReactPointerEvent<HTMLButtonElement>, 'preventDefault' | 'stopPropagation'>,
-): void {
+): boolean {
   event?.preventDefault()
   event?.stopPropagation()
   const target = resolveActiveDropdownTarget(runtime)
-  if (!target) return
+  if (!target) return false
   void runtime.univerAPI.executeCommand(SHOW_DROPDOWN_COMMAND, {
     unitId: target.unitId,
     subUnitId: target.sheetId,
     row: target.row,
     column: target.column,
   })
+  return true
 }
 
 function DataValidationDropdownButton({

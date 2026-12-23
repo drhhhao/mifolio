@@ -689,4 +689,13 @@ export const zh = {
   dlgSizeMoveOnly: '大小固定，位置随单元格而变',
   dlgSizeFixed: '大小、位置均固定',
   dlgSizeInvalid: '请输入有效的大小和旋转角度。',
+  dlgPrintPageOrder: "页面顺序",
+  dlgPrintDownThenOver: "先列后行",
+  dlgPrintOverThenDown: "先行后列",
+  dlgPrintTitleRows: "顶端标题行",
+  dlgPrintTitleCols: "左端标题列",
+  dlgPrintCenterH: "水平居中",
+  dlgPrintCenterV: "垂直居中",
+  dlgPrintBlackAndWhite: "单色打印",
+  dlgPrintDraftQuality: "草稿质量",
 }

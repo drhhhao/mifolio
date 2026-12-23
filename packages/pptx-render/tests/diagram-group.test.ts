@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDiagram, createBlankPptx, openPptx, savePptx } from '@genoffice/pptx-engine'
+import { addDiagram, createBlankPptx, openPptx, savePptx } from '@mifolio/pptx-engine'
 import { buildRenderSlide, type GroupRenderNode, type ShapeRenderNode } from '../src/index'
 
 describe('a real diagram in the render tree', () => {

@@ -91,7 +91,7 @@ interface Opened {
 }
 
 async function openDeck(file: Uint8Array): Promise<Opened> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-group-object-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-group-object-'))
   const pptx = join(dir, 'deck.pptx')
   const deck = await buildDeck(file)
   await writeFile(pptx, deck.bytes)

@@ -1,5 +1,5 @@
 import type { zh } from './zh'
-import { ribbonCommonzhTW } from '@genoffice/i18n'
+import { ribbonCommonzhTW } from '@mifolio/i18n'
 
 export const zhTW = {
   ...ribbonCommonzhTW,
@@ -1408,7 +1408,7 @@ export const zhTW = {
   ribbonPasteFormatHtml: 'HTML 格式',
   ribbonPasteFormatText: '未設定格式的 Unicode 文字',
   ribbonPasteFormatPicture: '圖片 (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides 物件',
+  ribbonPasteFormatObject: 'Mifolio Slides 物件',
   ribbonAnimPainter: '複製動畫',
   ribbonAnimTrigger: '觸發程序',
   ribbonAnimTriggerOnClickOf: '按一下時',
@@ -1630,4 +1630,15 @@ export const zhTW = {
   ribbonPicStyleModerateWhite: '中等框架，白色',
   ribbonPicStyleCenterShadow: '置中陰影矩形',
   ribbonPicStyleSoftEdgeOval: '柔邊橢圓',
+  ribbonDlgHideOnTitle: "標題投影片中不顯示",
+  ribbonApplyBtn: "套用",
+  ribbonQatUndoHistory: "復原歷程記錄",
+  ribbonQatRedoHistory: "重做歷程記錄",
+  ribbonQatUndoActions: "復原 {n} 項動作",
+  ribbonQatRedoActions: "重做 {n} 項動作",
+  ribbonQatCustomize: "自訂快速存取工具列",
+  ribbonQatResetDefault: "重設為預設值",
+  ribbonQatToolbar: "快速存取工具列",
+  ribbonSearchPlaceholder: "搜尋命令…",
+  ribbonSearchEmpty: "找不到相符的命令",
 } satisfies Record<keyof typeof zh, string>

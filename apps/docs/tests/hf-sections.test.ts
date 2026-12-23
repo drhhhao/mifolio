@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HeaderFooter, HfPartInfo, SectionInfo } from '@genoffice/docx-engine'
+import type { HeaderFooter, HfPartInfo, SectionInfo } from '@mifolio/docx-engine'
 import { EMPTY_HF_VARIANTS } from '../src/renderer/doc-state'
 import {
   editKey,
@@ -143,7 +143,8 @@ describe('sections sharing one part (pending breaks, copied sectPr)', () => {
     expect(first).toMatchObject({ value: { text: 'report header' }, owner: 0 })
     expect(second.value).toEqual(first.value)
     expect(second.images).toEqual(first.images)
-    expect(hfLinked(s, 1, 'header', 'default')).toBe(false)
+    // Word: the section after a new break is linked to the one before
+    expect(hfLinked(s, 1, 'header', 'default')).toBe(true)
     // the break paragraph deleted again: the header stays put
     expect(resolveHf({ ...s, sections: [s.sections[1]] }, 0, 'header', 'default').value).toEqual(
       first.value,
@@ -155,7 +156,16 @@ describe('sections sharing one part (pending breaks, copied sectPr)', () => {
     const t = apply(s, withHfEdit(s, 1, 'header', 'default', hf('edited on the last half')))
     expect(resolveHf(t, 0, 'header', 'default').value?.text).toBe('edited on the last half')
     expect(resolveHf(t, 1, 'header', 'default').value?.text).toBe('edited on the last half')
-    expect(hfSaveOptions(t)).toEqual({ header: hf('edited on the last half') })
+    expect(hfSaveOptions(t)).toEqual({
+      sectionHf: [
+        {
+          lastBlockIndex: 12,
+          kind: 'header',
+          variant: 'default',
+          hf: hf('edited on the last half'),
+        },
+      ],
+    })
     const u = apply(s, withHfEdit(s, 0, 'header', 'default', hf('edited on the first half')))
     expect(resolveHf(u, 1, 'header', 'default').value?.text).toBe('edited on the first half')
     expect(hfSaveOptions(u)).toEqual({

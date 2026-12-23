@@ -1,7 +1,7 @@
 import { createI18n, defineStrings, type Lang } from './index'
 
 /**
- * Shared UI strings consumed across every editor app (e.g. shared @genoffice/ui
+ * Shared UI strings consumed across every editor app (e.g. shared @mifolio/ui
  * widgets). The `zh` table defines the key set; every other locale shard must
  * satisfy `Record<keyof typeof commonZh, string>` at compile time.
  */

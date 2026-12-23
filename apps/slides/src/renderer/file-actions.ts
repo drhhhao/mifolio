@@ -3,8 +3,8 @@
  * export. Each function takes the ActionCtx built fresh per call.
  * (Printing lives in components/PrintDialog.tsx — preview + options dialog.)
  */
-import type { RenderSlide } from '@genoffice/pptx-render'
-import { shortFileError } from '@genoffice/ui'
+import type { RenderSlide } from '@mifolio/pptx-render'
+import { shortFileError } from '@mifolio/ui'
 import type { ExportPdfLink } from '../shared/ipc'
 import { baseName } from '../shared/base-name'
 import type { ActionCtx } from './action-context'
@@ -91,25 +91,39 @@ export async function save(getCtx: () => ActionCtx, quiet = false): Promise<bool
     // No name is proposed here: a save never waits on a model round-trip. An
     // untitled deck keeps the app's own name, the localized "Untitled
     // presentation" the main process produces in `pickDraftPath`.
-    const r = await window.slidesApi.save()
+    // a background save must never open the Save As prompt a blocked file raises
+    const r = await (quiet && window.slidesApi.autoSave
+      ? window.slidesApi.autoSave()
+      : window.slidesApi.save())
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
-      if (r.path) ctx.setPath(r.path)
-      ctx.setDirty(false)
+      const isSideExport =
+        !!r.path &&
+        (r.path.toLowerCase().endsWith('.potx') || r.path.toLowerCase().endsWith('.ppsx'))
+      if (!isSideExport) {
+        if (r.path) ctx.setPath(r.path)
+        ctx.setDirty(false)
+      }
       const saved = t('appStatusSaved')
       ctx.setStatus(saved)
       if (!quiet) showToast(saved)
-    } else {
-      if (r.error) console.error('[slides] save failed', r.error)
-      const failed = t('appStatusSaveFailed', {
-        error: shortFileError(r.error ?? t('appErrorCanceled')),
-      })
-      ctx.setStatus(failed)
-      // quiet suppresses the success toast only — a failed save (incl. the 30s
-      // auto-save) must surface, or edits silently stop reaching disk
-      showToast(failed, 'error')
+      return true
     }
-    return r.ok
+    if (r.exportFormat === 'pdf' && r.path) {
+      return exportPdf(ctx, r.path)
+    }
+    if (r.canceled) return false
+    if (r.error) console.error('[slides] save failed', r.error)
+    const failed = t('appStatusSaveFailed', {
+      error: shortFileError(r.error ?? t('appErrorCanceled')),
+    })
+    ctx.setStatus(failed)
+    // quiet suppresses the success toast only — a failed save (incl. the 30s
+    // auto-save) must surface, or edits silently stop reaching disk. A
+    // not-writable target was already explained on open or by the Save As
+    // prompt, so it stays on the status line instead of toasting every 30s
+    if (r.reason !== 'not-writable') showToast(failed, 'error')
+    return false
   })
 }
 
@@ -162,11 +176,16 @@ export async function saveAsWithName(getCtx: () => ActionCtx, name: string | nul
     const r = await window.slidesApi.saveAs(target)
     if (r.ok) {
       if (r.slides) adoptSavedSlides(ctx, r.slides)
-      ctx.setPath(r.path ?? ctx.path)
-      ctx.setDirty(false)
+      const ext = (r.path ?? '').toLowerCase()
+      if (!ext.endsWith('.potx') && !ext.endsWith('.ppsx')) {
+        ctx.setPath(r.path ?? ctx.path)
+        ctx.setDirty(false)
+      }
       const saved = t('appStatusSavedAs')
       ctx.setStatus(saved)
       showToast(saved)
+    } else if (r.exportFormat === 'pdf' && r.path) {
+      await exportPdf(ctx, r.path)
     } else if (r.error) {
       // a canceled dialog returns ok:false without error — only real write
       // failures surface, matching the docs/sheets save-as feedback

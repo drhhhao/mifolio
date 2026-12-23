@@ -1,41 +1,60 @@
-/* Floating pill shown inside an editor viewport after a clean external hot-reload.
- * Uses only semantic tokens from @genoffice/ui/tokens.css. */
+/* Floating glass pill shown inside an editor viewport after a clean external hot-reload.
+ * Uses only semantic v3 tokens from @mifolio/ui/tokens.css. */
+
 .external-reload-toast {
   position: fixed;
-  bottom: 44px;
-  right: 20px;
+  bottom: 42px;
+  inset-inline-end: 20px;
   z-index: 9999;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px 0 9px;
-  border-radius: 999px;
-  border: 1px solid var(--sync-toast-border);
-  background: var(--sync-toast-bg);
+  gap: 8px;
+  max-width: calc(100vw - 40px);
+  height: 34px;
+  padding-block: 0;
+  padding-inline: 10px 13px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
   color: var(--text-primary);
-  box-shadow: var(--sync-toast-shadow);
+  box-shadow: var(--top-highlight), var(--shadow-toast);
+  font-family: var(--font-sans);
   font-size: 12px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
   animation: external-reload-toast-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+.external-reload-toast > span:not(.external-reload-toast-icon):not(.external-reload-toast-meta) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .external-reload-toast-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--success-bg);
-  color: var(--success);
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: var(--sync-bg);
+  border: 1px solid var(--sync-border);
+  color: var(--sync-ok);
   flex-shrink: 0;
 }
 
 .external-reload-toast-meta {
+  flex-shrink: 0;
   color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes external-reload-toast-in {

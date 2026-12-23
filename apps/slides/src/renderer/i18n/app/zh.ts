@@ -441,4 +441,8 @@ export const zh = {
   appStatusSummaryZoomInserted: '已插入摘要缩放页（{count} 个缩略图）',
   appSectionSummary: '摘要节',
   appSectionN: '第 {n} 节',
+  appPrintColorMode: "颜色",
+  appPrintColor: "彩色",
+  appPrintGrayscale: "灰度",
+  appPrintPureBW: "纯黑白",
 }

@@ -7,7 +7,7 @@ import {
   ommlToLatex,
   ommlToMathML,
   patchMathTokens,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { t, useI18n, type StringKey } from '../i18n/locale'
 import { autoCaptionInserted } from '../editor/auto-caption'
 import {

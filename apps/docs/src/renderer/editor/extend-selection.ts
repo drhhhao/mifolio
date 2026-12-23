@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
 import { Selection, TextSelection } from '@tiptap/pm/state'
+import { wordUnitAt } from './dblclick-word'
 
 /** 0 is the mode alone; each further F8 takes the next unit around where the mode began */
 const UNITS = ['none', 'word', 'sentence', 'paragraph', 'document'] as const
@@ -55,8 +56,24 @@ export function unitRange(doc: PmNode, pos: number, level: number): [number, num
   const $pos = doc.resolve(pos)
   if (unit === 'none' || !$pos.parent.isTextblock) return [pos, pos]
   const start = $pos.start()
-  if (unit === 'paragraph') return [start, $pos.end()]
+  if (unit === 'paragraph') {
+    const parentDepth = $pos.depth - 1
+    const hasNextSibling =
+      parentDepth >= 0 && $pos.index(parentDepth) + 1 < $pos.node(parentDepth).childCount
+    if (hasNextSibling) {
+      const after = Selection.findFrom(doc.resolve($pos.after()), 1, true)
+      if (after && after.$from.depth >= $pos.depth && after.$from.node(parentDepth) === $pos.node(parentDepth)) {
+        return [start, after.from]
+      }
+    }
+    return [start, $pos.end()]
+  }
   const text = $pos.parent.textBetween(0, $pos.parent.content.size, LEAF, LEAF)
+  if (unit === 'word') {
+    const idx = Math.min($pos.parentOffset, Math.max(0, text.length - 1))
+    const hit = wordUnitAt(text, idx)
+    if (hit) return [start + hit[0], start + hit[1]]
+  }
   const [from, to] = segmentAt(text, $pos.parentOffset, unit)
   return [start + from, start + to]
 }

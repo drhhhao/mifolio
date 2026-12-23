@@ -1,4 +1,4 @@
-import { createI18n, defineStrings } from '@genoffice/i18n'
+import { createI18n, defineStrings } from '@mifolio/i18n'
 
 const strings = defineStrings({
   zh: {

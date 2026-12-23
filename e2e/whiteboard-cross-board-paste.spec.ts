@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('objects copied on one whiteboard paste onto another', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-paste-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-paste-'))
   const box = (id: string, x: number) => ({
     id,
     type: 'rectangle',

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@mifolio/ui'
 
 import {
   comboSeriesSetDefaults,
   transposeChartSeries,
   type ChartVisualState,
-} from '@genoffice/xlsx-gateway/domain/chart-visual'
+} from '@mifolio/xlsx-gateway/domain/chart-visual'
 import {
   editedSeriesRef,
   readSeriesRef,

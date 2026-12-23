@@ -6,7 +6,7 @@ import {
   temperatureGains,
   temperaturePixels,
 } from '../src/renderer/picture-effects'
-import { ARTISTIC_EFFECTS } from '@genoffice/pptx-engine'
+import { ARTISTIC_EFFECTS } from '@mifolio/pptx-engine'
 
 /** a 16x16 picture: a colour ramp with a hard vertical edge in the middle */
 function sample(): Uint8ClampedArray {

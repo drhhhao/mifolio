@@ -5,7 +5,7 @@ import { layoutGraph, type LayoutPoint } from './graph-layout'
 import type { WikiGraph } from '../../shared/ipc'
 
 /** node radius, in world px */
-const NODE_R = 7
+const NODE_R = 6.5
 /** a hit within this many px of a node drags or opens it */
 const HIT_R = 14
 /** how few nodes still draw their labels */
@@ -49,6 +49,10 @@ export function GraphView({
   }>({ mode: null, path: null, startX: 0, startY: 0, moved: false })
   const [graph, setGraph] = useState<WikiGraph | null>(null)
   const [failed, setFailed] = useState(false)
+  const [filter, setFilter] = useState('')
+  const filterRef = useRef('')
+  filterRef.current = filter.trim().toLowerCase()
+  const [zoomPct, setZoomPct] = useState(100)
 
   useEffect(() => {
     let cancelled = false
@@ -72,16 +76,27 @@ export function GraphView({
   }, [])
 
   /** theme colors, read off the canvas's own computed style at draw time */
-  const colors = useCallback((): { text: string; dim: string; accent: string; line: string } => {
+  const colors = useCallback((): {
+    text: string
+    secondary: string
+    dim: string
+    accent: string
+    accentSoft: string
+    line: string
+    fontSans: string
+  } => {
     const el = canvasRef.current
     const style = el ? getComputedStyle(el) : null
     const pick = (name: string, fallback: string): string =>
       style?.getPropertyValue(name).trim() || fallback
     return {
-      text: pick('--text', '#333333'),
-      dim: pick('--text-tertiary', '#999999'),
-      accent: pick('--accent', '#4a7d00'),
-      line: pick('--border-strong', '#cccccc'),
+      text: pick('--text-primary', pick('--text', '#171513')),
+      secondary: pick('--text-secondary', '#57534c'),
+      dim: pick('--text-tertiary', '#847f76'),
+      accent: pick('--accent', '#c8623e'),
+      accentSoft: pick('--accent-soft', 'rgba(200, 98, 62, 0.12)'),
+      line: pick('--border-strong', 'rgba(42, 34, 24, 0.16)'),
+      fontSans: pick('--font-sans', '-apple-system, system-ui, sans-serif'),
     }
   }, [])
 
@@ -97,12 +112,13 @@ export function GraphView({
     canvas.height = Math.round(h * dpr)
 
     layoutRef.current = layoutGraph(graph.nodes, graph.edges, w, h)
-    const c = colors()
 
     const draw = (): void => {
       const ctx = canvas.getContext('2d')
       if (!ctx) return
+      const c = colors()
       const vp = viewportRef.current
+      const q = filterRef.current
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, w, h)
       ctx.save()
@@ -110,8 +126,8 @@ export function GraphView({
       ctx.scale(vp.scale, vp.scale)
       const labelEvery = graph.nodes.length <= LABEL_ALL_BELOW || vp.scale > 1.4
       ctx.strokeStyle = c.line
-      ctx.lineWidth = 1 / vp.scale
-      ctx.globalAlpha = 0.55
+      ctx.lineWidth = 1.1 / vp.scale
+      ctx.globalAlpha = q ? 0.35 : 0.7
       ctx.beginPath()
       for (const edge of graph.edges) {
         const a = layoutRef.current.get(edge.from)
@@ -126,22 +142,72 @@ export function GraphView({
         const p = layoutRef.current.get(node.path)
         if (!p) continue
         const isCurrent = node.path === current
+        const matches = !q || node.name.toLowerCase().includes(q)
+        const alpha = matches ? 1 : 0.22
+        ctx.globalAlpha = alpha
+        if (isCurrent) {
+          ctx.beginPath()
+          ctx.arc(p.x, p.y, NODE_R + 7, 0, Math.PI * 2)
+          ctx.fillStyle = c.accentSoft
+          ctx.fill()
+        }
         ctx.beginPath()
         ctx.arc(p.x, p.y, isCurrent ? NODE_R + 2 : NODE_R, 0, Math.PI * 2)
-        ctx.fillStyle = isCurrent ? c.accent : c.dim
+        ctx.fillStyle = isCurrent || (q && matches) ? c.accent : c.dim
         ctx.fill()
-        if (isCurrent || labelEvery) {
-          ctx.fillStyle = isCurrent ? c.text : c.dim
-          ctx.font = `${isCurrent ? '600 ' : ''}11px -apple-system, system-ui, sans-serif`
+        if (isCurrent || labelEvery || (q && matches)) {
+          ctx.fillStyle = isCurrent ? c.text : c.secondary
+          ctx.font = `${isCurrent ? '600 ' : ''}11px ${c.fontSans}`
           ctx.textAlign = 'center'
-          ctx.fillText(node.name, p.x, p.y + NODE_R + 13)
+          ctx.fillText(node.name, p.x, p.y + NODE_R + 14)
         }
       }
+      ctx.globalAlpha = 1
       ctx.restore()
     }
     drawRef.current = draw
     draw()
+
+    // Re-sync canvas colors immediately when Light/Dark theme toggles
+    const themeObserver = new MutationObserver(() => drawRef.current())
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+    const mql =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null
+    const onSchemeChange = () => drawRef.current()
+    mql?.addEventListener('change', onSchemeChange)
+    return () => {
+      themeObserver.disconnect()
+      mql?.removeEventListener('change', onSchemeChange)
+    }
   }, [graph, current, colors])
+
+  useEffect(() => {
+    drawRef.current()
+  }, [filter])
+
+  const zoomBy = useCallback((factor: number): void => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    const v = viewportRef.current
+    const scale = Math.min(6, Math.max(0.2, v.scale * factor))
+    const cx = wrap.clientWidth / 2
+    const cy = wrap.clientHeight / 2
+    const k = scale / v.scale
+    viewportRef.current = { scale, x: cx - (cx - v.x) * k, y: cy - (cy - v.y) * k }
+    setZoomPct(Math.round(scale * 100))
+    drawRef.current()
+  }, [])
+
+  const resetViewport = useCallback((): void => {
+    viewportRef.current = { x: 0, y: 0, scale: 1 }
+    setZoomPct(100)
+    drawRef.current()
+  }, [])
 
   const nodeAt = useCallback((clientX: number, clientY: number): string | null => {
     const canvas = canvasRef.current
@@ -223,6 +289,7 @@ export function GraphView({
     const my = e.clientY - rect.top
     const k = scale / v.scale
     viewportRef.current = { scale, x: mx - (mx - v.x) * k, y: my - (my - v.y) * k }
+    setZoomPct(Math.round(scale * 100))
     drawRef.current()
   }
 
@@ -244,15 +311,20 @@ export function GraphView({
     }
   }, [onClose])
 
+  const hasCanvas = !failed && graph !== null && graph.nodes.length > 0
+
   return (
     <div className="graph-overlay" role="dialog" aria-label={t('graph')}>
       <div className="graph-head">
-        <span className="graph-title">{t('graph')}</span>
-        {graph?.truncated === true && (
-          <span className="graph-truncated">
-            {t('graphTruncated', { shown: graph.nodes.length, total: graph.totalNotes })}
-          </span>
-        )}
+        <div className="graph-head-left">
+          <span className="graph-title">{t('graph')}</span>
+          {graph !== null && <span className="md-count-chip">{graph.nodes.length}</span>}
+          {graph?.truncated === true && (
+            <span className="graph-truncated">
+              {t('graphTruncated', { shown: graph.nodes.length, total: graph.totalNotes })}
+            </span>
+          )}
+        </div>
         <button
           type="button"
           className="graph-close"
@@ -263,6 +335,30 @@ export function GraphView({
         </button>
       </div>
       <div className="graph-body" ref={wrapRef}>
+        {hasCanvas && (
+          <div className="graph-hud-search">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              type="text"
+              className="graph-hud-input"
+              value={filter}
+              placeholder={t('graphFilterPlaceholder')}
+              aria-label={t('graphFilterPlaceholder')}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+        )}
         {failed || (graph !== null && graph.nodes.length === 0) ? (
           <div className="graph-empty">{failed ? t('slashNoResults') : t('graphEmpty')}</div>
         ) : graph !== null ? (
@@ -275,6 +371,31 @@ export function GraphView({
             onWheel={onWheel}
           />
         ) : null}
+        {hasCanvas && (
+          <div className="graph-hud-zoom">
+            <button
+              type="button"
+              className="graph-hud-btn"
+              aria-label={t('zoomOut')}
+              onClick={() => zoomBy(1 / 1.2)}
+            >
+              −
+            </button>
+            <span className="graph-hud-pct">{zoomPct}%</span>
+            <button
+              type="button"
+              className="graph-hud-btn"
+              aria-label={t('zoomIn')}
+              onClick={() => zoomBy(1.2)}
+            >
+              +
+            </button>
+            <span className="graph-hud-sep" aria-hidden="true" />
+            <button type="button" className="graph-hud-fit" onClick={resetViewport}>
+              {t('graphFit')}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   )

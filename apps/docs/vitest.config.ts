@@ -9,55 +9,58 @@ const local = (rel: string) => fileURLToPath(new URL(rel, import.meta.url))
 export default defineConfig({
   resolve: {
     alias: {
-      '@genoffice/docx-engine/lazy-media': local('../../packages/docx-engine/src/lazy-media.ts'),
-      '@genoffice/docx-engine/zip-splice': local('../../packages/docx-engine/src/zip-splice.ts'),
-      '@genoffice/docx-engine': local('../../packages/docx-engine/src/index.ts'),
-      '@genoffice/font-metrics/resolve': local('../../packages/font-metrics/src/resolve.ts'),
-      '@genoffice/font-metrics/word-faces.json': local(
+      '@mifolio/docx-engine/lazy-media': local('../../packages/docx-engine/src/lazy-media.ts'),
+      '@mifolio/docx-engine/zip-splice': local('../../packages/docx-engine/src/zip-splice.ts'),
+      '@mifolio/docx-engine': local('../../packages/docx-engine/src/index.ts'),
+      '@mifolio/font-metrics/resolve': local('../../packages/font-metrics/src/resolve.ts'),
+      '@mifolio/font-metrics/word-faces.json': local(
         '../../packages/font-metrics/word-faces.json',
       ),
-      '@genoffice/font-metrics': local('../../packages/font-metrics/src/index.ts'),
+      '@mifolio/font-metrics': local('../../packages/font-metrics/src/index.ts'),
       // subpath before the bare name: string aliases are prefix replacements
-      '@genoffice/electron-utils/headless-export': local(
+      '@mifolio/electron-utils/headless-export': local(
         '../../packages/electron-utils/src/headless-export.ts',
       ),
-      '@genoffice/electron-utils/atomic-write': local(
+      '@mifolio/electron-utils/atomic-write': local(
         '../../packages/electron-utils/src/atomic-write.ts',
       ),
-      '@genoffice/electron-utils/safe-external-url': local(
+      '@mifolio/electron-utils/safe-external-url': local(
         '../../packages/electron-utils/src/safe-external-url.ts',
       ),
-      '@genoffice/electron-utils/program-files': local(
+      '@mifolio/electron-utils/program-files': local(
         '../../packages/electron-utils/src/program-files.ts',
       ),
-      '@genoffice/electron-utils/print-cups': local(
+      '@mifolio/electron-utils/print-cups': local(
         '../../packages/electron-utils/src/print-cups.ts',
       ),
-      '@genoffice/electron-utils/print-job': local(
+      '@mifolio/electron-utils/print-job': local(
         '../../packages/electron-utils/src/print-job.ts',
       ),
-      '@genoffice/electron-utils/generated-images': local(
+      '@mifolio/electron-utils/generated-images': local(
         '../../packages/electron-utils/src/generated-images.ts',
       ),
-      '@genoffice/electron-utils/remote-image': local(
+      '@mifolio/electron-utils/remote-image': local(
         '../../packages/electron-utils/src/remote-image.ts',
       ),
-      '@genoffice/electron-utils/safe-remote-url': local(
+      '@mifolio/electron-utils/safe-remote-url': local(
         '../../packages/electron-utils/src/safe-remote-url.ts',
       ),
-      '@genoffice/electron-utils': local('../../packages/electron-utils/src/index.ts'),
-      '@genoffice/ai-provider/codex-app-server': local(
+      '@mifolio/electron-utils/file-access': local(
+        '../../packages/electron-utils/src/file-access.ts',
+      ),
+      '@mifolio/electron-utils': local('../../packages/electron-utils/src/index.ts'),
+      '@mifolio/ai-provider/codex-app-server': local(
         '../../packages/ai-provider/src/codex-app-server.ts',
       ),
-      '@genoffice/ai-provider/trace': local('../../packages/ai-provider/src/trace.ts'),
-      '@genoffice/ai-provider/custom-models': local(
+      '@mifolio/ai-provider/trace': local('../../packages/ai-provider/src/trace.ts'),
+      '@mifolio/ai-provider/custom-models': local(
         '../../packages/ai-provider/src/custom-models.ts',
       ),
-      '@genoffice/ai-provider/browser': local('../../packages/ai-provider/src/browser.ts'),
-      '@genoffice/ai-provider': local('../../packages/ai-provider/src/index.ts'),
-      '@genoffice/i18n': local('../../packages/i18n/src/index.ts'),
-      '@genoffice/ui/measurement': local('../../packages/ui/src/measurement.ts'),
-      '@genoffice/ui': local('../../packages/ui/src/index.ts'),
+      '@mifolio/ai-provider/browser': local('../../packages/ai-provider/src/browser.ts'),
+      '@mifolio/ai-provider': local('../../packages/ai-provider/src/index.ts'),
+      '@mifolio/i18n': local('../../packages/i18n/src/index.ts'),
+      '@mifolio/ui/measurement': local('../../packages/ui/src/measurement.ts'),
+      '@mifolio/ui': local('../../packages/ui/src/index.ts'),
     },
   },
   test: {

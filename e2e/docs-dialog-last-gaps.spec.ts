@@ -99,7 +99,7 @@ const GRID = table(
 
 test('Insert Cells shifts cells right and down, and the ragged rows are saved as Word writes them', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-dialog-gaps-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-dialog-gaps-')))
   const docPath = join(dir, 'doc.docx')
   writeFileSync(docPath, await docxWith(para('Tables') + GRID + para('Between') + RAGGED))
   let session = await openDoc(docPath)
@@ -211,7 +211,7 @@ const FROM_WORD =
 
 test('Two Lines in One and Horizontal in Vertical open their dialogs, and brackets and fitting are drawn and saved', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-dialog-gaps-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-dialog-gaps-')))
   const docPath = join(dir, 'doc.docx')
   writeFileSync(
     docPath,
@@ -334,7 +334,7 @@ test('Two Lines in One and Horizontal in Vertical open their dialogs, and bracke
 
 test('text selected as a save runs is still selected when the save is over, and its dialog opens on it', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-dialog-gaps-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-dialog-gaps-')))
   const docPath = join(dir, 'doc.docx')
   writeFileSync(docPath, await docxWith(para('Alpha note beta') + VERTICAL_CELL + para('Last')))
   const session = await openDoc(docPath)
@@ -367,7 +367,7 @@ test('text selected as a save runs is still selected when the save is over, and 
 
 test('Select… in Insert Hyperlink links to a local file, and Find keeps every hit highlighted when asked', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-dialog-gaps-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-dialog-gaps-')))
   const docPath = join(dir, 'doc.docx')
   const target = join(dir, 'Annual report 2026.pdf')
   writeFileSync(target, '%PDF-1.4\n')

@@ -25,7 +25,7 @@ import {
   type DgmBranchChoice,
   type DgmNodeAction,
   type PassthroughElement,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import {
   GuidedError,
   register,

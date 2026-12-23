@@ -696,4 +696,13 @@ export const he = {
   dlgSizeMoveOnly: 'הזז אך אל תשנה גודל עם התאים',
   dlgSizeFixed: 'אל תזיז ואל תשנה גודל עם התאים',
   dlgSizeInvalid: 'הזן גודל וסיבוב חוקיים.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

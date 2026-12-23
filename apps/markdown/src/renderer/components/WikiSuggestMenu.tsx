@@ -67,11 +67,15 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
 
   if (!state || !state.clientRect) return null
   const rect = state.clientRect
+  const edgePad = 8
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 320 + edgePad * 2
+  const menuMaxW = Math.min(320, Math.max(0, vw - edgePad * 2))
+  const left = Math.max(edgePad, Math.min(rect.left, vw - menuMaxW - edgePad))
 
   return (
     <div
       className="slash-menu wiki-suggest"
-      style={{ position: 'fixed', top: rect.bottom + 4, left: rect.left }}
+      style={{ position: 'fixed', top: rect.bottom + 4, left }}
       onMouseDown={(e) => e.preventDefault()}
     >
       {count === 0 ? (
@@ -81,10 +85,15 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
           {items.map((item, i) => {
             const row =
               item.kind === 'note'
-                ? { name: item.entry.name, path: item.entry.relPath, title: item.entry.relPath }
+                ? {
+                    ico: '[[',
+                    name: item.entry.name,
+                    path: item.entry.relPath,
+                    title: item.entry.relPath,
+                  }
                 : item.kind === 'heading'
-                  ? { name: item.text, path: '#'.repeat(item.level), title: item.text }
-                  : { name: `^${item.id}`, path: item.text, title: item.text }
+                  ? { ico: '##', name: item.text, path: '#'.repeat(item.level), title: item.text }
+                  : { ico: '^', name: `^${item.id}`, path: item.text, title: item.text }
             return (
               <button
                 key={`${item.kind}:${i}`}
@@ -94,6 +103,7 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
                 onMouseEnter={() => setIndex(i)}
                 onClick={() => state.command(item)}
               >
+                <span className="slash-item-ico">{row.ico}</span>
                 <span className="wiki-suggest-name">{row.name}</span>
                 <span className="wiki-suggest-path">{row.path}</span>
               </button>
@@ -107,6 +117,7 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
               onMouseEnter={() => setIndex(createAt)}
               onClick={() => state.create()}
             >
+              <span className="slash-item-ico">+</span>
               <span className="wiki-suggest-name">{t('suggestCreateNote')}</span>
               <span className="wiki-suggest-path">{state.createName}</span>
             </button>

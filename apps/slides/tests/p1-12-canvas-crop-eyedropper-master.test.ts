@@ -32,7 +32,7 @@ vi.mock('react-konva', () => {
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import type { GroupRenderNode, RenderSlide, ShapeRenderNode } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderSlide, ShapeRenderNode } from '@mifolio/pptx-render'
 import {
   buildGroupSnapContext,
   computeSnap,

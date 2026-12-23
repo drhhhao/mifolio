@@ -188,7 +188,7 @@ const fieldParagraphs = (xml: string) =>
 
 test('page fields put in through the dialogs are saved with the number their page shows, unmarked', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-fields-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-fields-')))
   const docPath = join(dir, 'pages.docx')
   writeFileSync(docPath, await docx(BODY))
   let launched = await launchShell({ onboardingSeen: true, videoDir: VIDEO_DIR, openFile: docPath })
@@ -333,7 +333,7 @@ test('page fields put in through the dialogs are saved with the number their pag
 
 test('a footer typed into stores the number of the first page it shows on', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-fields-hf-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-fields-hf-')))
   const docPath = join(dir, 'footer.docx')
   writeFileSync(
     docPath,
@@ -400,7 +400,7 @@ async function saveLines<T = undefined>(
   body = LINES,
   probe?: (page: Page) => Promise<T>,
 ) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-fields-lines-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-fields-lines-')))
   const docPath = join(dir, name)
   writeFileSync(
     docPath,
@@ -544,7 +544,7 @@ const OUTSIDE_BODY =
 
 test('page fields in text boxes and a page reference into a footnote are saved with their sheet, unmarked', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-fields-outside-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-fields-outside-')))
   const docPath = join(dir, 'outside.docx')
   const zip = await JSZip.loadAsync(
     await docx(OUTSIDE_BODY + `<w:sectPr>${FOOTER_REF}${PAGE_SETUP}</w:sectPr>`),
@@ -634,7 +634,7 @@ const ENDNOTE_BODY =
 
 test('a page reference into an endnote, a text box in a paragraph over two sheets and a field put in under Multiple Pages are saved with their sheet', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-page-fields-endnote-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-page-fields-endnote-')))
   const docPath = join(dir, 'endnote.docx')
   const zip = await JSZip.loadAsync(
     await docx(ENDNOTE_BODY + `<w:sectPr>${FOOTER_REF}${PAGE_SETUP}</w:sectPr>`),

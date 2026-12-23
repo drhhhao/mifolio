@@ -21,7 +21,7 @@ describe('mcp http hardening', () => {
       host: '127.0.0.1',
       token: TOKEN,
       cwd: tempDir(),
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+      env: { ...process.env, MIFOLIO_AUDIT_LOG: 'off', MIFOLIO_ALLOWED_ROOTS: '' },
       log: () => {},
       registry: defaultRegistry(),
     })
@@ -99,9 +99,9 @@ describe('mcp http hardening', () => {
       cwd: tempDir(),
       env: {
         ...process.env,
-        GENOFFICE_AUDIT_LOG: 'off',
-        GENOFFICE_ALLOWED_ROOTS: '',
-        GENOFFICE_TRUST_PROXY_HEADERS: '1',
+        MIFOLIO_AUDIT_LOG: 'off',
+        MIFOLIO_ALLOWED_ROOTS: '',
+        MIFOLIO_TRUST_PROXY_HEADERS: '1',
       },
       log: () => {},
       registry: defaultRegistry(),
@@ -212,7 +212,7 @@ describe('mcp http loopback Host guard', () => {
       port: 0,
       host: '127.0.0.1',
       cwd: tempDir(),
-      env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+      env: { ...process.env, MIFOLIO_AUDIT_LOG: 'off', MIFOLIO_ALLOWED_ROOTS: '' },
       log: (line) => logs.push(line),
       registry: defaultRegistry(),
     })
@@ -272,21 +272,21 @@ describe('mcp http loopback Host guard', () => {
 describe('mcp http non-loopback refusal', () => {
   it('refuses before anything binds and leaves no scratch directory behind', async () => {
     const before = new Set(
-      readdirSync(tmpdir()).filter((e) => e.startsWith(`genoffice-mcp-http-${process.pid}-`)),
+      readdirSync(tmpdir()).filter((e) => e.startsWith(`mifolio-mcp-http-${process.pid}-`)),
     )
     await expect(
       startHttp({
         port: 0,
         host: '0.0.0.0',
         cwd: tempDir(),
-        env: { ...process.env, GENOFFICE_AUDIT_LOG: 'off', GENOFFICE_ALLOWED_ROOTS: '' },
+        env: { ...process.env, MIFOLIO_AUDIT_LOG: 'off', MIFOLIO_ALLOWED_ROOTS: '' },
         log: () => {},
         registry: defaultRegistry(),
       }),
     ).rejects.toThrow(/refusing to serve the MCP HTTP API on a non-loopback address/)
     // the refusal disposed the FileStore: no new scratch directory remains
     const after = readdirSync(tmpdir()).filter(
-      (e) => e.startsWith(`genoffice-mcp-http-${process.pid}-`) && !before.has(e),
+      (e) => e.startsWith(`mifolio-mcp-http-${process.pid}-`) && !before.has(e),
     )
     expect(after).toEqual([])
   })
@@ -305,7 +305,7 @@ function rawRequest(port: number, request: string): Promise<string> {
 
 /** Delete this server's stored copy found under the tmp FileStore roots. */
 function removeStoredCopy(name: string): void {
-  const prefix = `genoffice-mcp-http-${process.pid}-`
+  const prefix = `mifolio-mcp-http-${process.pid}-`
   for (const entry of readdirSync(tmpdir())) {
     if (!entry.startsWith(prefix)) continue
     removeMatching(join(tmpdir(), entry), name)

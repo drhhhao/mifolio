@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type { SlideObjectRow } from '../src/shared/ipc'
 import { alignedPositions, overlappingIds } from '../src/renderer/arrange-actions'
 import { submenuPlacement } from '../src/renderer/components/RibbonSubmenu'

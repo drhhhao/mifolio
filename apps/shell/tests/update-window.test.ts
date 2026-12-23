@@ -13,6 +13,18 @@ type Handler = (event?: unknown, input?: unknown) => unknown
 const handlers = new Map<string, Handler>()
 const sent: Array<{ channel: string; state: UpdateUiState | null }> = []
 const winOptions: Array<Record<string, unknown>> = []
+const loadedFiles: Array<{ path: string; options?: Record<string, unknown> }> = []
+const executedScripts: string[] = []
+const themeListeners = new Set<() => void>()
+const fakeNativeTheme = {
+  shouldUseDarkColors: false,
+  on: (event: string, listener: () => void) => {
+    if (event === 'updated') themeListeners.add(listener)
+  },
+  off: (event: string, listener: () => void) => {
+    if (event === 'updated') themeListeners.delete(listener)
+  },
+}
 const shown = vi.fn()
 const focused = vi.fn()
 
@@ -20,11 +32,16 @@ class FakeWebContents {
   send(channel: string, state: UpdateUiState | null): void {
     sent.push({ channel, state })
   }
+  executeJavaScript(code: string): Promise<void> {
+    executedScripts.push(code)
+    return Promise.resolve()
+  }
 }
 
 class FakeBrowserWindow {
   webContents = new FakeWebContents()
-  constructor(options: Record<string, unknown>) {
+  private closeListeners: Array<() => void> = []
+  constructor(options: Record<string, unknown> = {}) {
     winOptions.push(options)
   }
   isDestroyed(): boolean {
@@ -37,12 +54,17 @@ class FakeBrowserWindow {
     focused()
   }
   once(): void {}
-  on(): void {}
-  close(): void {}
+  on(event: string, listener: () => void): void {
+    if (event === 'closed') this.closeListeners.push(listener)
+  }
+  close(): void {
+    for (const fn of this.closeListeners) fn()
+  }
   loadURL(): Promise<void> {
     return Promise.resolve()
   }
-  loadFile(): Promise<void> {
+  loadFile(path: string, options?: Record<string, unknown>): Promise<void> {
+    loadedFiles.push({ path, options })
     return Promise.resolve()
   }
 }
@@ -52,6 +74,7 @@ vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: Handler) => handlers.set(channel, handler),
   },
+  nativeTheme: fakeNativeTheme,
 }))
 
 const state = (phase: UpdateUiState['phase']): UpdateUiState =>
@@ -90,6 +113,10 @@ beforeEach(() => {
   handlers.clear()
   sent.length = 0
   winOptions.length = 0
+  loadedFiles.length = 0
+  executedScripts.length = 0
+  themeListeners.clear()
+  fakeNativeTheme.shouldUseDarkColors = false
   shown.mockClear()
   focused.mockClear()
 })
@@ -184,5 +211,20 @@ describe('update window — settings-facing surface', () => {
     const s = state('available')
     mod.showUpdateWindow(parent, s, actions())
     expect(mod.currentUpdateUiState()).toBe(s)
+  })
+
+  it('passes the resolved nativeTheme via query and syncs live updates until closed', async () => {
+    fakeNativeTheme.shouldUseDarkColors = true
+    const mod = await loadModule()
+    mod.showUpdateWindow(parent, state('available'), actions())
+    expect(loadedFiles.at(-1)?.options).toEqual({ query: { theme: 'dark' } })
+    expect(themeListeners.size).toBe(1)
+
+    fakeNativeTheme.shouldUseDarkColors = false
+    for (const listener of themeListeners) listener()
+    expect(executedScripts.at(-1)).toContain('"light"')
+
+    mod.closeUpdateWindow()
+    expect(themeListeners.size).toBe(0)
   })
 })

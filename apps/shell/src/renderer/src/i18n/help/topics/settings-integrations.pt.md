@@ -24,7 +24,7 @@ Claro / Escuro / Seguir o Sistema. O modo Seguir o Sistema acompanha a aparênci
 - **Abrir o painel de IA em novos documentos** — desativado, um novo documento começa com o painel recolhido, a um clique de distância.
 - **Salvar automaticamente todos os documentos** ativa a gravação automática por padrão em todos os editores; continua a poder desativá-la para uma janela.
 - **Pastas excluídas** — os arquivos nessas pastas ficam fora de recentes, pesquisa e restauração de sessão.
-- **Local de salvamento** com o botão **Alterar** e **App padrão para documentos do Office** para reservar .docx / .xlsx / .pptx ao GenOffice.
+- **Local de salvamento** com o botão **Alterar** e **App padrão para documentos do Office** para reservar .docx / .xlsx / .pptx ao Mifolio.
 
 ## Mídia e busca de IA
 
@@ -40,22 +40,22 @@ Não são interruptores — cada capacidade escolhe o fornecedor que a serve, e 
 
 ## Associações de aplicativos padrão
 
-As Configurações podem registrar o GenOffice como o aplicativo que abre arquivos .docx / .xlsx / .pptx / .pdf e semelhantes (registro de aplicativo padrão no sistema; confirme quando for solicitado).
+As Configurações podem registrar o Mifolio como o aplicativo que abre arquivos .docx / .xlsx / .pptx / .pdf e semelhantes (registro de aplicativo padrão no sistema; confirme quando for solicitado).
 
 ## Avisos de software de terceiros e atualizações
 
 - Ajuda ▸ Avisos de software de terceiros: o inventário completo das licenças de código aberto que acompanha o aplicativo.
-- Ajuda ▸ Procurar atualizações…: inicia uma verificação manual; e se houver uma versão mais recente, o GenOffice propõe a instalação.
+- Ajuda ▸ Procurar atualizações…: inicia uma verificação manual; e se houver uma versão mais recente, o Mifolio propõe a instalação.
 
-## Entrar na Genspark
+## Entrar na Mifolio
 
-- O acesso (nas Configurações ou na lista de projetos na nuvem) usa um fluxo de **código de dispositivo**: o GenOffice mostra um código e abre o início de sessão no navegador; e a partir daí o processo prossegue sozinho.
-- O início de sessão serve apenas para: a lista de projetos na nuvem e os modelos hospedados da Genspark. Sem ele, todas as funcionalidades locais e os modelos personalizados continuam a funcionar.
-- Sair da conta pede confirmação primeiro e depois desconecta todas as funções de IA ligadas à conta Genspark (projetos na nuvem e modelos hospedados); as funções locais continuam funcionando.
+- O acesso (nas Configurações ou na lista de projetos na nuvem) usa um fluxo de **código de dispositivo**: o Mifolio mostra um código e abre o início de sessão no navegador; e a partir daí o processo prossegue sozinho.
+- O início de sessão serve apenas para: a lista de projetos na nuvem e os modelos hospedados da Mifolio. Sem ele, todas as funcionalidades locais e os modelos personalizados continuam a funcionar.
+- Sair da conta pede confirmação primeiro e depois desconecta todas as funções de IA ligadas à conta Mifolio (projetos na nuvem e modelos hospedados); as funções locais continuam funcionando.
 
 ## Integração MCP (para usuários avançados / clientes de IA)
 
-**Integrações** é o painel que liga o GenOffice a um agente de programação, e tem o seu próprio artigo: Ligar um agente de programação. A versão curta — escolha um caminho (a linha de comandos, ou MCP), siga essa seção e depois inicie uma conversa nova e pergunte.
+**Integrações** é o painel que liga o Mifolio a um agente de programação, e tem o seu próprio artigo: Ligar um agente de programação. A versão curta — escolha um caminho (a linha de comandos, ou MCP), siga essa seção e depois inicie uma conversa nova e pergunte.
 
 ![Configurações ▸ Integrações: os três passos, depois as linhas de competências e as opções de MCP](img/settings-integrations.png)
 
@@ -65,6 +65,6 @@ Em **Servidor HTTP local**, o aplicativo também pode arrancar o servidor por si
 
 | Comando            | O que faz                    |
 | ------------------ | ---------------------------- |
-| `genoffice <file>` | abrir um arquivo             |
-| `genoffice mcp`    | iniciar o servidor MCP local |
-| `genoffice --help` | todos os comandos e opções   |
+| `mifolio <file>` | abrir um arquivo             |
+| `mifolio mcp`    | iniciar o servidor MCP local |
+| `mifolio --help` | todos os comandos e opções   |

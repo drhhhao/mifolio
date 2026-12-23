@@ -11,12 +11,13 @@
   width: 100%;
   box-sizing: border-box;
   height: 32px;
-  padding: 0 10px;
+  padding-block: 0;
+  padding-inline: 12px;
   margin: 4px 0 10px;
-  border: 1px solid var(--toolbar-field-border);
-  border-radius: var(--radius-6);
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--input-bg);
+  color: var(--text-primary);
   font-size: 13px;
 }
 
@@ -34,29 +35,30 @@
   width: 142px;
   flex-shrink: 0;
   overflow-y: auto;
-  padding-right: 4px;
-  border-right: 1px solid var(--border-subtle);
+  padding-inline-end: 6px;
+  border-inline-end: 1px solid var(--border-subtle);
 }
 
 .slides-icons-categories button {
-  padding: 6px 10px;
+  padding-block: 6px;
+  padding-inline: 10px;
   border: none;
-  border-radius: var(--radius-6);
+  border-radius: var(--radius-8);
   background: transparent;
   color: var(--text-secondary);
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
 .slides-icons-categories button:hover {
   background: var(--hover);
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .slides-icons-categories button.active {
-  background: var(--sidebar-accent-soft);
-  color: var(--text-primary);
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -79,10 +81,13 @@
   gap: 4px;
   padding: 6px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-6);
+  border-radius: var(--radius-8);
   background: var(--surface);
-  color: var(--text);
+  color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .slides-icons-cell:hover {
@@ -91,9 +96,9 @@
 }
 
 .slides-icons-cell.active {
-  border-color: var(--color-border-brand);
-  background: var(--sidebar-accent-soft);
-  color: var(--text-primary);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 
 .slides-icons-cell svg {

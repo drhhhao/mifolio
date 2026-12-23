@@ -2,12 +2,14 @@ import { checkPlaceholders, placeholderSource, REDACT_MARK } from './redact'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmDocNode, Schema } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
+import { runPictureAltOf, type TabStop } from '@mifolio/docx-engine'
+import { DEFAULT_SPECS } from '../editor/index-tables'
 import {
-  generateTocFieldXml,
-  runPictureAltOf,
-  type TabStop,
-  type TocEntry,
-} from '@genoffice/docx-engine'
+  anchorTocEntries,
+  editorStyles,
+  tocFieldNodes,
+  type PlannedEntry,
+} from '../editor/toc-update'
 import { isEastAsianFontName } from '../font-list'
 import { t } from '../i18n/locale'
 import {
@@ -248,7 +250,7 @@ function validateTarget(target: unknown, where: string): string | null {
     }
   }
   if (tg.scope !== undefined && tg.scope !== 'selection' && tg.scope !== 'document') {
-    return `${where}: scope ${JSON.stringify(tg.scope)} is not available in this editor, which edits body blocks ("selection" or "document"); headers, footers and comments are reached by findReplace in \`genoffice docs apply\` on a saved file`
+    return `${where}: scope ${JSON.stringify(tg.scope)} is not available in this editor, which edits body blocks ("selection" or "document"); headers, footers and comments are reached by findReplace in \`mifolio docs apply\` on a saved file`
   }
   const hasCondition =
     tg.nodeType !== undefined ||
@@ -746,10 +748,12 @@ function runSetParagraphAttrs(op: Op, env: RunEnv): OpResult {
 /** Word's ribbon indent step: half an inch, in twips */
 const INDENT_STEP = 720
 
-/** UI: ribbon increase/decrease indent — list items change level, paragraphs and headings snap to the next half-inch stop */
+/** UI: ribbon increase/decrease indent — list items change level, paragraphs and headings snap to the next tab stop */
 function runStepIndent(op: Op, env: RunEnv): OpResult {
   const { tr, ctx, sel } = env
   const delta = Number(op.delta)
+  const rawStep = Number(op.step)
+  const step = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : INDENT_STEP
   const target = targetOf(op)
   const matched = matchTarget(tr.doc, target, sel)
   const scoped = scopedRange(target, sel)
@@ -767,8 +771,8 @@ function runStepIndent(op: Op, env: RunEnv): OpResult {
       const cur = Number(p.node.attrs.indentLeft) || 0
       const next =
         delta > 0
-          ? Math.floor(cur / INDENT_STEP) * INDENT_STEP + INDENT_STEP
-          : Math.max(Math.ceil(cur / INDENT_STEP) * INDENT_STEP - INDENT_STEP, 0)
+          ? Math.floor(cur / step) * step + step
+          : Math.max(Math.ceil(cur / step) * step - step, 0)
       if (next === cur) continue
       tr.setNodeMarkup(
         p.pos,
@@ -783,13 +787,15 @@ function runStepIndent(op: Op, env: RunEnv): OpResult {
 
 /**
  * UI: Word's Ctrl+T / Ctrl+Shift+T — a hanging indent moves the left indent one
- * stop right while pulling the first line back by the same amount, so
- * continuation lines sit under the body text; the reverse walks it back and
- * only clears the negative first line once the left indent is home.
+ * tab stop right while pulling the first line back by the full new left indent,
+ * so repeated Ctrl+T increases both left indent and hanging magnitude together;
+ * Ctrl+Shift+T walks back stop by stop until the left indent reaches 0.
  */
 function runStepHangingIndent(op: Op, env: RunEnv): OpResult {
   const { tr, ctx, sel } = env
   const delta = Number(op.delta)
+  const rawStep = Number(op.step)
+  const step = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : INDENT_STEP
   const target = targetOf(op)
   const matched = matchTarget(tr.doc, target, sel)
   const scoped = scopedRange(target, sel)
@@ -799,11 +805,11 @@ function runStepHangingIndent(op: Op, env: RunEnv): OpResult {
       const left = Number(p.node.attrs.indentLeft) || 0
       const nextLeft = Math.max(
         delta > 0
-          ? Math.floor(left / INDENT_STEP) * INDENT_STEP + INDENT_STEP
-          : Math.ceil(left / INDENT_STEP) * INDENT_STEP - INDENT_STEP,
+          ? Math.floor(left / step) * step + step
+          : Math.ceil(left / step) * step - step,
         0,
       )
-      const nextHanging = nextLeft > 0 ? -Math.min(nextLeft, INDENT_STEP) : 0
+      const nextHanging = nextLeft > 0 ? -nextLeft : 0
       if (nextLeft === left && nextHanging === (Number(p.node.attrs.indentFirstLine) || 0)) continue
       tr.setNodeMarkup(
         p.pos,
@@ -1072,7 +1078,7 @@ function runFindReplace(op: Op, env: RunEnv): OpResult {
     //    block with none is the document's own text, and a `{{token}}` in it
     //    is content to be filled in rather than a marker of ours — a mail
     //    merge template is the normal case, and policing it is what stopped
-    //    `genoffice merge` from filling a docx at all. Where a block is
+    //    `mifolio merge` from filling a docx at all. Where a block is
     //    policed, the whole `{{...}}` bag has to match, so a marker cannot be
     //    renamed, split, or shadowed by a token the model invented.
     //
@@ -1419,15 +1425,17 @@ function runInsertToc(op: Op, env: RunEnv): OpResult {
   const { tr, schema } = env
   const afterBlockIndex = Number(op.afterBlockIndex)
   const blocks = topLevelBlocks(tr.doc)
-  const entries: TocEntry[] = []
+  const headings: PlannedEntry[] = []
   for (const b of blocks) {
-    if (b.node.type.name === 'docHeading' && b.node.textContent.trim()) {
-      entries.push({ level: Number(b.node.attrs.level) || 1, text: b.node.textContent })
+    const level = Number(b.node.attrs.level) || 1
+    // Word's default table lists levels 1-3
+    if (b.node.type.name === 'docHeading' && level <= 3 && b.node.textContent.trim()) {
+      headings.push({ level, text: b.node.textContent, pos: b.pos })
     }
   }
-  if (entries.length === 0) {
+  if (headings.length === 0) {
     throw new Error(
-      'insertToc: the document has no headings (levels 1-6), cannot generate a table of contents',
+      'insertToc: the document has no headings (levels 1-3), cannot generate a table of contents',
     )
   }
   if (afterBlockIndex >= blocks.length) {
@@ -1435,14 +1443,9 @@ function runInsertToc(op: Op, env: RunEnv): OpResult {
   }
   // one protected block per TOC line (same shape as the ribbon's TOC button);
   // built without pages, so the begin fldChar is dirty; the save drops the mark once the layout has filled them in
-  const nodes = generateTocFieldXml(entries).map((xml, i) =>
-    schema.nodes.docProtected.create({
-      docxIndex: null,
-      blockType: 'passthrough',
-      label: 'TOC field',
-      genXml: xml,
-      fieldDisplay: { kind: 'tocLine', left: entries[i].text, right: '', level: entries[i].level },
-    }),
+  const entries = anchorTocEntries(tr, headings)
+  const nodes = tocFieldNodes(entries, DEFAULT_SPECS.toc, true, editorStyles(env.editor)).map(
+    (node) => schema.nodeFromJSON(node),
   )
   const pos =
     afterBlockIndex === -1 ? 0 : blocks[afterBlockIndex].pos + blocks[afterBlockIndex].node.nodeSize
@@ -1712,8 +1715,8 @@ register({
 
 register({
   name: 'stepIndent',
-  signature: '{ op: "stepIndent", target, delta: 1|-1 }',
-  keys: ['delta'],
+  signature: '{ op: "stepIndent", target, delta: 1|-1, step?: number }',
+  keys: ['delta', 'step'],
   target: 'required',
   hidden: true,
   validate(op, where) {
@@ -1724,8 +1727,8 @@ register({
 
 register({
   name: 'stepHangingIndent',
-  signature: '{ op: "stepHangingIndent", target, delta: 1|-1 }',
-  keys: ['delta'],
+  signature: '{ op: "stepHangingIndent", target, delta: 1|-1, step?: number }',
+  keys: ['delta', 'step'],
   target: 'required',
   hidden: true,
   validate(op, where) {

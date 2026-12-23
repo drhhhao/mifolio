@@ -1,5 +1,5 @@
 /* Component-local styles for IterativeCalcDialog.
- * Uses only semantic design tokens from @genoffice/ui/tokens.css and styles.css. */
+ * Uses only semantic design tokens from @mifolio/ui/tokens.css and styles.css. */
 
 .iterative-calc-dialog {
   width: 380px;
@@ -28,7 +28,7 @@
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-medium);
+  border-radius: var(--radius-11);
   background: var(--surface-subtle);
 }
 
@@ -48,11 +48,13 @@
   width: 100%;
   padding: 6px 8px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--text);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
   font-size: 13px;
-  text-align: right;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .iterative-calc-field input:focus-visible {
@@ -70,9 +72,9 @@
 .iterative-calc-error {
   margin: 0;
   font-size: 12px;
-  color: var(--text);
-  padding: 6px 8px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border-strong);
-  background: var(--surface-subtle);
+  color: var(--color-error);
+  padding: 6px 10px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
 }

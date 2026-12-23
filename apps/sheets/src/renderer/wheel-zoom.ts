@@ -1,4 +1,4 @@
-import { createZoomWheelClassifier, officeZoomStep } from '@genoffice/ui'
+import { createZoomWheelClassifier, officeZoomStep } from '@mifolio/ui'
 import { getNextWheelZoomRatio } from '@univerjs/engine-render'
 
 import { SHEET_ZOOM_MAX as MAX_PERCENT, SHEET_ZOOM_MIN as MIN_PERCENT } from './zoom-range'

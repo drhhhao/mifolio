@@ -540,25 +540,25 @@ export function PrintDialog({
               </label>
             )}
             <label className="dialog-span">
-              Page order
+              {t('dlgPrintPageOrder')}
               <select
-                aria-label="Page order"
+                aria-label={t('dlgPrintPageOrder')}
                 value={settings.pageOrder}
                 onChange={(event) => {
                   const pageOrder = event.target.value as PageOrder
                   update({ pageOrder }, `page-order:${pageOrder}`)
                 }}
               >
-                <option value="downThenOver">Down, then over</option>
-                <option value="overThenDown">Over, then down</option>
+                <option value="downThenOver">{t('dlgPrintDownThenOver')}</option>
+                <option value="overThenDown">{t('dlgPrintOverThenDown')}</option>
               </select>
             </label>
             <label>
-              Rows to repeat at top
+              {t('dlgPrintTitleRows')}
               <input
                 type="text"
                 placeholder="1:2"
-                aria-label="Rows to repeat at top"
+                aria-label={t('dlgPrintTitleRows')}
                 value={settings.printTitleRows}
                 onChange={(event) => {
                   const printTitleRows = event.target.value
@@ -576,11 +576,11 @@ export function PrintDialog({
               />
             </label>
             <label>
-              Columns to repeat at left
+              {t('dlgPrintTitleCols')}
               <input
                 type="text"
                 placeholder="A:B"
-                aria-label="Columns to repeat at left"
+                aria-label={t('dlgPrintTitleCols')}
                 value={settings.printTitleColumns}
                 onChange={(event) => {
                   const printTitleColumns = event.target.value
@@ -634,7 +634,7 @@ export function PrintDialog({
                   )
                 }
               />
-              Center horizontally
+              {t('dlgPrintCenterH')}
             </label>
             <label className="dialog-check">
               <input
@@ -647,7 +647,7 @@ export function PrintDialog({
                   )
                 }
               />
-              Center vertically
+              {t('dlgPrintCenterV')}
             </label>
             <label className="dialog-check">
               <input
@@ -660,7 +660,7 @@ export function PrintDialog({
                   )
                 }
               />
-              Black and white
+              {t('dlgPrintBlackAndWhite')}
             </label>
             <label className="dialog-check">
               <input
@@ -673,7 +673,7 @@ export function PrintDialog({
                   )
                 }
               />
-              Draft quality
+              {t('dlgPrintDraftQuality')}
             </label>
           </div>
           <div className="print-preview">

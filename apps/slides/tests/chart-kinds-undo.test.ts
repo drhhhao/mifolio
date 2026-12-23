@@ -39,8 +39,8 @@ vi.mock('../src/main/shaped-metrics', () => ({
   shapedMeasure: () => ({ width: 0 }),
 }))
 
-import { createBlankPptx, openPptx } from '@genoffice/pptx-engine'
-import type { ChartRenderNode, RenderSlide } from '@genoffice/pptx-render'
+import { createBlankPptx, openPptx } from '@mifolio/pptx-engine'
+import type { ChartRenderNode, RenderSlide } from '@mifolio/pptx-render'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions, type Session } from '../src/main/session-state'
 import { chartSampleData, type ChartPresetDef } from '../src/renderer/insert-presets'

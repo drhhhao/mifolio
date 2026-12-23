@@ -1,4 +1,4 @@
-import { clampZoom, officeZoomStepPct, type ZoomWheelIntent } from '@genoffice/ui'
+import { clampZoom, officeZoomStepPct, type ZoomWheelIntent } from '@mifolio/ui'
 
 export const DOCS_ZOOM_MIN = 10
 export const DOCS_ZOOM_MAX = 500

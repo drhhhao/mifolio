@@ -103,7 +103,7 @@ async function launch(
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()
@@ -214,7 +214,7 @@ const centre = (n: Seen): [number, number] => [n.x + n.w / 2, n.y + n.h / 2]
 
 test('Action Settings are written as PowerPoint writes them and run in the show and Presenter View', async () => {
   test.setTimeout(300_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-actions-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-actions-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const { app, page } = await launch(dir, pptx)
@@ -305,7 +305,7 @@ test('Action Settings are written as PowerPoint writes them and run in the show 
 
 test('Hyperlink to Custom Show is written as PowerPoint writes it, shown again in the dialog, and played with and without return', async () => {
   test.setTimeout(300_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-action-show-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-action-show-'))
   const pptx = join(dir, 'deck.pptx')
   // the show plays slide 3 then slide 2; the second box links to a show the deck does not have
   await buildPptx(
@@ -496,7 +496,7 @@ test('Hyperlink to Custom Show is written as PowerPoint writes it, shown again i
 
 test('an action button is drawn from the Insert menu with its jump, and Action Settings opens on it', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-action-button-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-action-button-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const { app, page } = await launch(dir, pptx)
@@ -540,7 +540,7 @@ test('an action button is drawn from the Insert menu with its jump, and Action S
 
 test('Draw: part erasers, Lasso Select, and Review > Hide Ink with Delete All Ink', async () => {
   test.setTimeout(300_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-ink-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-ink-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const { app, page } = await launch(dir, pptx)
@@ -626,7 +626,7 @@ test('Draw: part erasers, Lasso Select, and Review > Hide Ink with Delete All In
 
 test('Insert: Screenshot of a window and a screen clipping, an embedded Object, and Record Audio', async () => {
   test.setTimeout(300_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-insert-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-insert-'))
   const pptx = join(dir, 'deck.pptx')
   const docx = join(dir, 'Report.docx')
   await buildPptx(pptx)

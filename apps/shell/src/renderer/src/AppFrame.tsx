@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { isRtlLang } from '@genoffice/i18n'
+import { isRtlLang } from '@mifolio/i18n'
 import type { ExternalSyncSnapshot } from '../../shared/external-sync-api'
 import { DEFAULT_SIDEBAR_STATE, computeSidebarTotalWidth } from '../../shared/sidebar-api'
 import type { SidebarState } from '../../shared/sidebar-api'
@@ -8,15 +8,13 @@ import type { TabSummary } from '../../shared/tabs-api'
 import { CrashRecoveryBanner } from './CrashRecoveryBanner'
 import { Home } from './Home'
 import { useI18n } from './locale'
-import { Onboarding } from './Onboarding'
 import { ExternalSyncBanner } from './sidebar/ExternalSyncBanner'
 import { WorkspaceSidebar } from './sidebar/WorkspaceSidebar'
-import { StarPromptCard } from './StarPromptCard'
 import { TabBar } from './TabBar'
 
 interface AppFrameProps {
-  /** resolved before first paint (main.tsx) so home never flashes under the overlay */
-  initialOnboardingSeen: boolean
+  /** optional legacy prop kept for compatibility */
+  initialOnboardingSeen?: boolean
 }
 
 const EMPTY_EXTERNAL_SYNC: ExternalSyncSnapshot = {
@@ -26,7 +24,7 @@ const EMPTY_EXTERNAL_SYNC: ExternalSyncSnapshot = {
   recentlyReloadedTabIds: [],
 }
 
-export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
+export function AppFrame(_props: AppFrameProps = {}) {
   const { lang } = useI18n()
   const rtl = isRtlLang(lang)
   const [tabs, setTabs] = useState<TabSummary[]>([])
@@ -34,8 +32,6 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
   const [activeFilePath, setActiveFilePath] = useState<string | undefined>(undefined)
   const [sidebarState, setSidebarState] = useState<SidebarState>(DEFAULT_SIDEBAR_STATE)
   const [externalSync, setExternalSync] = useState<ExternalSyncSnapshot>(EMPTY_EXTERNAL_SYNC)
-  const [showOnboarding, setShowOnboarding] = useState(!initialOnboardingSeen)
-  const [starPromptDocOpens, setStarPromptDocOpens] = useState<number | null>(null)
 
   useEffect(() => {
     const applyTabs = (nextTabs: TabSummary[]) => {
@@ -75,31 +71,6 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
     })
   }, [])
 
-  // The "star us" invitation is decided (and counted as shown) by the main
-  // process; ask once per session, and never while onboarding is up — a
-  // first-run user can't have met the value threshold anyway.
-  useEffect(() => {
-    if (showOnboarding) return
-    let alive = true
-    void window.aiOffice.starPromptShouldShow?.().then((result) => {
-      if (alive && result.show) setStarPromptDocOpens(result.docOpens)
-    })
-    return () => {
-      alive = false
-    }
-  }, [showOnboarding])
-
-  const finishOnboarding = async (): Promise<boolean> => {
-    try {
-      const persisted = await window.aiOffice.setOnboardingSeen()
-      if (!persisted) return false
-      setShowOnboarding(false)
-      return true
-    } catch {
-      return false
-    }
-  }
-
   const sidebarTotalWidth = computeSidebarTotalWidth(sidebarState)
   const frameStyle = {
     '--ws-sidebar-inset': `${sidebarTotalWidth}px`,
@@ -134,14 +105,8 @@ export function AppFrame({ initialOnboardingSeen }: AppFrameProps) {
         }}
       >
         {homeActive && <CrashRecoveryBanner />}
-        <Home hasGlobalSidebar />
+        <Home />
       </div>
-      {/* editor WebContentsViews paint above ALL shell DOM, so the overlay only
-       * renders while the home tab is active — it comes back when home does */}
-      {showOnboarding && homeActive && <Onboarding onDone={finishOnboarding} />}
-      {starPromptDocOpens !== null && !showOnboarding && homeActive && (
-        <StarPromptCard docOpens={starPromptDocOpens} onClose={() => setStarPromptDocOpens(null)} />
-      )}
     </div>
   )
 }

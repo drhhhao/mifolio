@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('a connector is made curved, follows its objects, and goes back to straight', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-curved-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-curved-'))
   const source = join(dir, 'curved.whiteboard')
   const node = (id: string, x: number, y: number) => ({
     id,

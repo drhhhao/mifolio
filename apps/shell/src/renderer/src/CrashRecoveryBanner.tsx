@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { RecoveryDocumentKind } from '@genoffice/electron-utils/recovery-copy'
+import type { RecoveryDocumentKind } from '@mifolio/electron-utils/recovery-copy'
 import { useI18n } from './locale'
 
 export interface CrashRecoveryItem {
@@ -32,15 +32,15 @@ export interface CrashRecoveryBannerProps {
   onDiscardAll?: () => Promise<void> | void
 }
 
-const KIND_LABELS: Record<RecoveryDocumentKind, string> = {
-  docs: 'Docs',
-  sheets: 'Sheets',
-  slides: 'Slides',
-  pdf: 'PDF',
-  markdown: 'Markdown',
-  html: 'HTML',
-  whiteboard: 'Whiteboard',
-}
+const KIND_LABEL_KEYS = {
+  docs: 'newDoc',
+  sheets: 'newSheet',
+  slides: 'newSlide',
+  pdf: 'newPdf',
+  markdown: 'newMarkdown',
+  html: 'newHtml',
+  whiteboard: 'newWhiteboard',
+} as const satisfies Record<RecoveryDocumentKind, string>
 
 function formatRecoveryTime(timestamp: number, locale: string): string {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return ''
@@ -72,7 +72,7 @@ export function CrashRecoveryBanner({
   onRestore,
   onDiscardAll,
 }: CrashRecoveryBannerProps) {
-  const { dateLocale } = useI18n()
+  const { t, dateLocale } = useI18n()
   const [entries, setEntries] = useState<CrashRecoveryItem[]>(() =>
     initialEntries ? [...initialEntries] : [],
   )
@@ -103,11 +103,11 @@ export function CrashRecoveryBanner({
         setEntries(detail.filter(isRecoveryItem))
       }
     }
-    window.addEventListener('genoffice:crash-recovery', onCustomEvent)
+    window.addEventListener('mifolio:crash-recovery', onCustomEvent)
     return () => {
       active = false
       offBridge?.()
-      window.removeEventListener('genoffice:crash-recovery', onCustomEvent)
+      window.removeEventListener('mifolio:crash-recovery', onCustomEvent)
     }
   }, [initialEntries])
 
@@ -149,7 +149,11 @@ export function CrashRecoveryBanner({
   if (entries.length === 0) return null
 
   return (
-    <section className="crash-recovery-banner" role="region" aria-label="Document recovery">
+    <section
+      className="crash-recovery-banner"
+      role="region"
+      aria-label={t('crashRecoveryRegion')}
+    >
       <div className="crash-recovery-header">
         <div className="crash-recovery-title-group">
           <span className="crash-recovery-icon" aria-hidden="true">
@@ -169,7 +173,7 @@ export function CrashRecoveryBanner({
             </svg>
           </span>
           <span className="crash-recovery-heading">
-            Unsaved documents available for recovery ({entries.length})
+            {t('crashRecoveryHeading', { n: entries.length })}
           </span>
         </div>
         <button
@@ -178,14 +182,15 @@ export function CrashRecoveryBanner({
           disabled={discardingAll || busyId !== null}
           onClick={() => void handleDiscardAll()}
         >
-          Discard All
+          {t('crashRecoveryDiscardAll')}
         </button>
       </div>
 
       <ul className="crash-recovery-list">
         {entries.map((entry) => {
           const timestampLabel = formatRecoveryTime(entry.updatedAt, dateLocale)
-          const kindLabel = KIND_LABELS[entry.kind] ?? entry.kind
+          const kindKey = KIND_LABEL_KEYS[entry.kind]
+          const kindLabel = kindKey ? t(kindKey) : entry.kind
           const isRestoring = busyId === entry.id
           return (
             <li key={entry.id} className="crash-recovery-row">
@@ -198,7 +203,7 @@ export function CrashRecoveryBanner({
                 </span>
                 <span className="crash-recovery-kind">{kindLabel}</span>
                 {entry.originalPath === null && (
-                  <span className="crash-recovery-untitled">Untitled</span>
+                  <span className="crash-recovery-untitled">{t('untitled')}</span>
                 )}
                 {timestampLabel && <span className="crash-recovery-time">{timestampLabel}</span>}
               </div>
@@ -208,7 +213,7 @@ export function CrashRecoveryBanner({
                 disabled={isRestoring || discardingAll}
                 onClick={() => void handleRestore(entry)}
               >
-                {isRestoring ? 'Restoring...' : 'Restore'}
+                {isRestoring ? t('crashRecoveryRestoring') : t('crashRecoveryRestore')}
               </button>
             </li>
           )

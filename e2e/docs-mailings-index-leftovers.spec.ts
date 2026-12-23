@@ -67,7 +67,7 @@ const paragraphs = async (file: string) =>
 
 test('Preview Results works out the rule fields; a SET that Word has run is editable and keeps its bookmark', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-merge-preview-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-merge-preview-')))
   const docPath = join(dir, 'letter.docx')
   const ranSet = field(
     'SET Rate "5%"',
@@ -213,7 +213,7 @@ test('Preview Results works out the rule fields; a SET that Word has run is edit
 
 test('a sheet of labels is saved as a labels main document and reopens as one', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-labels-main-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-labels-main-')))
   const docPath = join(dir, 'labels.docx')
   const sectPr =
     '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>' +
@@ -324,7 +324,7 @@ test('a sheet of labels is saved as a labels main document and reopens as one', 
 
 test('Insert Index on the ribbon builds a two-column index in its own section; a page range lists its range; a table of authorities numbers its pages by chapter', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-index-leftovers-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-index-leftovers-')))
   const docPath = join(dir, 'index.docx')
   const chapter = (n: number) =>
     `<w:p>${run('Chapter ')}${field('SEQ Chapter \\* ARABIC', run(String(n)))}</w:p>`

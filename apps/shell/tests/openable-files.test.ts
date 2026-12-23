@@ -3,7 +3,7 @@ import {
   KNOWN_UNSUPPORTED_EXTENSIONS,
   OPENABLE_EXTENSIONS,
   OPENABLE_FAMILIES,
-} from '@genoffice/electron-utils/openable-files'
+} from '@mifolio/electron-utils/openable-files'
 import { LEGACY_VISIO_RE, VISIO_EXTENSIONS } from '../../whiteboard/src/shared/visio'
 import { appForPath } from '../src/main/app-routing'
 import { TREE_FILE_EXTENSIONS } from '../src/main/folder-tree'
@@ -27,7 +27,7 @@ describe('the one table of openable extensions', () => {
       const path = `/x/file.${ext}`
       expect(appForPath(path), ext).toBeDefined()
       expect(
-        collectLaunchPaths(['GenOffice', path], undefined, () => true),
+        collectLaunchPaths(['Mifolio', path], undefined, () => true),
         ext,
       ).toEqual([path])
       expect(TREE_FILE_EXTENSIONS.has(ext), ext).toBe(true)

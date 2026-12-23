@@ -6,12 +6,12 @@ export default defineConfig({
     plugins: [
       externalizeDepsPlugin({
         exclude: [
-          '@genoffice/electron-utils',
-          '@genoffice/ai-provider',
-          '@genoffice/ai-search',
-          '@genoffice/i18n',
-          '@genoffice/ui',
-          '@genoffice/vsdx-reader',
+          '@mifolio/electron-utils',
+          '@mifolio/ai-provider',
+          '@mifolio/ai-search',
+          '@mifolio/i18n',
+          '@mifolio/ui',
+          '@mifolio/vsdx-reader',
           'zod',
         ],
       }),

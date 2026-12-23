@@ -14,13 +14,10 @@ import {
   useAutoSavePref,
   IS_MAC_PLATFORM,
   isCommandKey,
-} from '@genoffice/ui'
-import {
-  pollUntilReady,
-  runHeadlessRendererExport,
-} from '@genoffice/electron-utils/headless-export'
+} from '@mifolio/ui'
+import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { FindPanel, type FindFocusRequest, type FindPanelStrings } from '@genoffice/ui'
+import { FindPanel, type FindFocusRequest, type FindPanelStrings } from '@mifolio/ui'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { exportImages } from './export/imageExport'
@@ -96,6 +93,16 @@ const EMPTY_ENVELOPE: DocEnvelope = {
   bom: false,
 }
 
+function sameFilePath(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  if (a === b) return true
+  const norm = (p: string) => {
+    const slashed = p.replace(/\\/g, '/')
+    return /^[a-zA-Z]:\//.test(slashed) ? slashed.toLowerCase() : slashed
+  }
+  return norm(a) === norm(b)
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
   const CHUNK = 0x8000
@@ -167,12 +174,14 @@ export default function App() {
   const [autoSave, setAutoSave] = useAutoSavePref('mdapp.autoSave', window.markdownApi)
   const [showFind, setShowFind] = useState(false)
   const [findFocus, setFindFocus] = useState<FindFocusRequest>({ field: 'find', nonce: 0 })
-  const [outlineOpen, setOutlineOpen] = useState(false)
+  const [sidePane, setSidePane] = useState<'outline' | 'backlinks' | 'tags' | null>(null)
+  const outlineOpen = sidePane === 'outline'
+  const backlinksOpen = sidePane === 'backlinks'
+  const tagsOpen = sidePane === 'tags'
   const [outlineWidth, setOutlineWidth] = useState(
     () => Number(localStorage.getItem('mdapp.outlineWidth')) || undefined,
   )
-  const [backlinksOpen, setBacklinksOpen] = useState(false)
-  const [tagsOpen, setTagsOpen] = useState(false)
+  const [activeOutlinePos, setActiveOutlinePos] = useState<number | null>(null)
   const [graphOpen, setGraphOpen] = useState(false)
   const [sourceViewOpen, setSourceViewOpen] = useState(false)
   const [sourceText, setSourceText] = useState('')
@@ -198,7 +207,7 @@ export default function App() {
     else document.documentElement.setAttribute('data-markdown-theme', theme)
     window.markdownApi.setMarkdownTheme(theme).catch(() => {})
   }
-  // page geometry (genoffice#2950): the view shows the picked sheet, the PDF exports on it
+  // page geometry (mifolio#2950): the view shows the picked sheet, the PDF exports on it
   const [mdPageSize, setMdPageSize] = useState<MarkdownPageSize>('auto')
   useEffect(() => {
     window.markdownApi
@@ -392,9 +401,14 @@ export default function App() {
     content: '',
     autofocus: true,
     editorProps: { attributes: { class: 'doc-editor', spellcheck: String(spellcheck) } },
-    // uiOnly transactions (toggle fold state) never reach the file — not dirty
+    // uiOnly transactions (toggle fold state) and automated load/fixup
+    // transactions never represent user edits — keep pristine files clean.
     onUpdate: ({ editor: updated, transaction }) => {
-      if (!transaction.getMeta('uiOnly')) markDirty()
+      const isAutomatedNonEdit =
+        transaction.getMeta('uiOnly') ||
+        (transaction.getMeta('addToHistory') === false && !dirtyRef.current) ||
+        (Boolean(transaction.getMeta('appendedTransaction')) && !dirtyRef.current)
+      if (!isAutomatedNonEdit) markDirty()
       setOutlineItems(collectOutline(updated))
       setDocStats(statsOf(updated.getText()))
       syncSourceFromEditorRef.current()
@@ -413,6 +427,25 @@ export default function App() {
   useEffect(() => {
     if (outlineWidth) localStorage.setItem('mdapp.outlineWidth', String(outlineWidth))
   }, [outlineWidth])
+
+  // Track which heading the caret currently sits under for the v3 Outline tree highlight
+  useEffect(() => {
+    if (!editor) return
+    const syncActive = () => {
+      const from = editor.state.selection.from
+      let current: number | null = null
+      for (const item of outlineItems) {
+        if (item.pos <= from) current = item.pos
+        else break
+      }
+      setActiveOutlinePos(current ?? outlineItems[0]?.pos ?? null)
+    }
+    syncActive()
+    editor.on('selectionUpdate', syncActive)
+    return () => {
+      editor.off('selectionUpdate', syncActive)
+    }
+  }, [editor, outlineItems])
   const tiptapTarget = useMemo(() => (editor ? tiptapFindTarget(editor) : null), [editor])
   // source mode searches the buffer the user is actually looking at
   const findTarget = sourceMode ? (sourceRef.current?.findTarget() ?? null) : tiptapTarget
@@ -427,10 +460,12 @@ export default function App() {
    * end up on one surface because of the path it happened to be renamed to.
    */
   const loadFromPath = useCallback(
-    (path: string, raw: string) => {
+    (path: string, raw: string): boolean => {
+      const currentEditor = editorRef.current ?? editor
       diskTextRef.current = raw
       overwriteRef.current = false
       setDiskNotice(null)
+      filePathRef.current = path
       const mode = textModeForPath(path)
       textModeRef.current = mode
       setTextMode(mode)
@@ -448,31 +483,43 @@ export default function App() {
         setFmText('')
         setFmOpen(false)
         setOutlineItems([])
-        return
+        return true
       }
+      if (!currentEditor || currentEditor.isDestroyed) return false
       const envelope = parseDocText(raw)
       envelopeRef.current = envelope
       setImageBaseDir(dirOf(path))
       // the initial load must not be undoable — Cmd+Z right after opening
       // would otherwise blank the document (and Cmd+S overwrite the file)
       const body = stripLegacyFencedDivs(envelope.body)
-      editor
-        ?.chain()
+      const applied = currentEditor
+        .chain()
         .setMeta('addToHistory', false)
         .setMeta('uiOnly', true)
+        .setMeta('skipTrailingNode', true)
+        .setMeta('preventAutolink', true)
         .setContent(body, { contentType: 'markdown' })
-        .setTextSelection(1)
         .run()
-      if (editor) {
-        sourceMapRef.current = buildSourceMap(editor, editor.state.doc, body)
-        originalSourceRef.current = roundTripEnabled
-          ? captureMarkdownSource(raw, envelope, editor.state.doc)
-          : undefined
+      if (!applied) return false
+      try {
+        currentEditor
+          .chain()
+          .setMeta('addToHistory', false)
+          .setMeta('uiOnly', true)
+          .setTextSelection(1)
+          .run()
+      } catch {
+        /* non-textblock leading node: keep ProseMirror's default valid selection */
       }
+      sourceMapRef.current = buildSourceMap(currentEditor, currentEditor.state.doc, body)
+      originalSourceRef.current = roundTripEnabled
+        ? captureMarkdownSource(raw, envelope, currentEditor.state.doc)
+        : undefined
       setFilePath(path)
       const inner = frontmatterInner(envelope.frontmatter)
       setFmText(inner)
       setFmOpen(inner !== '')
+      return true
     },
     [editor, roundTripEnabled],
   )
@@ -533,6 +580,9 @@ export default function App() {
             envelopeRef.current = { ...EMPTY_ENVELOPE }
           }
         }
+        dirtyRef.current = false
+        setDirty(false)
+        window.markdownApi.setDirty(false)
         statusRef.current = 'ready'
         setStatus('ready')
       } catch (err) {
@@ -833,31 +883,39 @@ export default function App() {
 
   /** another program wrote the file: swap the text in, keep caret and scroll, leave undo history alone */
   const reloadFromDisk = useCallback(
-    (path: string, raw: string, opts?: { showToast?: boolean }) => {
+    (path: string, raw: string, opts?: { showToast?: boolean }): boolean => {
       const current = editorRef.current
       const caret = current?.state.selection.from ?? 1
       const scrollTop = scrollRef.current?.scrollTop ?? 0
       const wasSourceViewOpen = sourceViewOpenRef.current
       // loadFromPath replaces the content; with the status parked the resulting update is not an edit
       statusRef.current = 'loading'
+      let applied = false
       try {
-        loadFromPath(path, raw)
-        if (isSourceMode(textModeForPath(path))) {
-          sourceRef.current?.setDoc(readSourceText(raw).text)
-        } else if (wasSourceViewOpen) {
-          setSourceViewOpen(true)
-          setSourceText(raw)
+        applied = loadFromPath(path, raw)
+        if (applied) {
+          if (isSourceMode(textModeForPath(path))) {
+            sourceRef.current?.setDoc(readSourceText(raw).text)
+          } else if (wasSourceViewOpen) {
+            setSourceViewOpen(true)
+            setSourceText(raw)
+          }
         }
       } finally {
         statusRef.current = 'ready'
       }
-      if (current && !isSourceMode(textModeForPath(path))) {
-        current
-          .chain()
-          .setMeta('addToHistory', false)
-          .setMeta('uiOnly', true)
-          .setTextSelection(Math.min(caret, current.state.doc.content.size))
-          .run()
+      if (!applied) return false
+      if (current && !current.isDestroyed && !isSourceMode(textModeForPath(path))) {
+        try {
+          current
+            .chain()
+            .setMeta('addToHistory', false)
+            .setMeta('uiOnly', true)
+            .setTextSelection(Math.min(caret, current.state.doc.content.size))
+            .run()
+        } catch {
+          /* ignore out-of-range caret on reshaped document */
+        }
       }
       requestAnimationFrame(() => {
         if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
@@ -867,6 +925,7 @@ export default function App() {
       window.markdownApi.setDirty(false)
       setSaveState('idle')
       if (opts?.showToast) setExternalReloadedAt(Date.now())
+      return true
     },
     [loadFromPath],
   )
@@ -1142,30 +1201,55 @@ export default function App() {
       const hosted = typeof event === 'string' ? false : event.hostedByShell
       setHostedByShell(hosted)
       // the watcher keeps refusing saves until the change is acknowledged; a
-      // change parked behind the conflict bar stays unacknowledged until the user decides
-      let awaitingUser = false
-      let didReload = false
+      // change parked behind the conflict bar stays unacknowledged until the user decides,
+      // and a transient read/loading miss asks the watcher to retry instead of swallowing it
+      let outcome: 'ack' | 'reloaded' | 'conflict' | 'retry' = 'retry'
       void (async () => {
         try {
-          if (changedPath !== filePathRef.current || statusRef.current !== 'ready') return
+          if (!sameFilePath(changedPath, filePathRef.current) || statusRef.current !== 'ready') {
+            return
+          }
           const raw = await window.markdownApi.readFile(changedPath)
-          if (changedPath !== filePathRef.current || raw === diskTextRef.current) return
-          const dirtyNow = dirtyRef.current || savingRef.current
+          if (!sameFilePath(changedPath, filePathRef.current)) return
+          if (raw === diskTextRef.current) {
+            outcome = 'ack'
+            return
+          }
+          // Guard against phantom dirty flags from non-user transactions: if the
+          // live document still matches the last-known disk text verbatim, the
+          // user has no unsaved edits and we should hot-reload silently.
+          const prevDisk = diskTextRef.current
+          let hasRealLocalEdits = dirtyRef.current
+          if (hasRealLocalEdits && prevDisk !== null && pendingSourceRef.current === null) {
+            const liveText = currentFileText()
+            if (liveText !== null && liveText === prevDisk) {
+              hasRealLocalEdits = false
+              dirtyRef.current = false
+              setDirty(false)
+              window.markdownApi.setDirty(false)
+            }
+          }
+          const dirtyNow = hasRealLocalEdits || savingRef.current
           if (dirtyNow) {
             diskTextRef.current = raw
             setExternalReloadedAt(null)
             setDiskNotice('changed')
             window.markdownApi.reportExternalConflict?.(changedPath)
-            awaitingUser = true
+            outcome = 'conflict'
             return
           }
-          reloadFromDisk(changedPath, raw, { showToast: true })
-          didReload = true
+          if (reloadFromDisk(changedPath, raw, { showToast: true })) {
+            outcome = 'reloaded'
+          }
         } catch (err) {
           console.error('[markdown] reload after external change failed:', err)
         } finally {
-          if (!awaitingUser) {
-            window.markdownApi.ackFileChangedOnDisk(didReload ? { reloaded: true } : undefined)
+          if (outcome === 'reloaded') {
+            window.markdownApi.ackFileChangedOnDisk({ reloaded: true })
+          } else if (outcome === 'ack') {
+            window.markdownApi.ackFileChangedOnDisk()
+          } else if (outcome === 'retry') {
+            window.markdownApi.ackFileChangedOnDisk({ retry: true })
           }
         }
       })()
@@ -1178,7 +1262,7 @@ export default function App() {
           window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
           return
         }
-        const path = filePathRef.current
+        const path = command.path ?? filePathRef.current
         if (!path || statusRef.current !== 'ready') {
           window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
           return
@@ -1188,9 +1272,12 @@ export default function App() {
           return
         }
         try {
-          const raw = await window.markdownApi.readFile(path)
-          reloadFromDisk(path, raw, { showToast: true })
-          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: true })
+          const raw =
+            typeof command.text === 'string'
+              ? command.text
+              : await window.markdownApi.readFile(path)
+          const ok = reloadFromDisk(path, raw, { showToast: true })
+          window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok })
         } catch (err) {
           console.error('[markdown] forced reload from disk failed:', err)
           window.markdownApi.sendExternalSyncResult({ requestId: command.requestId, ok: false })
@@ -1384,12 +1471,13 @@ export default function App() {
         sourceViewOpen={sourceViewOpen}
         onToggleSource={toggleSource}
         outlineOpen={outlineOpen}
-        onToggleOutline={() => setOutlineOpen((v) => !v)}
+        onToggleOutline={() => setSidePane((v) => (v === 'outline' ? null : 'outline'))}
         hasOutline={outlineItems.length > 0}
         backlinksOpen={backlinksOpen}
         tagsOpen={tagsOpen}
-        onToggleBacklinks={() => setBacklinksOpen((v) => !v)}
-        onToggleTags={() => setTagsOpen((v) => !v)}
+        onToggleBacklinks={() => setSidePane((v) => (v === 'backlinks' ? null : 'backlinks'))}
+        onToggleTags={() => setSidePane((v) => (v === 'tags' ? null : 'tags'))}
+        graphOpen={graphOpen}
         onOpenGraph={() => setGraphOpen(true)}
         onCopyBlockLink={() => editor?.commands.copyBlockLink()}
         spellcheck={spellcheck}
@@ -1399,23 +1487,74 @@ export default function App() {
       />
       {status === 'loading' && <div className="center-note">{t('loading')}</div>}
       <div className="app-main" style={status === 'ready' ? undefined : { display: 'none' }}>
-        {outlineOpen && !sourceMode && (
-          <OutlinePane
-            items={outlineItems}
-            onJump={jumpToOutline}
-            width={outlineWidth}
-            onResize={setOutlineWidth}
-          />
-        )}
-        {backlinksOpen && !sourceMode && (
-          <BacklinksPane
-            path={filePath}
-            onOpen={(path) => void window.markdownApi.openSourcePath(path)}
-          />
-        )}
-        {tagsOpen && !sourceMode && (
-          <TagsPane onOpen={(path) => void window.markdownApi.openSourcePath(path)} />
-        )}
+        {sidePane !== null &&
+          !sourceMode &&
+          (() => {
+            const switcher = (
+              <div className="md-side-switcher">
+                <div className="md-seg-track" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={outlineOpen}
+                    className={`md-seg-item${outlineOpen ? ' active' : ''}`}
+                    onClick={() => setSidePane('outline')}
+                  >
+                    {t('outline')}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={backlinksOpen}
+                    className={`md-seg-item${backlinksOpen ? ' active' : ''}`}
+                    onClick={() => setSidePane('backlinks')}
+                  >
+                    {t('backlinks')}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={tagsOpen}
+                    className={`md-seg-item${tagsOpen ? ' active' : ''}`}
+                    onClick={() => setSidePane('tags')}
+                  >
+                    {t('tags')}
+                  </button>
+                </div>
+              </div>
+            )
+            if (outlineOpen) {
+              return (
+                <OutlinePane
+                  items={outlineItems}
+                  activePos={activeOutlinePos}
+                  onJump={jumpToOutline}
+                  width={outlineWidth}
+                  onResize={setOutlineWidth}
+                  switcher={switcher}
+                />
+              )
+            }
+            if (backlinksOpen) {
+              return (
+                <BacklinksPane
+                  path={filePath}
+                  onOpen={(path) => void window.markdownApi.openSourcePath(path)}
+                  width={outlineWidth}
+                  onResize={setOutlineWidth}
+                  switcher={switcher}
+                />
+              )
+            }
+            return (
+              <TagsPane
+                onOpen={(path) => void window.markdownApi.openSourcePath(path)}
+                width={outlineWidth}
+                onResize={setOutlineWidth}
+                switcher={switcher}
+              />
+            )
+          })()}
         <div className="app-content">
           {diskNotice && !hostedByShell && (
             <div className="disk-notice" role="status">

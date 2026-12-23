@@ -1,6 +1,6 @@
 /** Format ▸ Font…, Paragraph… and Columns… */
 import { useEffect, useId, useState } from 'react'
-import { formatLength, parseLengthEmu } from '@genoffice/ui/measurement'
+import { formatLength, parseLengthEmu } from '@mifolio/ui/measurement'
 import { useModalDialog } from './modal-dialog'
 import { useI18n } from '../i18n/locale'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'

@@ -62,11 +62,11 @@ import {
   openPptx,
   savePptx,
   setSlideNotes,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { registerSlidesIpc } from '../src/main/slides-main'
 import { sessions } from '../src/main/session-state'
 import type { LinkedDeck } from '../src/shared/ipc'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 
 const PRESENTER = 1
 const call = (id: number, channel: string, ...args: unknown[]): any =>

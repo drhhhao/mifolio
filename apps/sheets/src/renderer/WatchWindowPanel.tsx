@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { formatAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { formatAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
 import { useI18n } from './i18n/locale'
 
 /// One watched cell, addressed by stable ids so sheet renames survive.
@@ -58,39 +58,41 @@ export function WatchWindowPanel({
       {watches.length === 0 ? (
         <p className="watch-empty">{t('appWatchEmpty')}</p>
       ) : (
-        <table className="watch-table">
-          <thead>
-            <tr>
-              <th>{t('appWatchSheet')}</th>
-              <th>{t('appWatchCell')}</th>
-              <th>{t('appWatchValue')}</th>
-              <th>{t('appWatchFormula')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {watches.map((cell) => {
-              const resolved = onResolve(cell)
-              return (
-                <tr key={watchKey(cell)} className={resolved ? '' : 'watch-gone'}>
-                  <td>{resolved?.sheetName ?? '—'}</td>
-                  <td>{formatAddress(cell.row, cell.column)}</td>
-                  <td>{resolved?.value ?? ''}</td>
-                  <td className="watch-formula">{resolved?.formula ?? ''}</td>
-                  <td>
-                    <button
-                      className="watch-remove"
-                      data-tip={t('appDeleteLabel')}
-                      onClick={() => onRemove(watchKey(cell))}
-                    >
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <div className="watch-table-wrap">
+          <table className="watch-table">
+            <thead>
+              <tr>
+                <th>{t('appWatchSheet')}</th>
+                <th>{t('appWatchCell')}</th>
+                <th>{t('appWatchValue')}</th>
+                <th>{t('appWatchFormula')}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {watches.map((cell) => {
+                const resolved = onResolve(cell)
+                return (
+                  <tr key={watchKey(cell)} className={resolved ? '' : 'watch-gone'}>
+                    <td>{resolved?.sheetName ?? '—'}</td>
+                    <td>{formatAddress(cell.row, cell.column)}</td>
+                    <td>{resolved?.value ?? ''}</td>
+                    <td className="watch-formula">{resolved?.formula ?? ''}</td>
+                    <td>
+                      <button
+                        className="watch-remove"
+                        data-tip={t('appDeleteLabel')}
+                        onClick={() => onRemove(watchKey(cell))}
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )

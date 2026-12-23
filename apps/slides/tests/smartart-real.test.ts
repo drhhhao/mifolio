@@ -6,10 +6,10 @@ import {
   openPptx,
   savePptx,
   type PassthroughElement,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide } from '@mifolio/pptx-render'
 import { renderSlideToSvg } from '../src/renderer/export-svg'
-import type { GroupRenderNode, RenderNode } from '@genoffice/pptx-render'
+import type { GroupRenderNode, RenderNode } from '@mifolio/pptx-render'
 import type { ActionCtx } from '../src/renderer/action-context'
 import { smartArtPreviewShapes } from '../src/renderer/components/gallery-previews'
 import { dblClickActionFor } from '../src/renderer/dblclick-action'

@@ -163,7 +163,7 @@ const captionsOnPage = (page: Page) => page.locator('.doc-page .doc-protected-fi
 
 test('captions take the chapter number through Caption Numbering, restart in each chapter, and follow a new figure and a new chapter', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-caption-chapter-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-caption-chapter-')))
   const docPath = join(dir, 'chapters.docx')
   writeFileSync(
     docPath,
@@ -342,7 +342,7 @@ test('captions take the chapter number through Caption Numbering, restart in eac
 
 test('a document from Word with chapter-numbered captions opens with its numbers, and Format… changes every caption of the label', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-caption-chapter-word-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-caption-chapter-word-')))
   const docPath = join(dir, 'from-word.docx')
   writeFileSync(
     docPath,
@@ -474,7 +474,7 @@ test('a document from Word with chapter-numbered captions opens with its numbers
 
 test('a chapter number asked for in a document without a heading of that level brings a message when the caption goes in', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-caption-no-chapter-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-caption-no-chapter-')))
   const docPath = join(dir, 'plain.docx')
   writeFileSync(docPath, await docx(para('Intro') + para('Body')))
   const launched = await launchShell({
@@ -528,7 +528,7 @@ test('a chapter number asked for in a document without a heading of that level b
 
 test('a chapter heading inside a table counts before the caption under it: the caption after the table keeps its number through a save', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-caption-chapter-table-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-caption-chapter-table-')))
   const docPath = join(dir, 'table.docx')
   const table =
     '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid>' +

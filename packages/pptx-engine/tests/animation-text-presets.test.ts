@@ -129,7 +129,7 @@ describe('Blink, the text effects and Drop, Flip, Whip as presets', () => {
   it('each is written with its preset ids and the wait between letters PowerPoint gives it', () => {
     for (const [kind, head, iterate] of NODES) {
       expect(effectPar(sld([anim(kind)])), kind).toContain(
-        `<p:par><p:cTn id="3" ${head} grpId="0" nodeType="clickEffect">` +
+        `<p:par><p:cTn id="5" ${head} grpId="0" nodeType="clickEffect">` +
           `<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:iterate type="lt"><p:${iterate}/></p:iterate><p:childTnLst>`,
       )
     }
@@ -138,16 +138,16 @@ describe('Blink, the text effects and Drop, Flip, Whip as presets', () => {
   it('Bold Reveal and Blink, whole', () => {
     const T = '<p:tgtEl><p:spTgt spid="2"/></p:tgtEl>'
     expect(effectPar(sld([anim('boldReveal')]))).toBe(
-      '<p:par><p:cTn id="3" presetID="15" presetClass="emph" presetSubtype="0" grpId="0" nodeType="clickEffect">' +
+      '<p:par><p:cTn id="5" presetID="15" presetClass="emph" presetSubtype="0" grpId="0" nodeType="clickEffect">' +
         '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:iterate type="lt"><p:tmAbs val="25"/></p:iterate><p:childTnLst>' +
-        `<p:set><p:cBhvr override="childStyle"><p:cTn id="4" dur="indefinite"/>${T}` +
+        `<p:set><p:cBhvr override="childStyle"><p:cTn id="6" dur="indefinite"/>${T}` +
         '<p:attrNameLst><p:attrName>style.fontWeight</p:attrName></p:attrNameLst></p:cBhvr>' +
         '<p:to><p:strVal val="bold"/></p:to></p:set></p:childTnLst></p:cTn></p:par>',
     )
     expect(effectPar(sld([anim('blink')]))).toBe(
-      '<p:par><p:cTn id="3" presetID="35" presetClass="emph" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">' +
+      '<p:par><p:cTn id="5" presetID="35" presetClass="emph" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">' +
         '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst>' +
-        `<p:anim calcmode="discrete" valueType="str"><p:cBhvr><p:cTn id="4" dur="1000" fill="hold"/>${T}` +
+        `<p:anim calcmode="discrete" valueType="str"><p:cBhvr><p:cTn id="6" dur="1000" fill="hold"/>${T}` +
         '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst>' +
         '<p:tav tm="0"><p:val><p:strVal val="hidden"/></p:val></p:tav>' +
         '<p:tav tm="50000"><p:val><p:strVal val="visible"/></p:val></p:tav></p:tavLst></p:anim>' +

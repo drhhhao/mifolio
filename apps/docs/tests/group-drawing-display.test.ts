@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TextboxDisplay } from '@genoffice/docx-engine'
+import type { TextboxDisplay } from '@mifolio/docx-engine'
 import { pictureLayerDecls } from '../src/renderer/editor/image-rotation'
 import { textboxFloatPlacement } from '../src/renderer/editor/protected-render'
 
@@ -35,7 +35,7 @@ describe('cropped picture layers', () => {
   })
 
   it('a bitmap served by URL stays uncropped: an SVG image cannot load it', () => {
-    const served = 'genoffice-docx-media://hash/word/media/image1.png'
+    const served = 'mifolio-docx-media://hash/word/media/image1.png'
     const decls = pictureLayerDecls([
       { dataUrl: served, x: 0, y: 0, w: 1, h: 1, crop: { l: 0.5, t: 0, r: 0, b: 0 }, aspect: 1 },
     ])

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_AI_ENABLED } from '@genoffice/electron-utils/builtin-ai'
+import { BUILTIN_AI_ENABLED } from '@mifolio/electron-utils/builtin-ai'
 import { COMMANDS, acceleratorFor, type CommandDef, type CommandId } from '../src/shared/commands'
 import { MENU_LAYOUT, type MenuNode, type MenuTop } from '../src/shared/menu-layout'
 import { tMain } from '../src/main/i18n-main'
@@ -118,6 +118,7 @@ describe('slides menu layout', () => {
       'zoom-out': 'CmdOrCtrl+-',
       'zoom-reset': 'CmdOrCtrl+0',
       'new-slide': 'Ctrl+M',
+      'duplicate-slide': 'Ctrl+Shift+D',
       'new-comment': 'Ctrl+Alt+M',
       hyperlink: 'Ctrl+K',
       'font-dialog': 'Ctrl+T',
@@ -140,6 +141,7 @@ describe('slides menu layout', () => {
       thesaurus: 'Shift+F7',
       'play-from-start': 'F5',
       'play-from-current': 'Shift+F5',
+      'presenter-view': 'Alt+F5',
     })
   })
 

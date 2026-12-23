@@ -6,7 +6,7 @@
 ///
 /// Without the check, every such handler trusts the path the renderer sends
 /// and only an extension whitelist stands between a compromised renderer and
-/// arbitrary file reads (the defense-in-depth gap the genoffice#2746 review left as
+/// arbitrary file reads (the defense-in-depth gap the mifolio#2746 review left as
 /// follow-up; the html preview iframe cannot reach the contextBridge on this
 /// Electron, so these reads are renderer-compromise hardening, not
 /// document-reachable).
@@ -32,7 +32,7 @@ export interface PathGrants {
 /** Symbol.for: every app bundle ships its own copy of this module, and the
  *  shell hosts all of them in one process — the ledger must be ONE table or
  *  a path the shell saw (drop, dialog) is invisible to the editor's reads. */
-const SHARED = Symbol.for('genoffice.shared-path-grants')
+const SHARED = Symbol.for('mifolio.shared-path-grants')
 
 /** The process-wide ledger the drop bridge, dialog picks and read handlers
  *  share. */

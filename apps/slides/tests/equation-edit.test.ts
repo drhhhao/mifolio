@@ -8,9 +8,9 @@ import {
   makeViewport,
   HeuristicMetrics,
   type FontMetricsProvider,
-} from '@genoffice/pptx-render'
-import type { Paragraph } from '@genoffice/pptx-engine'
-import { applyEditParagraphs, equationLatex, equationRun } from '@genoffice/pptx-ops'
+} from '@mifolio/pptx-render'
+import type { Paragraph } from '@mifolio/pptx-engine'
+import { applyEditParagraphs, equationLatex, equationRun } from '@mifolio/pptx-ops'
 import {
   adoptTextBesideFields,
   extractParagraphs,

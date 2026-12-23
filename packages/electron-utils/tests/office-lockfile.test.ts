@@ -85,10 +85,10 @@ describe('parseOfficeLockBuffer', () => {
     })
   })
 
-  it('parses GenOffice JSON lockfile metadata', () => {
+  it('parses Mifolio JSON lockfile metadata', () => {
     const payload = Buffer.from(
       JSON.stringify({
-        app: 'genoffice',
+        app: 'mifolio',
         owner: 'Ada Lovelace',
         pid: 4242,
         host: 'workstation',
@@ -98,7 +98,7 @@ describe('parseOfficeLockBuffer', () => {
     )
     expect(parseOfficeLockBuffer(payload)).toEqual({
       owner: 'Ada Lovelace',
-      source: 'genoffice',
+      source: 'mifolio',
       pid: 4242,
       host: 'workstation',
       createdAt: 1_700_000_000_000,
@@ -107,7 +107,7 @@ describe('parseOfficeLockBuffer', () => {
 })
 
 describe('acquireOfficeLock, readOfficeLock, and releaseOfficeLock', () => {
-  it('acquires, reads, and releases a GenOffice advisory lockfile', () => {
+  it('acquires, reads, and releases a Mifolio advisory lockfile', () => {
     const dir = makeTempDir()
     const docPath = join(dir, 'QuarterlyReport.docx')
     writeFileSync(docPath, 'dummy')
@@ -125,7 +125,7 @@ describe('acquireOfficeLock, readOfficeLock, and releaseOfficeLock', () => {
     expect(read).toMatchObject({
       lockPath: acq.lockPath,
       owner: 'Jane Doe',
-      source: 'genoffice',
+      source: 'mifolio',
       pid: 1234,
       host: 'dev-box',
       createdAt: 1000,
@@ -168,7 +168,7 @@ describe('acquireOfficeLock, readOfficeLock, and releaseOfficeLock', () => {
     })
 
     // Acquiring must report the MS Office lock instead of overwriting it
-    const acq = acquireOfficeLock(docPath, 'GenOffice User', { pid: 555 })
+    const acq = acquireOfficeLock(docPath, 'Mifolio User', { pid: 555 })
     expect(acq.acquired).toBe(false)
     expect(acq.existing?.owner).toBe('MS Word User')
 
@@ -178,7 +178,7 @@ describe('acquireOfficeLock, readOfficeLock, and releaseOfficeLock', () => {
   })
 
   it('fails softly without throwing when the parent directory does not exist', () => {
-    const missingDoc = join(tmpdir(), 'genoffice-nonexistent-lock-dir-xyz', 'report.docx')
+    const missingDoc = join(tmpdir(), 'mifolio-nonexistent-lock-dir-xyz', 'report.docx')
     const acq = acquireOfficeLock(missingDoc, 'Jane Doe')
     expect(acq.acquired).toBe(false)
     expect(acq.readOnly).toBe(true)

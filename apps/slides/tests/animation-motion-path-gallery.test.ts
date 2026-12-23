@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MOTION_PATH_PRESETS } from '@genoffice/pptx-engine/anim-presets'
+import { MOTION_PATH_PRESETS } from '@mifolio/pptx-engine/anim-presets'
 import {
   MOTION_PATH_GALLERY,
   motionPathBox,

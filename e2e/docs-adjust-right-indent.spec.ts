@@ -162,7 +162,7 @@ const near = (value: number, want: number, slack = 1) =>
 
 test('below compatibilityMode 15 the box moves the right indent onto the character grid', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-adjust-rind-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-adjust-rind-')))
   const docPath = join(dir, 'adjust-right-indent.docx')
   writeFileSync(docPath, await docx())
   let { launched, page } = await openDocs(docPath)
@@ -268,7 +268,7 @@ test('below compatibilityMode 15 the box moves the right indent onto the charact
 
 test('a Word 2013 document keeps its line ends whatever the box says, and saves the box', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-adjust-rind-15-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-adjust-rind-15-')))
   const docPath = join(dir, 'adjust-right-indent-15.docx')
   writeFileSync(docPath, await docx(15))
   const { launched, page } = await openDocs(docPath)

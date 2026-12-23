@@ -20,7 +20,7 @@ import {
   StringValueObject,
 } from '@univerjs/engine-formula'
 import type { BaseValueObject, IFunctionInfo } from '@univerjs/engine-formula'
-import { parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { parseAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 import { queryGetPivotData, type PivotSourceCell } from './pivot-engine'
 import type { UniverRuntime } from './univer-state'

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { addElement, createBlankPptx, getSlideAnimations, openPptx } from '@genoffice/pptx-engine'
+import { addElement, createBlankPptx, getSlideAnimations, openPptx } from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/executor'
 import { listSlideAnimations } from '../src/ops/animation-ops'
 import '../src/ops/index'

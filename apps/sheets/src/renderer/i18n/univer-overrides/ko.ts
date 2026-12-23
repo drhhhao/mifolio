@@ -1,4 +1,4 @@
-// Korean for the keys Univer's ko-KR packs ship in English or zh (genoffice#3221).
+// Korean for the keys Univer's ko-KR packs ship in English or zh (mifolio#3221).
 // Argument names stay as they are, as in Excel's Korean function tooltips.
 
 const fn = (text: string | null, params: Record<string, string> = {}) => ({

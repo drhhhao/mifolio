@@ -12,7 +12,7 @@ import {
   type GroupRenderNode,
   type PictureRenderNode,
   type RenderNode,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import {
   featheredImage,
   imageHasAlpha,

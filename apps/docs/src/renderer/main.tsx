@@ -1,24 +1,24 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { htmlDir, htmlLang, type Lang } from '@genoffice/i18n'
+import { htmlDir, htmlLang, type Lang } from '@mifolio/i18n'
 import { App } from './App'
 import { installKeyLayer } from './key-layer'
 import { setAuthorName } from './author-name'
 import { LocaleProvider, setModuleLang } from './i18n/locale'
 import type { DocTheme, UiTheme } from '../shared/ipc'
-import '@genoffice/ui/tokens.css'
-import '@genoffice/ui/screentip.css'
-import '@genoffice/ui/color-picker.css'
-import '@genoffice/ui/dropdown.css'
-import '@genoffice/ui/ribbon-collapse.css'
-import '@genoffice/ui/ribbon-edge-scroll.css'
-import '@genoffice/ui/image-viewer.css'
-import '@genoffice/ui/external-reload-toast.css'
+import '@mifolio/ui/tokens.css'
+import '@mifolio/ui/screentip.css'
+import '@mifolio/ui/color-picker.css'
+import '@mifolio/ui/dropdown.css'
+import '@mifolio/ui/ribbon-collapse.css'
+import '@mifolio/ui/ribbon-edge-scroll.css'
+import '@mifolio/ui/image-viewer.css'
+import '@mifolio/ui/external-reload-toast.css'
 import './styles.css'
 import './fonts/fonts.css'
-import { installScreenTips } from '@genoffice/ui'
+import { installScreenTips } from '@mifolio/ui'
 import { connectAppWideMeasurementUnit } from './units'
-import { setAltChunkHtmlConverter } from '@genoffice/docx-engine'
+import { setAltChunkHtmlConverter } from '@mifolio/docx-engine'
 
 installScreenTips()
 installKeyLayer()
@@ -32,7 +32,7 @@ function applyTheme(theme: UiTheme): void {
 }
 
 function applyDocumentTheme(theme: DocTheme): void {
-  // data-doc-theme drives the canvas/paper (genoffice#1811); absent means 'follow' the UI theme
+  // data-doc-theme drives the canvas/paper (mifolio#1811); absent means 'follow' the UI theme
   if (theme === 'follow') document.documentElement.removeAttribute('data-doc-theme')
   else document.documentElement.setAttribute('data-doc-theme', theme)
 }

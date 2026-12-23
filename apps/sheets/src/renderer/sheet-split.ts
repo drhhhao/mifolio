@@ -14,7 +14,7 @@ import {
   RemoveRowCommand,
   SheetInterceptorService,
 } from '@univerjs/sheets'
-import { columnLabel, parseAddress } from '@genoffice/xlsx-gateway/domain/cell-address'
+import { columnLabel, parseAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 import { SET_FROZEN_MUTATION } from './app-constants'
 import type { UniverRuntime } from './univer-state'
@@ -40,7 +40,7 @@ import type { UniverRuntime } from './univer-state'
 ///   - the sheet's own freeze is held aside and follows the rows and columns
 ///     inserted or removed meanwhile, journaled by HELD_FREEZE_MUTATION;
 ///   - turning the split off puts back the held freeze.
-/// Excel stores a split in the file; GenOffice does not yet, so a saved
+/// Excel stores a split in the file; Mifolio does not yet, so a saved
 /// workbook reopens unsplit.
 
 /** marks a set-frozen mutation as a view split, not the sheet's freeze */

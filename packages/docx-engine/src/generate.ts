@@ -1054,7 +1054,7 @@ export interface TextboxParaPatch {
    * Tracked paragraph-property revision (w:pPrChange) resolution: 'accept'
    * keeps the current properties and strips the record; 'reject' swaps the
    * whole pPr for the record's old one — Word's reject restores the recorded
-   * pre-change state, so unmodeled properties revert faithfully (genoffice#2892).
+   * pre-change state, so unmodeled properties revert faithfully (mifolio#2892).
    */
   pPrResolution?: 'accept' | 'reject'
 }
@@ -3777,6 +3777,8 @@ export interface TocEntry {
   pageNo?: number
   /** the entry's level shows no page number (TOC \n) */
   noPage?: boolean
+  /** bookmark on the entry's paragraph: the line links to it and its page is a PAGEREF field (TOC \h) */
+  anchor?: string
 }
 
 /**
@@ -4040,6 +4042,8 @@ export interface FieldTableLine {
   pageRuns?: FieldTablePageRun[]
   /** the text in formatted pieces (a citation's original formatting); joined, they are `text` */
   textRuns?: FieldTextRun[]
+  /** bookmark the line links to (TOC \h) */
+  anchor?: string
 }
 
 export type FieldTablePageRun = FieldTextRun
@@ -4081,6 +4085,7 @@ function tocFieldLines<
     indent?: number
     pageRuns?: FieldTablePageRun[]
     textRuns?: FieldTextRun[]
+    anchor?: string
   },
 >(
   entries: E[],
@@ -4132,8 +4137,24 @@ function tocFieldLines<
         text +
         run(`<w:t xml:space="preserve">${page ? escapeXmlText(table.pageSep) + page : ''}</w:t>`)
       )
-    return text + run('<w:tab/>') + (page ? run(`<w:t>${page}</w:t>`) : '')
+    if (!entry.anchor) return text + run('<w:tab/>') + (page ? run(`<w:t>${page}</w:t>`) : '')
+    // Word's entry: the page is a PAGEREF to the heading's bookmark
+    return (
+      text +
+      run('<w:tab/>') +
+      run('<w:fldChar w:fldCharType="begin"/>') +
+      run(
+        `<w:instrText xml:space="preserve"> PAGEREF ${escapeXmlText(entry.anchor)} \\h </w:instrText>`,
+      ) +
+      run('<w:fldChar w:fldCharType="separate"/>') +
+      (page ? run(`<w:t>${page}</w:t>`) : '') +
+      run('<w:fldChar w:fldCharType="end"/>')
+    )
   }
+  const linked = (entry: E) =>
+    entry.anchor
+      ? `<w:hyperlink w:anchor="${escapeXmlAttr(entry.anchor)}" w:history="1">${entryRuns(entry)}</w:hyperlink>`
+      : entryRuns(entry)
   // built before the pages were laid out (they come for every line or for none): there is
   // no result to show, so Word is asked to build the table
   const paged = (e: E) => !!e.pageRuns?.length || (e.pageNo !== undefined && e.pageNo !== '')
@@ -4147,7 +4168,7 @@ function tocFieldLines<
   return entries.map((entry, i) => {
     const first = i === 0 ? begin : ''
     const last = i === entries.length - 1 ? end : ''
-    return `<w:p>${pPr(entry)}${first}${entryRuns(entry)}${last}</w:p>`
+    return `<w:p>${pPr(entry)}${first}${linked(entry)}${last}</w:p>`
   })
 }
 
@@ -5873,7 +5894,7 @@ export function buildShapeParagraphXml(opts: {
  * The shape has no background fill; the text runs carry large size (36pt)
  * and the specified solid color. Style is approximated (no stroke/effects in
  * the saved run — the caller picks a readable solid color) — Word can open
- * the result. Presets live in the UI layer (@genoffice/ui wordart-presets).
+ * the result. Presets live in the UI layer (@mifolio/ui wordart-presets).
  */
 export function buildWordArtParagraphXml(opts: {
   text?: string

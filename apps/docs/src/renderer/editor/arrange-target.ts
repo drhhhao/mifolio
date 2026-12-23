@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { NodeSelection, type Transaction } from '@tiptap/pm/state'
-import { parseLazyMediaUrl, runPictureAltOf, type TextboxDisplay } from '@genoffice/docx-engine'
+import { parseLazyMediaUrl, runPictureAltOf, type TextboxDisplay } from '@mifolio/docx-engine'
 import { SHAPE_INLINE_WRAP, shapeWrapOf } from './floating-z-order'
 import { selectedBoxIndex } from './selected-box'
 

@@ -43,16 +43,19 @@ export const THEME_PRESETS: SlideThemePreset[] = [
   {
     id: 'office',
     name: 'Office',
-    colors: scheme(
-      '000000',
-      'FFFFFF',
-      '44546A',
-      'E7E6E6',
-      ['4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'],
-      '0563C1',
-    ),
-    majorFont: 'Calibri Light',
-    minorFont: 'Calibri',
+    colors: {
+      ...scheme(
+        '000000',
+        'FFFFFF',
+        '0E2841',
+        'E8E8E8',
+        ['156082', 'E97132', '196B24', '0F9ED5', 'A02B93', '4EA72E'],
+        '467886',
+      ),
+      folHlink: '96607D',
+    },
+    majorFont: 'Aptos Display',
+    minorFont: 'Aptos',
   },
   {
     id: 'ember',

@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
 import type { Mark, Node as PMNode, ResolvedPos } from '@tiptap/pm/model'
 import { AllSelection } from '@tiptap/pm/state'
-import type { DocDefaults, StyleInfo } from '@genoffice/docx-engine'
+import type { StyleInfo } from '@mifolio/docx-engine'
 import { wordUnitAt } from '../editor/word-range'
 
 /** Format-painter (Home > Format Painter) state machine, extracted from Ribbon.tsx. */
@@ -16,7 +16,6 @@ export interface PainterFormat {
 
 export interface PainterPickupOptions {
   styles?: Map<string, StyleInfo> | null
-  docDefaults?: DocDefaults | null
 }
 
 export interface PainterState extends PainterFormat {
@@ -131,32 +130,26 @@ export function pickUpPainterFormat(editor: Editor, options?: PainterPickupOptio
   }
 
   if (!includeParagraph) {
-    // Character-only brush: resolve effective character formatting (direct
-    // marks -> character style -> paragraph style -> docDefaults) so the brush
-    // reproduces what the source looks like without overwriting target block attrs.
+    // Character-only brush: direct formatting and the character style, plus
+    // what a paragraph style other than the default one gives the source (a
+    // heading word keeps its look). Document defaults are never written out:
+    // the target goes on following them and its own style.
     const styles = options?.styles
-    const docDefaults = options?.docDefaults
-    const styleDisplayOf = (id: unknown) =>
-      typeof id === 'string' && id ? styles?.get(id)?.display : undefined
-    const charStyle = styleDisplayOf(tsMark?.attrs.styleId)
-    const paraStyle = styleDisplayOf(para?.attrs.styleId)
+    const styleOf = (id: unknown) => (typeof id === 'string' && id ? styles?.get(id) : undefined)
+    const charStyle = styleOf(tsMark?.attrs.styleId)?.display
+    const paraInfo = styleOf(para?.attrs.styleId)
+    const paraStyle = paraInfo && !paraInfo.isDefault ? paraInfo.display : undefined
     for (const t of ['bold', 'italic', 'underline', 'strike'] as const) {
-      const styleFlag =
-        charStyle?.[t] ??
-        paraStyle?.[t] ??
-        (t === 'bold' ? docDefaults?.bold : t === 'italic' ? docDefaults?.italic : undefined)
+      const styleFlag = charStyle?.[t] ?? paraStyle?.[t]
       if (styleFlag && !picked.some((m) => m.type.name === t)) marks.push({ type: t, attrs: {} })
     }
-    ts.sizeHalfPoints ??=
-      charStyle?.sizeHalfPoints ?? paraStyle?.sizeHalfPoints ?? docDefaults?.sizeHalfPoints ?? null
-    ts.color ??= charStyle?.color ?? paraStyle?.color ?? docDefaults?.color ?? null
-    ts.fontAscii ??= charStyle?.fontAscii ?? paraStyle?.fontAscii ?? docDefaults?.asciiFont ?? null
+    ts.sizeHalfPoints ??= charStyle?.sizeHalfPoints ?? paraStyle?.sizeHalfPoints ?? null
+    ts.color ??= charStyle?.color ?? paraStyle?.color ?? null
+    ts.fontAscii ??= charStyle?.fontAscii ?? paraStyle?.fontAscii ?? null
     if (ts.font == null) {
       // an empty-EA-theme-slot backfill face is not a document font choice — don't stamp it
       if (charStyle?.font && !charStyle.eaSlotEmpty) ts.font = charStyle.font
       else if (paraStyle?.font && !paraStyle.eaSlotEmpty) ts.font = paraStyle.font
-      else if (docDefaults?.eastAsiaFont && !docDefaults.eaSlotEmpty)
-        ts.font = docDefaults.eastAsiaFont
     }
     ts.csFont ??= charStyle?.csFont ?? paraStyle?.csFont ?? null
     ts.charSpacingTwips ??= charStyle?.charSpacingTwips ?? paraStyle?.charSpacingTwips ?? null

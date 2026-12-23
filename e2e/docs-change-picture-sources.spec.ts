@@ -55,7 +55,7 @@ async function changePicture(page: Page) {
 
 test('Change Picture replaces the picture from the clipboard and from the icons, at its width and with its wrapping', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-change-picture-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-change-picture-')))
   const docPath = join(dir, 'picture.docx')
   writeFileSync(
     docPath,
@@ -165,7 +165,7 @@ test('Change Picture replaces the picture from the clipboard and from the icons,
 
 test('a picture beside a shape in one paragraph turns with Rotate; Ungroup is offered on a group placed by offsets or by alignment', async () => {
   test.setTimeout(180_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-picture-frame-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-picture-frame-')))
   const docPath = join(dir, 'frame.docx')
   const children =
     groupShape(1, [0, 0, 100, 60], 'C00000', { text: 'Box' }) +

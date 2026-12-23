@@ -1,7 +1,7 @@
 // Office progressive zoom stepping: menu/keyboard shortcuts, Ctrl+wheel notches,
 // and status-bar +/- buttons all move in clean 10 percentage point steps within 10-400%.
 
-import { clampZoom as clampZoomTo, officeZoomStep } from '@genoffice/ui'
+import { clampZoom as clampZoomTo, officeZoomStep } from '@mifolio/ui'
 
 export const ZOOM_MIN = 0.1
 export const ZOOM_MAX = 4

@@ -709,4 +709,13 @@ export const id = {
   dlgSizeMoveOnly: 'Pindahkan tetapi jangan ubah ukuran',
   dlgSizeFixed: 'Jangan pindahkan atau ubah ukuran',
   dlgSizeInvalid: 'Masukkan ukuran dan rotasi yang valid.',
+  dlgPrintPageOrder: "Page order",
+  dlgPrintDownThenOver: "Down, then over",
+  dlgPrintOverThenDown: "Over, then down",
+  dlgPrintTitleRows: "Rows to repeat at top",
+  dlgPrintTitleCols: "Columns to repeat at left",
+  dlgPrintCenterH: "Center horizontally",
+  dlgPrintCenterV: "Center vertically",
+  dlgPrintBlackAndWhite: "Black and white",
+  dlgPrintDraftQuality: "Draft quality",
 } satisfies Record<keyof typeof zh, string>

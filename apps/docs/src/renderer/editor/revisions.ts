@@ -30,7 +30,7 @@ import {
 import { authorName } from '../author-name'
 import { charScaleEm } from '../line-metrics'
 import { wordKernsFace } from '../text-layout/font-rules'
-import type { Run, TextboxDisplay } from '@genoffice/docx-engine'
+import type { Run, TextboxDisplay } from '@mifolio/docx-engine'
 import type { StoryLocation } from './story-revisions'
 import {
   gridColTwips,

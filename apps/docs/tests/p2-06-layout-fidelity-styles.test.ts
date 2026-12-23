@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { StyleInfo } from '@genoffice/docx-engine'
+import type { StyleInfo } from '@mifolio/docx-engine'
 import { t } from '../src/renderer/i18n/locale'
 import {
   canUseScaleXBox,

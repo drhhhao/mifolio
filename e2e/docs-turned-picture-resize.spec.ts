@@ -2,7 +2,7 @@
  * A picture turned a quarter covers a box with its sides swapped, and its
  * handles sit on that box. Dragging one sizes the side it is on: the Picture
  * Format boxes keep showing the picture's own height and width (as Word does),
- * and the saved extent keeps the turn (genoffice#3091).
+ * and the saved extent keeps the turn (mifolio#3091).
  */
 import { test, expect, type Page } from '@playwright/test'
 import JSZip from 'jszip'
@@ -53,7 +53,7 @@ async function dragHandle(page: Page, side: string, dx: number, dy: number): Pro
 
 test('a handle of a quarter-turned picture sizes the side it is on', async () => {
   test.setTimeout(120_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-turned-picture-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-turned-picture-')))
   const docPath = join(dir, 'turned.docx')
   writeFileSync(
     docPath,

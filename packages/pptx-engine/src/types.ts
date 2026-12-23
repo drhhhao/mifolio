@@ -225,6 +225,8 @@ export interface TextRun {
   fontSize?: number
   /** Run has no explicit sz (inherits); rebuild/injected rPr omits sz to avoid baking in the master font size */
   fontSizeImplicit?: boolean
+  /** Clear direct character formatting on patch so layout/master/default styling inherits cleanly (Ctrl+Space) */
+  clearDirectFormat?: boolean
   /** Letter spacing <a:rPr spc> (pt, may be negative; PowerPoint stores 1/100pt) */
   letterSpacing?: number
   /** spc the run takes from its paragraph/level defRPr when it has none of its own (pt); display only, never written back */

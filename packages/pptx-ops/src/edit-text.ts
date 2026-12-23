@@ -15,7 +15,7 @@ import {
   type Paragraph,
   type ParagraphFormatPatch,
   type TextRun,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { equationRun, pastedEquation } from './equation-run'
 import type { EditParagraph } from './types'
 
@@ -77,6 +77,28 @@ function dominantRun(runs: TextRun[]): TextRun | undefined {
   return best
 }
 
+const EA_LANG_RE = /^(zh|ja|ko)\b/i
+const EA_TEXT_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+const LATIN_TEXT_RE = /\p{Script=Latin}/u
+
+/**
+ * PowerPoint tags typed text with the language it was typed in and keeps the other one as
+ * altLang: an English word typed on a Chinese system is lang="en-US" altLang="zh-CN", not
+ * the zh-CN the empty paragraph mark carried (which spell-checks it as Chinese).
+ */
+function tagTypedLanguage(run: TextRun): void {
+  const { lang, altLang, text } = run
+  if (!lang) return
+  const typedEa = EA_TEXT_RE.test(text)
+  if (typedEa === EA_LANG_RE.test(lang) || (!typedEa && !LATIN_TEXT_RE.test(text))) return
+  // East Asian text needs an East Asian tag to fall back on; Latin text defaults to en-US
+  const other = altLang && EA_LANG_RE.test(altLang) === typedEa ? altLang : undefined
+  const next = other ?? (typedEa ? undefined : 'en-US')
+  if (!next) return
+  run.altLang = lang
+  setRunLang(run, next)
+}
+
 const FIELD_ID_RE = /^\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$/
 
 export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph[]): Paragraph[] {
@@ -131,6 +153,47 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
           (r.equationXml ? r.equationXml === oldRun.rawXml : r.text === oldRun.text)
         ) {
           return { ...oldRun }
+        }
+        if (r.clearFormat) {
+          const cleared: TextRun = {
+            text: r.text,
+            clearDirectFormat: true,
+            ...(oldRun?.lang ? { lang: oldRun.lang } : {}),
+            ...(oldRun?.altLang ? { altLang: oldRun.altLang } : {}),
+            ...(oldRun?.noProof != null ? { noProof: oldRun.noProof } : {}),
+            ...(oldRun?.field && r.field !== null
+              ? {
+                  field: oldRun.field,
+                  ...(oldRun.fieldId ? { fieldId: oldRun.fieldId } : {}),
+                }
+              : {}),
+            ...(r.bold ? { bold: true } : {}),
+            ...(r.italic ? { italic: true } : {}),
+            ...(r.underline ? { underline: true } : {}),
+            ...(r.strike ? { strike: true } : {}),
+            ...(r.fontSize != null ? { fontSize: r.fontSize } : {}),
+            ...(r.fontFamily ? { fontFamily: r.fontFamily } : {}),
+            ...(r.color ? { color: r.color } : {}),
+            ...(r.colorScheme ? { colorNodeXml: schemeClrNodeXml(r.colorScheme) } : {}),
+            ...(r.redact ? { redact: r.redact } : {}),
+          }
+          if (r.link === null) {
+            delete cleared.hyperlink
+            delete cleared.hyperlinkRId
+            delete cleared.hyperlinkAction
+            delete cleared.hyperlinkTooltip
+          } else if (r.link !== undefined) {
+            const encoded = encodeRunLink(r.link)
+            if (encoded) cleared.hyperlink = encoded
+          } else if (oldRun) {
+            if (oldRun.hyperlink !== undefined) cleared.hyperlink = oldRun.hyperlink
+            if (oldRun.hyperlinkRId !== undefined) cleared.hyperlinkRId = oldRun.hyperlinkRId
+            if (oldRun.hyperlinkAction !== undefined)
+              cleared.hyperlinkAction = oldRun.hyperlinkAction
+            if (oldRun.hyperlinkTooltip !== undefined)
+              cleared.hyperlinkTooltip = oldRun.hyperlinkTooltip
+          }
+          return cleared
         }
         const merged = {
           ...oldRun,
@@ -287,6 +350,9 @@ export function applyEditParagraphs(oldParas: Paragraph[], edited: EditParagraph
           merged.underlineColorDirty = true
         }
         if (r.lang && r.lang !== oldRun?.lang) setRunLang(merged as TextRun, r.lang)
+        // Text typed where there was none takes the paragraph mark's tags; which of its
+        // two languages it is in follows from what was typed
+        else if (oldRun && !oldRun.text) tagTypedLanguage(merged as TextRun)
         if (r.noProof !== undefined && r.noProof !== (oldRun?.noProof ?? false))
           merged.noProof = r.noProof
         if (r.eaFont && r.eaFont !== oldRun?.eaFont) {

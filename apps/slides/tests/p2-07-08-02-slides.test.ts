@@ -28,8 +28,8 @@ vi.mock('react-konva', () => {
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { flushSync } from 'react-dom'
-import { listSlideLayouts, openPptx, readThemeFonts, readThemeScheme } from '@genoffice/pptx-engine'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import { listSlideLayouts, openPptx, readThemeFonts, readThemeScheme } from '@mifolio/pptx-engine'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type { AnimationItem, MasterPartItem } from '../src/shared/ipc'
 import { MasterView } from '../src/renderer/MasterView'
 import { ThemeColorsDialog } from '../src/renderer/components/ThemeColorsDialog'
@@ -356,8 +356,8 @@ describe('P2-07c: AnimationPane timeline, drag-reorder & AnimationEffectOptionsD
     // afterPrev: starts at 1.0 + 0.5 = 1.5s, ends at 3.0s
     expect(layout.bars[1]!.startSec).toBeCloseTo(1.5, 5)
     expect(layout.bars[1]!.endSec).toBeCloseTo(3.0, 5)
-    // withPrev: shares prevStart (1.5s) + 0.25s = 1.75s
-    expect(layout.bars[2]!.startSec).toBeCloseTo(1.75, 5)
+    // withPrev: shares the afterPrev node start (1.0s) + its own delay (0.25s) = 1.25s (PowerPoint clock)
+    expect(layout.bars[2]!.startSec).toBeCloseTo(1.25, 5)
   })
 
   it('computes snapped delay/duration updates when dragging left, right, or body edges', () => {

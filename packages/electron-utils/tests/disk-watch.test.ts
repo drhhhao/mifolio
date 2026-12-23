@@ -119,4 +119,21 @@ describe('createDocumentDiskWatcher', () => {
     w.dispose()
     expect(disk.watcherCount('/b.md')).toBe(0)
   })
+
+  it('resetReported re-arms the same disk stamp so a transiently failed reload retries on the next poll', async () => {
+    const disk = fakeFs()
+    disk.set('/a.md', { mtimeMs: 10, size: 5 })
+    const seen: string[] = []
+    const w = createDocumentDiskWatcher((p) => seen.push(p), { fs: disk.fs })
+    await w.watch('/a.md')
+    disk.set('/a.md', { mtimeMs: 20, size: 9 })
+    disk.tick('/a.md')
+    disk.tick('/a.md')
+    expect(seen).toEqual(['/a.md'])
+    // Handler deferred/failed transiently: resetReported lets the next poll retry
+    w.resetReported()
+    disk.tick('/a.md')
+    expect(seen).toEqual(['/a.md', '/a.md'])
+    w.dispose()
+  })
 })

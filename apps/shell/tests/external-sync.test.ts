@@ -3,7 +3,7 @@ import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   AI_PULSE_DURATION_MS,
   CONFLICT_BANNER_HEIGHT_PX,
@@ -373,6 +373,45 @@ describe('installExternalSync controller', () => {
     } finally {
       unregister()
       controller.dispose()
+    }
+  })
+
+  it('preserves conflict pulses on ackPulse and retries reloadTab once on transient failure', async () => {
+    const h = setupHarness()
+    let calls = 0
+    const reloadFromDisk = vi.fn(async () => {
+      calls += 1
+      return calls >= 2
+    })
+    const unregister = registerExternalSyncHandlers(101, {
+      reloadFromDisk,
+      keepMine: vi.fn(async () => {}),
+    })
+
+    try {
+      emitExternalSyncEvent({
+        wcId: 101,
+        filePath: '/vault/notes.md',
+        kind: 'conflict',
+        timestamp: 1_000_050,
+      })
+      // Clicking the conflicted file in the sidebar must not erase its conflict badge
+      await ipcHandlers.get(EXTERNAL_SYNC_CHANNELS.ackPulse)!({}, '/vault/notes.md')
+      expect(h.controller.getSnapshot().pulses[0]).toMatchObject({
+        filePath: '/vault/notes.md',
+        state: 'conflict',
+      })
+
+      // First reload attempt returns false -> automatic retry after 300ms succeeds
+      const reloadPromise = ipcHandlers.get(EXTERNAL_SYNC_CHANNELS.reloadTab)!({}, 't1')
+      await vi.advanceTimersByTimeAsync(350)
+      expect(await reloadPromise).toBe(true)
+      expect(reloadFromDisk).toHaveBeenCalledTimes(2)
+      expect(h.controller.getSnapshot().activeBanner).toBeNull()
+      expect(h.controller.getSnapshot().conflictTabIds).toEqual([])
+    } finally {
+      unregister()
+      h.controller.dispose()
     }
   })
 })

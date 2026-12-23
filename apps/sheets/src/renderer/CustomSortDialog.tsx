@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { excelTextCompare } from './excel-parity/collation'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
 import './CustomSortDialog.css'
@@ -193,16 +194,10 @@ function compareByValue(
   } else {
     const aStr = String(aVal)
     const bStr = String(bVal)
-    if (caseSensitive) {
-      // Excel ascending case-sensitive sort places lowercase before uppercase (a < A).
-      cmp = aStr.localeCompare(bStr, 'en-US', {
-        numeric: true,
-        sensitivity: 'case',
-        caseFirst: 'lower',
-      })
-      if (cmp === 0 && aStr !== bStr) cmp = aStr < bStr ? -1 : 1
-    } else {
-      cmp = aStr.localeCompare(bStr, undefined, { numeric: true, sensitivity: 'base' })
+    cmp = excelTextCompare(aStr, bStr)
+    // Excel ascending case-sensitive sort places lowercase before uppercase (a < A).
+    if (caseSensitive && cmp === 0 && aStr !== bStr) {
+      cmp = aStr.localeCompare(bStr, 'en-US', { caseFirst: 'lower' })
     }
   }
   return ascending ? cmp : -cmp

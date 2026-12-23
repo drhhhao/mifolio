@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { imageDpiFromBytes } from '@genoffice/pptx-render'
+import { imageDpiFromBytes } from '@mifolio/pptx-render'
 import { gzipSync } from 'node:zlib'
 import { pictureFrame, pictureNaturalSize, thumbSourceFits } from '../src/main/picture-frame'
 

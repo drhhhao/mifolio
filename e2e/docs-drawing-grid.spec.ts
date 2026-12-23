@@ -131,7 +131,7 @@ async function dragShape(page: Page, dx: number, dy: number) {
 
 test('Drawing Grid shows the grid of the file, changes it, and Gridlines draws it', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-drawing-grid-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-drawing-grid-')))
   const docPath = join(dir, 'grid.docx')
   writeFileSync(docPath, await docxWithGrid())
   const first = await openDocs(docPath)
@@ -206,7 +206,7 @@ test('Drawing Grid shows the grid of the file, changes it, and Gridlines draws i
 
 test('a dragged shape snaps to the drawing grid once Snap objects is on, and the switch survives a restart', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-drawing-grid-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-drawing-grid-')))
   const docPath = join(dir, 'snap.docx')
   writeFileSync(docPath, await docxWithGrid())
   const first = await openDocs(docPath)
@@ -330,7 +330,7 @@ test('a dragged shape snaps to the drawing grid once Snap objects is on, and the
 
 test('a handle drag snaps, the override key lets go, another object holds a moved shape, and Default… keeps the grid', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-drawing-grid-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-drawing-grid-')))
   const docPath = join(dir, 'handles.docx')
   writeFileSync(docPath, await docxWithGrid(true))
   const session = await openDocs(docPath, undefined, 2)
@@ -637,7 +637,7 @@ async function snapOnPageTwo(page: Page, z: number) {
 
 test('the grid starts over on every page where a landscape page widens the paper, and page 2 snaps to its own there', async () => {
   test.setTimeout(240_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-drawing-grid-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-drawing-grid-')))
   const docPath = join(dir, 'landscape.docx')
   writeFileSync(docPath, await docxWithPages(true))
   const session = await openDocs(docPath)
@@ -653,7 +653,7 @@ test('the grid starts over on every page where a landscape page widens the paper
 
 test('a shape dragged on page 2 snaps to the grid of page 2, and is saved there', async () => {
   test.setTimeout(300_000)
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'genoffice-e2e-drawing-grid-')))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mifolio-e2e-drawing-grid-')))
   const docPath = join(dir, 'pages.docx')
   writeFileSync(docPath, await docxWithPages(false))
   const first = await openDocs(docPath)

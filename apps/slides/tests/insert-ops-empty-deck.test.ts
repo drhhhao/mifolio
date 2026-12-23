@@ -1,7 +1,7 @@
 /** Insert ops on an empty deck are applied: when to use generate_deck instead is the model's call, from the system prompt. */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createSlidesSkill, type DeckAccess } from '../src/renderer/ai/slides-skill'
-import type { RenderSlide } from '@genoffice/pptx-render'
+import type { RenderSlide } from '@mifolio/pptx-render'
 import type { AgentToolCall } from '../src/shared/ipc'
 
 const blankDeck = { widthPx: 1280, heightPx: 720, nodes: [] } as unknown as RenderSlide

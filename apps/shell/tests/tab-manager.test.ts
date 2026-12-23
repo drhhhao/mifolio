@@ -254,7 +254,7 @@ beforeEach(() => {
 describe('initial state', () => {
   it('starts with only the non-closable, active Home tab', () => {
     expect(manager.list()).toEqual([
-      { id: 'home', kind: 'home', title: 'GenOffice', closable: false, active: true },
+      { id: 'home', kind: 'home', title: 'Mifolio', closable: false, active: true },
     ])
   })
 })
@@ -307,7 +307,7 @@ describe('opening tabs', () => {
     expect(tabs[1]).toMatchObject({
       id,
       kind: 'docs',
-      title: 'GenOffice Docs',
+      title: 'Mifolio Docs',
       closable: true,
       active: true,
     })
@@ -323,7 +323,7 @@ describe('opening tabs', () => {
     manager.openSlidesTab('/tmp/deck.pptx')
     manager.openPdfTab('/tmp/scan.pdf')
     expect(manager.list().map((t) => t.title)).toEqual([
-      'GenOffice',
+      'Mifolio',
       'report.docx',
       'budget.xlsx',
       'deck.pptx',
@@ -356,7 +356,7 @@ describe('opening tabs', () => {
   it('uses module default titles for pathless tabs', () => {
     manager.openSheetsTab()
     manager.openSlidesTab()
-    expect(manager.list().map((t) => t.title)).toEqual(['GenOffice', 'Sheets', 'Slides'])
+    expect(manager.list().map((t) => t.title)).toEqual(['Mifolio', 'Sheets', 'Slides'])
   })
 
   it('assigns unique, monotonic tab ids', () => {
@@ -613,8 +613,8 @@ describe('spare sheets view', () => {
     }
   })
 
-  it('stays off under GENOFFICE_NO_SPARE_VIEW', () => {
-    vi.stubEnv('GENOFFICE_NO_SPARE_VIEW', '1')
+  it('stays off under MIFOLIO_NO_SPARE_VIEW', () => {
+    vi.stubEnv('MIFOLIO_NO_SPARE_VIEW', '1')
     vi.useFakeTimers()
     try {
       manager.warmSpareViews()
@@ -1228,7 +1228,7 @@ describe('detach / attach (Open in New Window, tear-off, dock)', () => {
       height: WINDOW_HEIGHT - TAB_STRIP_HEIGHT,
     })
     expect(manager.list().map((t) => [t.id, t.title, t.active])).toEqual([
-      ['home', 'GenOffice', false],
+      ['home', 'Mifolio', false],
       [newId, 'deck.pptx', true],
       ['t1', 'a.docx', false],
       ['t2', 'b.docx', false],
@@ -1243,12 +1243,12 @@ describe('detach / attach (Open in New Window, tear-off, dock)', () => {
     const second = manager.detachTab(manager.openSheetsTab('/tmp/y.xlsx'))!
     const third = manager.detachTab(manager.openSheetsTab('/tmp/z.xlsx'))!
     manager.attachTab(first, 0)
-    expect(manager.list().map((t) => t.title)).toEqual(['GenOffice', 'x.xlsx', 'a.docx'])
+    expect(manager.list().map((t) => t.title)).toEqual(['Mifolio', 'x.xlsx', 'a.docx'])
     manager.attachTab(second, -4)
-    expect(manager.list().map((t) => t.title)).toEqual(['GenOffice', 'y.xlsx', 'x.xlsx', 'a.docx'])
+    expect(manager.list().map((t) => t.title)).toEqual(['Mifolio', 'y.xlsx', 'x.xlsx', 'a.docx'])
     manager.attachTab(third, 99)
     expect(manager.list().map((t) => t.title)).toEqual([
-      'GenOffice',
+      'Mifolio',
       'y.xlsx',
       'x.xlsx',
       'a.docx',
@@ -1262,7 +1262,7 @@ describe('detach / attach (Open in New Window, tear-off, dock)', () => {
     manager.openDocsTab('/tmp/b.docx')
     manager.attachTab(record)
     expect(manager.list().map((t) => t.title)).toEqual([
-      'GenOffice',
+      'Mifolio',
       'a.docx',
       'b.docx',
       'scan.pdf',
@@ -1572,5 +1572,34 @@ describe('RTL right-side sidebar mirroring & high UI scale contentBounds', () =>
       width: WINDOW_WIDTH - 200,
       height: WINDOW_HEIGHT - 80,
     })
+  })
+})
+
+describe('unsaved new Sheets tab title and backing path isolation (C-M10)', () => {
+  it('queues the temp backing workbook without exposing .xlsx or temp path on the tab', () => {
+    const tempPath = 'C:\\Temp\\mifolio-imports\\uuid-1\\工作簿1.xlsx'
+    const id = manager.openSheetsTab(tempPath, {
+      displayTitle: '工作簿1',
+      unsavedNew: true,
+    })
+    const view = lastCreatedView(createSheetsView)
+    expect(queueWorkbookForView).toHaveBeenCalledWith(view.webContents, tempPath)
+
+    const tab = manager.list().find((t) => t.id === id)
+    expect(tab).toMatchObject({
+      id,
+      kind: 'sheets',
+      title: '工作簿1',
+      closable: true,
+      active: true,
+    })
+    expect(tab?.filePath).toBeUndefined()
+    expect(manager.openFilePaths()).toEqual([])
+
+    // Once saved to a real path, the tab adopts the saved basename and filePath
+    manager.setTabFileFor(view.webContents.id, 'D:\\Work\\Budget.xlsx')
+    const savedTab = manager.list().find((t) => t.id === id)
+    expect(savedTab?.title).toBe('Budget.xlsx')
+    expect(savedTab?.filePath).toBe('D:\\Work\\Budget.xlsx')
   })
 })

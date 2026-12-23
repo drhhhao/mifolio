@@ -1,8 +1,8 @@
 /**
- * Password-protected (ECMA-376 encrypted) pptx support for GenOffice Slides.
+ * Password-protected (ECMA-376 encrypted) pptx support for Mifolio Slides.
  *
  * Mirrors `apps/docs/src/main/docx-encryption.ts` and uses the shared
- * `@genoffice/electron-utils` MS-OFFCRYPTO helpers (`officecrypto-tool`):
+ * `@mifolio/electron-utils` MS-OFFCRYPTO helpers (`officecrypto-tool`):
  * decrypts both Standard (AES-128/SHA-1) and Agile (AES-256/SHA-512) CFB
  * containers and re-encrypts saved files with Agile AES-256.
  *
@@ -17,9 +17,9 @@ import {
   isEncryptedOoxml as isEncryptedPptx,
   OoxmlDecryptError as PptxDecryptError,
   type OoxmlDecryptFailReason as PptxDecryptFailReason,
-} from '@genoffice/electron-utils'
-import { atomicWriteFile, atomicWriteVia } from '@genoffice/electron-utils/atomic-write'
-import { savePptx, savePptxToFile, type OpenedPptx } from '@genoffice/pptx-engine'
+} from '@mifolio/electron-utils'
+import { atomicWriteFile, atomicWriteVia } from '@mifolio/electron-utils/atomic-write'
+import { savePptx, savePptxToFile, type OpenedPptx } from '@mifolio/pptx-engine'
 import type { DeckEncryptionState } from '../shared/ipc'
 
 export { decryptPptx, encryptPptx, isEncryptedPptx, PptxDecryptError, type PptxDecryptFailReason }

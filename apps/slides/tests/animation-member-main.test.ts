@@ -5,8 +5,8 @@ import {
   type GroupElement,
   type OpenedPptx,
   type Slide,
-} from '@genoffice/pptx-engine'
-import { buildRenderSlide } from '@genoffice/pptx-render'
+} from '@mifolio/pptx-engine'
+import { buildRenderSlide } from '@mifolio/pptx-render'
 import { describe, expect, it } from 'vitest'
 import { animBuildOf } from '../src/main/anim-text'
 import { animRefs } from '../src/main/anim-targets'

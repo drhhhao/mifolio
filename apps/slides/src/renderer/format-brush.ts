@@ -14,7 +14,7 @@ import type {
   PictureRenderNode,
   RenderNode,
   RenderFill,
-} from '@genoffice/pptx-render'
+} from '@mifolio/pptx-render'
 import type { EditParagraph, EditRun } from '../shared/ipc'
 
 /** Format container captured by the render layer (pure data, serializable) */
@@ -22,8 +22,8 @@ export interface BrushFormat {
   sourceType: 'shape' | 'text' | 'picture'
   /** solid fill color (#RRGGBB) or 'none'; undefined = no fill info */
   fillColor?: string
-  /** stroke; undefined = no stroke info */
-  stroke?: { color: string; widthPt: number }
+  /** stroke; null = the source has no outline; undefined = no stroke info */
+  stroke?: { color: string; widthPt: number } | null
   /** Default text run format (extracted from text.lines[0].runs[0]) */
   run?: {
     fontFamily?: string
@@ -60,10 +60,10 @@ export function extractBrushFormat(node: RenderNode): BrushFormat | null {
     const fc = renderFillToColor(shape.fill)
     if (fc !== undefined) fmt.fillColor = fc
 
-    // stroke
-    if (shape.stroke) {
-      fmt.stroke = { color: shape.stroke.color, widthPt: shape.stroke.widthPt }
-    }
+    // stroke: "No Outline" is a format too, the painter takes the target's outline away
+    fmt.stroke = shape.stroke
+      ? { color: shape.stroke.color, widthPt: shape.stroke.widthPt }
+      : null
 
     // text: first run of first line (para start)
     if (shape.text?.lines?.length) {
@@ -91,9 +91,7 @@ export function extractBrushFormat(node: RenderNode): BrushFormat | null {
   if (node.type === 'picture') {
     const pic = node as PictureRenderNode
     const fmt: BrushFormat = { sourceType: 'picture' }
-    if (pic.stroke) {
-      fmt.stroke = { color: pic.stroke.color, widthPt: pic.stroke.widthPt }
-    }
+    fmt.stroke = pic.stroke ? { color: pic.stroke.color, widthPt: pic.stroke.widthPt } : null
     return fmt
   }
 

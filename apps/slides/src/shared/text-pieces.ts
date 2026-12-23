@@ -2,7 +2,7 @@
  * A laid-out text cut into its words or its letters: the one cut that Morph, the
  * animation player and the main process (which times a by-letter build) all go by.
  */
-import type { GlyphRun, RenderTextLayout, TextLine } from '@genoffice/pptx-render'
+import type { GlyphRun, RenderTextLayout, TextLine } from '@mifolio/pptx-render'
 
 export type MorphTextUnit = 'word' | 'char'
 

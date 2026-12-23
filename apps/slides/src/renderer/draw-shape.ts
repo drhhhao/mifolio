@@ -10,7 +10,7 @@ import {
   custGeomXml,
   type CustGeomPath,
   type CustGeomPathCmd,
-} from '@genoffice/pptx-engine/custgeom'
+} from '@mifolio/pptx-engine/custgeom'
 
 /** Inserted box + optional mirroring (lines only: connectors render top-left → bottom-right, flips restore the drag direction). */
 export interface DrawRect {
@@ -59,9 +59,11 @@ export function defaultDrawSize(kind: string): { w: number; h: number } {
 }
 
 /**
- * Resolve a drag gesture (anchor x1/y1 → pointer x2/y2) into the box to insert.
+ * Resolve a drag gesture (anchor x1/y1 -> pointer x2/y2) into the box to insert.
  * Shapes: Shift locks a square on the larger delta, growing in the drag direction.
- * Lines: Shift snaps the segment to the nearest 45°; the box spans the endpoints and
+ * When `fromCenter` is true (Ctrl held while dragging), the anchor acts as the center
+ * and the box expands symmetrically in both directions.
+ * Lines: Shift snaps the segment to the nearest 45 deg; the box spans the endpoints and
  * flipH/flipV mark drags that go left/up so the connector (and its arrowheads) keeps
  * the drawn direction.
  */
@@ -72,6 +74,7 @@ export function resolveDrawRect(
   x2: number,
   y2: number,
   shift: boolean,
+  fromCenter = false,
 ): DrawRect {
   let dx = x2 - x1
   let dy = y2 - y1
@@ -85,12 +88,19 @@ export function resolveDrawRect(
       if (Math.abs(dx) < 1) dx = 0
       if (Math.abs(dy) < 1) dy = 0
     }
-    const rect: DrawRect = {
-      x: Math.min(x1, x1 + dx),
-      y: Math.min(y1, y1 + dy),
-      w: Math.abs(dx),
-      h: Math.abs(dy),
-    }
+    const rect: DrawRect = fromCenter
+      ? {
+          x: x1 - Math.abs(dx),
+          y: y1 - Math.abs(dy),
+          w: Math.abs(dx) * 2,
+          h: Math.abs(dy) * 2,
+        }
+      : {
+          x: Math.min(x1, x1 + dx),
+          y: Math.min(y1, y1 + dy),
+          w: Math.abs(dx),
+          h: Math.abs(dy),
+        }
     if (dx < 0) rect.flipH = true
     if (dy < 0) rect.flipV = true
     return rect
@@ -99,6 +109,14 @@ export function resolveDrawRect(
     const side = Math.max(Math.abs(dx), Math.abs(dy))
     dx = dx < 0 ? -side : side
     dy = dy < 0 ? -side : side
+  }
+  if (fromCenter) {
+    return {
+      x: x1 - Math.abs(dx),
+      y: y1 - Math.abs(dy),
+      w: Math.abs(dx) * 2,
+      h: Math.abs(dy) * 2,
+    }
   }
   return {
     x: Math.min(x1, x1 + dx),

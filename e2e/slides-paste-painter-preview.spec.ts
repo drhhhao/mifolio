@@ -82,7 +82,7 @@ async function buildPptx(path: string, transition = ''): Promise<void> {
 async function openDeck(
   transition = '',
 ): Promise<{ app: ElectronApplication; page: Page; dir: string }> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-paste-painter-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-paste-painter-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx, transition)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -94,7 +94,7 @@ async function openDeck(
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   holdEvaluations(app)
   const page = await app.firstWindow()
@@ -253,7 +253,7 @@ test('Paste Special pastes a copied object as an object or as a picture, and tex
     await expect.poll(clipboardNow, { timeout: 15_000 }).toMatchObject({ image: true })
 
     expect(await clickMenu(app, 'Edit', 'Paste Special…')).toBe('clicked')
-    await expect(pasteFormats(page)).toHaveText(['GenOffice Slides Object', 'Picture (PNG)'])
+    await expect(pasteFormats(page)).toHaveText(['Mifolio Slides Object', 'Picture (PNG)'])
     await page.screenshot({ path: 'e2e/artifacts/screenshots/slides-paste-special.png' })
     await pasteFormats(page).filter({ hasText: 'Picture (PNG)' }).click()
     await page.locator('.modal-actions button.primary').click()
@@ -271,7 +271,7 @@ test('Paste Special pastes a copied object as an object or as a picture, and tex
     await expect(editor).toBeFocused()
     // objects are still what the clipboard holds: they land on the slide, the typed text is kept
     expect(await clickMenu(app, 'Edit', 'Paste Special…')).toBe('clicked')
-    await expect(pasteFormats(page)).toHaveText(['GenOffice Slides Object', 'Picture (PNG)'])
+    await expect(pasteFormats(page)).toHaveText(['Mifolio Slides Object', 'Picture (PNG)'])
     await pressEnterInList(page)
     await expect
       .poll(() => nodeTypes(page))

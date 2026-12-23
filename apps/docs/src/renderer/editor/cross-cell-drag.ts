@@ -115,7 +115,7 @@ export function deleteCrossCellSelection(view: EditorView): boolean {
 
 /**
  * A right-press inside selected cells keeps them, so the context menu acts on
- * the whole selection, as Word's does (genspark-ai/genoffice#3152). A cell
+ * the whole selection, as Word's does (genspark-ai/mifolio#3152). A cell
  * selection has no native selection behind it, so Chromium sees every press as
  * outside it and moves the caret to the press. On Windows the `contextmenu`
  * event comes after mouseup, once the editor has already followed that caret,

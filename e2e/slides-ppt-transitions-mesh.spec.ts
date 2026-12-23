@@ -197,7 +197,7 @@ const shownSlide = (page: Page): Promise<Pick<Seen, 'black' | 'blue' | 'orange'>
 
 test('Page Curl, Honeycomb, Fracture and Glitter each play as their own effect and end on the slide entered', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-transitions-mesh-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-transitions-mesh-'))
   const pptx = join(dir, 'deck.pptx')
   await buildPptx(pptx)
   const require = createRequire(resolve('apps/slides/package.json'))
@@ -209,7 +209,7 @@ test('Page Curl, Honeycomb, Fracture and Glitter each play as their own effect a
       resolve('apps/slides'),
       pptx,
     ],
-    env: { ...env, GENOFFICE_USER_DATA: join(dir, 'user-data'), GENOFFICE_LANG: 'en' },
+    env: { ...env, MIFOLIO_USER_DATA: join(dir, 'user-data'), MIFOLIO_LANG: 'en' },
   })
   try {
     holdEvaluations(app)

@@ -8,7 +8,7 @@ import {
   savePptx,
   setCustomShows,
   type OpenedPptx,
-} from '@genoffice/pptx-engine'
+} from '@mifolio/pptx-engine'
 import { runTxn } from '../src/ops/index'
 
 const WAV = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(40)]).toString('base64')

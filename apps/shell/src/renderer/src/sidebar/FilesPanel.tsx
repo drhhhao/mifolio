@@ -17,7 +17,7 @@ import {
   normalizePathKey,
 } from './RibbonBar'
 
-const DRAG_SIDEBAR_MIME = 'application/x-genoffice-sidebar-path'
+const DRAG_SIDEBAR_MIME = 'application/x-mifolio-sidebar-path'
 
 interface FilesPanelProps {
   roots: readonly FolderRoot[]
@@ -568,7 +568,7 @@ export function FilesPanel({
           {renderIndentGuides(depth)}
           <span className="ws-chevron-spacer" />
           <span className="ws-file-icon">
-            <FileBadge ext={file.ext} size={15} />
+            <FileBadge ext={file.ext} size={20} />
           </span>
           {isRenamingThis ? (
             <input

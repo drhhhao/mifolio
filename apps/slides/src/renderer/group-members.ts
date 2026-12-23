@@ -2,7 +2,7 @@
  * A member of a top-level group, at any depth: found by its id, with the groups from the
  * top-level one down to the one it sits in. A member's box is in the px of that last group.
  */
-import type { GroupRenderNode, PictureRenderNode, RenderNode } from '@genoffice/pptx-render'
+import type { GroupRenderNode, PictureRenderNode, RenderNode } from '@mifolio/pptx-render'
 import { groupMatrix, multiply, turnMatrix, type Matrix } from './crop-frame'
 
 export interface Member {

@@ -3,7 +3,7 @@ import {
   OUTLINE_PROMPT,
   pageSpecPrompt,
   STYLE_SKILL_PROMPT,
-} from '@genoffice/pipelines/slides/prompts'
+} from '@mifolio/pipelines/slides/prompts'
 import systemPrompt from '../src/renderer/ai/prompts/system.md?raw'
 
 describe('generation prompts', () => {

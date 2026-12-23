@@ -1,13 +1,14 @@
-/* Shared picture dialogs (crop / remove background): chrome only, the picture itself stays document data */
+/* Shared picture dialogs (crop / remove background): chrome only, the picture itself stays document data.
+ * Uses only semantic v3 tokens from tokens.css. */
 
 .gs-imgdlg-mask {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--z-modal);
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  background: var(--color-bg-overlay);
+  background: var(--overlay-bg);
   backdrop-filter: blur(4px);
 }
 
@@ -15,23 +16,26 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 300px;
+  gap: var(--space-3);
+  min-width: 320px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   margin-top: 96px;
-  padding: 14px;
+  padding: var(--space-4);
   overflow-y: auto;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-16);
   background: var(--surface);
-  box-shadow: var(--shadow-modal-strong);
-  color: var(--text);
-  font-size: 13px;
+  box-shadow: var(--top-highlight), var(--shadow-modal);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
 }
 
 .gs-imgdlg-title {
+  font-size: 14px;
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .gs-imgdlg-stage {
@@ -40,31 +44,35 @@
   justify-content: center;
   box-sizing: border-box;
   min-height: 160px;
-  border-radius: 4px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--border);
   overflow: hidden;
 }
 
 .gs-imgdlg-error {
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: var(--surface);
+  padding-block: 6px;
+  padding-inline: 10px;
+  border-radius: var(--radius-8);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
   color: var(--color-error);
+  overflow-wrap: anywhere;
 }
 
 .gs-imgdlg-dim,
 .gs-imgdlg-hint {
-  color: var(--text-dim);
+  color: var(--text-secondary);
 }
 
 .gs-imgdlg-hint {
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .gs-imgdlg-slider {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .gs-imgdlg-slider > span {
@@ -77,7 +85,9 @@
 
 .gs-imgdlg-slider-value {
   width: 32px;
-  text-align: right;
+  text-align: end;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .gs-imgdlg-crop-view {
@@ -91,7 +101,7 @@
 
 .gs-imgdlg-shade {
   position: absolute;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--crop-shade-bg);
 }
 
 .gs-imgdlg-crop-box {
@@ -108,7 +118,7 @@
   width: 10px;
   height: 10px;
   border: 1.5px solid var(--accent);
-  border-radius: 2px;
+  border-radius: 3px;
   background: var(--surface);
 }
 
@@ -120,26 +130,32 @@
 .gs-imgdlg-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .gs-imgdlg-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 12px;
-  background: var(--color-bg-page);
-  color: var(--color-text-primary);
-  font-size: 13px;
+  height: 30px;
+  padding-block: 0;
+  padding-inline: 14px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-small);
   font-weight: 500;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
 }
 
 .gs-imgdlg-btn:hover:not(:disabled) {
-  background: var(--color-bg-subtle);
+  background: var(--hover);
+  border-color: var(--border-strong);
 }
 
 .gs-imgdlg-btn:disabled {
@@ -148,12 +164,11 @@
 }
 
 .gs-imgdlg-btn.primary {
-  border-color: var(--color-btn-primary);
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
+  border-color: transparent;
+  background: var(--cta-bg);
+  color: var(--cta-fg);
 }
 
 .gs-imgdlg-btn.primary:hover:not(:disabled) {
-  border-color: var(--color-btn-primary-hover);
   background: var(--color-btn-primary-hover);
 }

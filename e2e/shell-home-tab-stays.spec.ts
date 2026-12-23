@@ -1,5 +1,5 @@
 /**
- * genspark-ai/genoffice#2990: with "Stay on Home when opening a document" on,
+ * genspark-ai/mifolio#2990: with "Stay on Home when opening a document" on,
  * a document opened from Home is added as a tab in the background (dormant,
  * loaded when first shown) while Home stays on screen; and however many tabs
  * are open, the Home tab never scrolls out of the strip.
@@ -25,7 +25,7 @@ const homeInView = (page: Page) =>
 
 test('opening from Home stays on Home, and the Home tab never scrolls away', async () => {
   test.setTimeout(240_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-home-stays-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-home-stays-'))
   const notes = Array.from({ length: 14 }, (_, i) => join(dir, `note-${i + 1}.md`))
   for (const [i, path] of notes.entries()) await writeFile(path, `# Note ${i + 1}\n`)
   const launched = await launchShell({
@@ -92,7 +92,7 @@ test('opening from Home stays on Home, and the Home tab never scrolls away', asy
 
 test('with the setting off, opening from Home still switches to the document', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-home-switch-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-home-switch-'))
   const path = join(dir, 'plain.md')
   await writeFile(path, '# Plain\n')
   const launched = await launchShell({ onboardingSeen: true, videoDir: VIDEO_DIR })

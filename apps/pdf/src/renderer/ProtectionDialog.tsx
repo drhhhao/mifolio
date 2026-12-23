@@ -70,7 +70,7 @@ export function ProtectionDialog({
           {hasPassword ? t('protectChangeHint') : t('protectSetHint')}
         </div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <label className="pdf-perm-row">
             <span>{t('protectPasswordLabel')}</span>
             <input
@@ -107,7 +107,7 @@ export function ProtectionDialog({
           </label>
         </div>
 
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <div className="pdf-modal-hint">{t('protectPermsLabel')}</div>
           {checkbox('printing', t('permPrint'))}
           {checkbox('modifying', t('permModify'))}
@@ -116,7 +116,7 @@ export function ProtectionDialog({
         </div>
 
         {error && (
-          <div className="pdf-field">
+          <div className="pdf-field-group">
             <div className="pdf-cert-error" role="alert">
               {error}
             </div>

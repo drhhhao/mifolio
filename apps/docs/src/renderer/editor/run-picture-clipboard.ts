@@ -1,11 +1,12 @@
-import { DOMSerializer, type Node as PmNode, type Schema } from '@tiptap/pm/model'
+import { DOMSerializer, type Fragment, type Node as PmNode, type Schema } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import { parseLazyMediaUrl, runPictureAltOf, type ImageEffects } from '@genoffice/docx-engine'
+import { parseLazyMediaUrl, runPictureAltOf, type ImageEffects } from '@mifolio/docx-engine'
 import { MAX_COPY_IMAGE_META_CHARS } from '../../shared/ipc'
 import { heldPictureToken } from './convert'
 import { PERSISTABLE_IMAGE_URL } from './persistable-image'
 import { pictureDisplaySrc } from './picture-vectors'
+import { wrapClipboardListItems } from './clipboard-lists'
 import { tableClipboardNodes } from './table-clipboard'
 
 type Attrs = Record<string, unknown>
@@ -228,6 +229,18 @@ export function pastedRunPictureAttrs(img: HTMLElement): Attrs | false {
   return attrs
 }
 
+class ClipboardSerializer extends DOMSerializer {
+  override serializeFragment(
+    fragment: Fragment,
+    options?: { document?: Document },
+    target?: HTMLElement | DocumentFragment,
+  ): HTMLElement | DocumentFragment {
+    const out = super.serializeFragment(fragment, options, target)
+    wrapClipboardListItems(out)
+    return out
+  }
+}
+
 /** parse rules of a copied picture of a line of text: ours first, and never a picture block in its place */
 export const RUN_PICTURE_PARSE_RULES = [
   { tag: 'img[data-inline-image]', getAttrs: (el: HTMLElement) => pastedRunPictureAttrs(el) },
@@ -271,7 +284,7 @@ export function runPictureClipboardPlugin(schema: Schema): Plugin {
       }
     },
     props: {
-      clipboardSerializer: new DOMSerializer(
+      clipboardSerializer: new ClipboardSerializer(
         {
           ...nodes,
           ...tableClipboardNodes(nodes),

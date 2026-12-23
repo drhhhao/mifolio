@@ -6,7 +6,7 @@ import { PERM_REGIONS_LOAD } from './perm-regions'
 import { PHASED_APPEND } from './streaming-tail-guard'
 
 /**
- * The AI panel's "Selection only" scope (genspark-ai/genoffice#3161): while the
+ * The AI panel's "Selection only" scope (genspark-ai/mifolio#3161): while the
  * agent runs a tool in that mode, every edit must stay inside the blocks the
  * user selected, so the rest of the document is unchanged byte for byte.
  *

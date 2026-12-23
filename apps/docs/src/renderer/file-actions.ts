@@ -17,7 +17,7 @@ import { GapCursor } from '@tiptap/pm/gapcursor'
 import { history } from '@tiptap/pm/history'
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import { NodeSelection, Selection, TextSelection } from '@tiptap/pm/state'
-import { suggestFileName } from '@genoffice/ui'
+import { suggestFileName } from '@mifolio/ui'
 import { modelTextOf, type RedactableNode } from './ai/redact-view'
 import {
   applyPageNumType,
@@ -40,6 +40,7 @@ import {
   readSectionSettings,
   writeFontConversions,
   saveDocx,
+  type SaveOptions,
   templateAsDocx,
   type Block,
   type CommentInfo,
@@ -69,7 +70,7 @@ import {
   type WrittenFontConversion,
   type KinsokuCustom,
   type DrawingGrid,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { Dispatch, SetStateAction } from 'react'
 import { labelTableIndex } from './mail-merge/label-sheet'
 import type { AiDocContent, OpenDocxResult } from '../shared/ipc'
@@ -83,6 +84,8 @@ import {
   type PendingNumbering,
 } from './doc-state'
 import { hfSaveOptions, withHfFieldResults } from './hf-sections'
+import { liveSections } from './pagination-sections'
+import { saveWithPendingSections } from './pending-section-save'
 import { grammarHidden } from './grammar-pref'
 import { fetchDocBytes } from './doc-bytes'
 import { parseDocxOffThread } from './parse-off-thread'
@@ -190,7 +193,7 @@ import type { PdfInternalLink } from '../shared/ipc'
 import type { SaveAsExportFormat } from '../shared/save-as-format'
 import { showToast } from './components/toast-bus'
 import { buildStandaloneHtml } from './html-export'
-import { shortFileError } from '@genoffice/ui'
+import { shortFileError } from '@mifolio/ui'
 
 /** An export waiting for the pagination preview to mount; resolve settles the caller's exportPdf promise. */
 export type PendingPdfExport = {
@@ -521,7 +524,7 @@ function applyAnchorRebase(
     .setMeta(SECTION_GUARD_PASS, true)
   if (patches.length > 0) {
     tr.step(new BatchTopLevelAttrStep(patches))
-    // Step sets docChanged, which would otherwise clear storedMarks (genoffice#2004).
+    // Step sets docChanged, which would otherwise clear storedMarks (mifolio#2004).
     if (editor.state.storedMarks !== null) {
       tr.setStoredMarks(editor.state.storedMarks)
     }
@@ -727,7 +730,7 @@ let openGeneration = 0
  * them may be known under another spelling (a CJK font declared by its
  * localized name needs the English one the browser takes). The main process
  * reads the name tables of the installed faces, so the answer needs no user
- * activation; it lands over IPC and never blocks the open (genoffice#2449).
+ * activation; it lands over IPC and never blocks the open (mifolio#2449).
  */
 function requestFontAliases(declared: readonly string[]): void {
   void resolveFontAliases(declared.filter((name) => !isBundledFont(name) && !isFontAvailable(name)))
@@ -778,7 +781,7 @@ export async function loadFile(
     // the font picker's family list needs the Local Font Access query, which
     // wants transient user activation: an open often has none (window boot, a
     // native open dialog, an AI-created document), so it never blocks the
-    // open and a rejected query is not cached (genoffice#2449)
+    // open and a rejected query is not cached (mifolio#2449)
     void loadSystemFontFamilies()
     // the localized-name aliases come from the main process, which reads the
     // installed faces' name tables: no user activation needed, and the answer
@@ -853,7 +856,8 @@ export async function loadFile(
     ctx.setHfVariants(hfVariantsFromParsed(parsed))
     ctx.setHfVariantsDirty([])
     resetCrossDocEditState(ctx)
-    ctx.setTitlePg(parsed.titlePg ?? false)
+    // the last section's own choice: parsed.titlePg says whether any section has one
+    ctx.setTitlePg(readSections(parsed).at(-1)?.titlePg ?? parsed.titlePg ?? false)
     ctx.setTitlePgDirty(false)
     ctx.setEvenOddHf(parsed.evenAndOddHeaders ?? false)
     ctx.setEvenOddHfDirty(false)
@@ -957,10 +961,12 @@ async function systemLocale(): Promise<string> {
 }
 
 async function blankDocxBytes(): Promise<Uint8Array> {
+  const uiLang = getLang()
   const blank = await buildBlankDocx({
-    eastAsiaFont: defaultEastAsiaFontFor(getLang()),
+    eastAsiaFont: defaultEastAsiaFontFor(uiLang),
     // as a blank Word document: without a language Word hyphenates none of the text
     lang: 'en-US',
+    uiLang,
     paperSize: paperSizeForLocale(await systemLocale()),
     wordDefaults: true,
   })
@@ -1080,7 +1086,7 @@ export async function newFile(ctx: FileActionContext): Promise<boolean | undefin
     // the font picker's family list needs the Local Font Access query, which
     // wants transient user activation: an open often has none (window boot, a
     // native open dialog, an AI-created document), so it never blocks the
-    // open and a rejected query is not cached (genoffice#2449)
+    // open and a rejected query is not cached (mifolio#2449)
     void loadSystemFontFamilies()
     // the localized-name aliases come from the main process, which reads the
     // installed faces' name tables: no user activation needed, and the answer
@@ -1399,7 +1405,11 @@ async function buildDoc(
     ctx.sections[ctx.sections.length - 1]?.lastBlockIndex,
     pages?.hfPage,
   )
-  const bytes = await saveDocx(doc.parsed, saveBlocks, {
+  const present = new Set<number>()
+  editor.state.doc.forEach((node) => {
+    if (typeof node.attrs.docxIndex === 'number') present.add(node.attrs.docxIndex)
+  })
+  const saveOptions: SaveOptions = {
     pageCount: ctx.pageCount,
     newPictures: Object.keys(plan.newPictures).length > 0 ? plan.newPictures : undefined,
     groups: plan.groups.length > 0 ? plan.groups : undefined,
@@ -1465,7 +1475,13 @@ async function buildDoc(
     themeFonts: ctx.themeFontsDirty && ctx.themeFonts ? ctx.themeFonts : undefined,
     themeColors: ctx.themeColorsDirty && ctx.themeColors ? ctx.themeColors : undefined,
     themeFormat: ctx.themeFormat ?? undefined,
-  })
+  }
+  const bytes = await saveWithPendingSections(
+    doc.parsed,
+    saveBlocks,
+    saveOptions,
+    liveSections(ctx.sections, [], present),
+  )
   if (!ctx.fontConversions) return { bytes, fontsWritten: [] }
   const fonts = await writeFontConversions(
     bytes,
@@ -1492,14 +1508,9 @@ export async function writeRecoveryCopy(ctx: FileActionContext): Promise<void> {
   // still streaming: a snapshot now would persist a truncated document. The
   // next tick covers it.
   if (isPhasedContentPending()) return
-  if (!doc.filePath) {
-    if (isBlankDocument(editor)) return
-    if (editor.view.composing) return
-    const active = document.activeElement as HTMLElement | null
-    if (active?.closest('td[contenteditable], .doc-textbox')) return
-    await save(ctx, false, true)
-    return
-  }
+  // A pathless new document stays unsaved until the user explicitly chooses a
+  // location via Save As (matching Word); do not silently materialize it on disk.
+  if (!doc.filePath) return
   try {
     const bytes = await buildDocBytes(ctx)
     if (!bytes) return
@@ -1744,7 +1755,15 @@ export function save(
     )
     if (docGeneration !== generation) return false
     const exportTo =
-      target.format === 'html' ? exportHtml : target.format === 'md' ? exportMarkdown : exportPdf
+      target.format === 'html'
+        ? exportHtml
+        : target.format === 'md'
+          ? exportMarkdown
+          : target.format === 'txt'
+            ? exportText
+            : target.format === 'dotx'
+              ? exportTemplate
+              : exportPdf
     await exportTo(ctx, target.path)
     return false // an exported copy: the document itself was not saved
   })
@@ -1899,22 +1918,20 @@ async function saveOnce(
         !newDocName && !doc.filePath && doc.fileName === t('appUntitledDocx') && ctx.editor
           ? deriveAutoFileName(ctx.editor)
           : null
-      // Save As keeps the dialog; a new document's first save lands silently in the default
-      // folder. The source path identifies the desired password state to snapshot.
-      // `newDocName` is a name the caller proposed for this pass — the manual
-      // trigger's model stem — so it leads the dialog's default on both
-      // branches. It is a proposal, not a decision: the dialog is the
-      // confirmation, and nothing is renamed on disk behind the reader.
-      const result = saveAs
-        ? await window.desktop.saveDocxAs(
-            dialogNameFor(newDocName, autoName, doc.fileName),
-            buffer,
-            doc.filePath,
-          )
-        : await window.desktop.saveDocxNew(
-            dialogNameFor(newDocName, autoName, doc.fileName),
-            buffer,
-          )
+      // Manual first save of a pathless document opens Save As (matching Word)
+      // with the configured default folder and suggested filename; automatic
+      // background saves (e.g. AI create_document) keep using saveDocxNew.
+      const result =
+        saveAs || !auto
+          ? await window.desktop.saveDocxAs(
+              dialogNameFor(newDocName, autoName, doc.fileName),
+              buffer,
+              doc.filePath,
+            )
+          : await window.desktop.saveDocxNew(
+              dialogNameFor(newDocName, autoName, doc.fileName),
+              buffer,
+            )
       if (!result.ok) {
         const exportAs = (result as Awaited<ReturnType<typeof window.desktop.saveDocxAs>>).exportAs
         if (exportAs && result.path && exportRequest) {
@@ -1936,7 +1953,7 @@ async function saveOnce(
       if (!result.ok) {
         // external-modified: the main process already prompted (or the autosave
         // deferred to a manual save) — stay dirty, no second dialog/error banner
-        if (result.reason !== 'external-modified') {
+        if (result.reason !== 'external-modified' && result.reason !== 'not-writable') {
           console.error('[docs] save failed', result.error)
           const detail = shortFileError(result.error ?? '')
           ctx.setStatus(t('appSaveFailed', { error: detail }))
@@ -1944,6 +1961,8 @@ async function saveOnce(
         }
         return false
       }
+      // redirected to a copy because the original could not be written
+      if (result.path) savedPath = result.path
       passwordIntentPending = result.passwordIntentPending === true
       if (result.dataUrl) fullBytes = await fetchDocBytes(result.dataUrl)
     }
@@ -2043,7 +2062,7 @@ async function saveOnce(
       // The caret's marks — the ribbon's font/size live here as storedMarks and
       // apply to whatever is typed next. setContent replaces the doc, so they
       // have to travel with the selection or an autosave silently drops the
-      // font the user just picked (genoffice#2004). Both are read live, not
+      // font the user just picked (mifolio#2004). Both are read live, not
       // before the await: a font chosen or a caret moved during the save must
       // win, and the marks must belong to the position they are restored at.
       // a stretch of selected text stays selected: what is picked next (a dialog, a format) acts on it
@@ -2107,7 +2126,7 @@ async function saveOnce(
     // an equal doc or in-place rebase kept its undo history: undoing a comment delete still needs the parked card
     resetCrossDocEditState(ctx, unchanged)
     ctx.setHfVariantsDirty([])
-    ctx.setTitlePg(reparsed.titlePg ?? false)
+    ctx.setTitlePg(readSections(reparsed).at(-1)?.titlePg ?? reparsed.titlePg ?? false)
     ctx.setTitlePgDirty(false)
     ctx.setEvenOddHf(reparsed.evenAndOddHeaders ?? false)
     ctx.setEvenOddHfDirty(false)
@@ -2611,6 +2630,47 @@ export async function exportMarkdown(ctx: FileActionContext, outPath?: string): 
       : result.error
         ? t('appExportMarkdownFailed', { error: result.error })
         : t('appExportMarkdownCanceled'),
+  )
+  return result.ok
+}
+
+/** Resolves true only when a Plain Text file was written to disk. */
+export async function exportText(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+  const { doc, editor } = ctx
+  if (!doc || !editor) return false
+  await waitForFullContent()
+  const text = editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n')
+  const result = await window.desktop.exportText(doc.fileName, text, outPath)
+  ctx.setStatus(
+    result.ok
+      ? t('appSaved')
+      : result.error
+        ? t('appSaveFailed', { error: shortFileError(result.error) })
+        : '',
+  )
+  return result.ok
+}
+
+/** Resolves true only when a Word Template (.dotx) copy was written to disk. */
+export async function exportTemplate(ctx: FileActionContext, outPath?: string): Promise<boolean> {
+  const { doc } = ctx
+  if (!doc) return false
+  await waitForFullContent()
+  window.dispatchEvent(new Event('ai-docs-commit-tables'))
+  const bytes = await buildDocBytes(ctx)
+  if (!bytes) return false
+  const template = await docxAsTemplate(bytes)
+  const buffer = template.buffer.slice(
+    template.byteOffset,
+    template.byteOffset + template.byteLength,
+  ) as ArrayBuffer
+  const result = await window.desktop.exportTemplate(doc.fileName, buffer, outPath)
+  ctx.setStatus(
+    result.ok && result.path
+      ? t('appTemplateSaved', { path: result.path })
+      : result.error
+        ? t('appSaveFailed', { error: shortFileError(result.error) })
+        : '',
   )
   return result.ok
 }

@@ -121,13 +121,66 @@ function clipPayload(node: PmNode): string | null {
   return Object.keys(clip).length > 0 ? JSON.stringify(clip) : null
 }
 
+export const NAMED_COLORS: Record<string, string> = {
+  black: '000000',
+  white: 'FFFFFF',
+  red: 'FF0000',
+  yellow: 'FFFF00',
+  lime: '00FF00',
+  green: '008000',
+  blue: '0000FF',
+  aqua: '00FFFF',
+  cyan: '00FFFF',
+  fuchsia: 'FF00FF',
+  magenta: 'FF00FF',
+  silver: 'C0C0C0',
+  gray: '808080',
+  grey: '808080',
+  maroon: '800000',
+  olive: '808000',
+  purple: '800080',
+  teal: '008080',
+  navy: '000080',
+  orange: 'FFA500',
+}
+
+/** a CSS / bgcolor color as the hex a cell's shading stores; null for none, system colors and white */
+function shadingHex(color: string): string | null {
+  const value = color.trim().toLowerCase()
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(value)
+  let hex: string | null = NAMED_COLORS[value] ?? null
+  if (rgb) {
+    if (rgb[4] !== undefined && parseFloat(rgb[4]) === 0) return null
+    hex = rgb
+      .slice(1, 4)
+      .map((n) => Math.min(Number(n), 255).toString(16).padStart(2, '0'))
+      .join('')
+  } else if (/^#[0-9a-f]{6}$/.test(value)) hex = value.slice(1)
+  else if (/^#[0-9a-f]{3}$/.test(value)) hex = [...value.slice(1)].map((c) => c + c).join('')
+  hex = hex?.toUpperCase() ?? null
+  return hex === 'FFFFFF' ? null : hex
+}
+
+/** the shading a cell of another application's table carries (spreadsheet, Word, web) */
+function foreignCellFill(el: HTMLElement): Record<string, unknown> | null {
+  // our own copies say what a cell's shading is in their payload
+  if (el.closest(`[${TABLE_CLIP_ATTR}], [data-pm-slice]`)) return null
+  for (const at of [el, el.closest('tr')]) {
+    if (!at) continue
+    const fill = shadingHex(at.style.backgroundColor || (at.getAttribute('bgcolor') ?? ''))
+    if (fill) return { fill }
+  }
+  return null
+}
+
 /** parseHTML getAttrs of a table, row or cell: the copied formatting, typed; null for foreign HTML */
 export function clipboardTableAttrs(
   el: HTMLElement,
   nodeName: keyof typeof KINDS,
 ): Record<string, unknown> | null {
   const raw = el.getAttribute?.(TABLE_CLIP_ATTR)
-  if (!raw) return null
+  if (!raw)
+    return nodeName === 'docTableCell' || nodeName === 'docTableHeader' ? foreignCellFill(el) : null
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)

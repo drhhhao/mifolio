@@ -26,8 +26,8 @@ export type CellMode = 'ready' | 'enter' | 'edit' | 'point'
 
 const F2_KEYCODE = 113
 
-export const TOGGLE_EDIT_MODE_F2_ID = 'genoffice.command.toggle-edit-mode-f2'
-export const FORMULA_EDIT_ARROW_ID = 'genoffice.command.formula-edit-arrow'
+export const TOGGLE_EDIT_MODE_F2_ID = 'mifolio.command.toggle-edit-mode-f2'
+export const FORMULA_EDIT_ARROW_ID = 'mifolio.command.formula-edit-arrow'
 
 export interface CellModeState {
   readonly visible: boolean

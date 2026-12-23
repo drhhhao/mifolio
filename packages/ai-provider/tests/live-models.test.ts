@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isOpenAiChatModel, liveModelList } from '../src/live-models'
 import { AI_PROVIDERS } from '../src/providers'
 
-// genspark-ai/genoffice#3038: the OpenAI picker adds the chat models the key can reach
+// genspark-ai/mifolio#3038: the OpenAI picker adds the chat models the key can reach
 describe('liveModelList', () => {
   const shipped = ['gpt-6.1-terra', 'gpt-6.2-sol']
 

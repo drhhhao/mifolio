@@ -76,7 +76,7 @@ async function openSlidesInSilentShell(
     settings: { lang: 'en' },
     openFile: deckPath,
     videoDir,
-    env: { GENOFFICE_E2E_SILENT: '1' },
+    env: { MIFOLIO_E2E_SILENT: '1' },
   })
   const page = await waitForPageWithUrl(launched.app, '://slides/')
   let shellPage = launched.page
@@ -169,7 +169,7 @@ async function readShapeRectsFromPptx(
 /**
  * Capture a PNG screenshot of the active Slides WebContentsView via Electron's
  * native `webContents.capturePage()`, which succeeds silently even when the
- * BrowserWindow is hidden (`show: false` under GENOFFICE_E2E_SILENT=1).
+ * BrowserWindow is hidden (`show: false` under MIFOLIO_E2E_SILENT=1).
  */
 async function shot(app: ElectronApplication, page: Page, name: string): Promise<void> {
   const targetUrl = await page.evaluate(() => window.location.href).catch(() => page.url())
@@ -193,7 +193,7 @@ async function shot(app: ElectronApplication, page: Page, name: string): Promise
 test.describe('REQ-008 Slides Real-Electron E2E', () => {
   test('Test 1: P0 Encryption, Slide Size Proportional Scaling, Offline Proofing & Print/Zoom', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-slides-t1-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-slides-t1-'))
     const deckPath = await buildTestDeck(dir, 't1-deck.pptx')
     const { launched, shellPage, page } = await openSlidesInSilentShell(
       deckPath,
@@ -395,7 +395,7 @@ test.describe('REQ-008 Slides Real-Electron E2E', () => {
 
   test('Test 2: P0/P1 Shortcuts, Ctrl+D Step-and-Repeat, Text Undo, FormatPane, Eyedropper, Rich Notes & Editable Outline', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-slides-t2-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-slides-t2-'))
     const deckPath = await buildTestDeck(dir, 't2-deck.pptx')
     const { launched, page } = await openSlidesInSilentShell(deckPath, 'req008-slides-t2')
 
@@ -652,7 +652,7 @@ test.describe('REQ-008 Slides Real-Electron E2E', () => {
 
   test('Test 3: P1 Suite Chrome, ExportPdfDialog, ExportVideoDialog 4K, Slide Show G Grid & Zoom', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-slides-t3-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-slides-t3-'))
     const deckPath = await buildTestDeck(dir, 't3-deck.pptx')
     const { launched, page } = await openSlidesInSilentShell(deckPath, 'req008-slides-t3')
 
@@ -860,7 +860,7 @@ test.describe('REQ-008 Slides Real-Electron E2E', () => {
 
   test('Test 4: P2 MasterView Structural Management + Undo, Theme Colors/Fonts, Animation Timeline & Effect Options, Icons & Built-in Templates', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-slides-t4-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-slides-t4-'))
     const deckPath = await buildTestDeck(dir, 't4-deck.pptx')
     const { launched, page } = await openSlidesInSilentShell(deckPath, 'req008-slides-t4')
 

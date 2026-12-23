@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { BrowserWindow, screen } from 'electron'
 import type { Rectangle, WebContents, WebContentsView } from 'electron'
+import { createI18n, getUiLang } from '@mifolio/i18n'
 
 import {
   docsQueryDirty,
@@ -130,7 +131,7 @@ function recordById(id: string): DetachedRecord | undefined {
 
 /** True when E2E runs request invisible, non-focus-stealing windows. */
 function isSilentE2e(): boolean {
-  return process.env.GENOFFICE_E2E === '1' && process.env.GENOFFICE_E2E_SILENT === '1'
+  return process.env.MIFOLIO_E2E === '1' && process.env.MIFOLIO_E2E_SILENT === '1'
 }
 
 function bringToFront(win: BrowserWindow): void {
@@ -213,6 +214,42 @@ export function listDetachedIds(): string[] {
   return ids
 }
 
+const tDetachedBanner = createI18n({
+  zh: { deleted: '[磁盘文件已删除] ', modified: '[文件已被外部修改] ' },
+  en: { deleted: '[Deleted on disk] ', modified: '[Modified externally] ' },
+  vi: { deleted: '[Đã xóa trên đĩa] ', modified: '[Đã sửa bên ngoài] ' },
+  tr: { deleted: '[Diskten silindi] ', modified: '[Dışarıdan değiştirildi] ' },
+  hu: { deleted: '[Törölve a lemezről] ', modified: '[Külsőleg módosítva] ' },
+  ja: { deleted: '[ディスクから削除] ', modified: '[外部で変更済み] ' },
+  ko: { deleted: '[디스크에서 삭제됨] ', modified: '[외부에서 수정됨] ' },
+  fr: { deleted: '[Supprimé du disque] ', modified: '[Modifié à l’extérieur] ' },
+  de: { deleted: '[Vom Datenträger gelöscht] ', modified: '[Extern geändert] ' },
+  es: { deleted: '[Eliminado del disco] ', modified: '[Modificado externamente] ' },
+  th: { deleted: '[ถูกลบจากดิสก์] ', modified: '[ถูกแก้ไขจากภายนอก] ' },
+  id: { deleted: '[Dihapus dari disk] ', modified: '[Diubah secara eksternal] ' },
+  ru: { deleted: '[Удалено с диска] ', modified: '[Изменено извне] ' },
+  ar: { deleted: '[محذوف من القرص] ', modified: '[تم تعديله خارجيًا] ' },
+  pt: { deleted: '[Excluído do disco] ', modified: '[Modificado externamente] ' },
+  it: { deleted: '[Eliminato dal disco] ', modified: '[Modificato esternamente] ' },
+  pl: { deleted: '[Usunięto z dysku] ', modified: '[Zmieniono zewnętrznie] ' },
+  cs: { deleted: '[Smazáno z disku] ', modified: '[Upraveno externě] ' },
+  nl: { deleted: '[Verwijderd van schijf] ', modified: '[Extern gewijzigd] ' },
+  ms: { deleted: '[Dipadam daripada cakera] ', modified: '[Diubah secara luaran] ' },
+  he: { deleted: '[נמחק מהדיסק] ', modified: '[שונה חיצונית] ' },
+  hi: { deleted: '[डिस्क से हटाया गया] ', modified: '[बाहर से संशोधित] ' },
+  'zh-TW': { deleted: '[磁碟檔案已刪除] ', modified: '[檔案已被外部修改] ' },
+})
+
+/** Localized window-title prefix for an external-sync conflict on a detached window. */
+export function detachedSyncTitlePrefix(
+  status: ActiveExternalSyncBanner['status'] | undefined,
+  lang = getUiLang(),
+): string {
+  if (status === 'deleted') return tDetachedBanner(lang, 'deleted')
+  if (status === 'conflict') return tDetachedBanner(lang, 'modified')
+  return ''
+}
+
 /** surface or clear an external-sync conflict banner on a detached editor window */
 export function setDetachedSyncBanner(
   wcId: number,
@@ -223,12 +260,7 @@ export function setDetachedSyncBanner(
   if (!rec || rec.released || rec.window.isDestroyed()) return false
   rec.syncBanner = banner
   rec.syncBannerHeightPx = banner ? Math.max(0, Math.round(heightPx)) : 0
-  const prefix =
-    banner?.status === 'deleted'
-      ? '[Deleted on disk] '
-      : banner?.status === 'conflict'
-        ? '[Modified externally] '
-        : ''
+  const prefix = detachedSyncTitlePrefix(banner?.status)
   rec.window.setTitle(prefix ? `${prefix}${rec.baseTitle}` : rec.baseTitle)
   rec.layoutView()
   const wc = rec.view.webContents as WebContents & {

@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { launchShell, closeAndSaveVideo, waitForPageWithUrl, screenshotPath } from './helpers'
 
-// the preload exposes window.__genofficeDebug only under this env var; the spec
+// the preload exposes window.__mifolioDebug only under this env var; the spec
 // reads the edited cell back through Univer's Facade
-process.env.GENOFFICE_DEBUG_HOOKS = '1'
+process.env.MIFOLIO_DEBUG_HOOKS = '1'
 
 /**
  * Ctrl+wheel must keep zooming while a cell is being edited (Excel does), and
@@ -82,14 +82,14 @@ async function ctrlWheel(sheets: Page, origin: { x: number; y: number }, notches
 
 test.describe('sheets: Ctrl+wheel zoom with a cell editor open', () => {
   test('keeps zooming and lays the open editor out on its cell', async () => {
-    const scratch = await mkdtemp(join(tmpdir(), 'genoffice-sheets-zoom-edit-'))
+    const scratch = await mkdtemp(join(tmpdir(), 'mifolio-sheets-zoom-edit-'))
     const launched = await launchShell({
       onboardingSeen: true,
       videoDir: 'sheets-zoom-while-editing',
     })
     try {
       const { app, page } = launched
-      // keep the auto-created workbook out of the real ~/Documents/GenOffice
+      // keep the auto-created workbook out of the real ~/Documents/Mifolio
       await app.evaluate(({ app: electronApp }, dir) => {
         electronApp.setPath('documents', dir)
       }, scratch)
@@ -107,7 +107,7 @@ test.describe('sheets: Ctrl+wheel zoom with a cell editor open', () => {
       // the size of one cell on a blank sheet. The point is the middle of A1
       // at a ratio of 1, scaled by the one 100% draws at (0.75 on a Mac)
       const ratio = await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__mifolioDebug as {
           univerAPI: { getActiveWorkbook(): { getActiveSheet(): { getZoom(): number } } }
         }
         return debug.univerAPI.getActiveWorkbook().getActiveSheet().getZoom()
@@ -170,7 +170,7 @@ test.describe('sheets: Ctrl+wheel zoom with a cell editor open', () => {
       await sheets.keyboard.type('4', { delay: 50 })
       await sheets.keyboard.press('Enter')
       const value = await sheets.evaluate(() => {
-        const debug = (window as unknown as Record<string, unknown>).__genofficeDebug as {
+        const debug = (window as unknown as Record<string, unknown>).__mifolioDebug as {
           univerAPI: {
             getActiveWorkbook(): {
               getActiveSheet(): {

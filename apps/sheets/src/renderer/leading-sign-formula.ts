@@ -1,6 +1,6 @@
 /**
  * Excel reads a typed entry that starts with `+` or `-` as a formula:
- * `+20*20` is stored as `=+20*20` (genoffice#3065). Entries Excel keeps as
+ * `+20*20` is stored as `=+20*20` (mifolio#3065). Entries Excel keeps as
  * values stay values: anything the number parser takes (`-5`, `+5%`, `-$5`),
  * a lone sign, and text that is not a complete expression (`- item one`).
  */

@@ -58,7 +58,7 @@ export function outputDirectory(spec: string | undefined, ctx: PathContext): str
 
 /**
  * One PNG per page: the document is printed to a temporary PDF by the hidden
- * GenOffice process (a PDF input skips that step) and rasterized with pdfium.
+ * Mifolio process (a PDF input skips that step) and rasterized with pdfium.
  * Files are `<stem>-NN.png`, NN 1-based, in `outDir`.
  */
 export async function renderToPngs(
@@ -75,13 +75,13 @@ export async function renderToPngs(
       { reason: 'unsupported' },
     )
   }
-  const tmpPdf = ext === 'pdf' ? null : join(tmpdir(), `genoffice-render-${randomUUID()}.pdf`)
+  const tmpPdf = ext === 'pdf' ? null : join(tmpdir(), `mifolio-render-${randomUUID()}.pdf`)
   try {
     if (tmpPdf) await exportViaApp(path, 'pdf', tmpPdf, { env: ctx.env, log: opts.log })
     const stem = basename(path, extname(path))
     const files: RenderedFile[] = []
     // each page is written as soon as it is rendered, so only one PNG is held
-    // at a time (genoffice#2788). Pages land under a partial name and take
+    // at a time (mifolio#2788). Pages land under a partial name and take
     // their own once every page is done: a failed run leaves the folder's
     // earlier files as they were
     const run = randomUUID()

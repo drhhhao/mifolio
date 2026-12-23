@@ -57,12 +57,12 @@ describe("PowerPoint's own animation presets", () => {
 
   it('writes Blinds in and out the way PowerPoint does', () => {
     expect(effectPar(sld([anim('blinds')]))).toBe(
-      '<p:par><p:cTn id="3" presetID="3" presetClass="entr" presetSubtype="10" fill="hold" grpId="0" nodeType="clickEffect">' +
+      '<p:par><p:cTn id="5" presetID="3" presetClass="entr" presetSubtype="10" fill="hold" grpId="0" nodeType="clickEffect">' +
         '<p:stCondLst><p:cond delay="0"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst>' +
-        '<p:set><p:cBhvr><p:cTn id="4" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>' +
+        '<p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn>' +
         '<p:tgtEl><p:spTgt spid="2"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr>' +
         '<p:to><p:strVal val="visible"/></p:to></p:set>' +
-        '<p:animEffect transition="in" filter="blinds(horizontal)"><p:cBhvr><p:cTn id="5" dur="500"/>' +
+        '<p:animEffect transition="in" filter="blinds(horizontal)"><p:cBhvr><p:cTn id="7" dur="500"/>' +
         '<p:tgtEl><p:spTgt spid="2"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par>',
     )
     const out = effectPar(sld([anim('blindsOut', { durationMs: 1000 })]))

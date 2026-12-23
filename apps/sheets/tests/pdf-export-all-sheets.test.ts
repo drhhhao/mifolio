@@ -274,9 +274,9 @@ describe('PrintDialog P1-16 controls', () => {
     })
     expect(builtCalls.at(-1)?.range).toBe('workbook')
 
-    // Change page order to overThenDown.
-    const pageOrderSelect = container.querySelector<HTMLSelectElement>(
-      'select[aria-label="Page order"]',
+    // Change page order to overThenDown (labels are localized per C-M16).
+    const pageOrderSelect = [...container.querySelectorAll<HTMLSelectElement>('select')].find(
+      (select) => [...select.options].some((o) => o.value === 'overThenDown'),
     )!
     await act(async () => {
       pageOrderSelect.value = 'overThenDown'
@@ -300,24 +300,16 @@ describe('PrintDialog P1-16 controls', () => {
     })
 
     // Set print title columns.
-    const colsInput = container.querySelector<HTMLInputElement>(
-      'input[aria-label="Columns to repeat at left"]',
-    )!
+    const colsInput = container.querySelector<HTMLInputElement>('input[placeholder="A:B"]')!
     await act(async () => {
       nativeSetter.call(colsInput, 'A:B')
       colsInput.dispatchEvent(new Event('input', { bubbles: true }))
     })
 
     // Toggle Center horizontally, Center vertically, Black and white, Draft quality.
-    for (const labelText of [
-      'Center horizontally',
-      'Center vertically',
-      'Black and white',
-      'Draft quality',
-    ]) {
-      const label = [...container.querySelectorAll('label')].find((el) =>
-        el.textContent?.includes(labelText),
-      )!
+    const checkLabels = [...container.querySelectorAll('label.dialog-check')]
+    // Last 4 dialog-check labels are Center H, Center V, Black & white, Draft quality.
+    for (const label of checkLabels.slice(-4)) {
       const checkbox = label.querySelector<HTMLInputElement>('input[type="checkbox"]')!
       await act(async () => {
         checkbox.click()

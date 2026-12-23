@@ -1,4 +1,4 @@
-import { BUILTIN_AI_ENABLED } from '@genoffice/ui/builtin-ai'
+import { BUILTIN_AI_ENABLED } from '@mifolio/ui/builtin-ai'
 import { en as appEn } from '../src/renderer/i18n/app/en'
 import { en as panesEn } from '../src/renderer/i18n/panes/en'
 import { en as ribbonEn } from '../src/renderer/i18n/ribbon/en'
@@ -735,7 +735,7 @@ describe('shape context menu (PowerPoint order)', () => {
   })
 
   it('Set as Default Shape persists the fill and line new shapes start with', () => {
-    expect(defaultShapeStyle()).toEqual({ fillColor: '#C43E1C' })
+    expect(defaultShapeStyle()).toEqual({ themeStyle: true })
     find(buildCtxItems(shapeCtx()), t('appCtxSetDefaultShape'))?.onClick?.()
     expect(defaultShapeStyle()).toEqual({
       fillColor: '#112233',

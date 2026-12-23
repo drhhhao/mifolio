@@ -1,4 +1,4 @@
-import { ribbonCommonZh } from '@genoffice/i18n'
+import { ribbonCommonZh } from '@mifolio/i18n'
 /** ribbon strings, zh: defines the key set every other locale shard must match. */
 export const zh = {
   ...ribbonCommonZh,
@@ -1429,7 +1429,7 @@ export const zh = {
   ribbonPasteFormatHtml: 'HTML 格式',
   ribbonPasteFormatText: '无格式的 Unicode 文本',
   ribbonPasteFormatPicture: '图片 (PNG)',
-  ribbonPasteFormatObject: 'GenOffice Slides 对象',
+  ribbonPasteFormatObject: 'Mifolio Slides 对象',
   ribbonAnimPainter: '动画刷',
   ribbonAnimTrigger: '触发器',
   ribbonAnimTriggerOnClickOf: '单击',
@@ -1651,4 +1651,15 @@ export const zh = {
   ribbonPicStyleModerateWhite: '中等复杂框架，白色',
   ribbonPicStyleCenterShadow: '居中矩形阴影',
   ribbonPicStyleSoftEdgeOval: '柔化边缘椭圆',
+  ribbonDlgHideOnTitle: "标题幻灯片中不显示",
+  ribbonApplyBtn: "应用",
+  ribbonQatUndoHistory: "撤销历史记录",
+  ribbonQatRedoHistory: "恢复历史记录",
+  ribbonQatUndoActions: "撤销 {n} 项操作",
+  ribbonQatRedoActions: "恢复 {n} 项操作",
+  ribbonQatCustomize: "自定义快速访问工具栏",
+  ribbonQatResetDefault: "重置为默认设置",
+  ribbonQatToolbar: "快速访问工具栏",
+  ribbonSearchPlaceholder: "搜索命令…",
+  ribbonSearchEmpty: "未找到匹配的命令",
 }

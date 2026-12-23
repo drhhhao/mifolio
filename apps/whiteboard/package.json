@@ -1,6 +1,6 @@
 {
-  "name": "@genoffice/whiteboard",
-  "productName": "AI Whiteboard",
+  "name": "@mifolio/whiteboard",
+  "productName": "Mifolio Whiteboard",
   "version": "0.1.0",
   "license": "Apache-2.0",
   "private": true,
@@ -14,13 +14,13 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@genoffice/agent-core": "*",
-    "@genoffice/ai-provider": "*",
-    "@genoffice/ai-search": "*",
-    "@genoffice/electron-utils": "*",
-    "@genoffice/i18n": "*",
-    "@genoffice/ui": "*",
-    "@genoffice/vsdx-reader": "*",
+    "@mifolio/agent-core": "*",
+    "@mifolio/ai-provider": "*",
+    "@mifolio/ai-search": "*",
+    "@mifolio/electron-utils": "*",
+    "@mifolio/i18n": "*",
+    "@mifolio/ui": "*",
+    "@mifolio/vsdx-reader": "*",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.4",
@@ -33,5 +33,5 @@
     "vitest": "^4.1.12",
     "zod": "^4.6.7"
   },
-  "author": "GenOffice"
+  "author": "Mifolio"
 }

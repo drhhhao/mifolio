@@ -2,10 +2,10 @@
  * Pure logic for animation playback — step grouping + per-shape visual state at any moment.
  *
  * A step = the group of animations advanced together by one trigger (a click, or automatic
- * on page entry): onClick opens a new step; withPrev joins the current step (start = previous
- * animation's start + delay); afterPrev joins the current step (start = previous animation's
- * end + delay). If the first animation is not onClick, step 0 is marked auto and plays
- * automatically when the page is entered.
+ * on page entry): onClick opens a new step; afterPrev joins the current step and starts when
+ * everything before it has ended; withPrev starts with the last of those (or the click); each
+ * delay counts from there, as PowerPoint counts it. If the first animation is not onClick,
+ * step 0 is marked auto and plays automatically when the page is entered.
  *
  * The visual state NodeAnimState is applied by the show/preview layer on a Group wrapped
  * around the Konva node (opacity/scale/rotation/offset/wipe clip) — a CSS approximation
@@ -19,13 +19,13 @@ import {
   type AnimEffectProgram,
   type AnimRepeat,
   type AnimFrame,
-} from '@genoffice/pptx-engine/anim-behaviors'
+} from '@mifolio/pptx-engine/anim-behaviors'
 import {
   animPresetOf,
   motionPathPresetFor,
   motionPathPresetPar,
   motionPathTokenRe,
-} from '@genoffice/pptx-engine/anim-presets'
+} from '@mifolio/pptx-engine/anim-presets'
 import type { AnimDirection, AnimEffectKind, AnimTextVariant, AnimationItem } from '../shared/ipc'
 
 export interface TimedAnim {
@@ -293,16 +293,17 @@ export function withTriggerStates(
 
 function groupSteps(items: AnimationItem[]): AnimStep[] {
   const steps: AnimStep[] = []
-  let prevStart = 0
-  let prevEnd = 0
+  // PowerPoint's clock: After Previous waits for everything before it, With Previous shares
+  // that moment, and each effect's delay counts from it
+  let nodeStart = 0
+  let allEnd = 0
   for (const it of items) {
     if (it.trigger === 'onClick' || steps.length === 0) {
       steps.push({ auto: it.trigger !== 'onClick', items: [], totalMs: 0 })
-      prevStart = 0
-      prevEnd = 0
-    }
-    const base = it.trigger === 'afterPrev' ? prevEnd : it.trigger === 'withPrev' ? prevStart : 0
-    const start = base + Math.max(0, it.delayMs)
+      nodeStart = 0
+      allEnd = 0
+    } else if (it.trigger === 'afterPrev') nodeStart = allEnd
+    const start = nodeStart + Math.max(0, it.delayMs)
     // one pass ends as the last piece of a build does: the wait before it starts, then its own length
     const cycle = Math.max(1, it.durationMs) + buildTailMs(it)
     const repeat = (it.presetXml && parRepeat(it.presetXml)) || undefined
@@ -316,8 +317,7 @@ function groupSteps(items: AnimationItem[]): AnimStep[] {
       ...(repeat ? { repeat, cycleMs: cycle } : {}),
     })
     step.totalMs = Math.max(step.totalMs, end)
-    prevStart = start
-    prevEnd = end
+    allEnd = Math.max(allEnd, end)
   }
   return steps
 }

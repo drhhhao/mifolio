@@ -2,7 +2,7 @@ import { Extension } from '@tiptap/core'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { TableMap, isInTable } from '@tiptap/pm/tables'
-import type { CellBorder, CellBorders } from '@genoffice/docx-engine'
+import type { CellBorder, CellBorders } from '@mifolio/docx-engine'
 import { HEADING_COLLAPSE_KEEP } from './heading-collapse'
 import { PERM_REGIONS_LOAD } from './perm-regions'
 

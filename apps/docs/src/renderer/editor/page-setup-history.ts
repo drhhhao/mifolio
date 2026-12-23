@@ -11,7 +11,7 @@ import type {
   SectionSettings,
   Watermark,
   WatermarkSpec,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { SpacingControl } from './cjk-punct-shrink'
 import type { HyphenationSettings } from './hyphenation'
 import { TRACK_IGNORE } from './revisions'

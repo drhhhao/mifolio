@@ -21,7 +21,7 @@
  *
  * Unsupported presets return null and the caller keeps the straight layout.
  */
-import { inPlaneRotationDeg, planeAffine, type ShapeRenderNode } from '@genoffice/pptx-render'
+import { inPlaneRotationDeg, planeAffine, type ShapeRenderNode } from '@mifolio/pptx-render'
 import type { GlyphDraw } from './konva-adapter'
 
 /** Canvas measurer on the same font stack Konva draws with (module-level cached ctx). */

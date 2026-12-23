@@ -7,7 +7,7 @@ import { launchShell, closeAndSaveVideo, waitForPageWithUrl } from './helpers'
 
 test('a board with auto save on writes its changes to its file when the window loses focus', async () => {
   test.setTimeout(120_000)
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-whiteboard-auto-save-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-whiteboard-auto-save-'))
   const source = join(dir, 'plan.whiteboard')
   await writeFile(source, JSON.stringify(blankBoard('plan')))
   const launched = await launchShell({

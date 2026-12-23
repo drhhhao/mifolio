@@ -1,6 +1,6 @@
 /** Effect Options above Sequence: the lists PowerPoint for Mac shows, and what a pick writes. */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { animFrameAt } from '@genoffice/pptx-engine/anim-behaviors'
+import { animFrameAt } from '@mifolio/pptx-engine/anim-behaviors'
 import { animGalleryKindOf, animOptionGroups } from '../src/renderer/anim-effect-options'
 import { applyAnimation, patchAnimTiming } from '../src/renderer/animation-actions'
 import { animProgramOf, buildSteps, computeNodeStates } from '../src/renderer/animation-play'

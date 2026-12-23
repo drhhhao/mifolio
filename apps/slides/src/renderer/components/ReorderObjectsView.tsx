@@ -3,7 +3,7 @@
  * apart into a row of tilted layers, back to front, to drag into a new order.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { RenderNode, RenderSlide } from '@genoffice/pptx-render'
+import type { RenderNode, RenderSlide } from '@mifolio/pptx-render'
 import { useI18n } from '../i18n/locale'
 import { dropIndex, moveLayer } from '../reorder-view'
 import { SlideThumb } from '../SlideThumb'

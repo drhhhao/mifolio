@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { Editor } from '@tiptap/core'
-import { ShapePreview, WORDART_PRESETS, wordArtStrokePx } from '@genoffice/ui'
-import { scatterXValues, type ChartDisplay, type NewChart } from '@genoffice/docx-engine'
+import { KeyTipBadge, ShapePreview, WORDART_PRESETS, wordArtStrokePx } from '@mifolio/ui'
+import { scatterXValues, type ChartDisplay, type NewChart } from '@mifolio/docx-engine'
 import {
   CHART_TYPES,
   CHART_TYPE_LABELS,
@@ -17,7 +17,13 @@ import { COVER_PRESETS, coverPageRange, type CoverPreset } from '../editor/cover
 import { useI18n, type StringKey } from '../i18n/locale'
 import { isPlanned, type ActionCommandId } from '../../shared/commands'
 import { NONE } from '../commands/menu-commands'
-import { RbCommand, useCommandGreyed, useRibbonCommand, useRunCommand } from './ribbon-command'
+import {
+  RbCommand,
+  useCommandGreyed,
+  useRibbonCommand,
+  useRibbonKeyTips,
+  useRunCommand,
+} from './ribbon-command'
 import { useModalKeys } from './modal-keys'
 export { LinkInsertModal } from './LinkDialog'
 import {
@@ -439,6 +445,7 @@ export function InsertTab({
   const { t } = useI18n()
   const [grid, setGrid] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
   const runCommand = useRunCommand()
+  const kt = useRibbonKeyTips()
   // commenting outlives the comments-only restriction, which the protection terms below answer
   const commentOff = useCommandGreyed('insert-comment', { editable: true })
   const dropCapOff = useCommandGreyed('drop-cap') || !hasDoc
@@ -517,6 +524,14 @@ export function InsertTab({
                 <IconCaret />
               </span>
               <span>{t('ribbonTable')}</span>
+              {kt && (
+                <KeyTipBadge
+                  tip="T"
+                  visible={kt.isTipVisible('insert', 'T')}
+                  prefix={kt.prefix}
+                  position="bottom"
+                />
+              )}
             </button>
             {dropdown === 'table' && (
               <div
@@ -549,6 +564,14 @@ export function InsertTab({
                   }}
                 >
                   {t('ribbonTableInsertDialog')}
+                  {kt && (
+                    <KeyTipBadge
+                      tip="I"
+                      visible={kt.isTipVisible('insert-table-menu', 'I')}
+                      prefix={kt.prefix}
+                      position="inline"
+                    />
+                  )}
                 </button>
                 <button
                   className="table-picker-custom"
@@ -559,6 +582,14 @@ export function InsertTab({
                   }}
                 >
                   {t('ribbonConvertTextToTableTitle')}…
+                  {kt && (
+                    <KeyTipBadge
+                      tip="V"
+                      visible={kt.isTipVisible('insert-table-menu', 'V')}
+                      prefix={kt.prefix}
+                      position="inline"
+                    />
+                  )}
                 </button>
               </div>
             )}

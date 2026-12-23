@@ -89,7 +89,7 @@ import {
   type RevisionResolution,
   rawPPrOf,
   dropPictureParagraphRevision,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { t } from '../i18n/locale'
 import { defaultNoteNumFmt } from '../note-format'
 import { symbolFontCovers } from '../font-check'
@@ -4140,14 +4140,26 @@ function pagedTableStarts(nodes: PmNode[]): Set<PmNode> {
 
 /** a generated line gets its page; one built without a page has no run for it yet */
 function tocLineWithPage(xml: string, page: string): string {
+  const text = page.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  // a generated entry's page is the result of its PAGEREF field
+  const pageRef = PAGEREF_RESULT.exec(xml)
+  if (pageRef)
+    return xml.replace(
+      PAGEREF_RESULT,
+      (_, head: string, end: string) =>
+        `${head}<w:r><w:rPr><w:noProof/></w:rPr><w:t>${text}</w:t></w:r>${end}`,
+    )
   const tabRun = '<w:tab/></w:r>'
   const tab = xml.lastIndexOf(tabRun)
   if (tab === -1 || /<w:t[\s>]/.test(xml.slice(tab)))
     return patchFieldParagraphXml(xml, { right: page })
   const at = tab + tabRun.length
-  const text = page.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   return `${xml.slice(0, at)}<w:r><w:rPr><w:noProof/></w:rPr><w:t>${text}</w:t></w:r>${xml.slice(at)}`
 }
+
+/** a generated PAGEREF field: everything up to its separator, then (the result aside) its end */
+const PAGEREF_RESULT =
+  /(<w:instrText xml:space="preserve"> PAGEREF [^<]*<\/w:instrText><\/w:r><w:r><w:rPr><w:noProof\/><\/w:rPr><w:fldChar w:fldCharType="separate"\/><\/w:r>)(?:<w:r><w:rPr><w:noProof\/><\/w:rPr><w:t>[^<]*<\/w:t><\/w:r>)?(<w:r><w:rPr><w:noProof\/><\/w:rPr><w:fldChar w:fldCharType="end"\/><\/w:r>)/
 
 /** a caption renumbered since the file was read: its XML with the new numbers, and the text typed into it since */
 function seqRenumberedXml(
@@ -4819,7 +4831,7 @@ export function inlineToRuns(inline: PmNode[]): Run[] {
           prev.image)
       if (node.marks?.length) runs.push(runFromMarks(ch, node.marks))
       // an unformatted break joins a plain run only: folding it into a
-      // formatted neighbour re-authors a bare <w:br/> run as bold (genoffice#524)
+      // formatted neighbour re-authors a bare <w:br/> run as bold (mifolio#524)
       else if (prev && !prevAtomic && runStyleKey(prev) === PLAIN_RUN_KEY) prev.text += ch
       else runs.push({ text: ch })
       continue

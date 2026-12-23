@@ -16,20 +16,20 @@ import {
   recoveryCopyDiskNewer,
   rendererUrl,
   safeExternalUrl,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
-import { normalizeLang, type Lang } from '@genoffice/i18n'
+} from '@mifolio/electron-utils/external-sync-bus'
+import { normalizeLang, type Lang } from '@mifolio/i18n'
 import { z } from 'zod'
-import { VsdxError, readVsdx, writeVsdx } from '@genoffice/vsdx-reader'
+import { VsdxError, readVsdx, writeVsdx } from '@mifolio/vsdx-reader'
 import {
   WHITEBOARD_CHANNELS as ipc,
   type CopiedObjects,
@@ -101,6 +101,7 @@ interface Session {
   watcher: DocumentDiskWatcher
   lastReportedDirty?: boolean
   externalReloading?: Promise<boolean>
+  pendingExternalReload?: boolean
 }
 
 const sessions = new Map<number, Session>()
@@ -197,7 +198,10 @@ async function handleExternalDiskChange(session: Session, changedPath: string): 
 }
 
 async function reloadWhiteboardFromDisk(session: Session, force: boolean): Promise<boolean> {
-  if (session.externalReloading) return session.externalReloading
+  if (session.externalReloading) {
+    session.pendingExternalReload = true
+    return session.externalReloading
+  }
   const run = (async (): Promise<boolean> => {
     if (session.closed || !session.path) return false
     if (!force && (isDirty(session) || session.saving || session.asking || session.auto)) {
@@ -266,10 +270,15 @@ async function reloadWhiteboardFromDisk(session: Session, force: boolean): Promi
       return true
     } catch (error) {
       console.warn('[whiteboard] external reload failed:', error)
+      session.watcher.resetReported()
       return false
     }
   })().finally(() => {
     session.externalReloading = undefined
+    if (session.pendingExternalReload) {
+      session.pendingExternalReload = false
+      if (!session.closed && session.path) void handleExternalDiskChange(session, session.path)
+    }
   })
   session.externalReloading = run
   return run

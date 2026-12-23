@@ -44,7 +44,7 @@ export function MeasureScaleDialog({
       >
         <div className="pdf-modal-title">{t('measureScaleTitle')}</div>
         <div className="pdf-modal-hint">{t('measureScalePrompt')}</div>
-        <div className="pdf-field">
+        <div className="pdf-field-group">
           <label className="pdf-perm-row">
             <span>{t('measureScaleValue')}</span>
             <input

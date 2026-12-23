@@ -4,7 +4,7 @@
  * unknown-name tail; plus the dual / East Asian-only / complex-script run
  * chains (INVENTORY-fonts C1-C11).
  */
-import { faceKey, latinSlotSubstitute } from '@genoffice/font-metrics/resolve'
+import { faceKey, latinSlotSubstitute } from '@mifolio/font-metrics/resolve'
 import { ARABIC_NAME_RE, THAI_FONT_RE } from '../../font-name-patterns'
 import { resolveDeclaredFace } from '../../font-resolve'
 import {
@@ -42,7 +42,7 @@ const HAND_STAND_IN_CHAINS: Record<string, [string[], Generic]> = {
   ],
   cambria: [['Caladea', 'Cambria Cyrillic GO', BOX, CJK_SERIF], 'serif'],
   'times new roman': [['Liberation Serif', BOX, CJK_SERIF], 'serif'],
-  'segoe ui': [['Segoe UI GO', 'Noto Sans CJK GO', 'GenOffice PUA Blank'], 'sans-serif'],
+  'segoe ui': [['Segoe UI GO', 'Noto Sans CJK GO', 'Mifolio PUA Blank'], 'sans-serif'],
   // M365 cloud faces Word downloads; macOS ships the same Linotype design as
   // Avenir Next (Regular, Medium, Demi Bold, Bold), so the text keeps its look
   // and weights instead of falling to the generic sans
@@ -53,14 +53,14 @@ const HAND_STAND_IN_CHAINS: Record<string, [string[], Generic]> = {
   batang: [KO_SERIF, 'serif'],
   gulim: [KO_SANS, 'sans-serif'],
   dotum: [KO_SANS, 'sans-serif'],
-  nanumgothic: [['GenOffice Gothic KR', ...KO_SANS], 'sans-serif'],
-  'nanum gothic': [['GenOffice Gothic KR', ...KO_SANS], 'sans-serif'],
-  'nanumgothic extrabold': [['GenOffice Gothic KR', ...KO_SANS], 'sans-serif'],
+  nanumgothic: [['Mifolio Gothic KR', ...KO_SANS], 'sans-serif'],
+  'nanum gothic': [['Mifolio Gothic KR', ...KO_SANS], 'sans-serif'],
+  'nanumgothic extrabold': [['Mifolio Gothic KR', ...KO_SANS], 'sans-serif'],
   nanummyeongjo: [KO_SERIF, 'serif'],
   'nanum myeongjo': [KO_SERIF, 'serif'],
   nanummyeongjoextrabold: [KO_SERIF, 'serif'],
   simsun: [
-    ['GenOffice SimSun Latin', 'GenOffice Songti SC', 'STSong', 'SimSun', CJK_SERIF],
+    ['Mifolio SimSun Latin', 'Mifolio Songti SC', 'STSong', 'SimSun', CJK_SERIF],
     'serif',
   ],
   simhei: [['Heiti SC', 'STHeiti', 'SimHei', 'PingFang SC', CJK_SANS], 'sans-serif'],
@@ -132,7 +132,7 @@ function latinSlotHead(sub: string): string[] {
   const k = sub.normalize('NFKC').toLowerCase()
   if (k === 'calibri') return ['Carlito GO']
   if (k === 'cambria') return ['KR Theme Latin GO']
-  if (k === 'simsun' || k === '\u5b8b\u4f53') return ['GenOffice SimSun Latin']
+  if (k === 'simsun' || k === '\u5b8b\u4f53') return ['Mifolio SimSun Latin']
   return latinChainHead(sub)
 }
 
@@ -186,7 +186,7 @@ function substituteFontFamily(font: string): string | null {
   // SimSun chain carries none, so the 1em hangul faces close it
   const hangulTail =
     /^(simsun|\u5b8b\u4f53)$/i.test(face.family.normalize('NFKC')) && !/[\uac00-\ud7a3]/.test(nfkc)
-      ? `,'GenOffice Batang','GenOffice Serif KR'`
+      ? `,'Mifolio Batang','Mifolio Serif KR'`
       : ''
   const generic = target.lastIndexOf(',')
   const chain = `${target.slice(0, generic)}${hangulTail}${target.slice(generic)}`
@@ -194,7 +194,7 @@ function substituteFontFamily(font: string): string | null {
 }
 
 /** declared name -> the installed face's other spellings, canonical first;
-    null until the main process answers (genoffice#2449) */
+    null until the main process answers (mifolio#2449) */
 let fontAliasLookup: ((name: string) => readonly string[] | null) | null = null
 
 export function setFontAliasLookup(fn: (name: string) => readonly string[] | null): void {
@@ -219,8 +219,8 @@ export function cssFontFamily(font: string): string {
   // (tools/build-thai-font.py) lead. On Windows the declared name resolves first.
   if (THAI_FONT_RE.test(font.normalize('NFKC').toLowerCase())) {
     const face = /^th sarabunpsk$/i.test(font.normalize('NFKC'))
-      ? 'GenOffice Sarabun'
-      : 'GenOffice Cordia'
+      ? 'Mifolio Sarabun'
+      : 'Mifolio Cordia'
     return `${cssChain(font, face, 'Thonburi')},sans-serif`
   }
   const byFace = standInFontFamily(font) ?? substituteFontFamily(font)
@@ -254,7 +254,7 @@ export function cssFontFamily(font: string): string {
       : CJK_SANS
   // the GO aliases exclude PUA, so the blank face keeps those codepoints
   // invisible (the full subsets' blank .notdef used to catch them)
-  const pua = latinNamed ? ['GenOffice PUA Blank'] : []
+  const pua = latinNamed ? ['Mifolio PUA Blank'] : []
   return `${chain(font, tail, ...pua)},${serifLike ? 'serif' : 'sans-serif'}`
 }
 
@@ -273,7 +273,7 @@ function latinChainHead(ascii: string): string[] {
   const jp = fams.findIndex((fam) => /^'Noto (?:Sans|Serif) JP'$/.test(fam))
   const latin = fams.filter(
     (fam, i) =>
-      !(jp >= 0 && i > jp && /^'GenOffice (?:Sans KR|Serif KR|Batang)'$/.test(fam)) &&
+      !(jp >= 0 && i > jp && /^'Mifolio (?:Sans KR|Serif KR|Batang)'$/.test(fam)) &&
       !/noto (sans|serif) cjk/i.test(fam) &&
       !/ JA GO'$/.test(fam) &&
       !/^(serif|sans-serif|monospace)$/.test(fam),
