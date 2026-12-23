@@ -1,399 +1,798 @@
-/* GenOffice design tokens — the single source of truth for UI chrome colors.
+/* Mifolio v3 design tokens — the single source of truth for UI chrome colors.
+ * Light: Warm Alabaster A+   Dark: Obsidian Micro-Glow C+
  * Theme switching: light defaults in :root, [data-theme='dark'] overrides,
  * prefers-color-scheme fallback for system mode (no data-theme attribute).
- * Per-app accents (--accent / --accent-dark / --accent-soft) live in each
- * app's styles.css. Document content colors (paper, cells, exports, chart
- * palettes) never live here and never reference these tokens. */
+ * All three blocks MUST maintain 100% identical CSS custom property key sets
+ * (enforced by tools/check-theme-colors.mjs).
+ * Per-app accents (--accent / --accent-dark / --accent-soft) may override the
+ * defaults below in each app's styles.css. Document content colors (paper,
+ * cells, exports, chart palettes) never live here and never reference these
+ * tokens. */
 
 :root {
-  /* Interface scale (issue #1913).
-   *
-   * `zoom` on a *chrome* container, never on the document container. That is
-   * the whole point: a window-level `webContents.setZoomFactor()` would also
-   * scale the canvas, so a document already at 150% would land at 150% x 150%
-   * and the user would watch the interface follow the document zoom — the very
-   * complaint #1913 is about. Scaling the chrome container and leaving the
-   * canvas as a sibling means the two never meet.
-   *
-   * The main process overwrites this value on every renderer from
-   * `app-settings.json` (`uiScale`); 1 is "no scaling". */
+  color-scheme: light;
+
+  /* Interface scale: the page zoom factor, for reserving native-pixel room */
   --ui-scale: 1;
 
-  /* chrome */
+  /* Typography */
+  --font-sans:
+    'Plus Jakarta Sans', 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  --font-serif: 'Newsreader', 'Noto Serif SC', Georgia, serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+  --gs-font-sans: var(--font-sans);
+
+  --text-body-lg: 16px;
+  --text-body: 13px;
+  --text-small: 12px;
+  --text-caption: 11px;
+  --text-micro: 10px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radius scale */
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-30: 30px;
+  --radius-pill: 999px;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-sidebar: 40;
+  --z-ribbon: 60;
+  --z-popover: 200;
+  --z-toast: 400;
+  --z-modal: 600;
+  --z-tooltip: 800;
+
+  /* Motion */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Light: Warm Alabaster A+ surfaces */
   --surface: #ffffff;
-  --surface-subtle: #f6f7f9;
   --chrome-bg: #ffffff;
-  /* Office's ribbon on Mac: grey chrome around the command band, which sits on
-     it as a raised card */
-  --ribbon-frame-bg: #eeeff1;
-  --ribbon-card-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 0 0 1px rgb(0 0 0 / 6%);
-  --canvas: #e6e6e6;
-  --border: #e3e6ea;
-  --border-subtle: #efefef;
-  --border-strong: #d9d9d9;
-  --border-hover: #d3d7dd;
-  --text: #242424;
-  --text-primary: #232425;
-  --text-secondary: #606366;
-  --text-tertiary: #909499;
-  --text-muted: #616870;
-  --text-dim: #605e5c;
-  --hover: #f5f5f5;
-  --pressed: #edebe9;
-  --active-bg: #eaeaea;
-  --bg-hover: #f5f5f5;
-  --bg-hover-subtle: #f0f2f5;
-  --bg-hover-strong: #e8eaee;
-  --bg-hover-accent: #e0e4ea;
-  --bg-content: #fafafa;
-  --icon-muted: #b9bfc7;
+  --surface-glass: rgba(255, 255, 255, 0.9);
+  --surface-subtle: #f6f3ed;
+  --bg-home: #faf8f3;
+  --bg-content: #faf8f3;
+  --tabbar-bg: #eeebe3;
+  --tabstrip-bg: #eeebe3;
+  --tab-idle: rgba(42, 34, 24, 0.04);
+  --tab-active: #ffffff;
+  --rail-bg: #f2efe7;
+  --ribbon-rail-bg: #f2efe7;
+  --sidebar-bg: #f6f3ed;
+  --sidebar-panel-bg: #f6f3ed;
+  --sidebar-foot-bg: #f1ede5;
+  --ribbon-frame-bg: #f5f2eb;
+  --canvas: #ece9e1;
+  --canvas-bg: #ece9e1;
+  --status-bg: #f6f3ed;
+  --seg-track-bg: #ece8df;
+  --tray-bg: #f3efe7;
+  --input-bg: #ffffff;
+  --kbd-bg: #efece4;
+  --overlay-bg: rgba(23, 21, 19, 0.42);
+  --color-bg-overlay: rgba(23, 21, 19, 0.42);
+  --crop-shade-bg: rgba(23, 21, 19, 0.45);
+
+  /* Borders & optical highlight */
+  --border: rgba(42, 34, 24, 0.078);
+  --border-subtle: rgba(42, 34, 24, 0.052);
+  --border-strong: rgba(42, 34, 24, 0.13);
+  --border-hover: rgba(42, 34, 24, 0.18);
+  --indent-guide: rgba(42, 34, 24, 0.052);
+  --top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.94);
+
+  /* Interactive states */
+  --hover: rgba(42, 34, 24, 0.045);
+  --pressed: rgba(42, 34, 24, 0.08);
+  --active-bg: rgba(42, 34, 24, 0.065);
+  --bg-hover: rgba(42, 34, 24, 0.045);
+  --bg-hover-subtle: rgba(42, 34, 24, 0.035);
+  --bg-hover-strong: rgba(42, 34, 24, 0.08);
+  --bg-hover-accent: rgba(42, 34, 24, 0.1);
+
+  /* Text hierarchy & icons */
+  --text-primary: #171513;
+  --text: #171513;
+  --text-secondary: #57534c;
+  --text-tertiary: #847f76;
+  --text-muted: #847f76;
+  --text-dim: #57534c;
+  --icon-muted: #a6a096;
+
+  /* Primary CTA & secondary ghost controls */
+  --cta-bg: #141311;
+  --cta-fg: #faf8f3;
+  --ghost-bg: rgba(255, 255, 255, 0.92);
+  --ghost-border: rgba(42, 34, 24, 0.11);
+
+  /* Accent (restrained <= 2% viewport; apps may override in styles.css) */
+  --accent: #c8623e;
+  --accent-soft: rgba(200, 98, 62, 0.09);
+  --accent-border: rgba(200, 98, 62, 0.19);
+  --accent-text: #a54829;
+  --on-accent: #ffffff;
+
+  /* Live sync / MCP status */
+  --sync-ok: #2e7a52;
+  --sync-bg: #ebf5ee;
+  --sync-border: #cbe5d3;
+  --success: #2e7a52;
+  --success-bg: #ebf5ee;
+  --success-border: #cbe5d3;
+
+  /* Danger / error */
+  --color-error: #d13438;
+  --color-error-hover: #b42327;
   --danger: #d13438;
-  --danger-bg: #fdf3f3;
-  /* Word's changed-line bar (Simple Markup): fixed red, tuned per theme */
+  --danger-bg: #fdf2f2;
+  --danger-border: #f4c7c8;
+
+  /* Warm amber conflict banner (36px ExternalSyncBanner) */
+  --conflict-bg: #fef6e7;
+  --conflict-border: #f3d399;
+  --conflict-fg: #8c530a;
+  --conflict-text: #8c530a;
+  --conflict-badge-bg: #fce9c2;
+  --conflict-badge-fg: #8c530a;
+  --conflict-badge-text: #8c530a;
+  --conflict-btn-bg: #9a5b0c;
+  --conflict-btn-fg: #ffffff;
+  --conflict-primary-bg: #9a5b0c;
+  --conflict-primary-hover: #7e4a09;
+  --conflict-primary-text: #ffffff;
+  --conflict-secondary-bg: #ffffff;
+  --conflict-secondary-hover: #fce9c2;
+
+  /* External reload toast aliases */
+  --sync-toast-bg: rgba(255, 255, 255, 0.9);
+  --sync-toast-border: rgba(42, 34, 24, 0.13);
+  --sync-toast-shadow: 0 10px 30px rgba(42, 34, 24, 0.1), 0 0 0 1px rgba(42, 34, 24, 0.08);
+
+  /* Editor marks, find highlights & canvas selection */
   --docs-revision-bar: #c00000;
-  /* Word's grammar mark: a blue double underline */
   --docs-grammar-mark: #2b6ee0;
-  /* Word's spelling mark: a red wavy underline */
   --docs-spelling-mark: #d13438;
-  --search-hit-bg: #ffe28a;
-  --search-hit-active-bg: #ff9632;
-  --search-hit-active-ink: #fff;
-  /* A picked object on the canvas (frame and resize handles) */
+  --search-hit-bg: #fde7a2;
+  --search-hit-active-bg: #e8933a;
+  --search-hit-active-ink: #ffffff;
   --object-select: #1a73e8;
   --object-handle-bg: #ffffff;
-  --danger-border: #f0c8c9;
-  --success: #107c41;
-  --success-bg: #eaf7ef;
-  --success-border: #c8e8d4;
-  --color-bg-overlay: rgb(0 0 0 / 50%);
-  --shadow-modal-strong: 0 20px 25px rgb(0 0 0 / 10%);
-  --shadow-btn-hover: 0 2px 8px rgb(35 36 37 / 15%);
-  --shadow-menu: 0 8px 24px rgb(0 0 0 / 18%);
 
-  /* AI panel (canonical names from the former per-app copies) */
-  --gs-font-sans:
-    'Arial', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
-    sans-serif;
-  --color-btn-primary: #232425;
-  --color-btn-primary-hover: #393a3b;
-  --color-btn-primary-text: #ffffff;
-  /* everything AI wears one blue: the ribbon's AI icons, the panel's chips,
-     and through these the in-document AI entry and its confirm button */
+  /* Windows Alt KeyTip badges */
+  --keytip-bg: #171513;
+  --keytip-text: #faf8f3;
+  --keytip-border: rgba(255, 255, 255, 0.16);
+  --keytip-shadow: 0 2px 6px rgba(42, 34, 24, 0.24);
+
+  /* Shadows & optical elevation */
+  --shadow-tab: 0 1px 3px rgba(42, 34, 24, 0.06), 0 0 0 1px rgba(42, 34, 24, 0.055);
+  --shadow-pill: 0 2px 8px rgba(42, 34, 24, 0.065), 0 0 0 1px rgba(42, 34, 24, 0.045);
+  --shadow-float: 0 8px 28px rgba(42, 34, 24, 0.052), 0 1px 2px rgba(42, 34, 24, 0.035);
+  --shadow-card: 0 6px 22px rgba(42, 34, 24, 0.042), 0 1px 2px rgba(42, 34, 24, 0.03);
+  --shadow-toast: 0 10px 30px rgba(42, 34, 24, 0.1), 0 0 0 1px rgba(42, 34, 24, 0.08);
+  --shadow-paper: 0 12px 34px rgba(42, 34, 24, 0.058), 0 0 0 1px rgba(42, 34, 24, 0.055);
+  --shadow-menu: 0 10px 28px rgba(42, 34, 24, 0.12), 0 1px 3px rgba(42, 34, 24, 0.06);
+  --shadow-modal: 0 22px 52px rgba(42, 34, 24, 0.16), 0 0 0 1px rgba(42, 34, 24, 0.08);
+  --shadow-modal-strong: 0 22px 52px rgba(42, 34, 24, 0.16), 0 0 0 1px rgba(42, 34, 24, 0.08);
+  --shadow-screentip: 0 6px 20px rgba(42, 34, 24, 0.12), 0 0 0 1px rgba(42, 34, 24, 0.08);
+  --shadow-btn-hover: 0 2px 8px rgba(42, 34, 24, 0.1);
+  --ribbon-card-shadow: 0 8px 28px rgba(42, 34, 24, 0.052), 0 1px 2px rgba(42, 34, 24, 0.035);
+
+  /* Orbit Home & editor accents */
+  --orbit-arc: rgba(42, 34, 24, 0.14);
+  --orbit-card-bg: rgba(255, 255, 255, 0.94);
+  --orbit-card-shadow: 0 10px 28px rgba(42, 34, 24, 0.068), 0 0 0 1px rgba(42, 34, 24, 0.06);
+  --orbit-stage-bg: linear-gradient(165deg, #f5f2ea 0%, #ede9df 100%);
+  --orbit-stage-border: rgba(42, 34, 24, 0.075);
+  --stamp-ink: rgba(34, 28, 22, 0.56);
+  --stamp-star: #171513;
+  --bar-hatch-a: rgba(34, 28, 22, 0.14);
+  --bar-hatch-b: rgba(34, 28, 22, 0.035);
+  --bar-border: rgba(34, 28, 22, 0.11);
+  --bar-peak-a: #d5714e;
+  --bar-peak-b: #b85230;
+  --home-ambient:
+    radial-gradient(680px 360px at 93% 2%, rgba(210, 122, 78, 0.072) 0%, transparent 72%),
+    radial-gradient(520px 320px at 8% 96%, rgba(162, 196, 182, 0.085) 0%, transparent 72%);
+  --editor-ambient: none;
+  --rev-border: #c8623e;
+  --rev-bg: rgba(200, 98, 62, 0.045);
+  --rev-chip-bg: rgba(200, 98, 62, 0.1);
+  --rev-chip-fg: #a54829;
+  --zoom-track: #ddd8cc;
+  --zoom-knob: #171513;
+
+  /* Toolbar / ribbon chrome */
+  --toolbar-ink: #2d2a26;
+  --toolbar-label: #57534c;
+  --toolbar-hover: rgba(42, 34, 24, 0.045);
+  --toolbar-pressed: rgba(42, 34, 24, 0.08);
+  --toolbar-hairline: rgba(42, 34, 24, 0.078);
+  --toolbar-divider: rgba(42, 34, 24, 0.09);
+  --toolbar-field-border: rgba(42, 34, 24, 0.13);
+  --toolbar-well: #f3efe7;
+
+  /* Backward-compatible semantic aliases */
+  --color-btn-primary: #141311;
+  --color-btn-primary-hover: #2a2825;
+  --color-btn-primary-text: #faf8f3;
   --color-ai-action: var(--color-brand-secondary);
   --color-ai-action-hover: color-mix(in srgb, var(--color-brand-secondary) 88%, black);
   --color-ai-action-text: #ffffff;
-  --color-brand-secondary: #0f7fff;
-  --color-text-primary: #232425;
-  --color-text-secondary: #606366;
-  --color-text-tertiary: #909499;
+  --color-brand-secondary: #c8623e;
+  --color-text-primary: #171513;
+  --color-text-secondary: #57534c;
+  --color-text-tertiary: #847f76;
   --color-bg-page: #ffffff;
-  --color-bg-subtle: #f5f5f5;
-  --color-border-default: #eaeaea;
-  --color-border-strong: #d0d3d8;
-  --color-border-brand: #0f7fff;
-  --color-error: #ef4444;
-  --color-error-hover: #dc2626;
-
-  /* Toolbar chrome shared by every app's ribbon (measured off Apple Pages):
-     grey glyph and caption ink a step lighter than the text ramp, translucent
-     hover / pressed plates that work on any band colour, and quiet rules.
-     The divider is band-tall, so it carries about two thirds of the edge
-     hairline's contrast. */
-  --toolbar-ink: #2f3338;
-  --toolbar-label: #4a4f55;
-  --toolbar-hover: rgb(0 0 0 / 5.5%);
-  --toolbar-pressed: rgb(0 0 0 / 9.5%);
-  --toolbar-hairline: #dcdfe4;
-  --toolbar-divider: rgb(0 0 0 / 10%);
-  --toolbar-field-border: #cfd4dc;
-  /* side panes (AI panel) sit in a grey well that holds white fields */
-  --toolbar-well: #efefef;
-
-  /* non-color */
-  --radius-6: 6px;
-  --radius-8: 8px;
-  --radius-12: 12px;
-  --radius-16: 16px;
-  --radius-30: 30px;
-  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-  --text-body-lg: 18px;
-  --text-small: 14px;
-  --text-caption: 12px;
-
-  color-scheme: light;
-  --ai-composer-shadow: 0 6px 30px rgb(0 0 0 / 8%);
-  /* AI input box (measured off the Genspark composer): the card, its hint
-     text, the outline shared by the footer pills, and the idle send plate */
+  --color-bg-subtle: #f6f3ed;
+  --color-border-default: rgba(42, 34, 24, 0.078);
+  --color-border-strong: rgba(42, 34, 24, 0.13);
+  --color-border-brand: #c8623e;
+  --sidebar-accent: #c8623e;
+  --sidebar-accent-soft: rgba(200, 98, 62, 0.09);
+  --ai-chip-bg: rgba(200, 98, 62, 0.09);
+  --ai-chip-text: #a54829;
+  --ai-pulse-bg: rgba(200, 98, 62, 0.08);
+  --ai-composer-shadow: 0 8px 28px rgba(42, 34, 24, 0.06);
   --ai-composer-bg: #ffffff;
-  --ai-composer-placeholder: #757575;
-  --ai-chip-border: #efefef;
-  --ai-chip-border-hover: #e0e0e0;
-  --ai-send-disabled-bg: #f4f4f4;
-  /* turns a brand-coloured vendor mark into a one-ink glyph in the text colour */
+  --ai-composer-placeholder: #847f76;
+  --ai-chip-border: rgba(42, 34, 24, 0.078);
+  --ai-chip-border-hover: rgba(42, 34, 24, 0.14);
+  --ai-send-disabled-bg: #f3efe7;
   --ai-logo-mono: brightness(0) invert(0.14);
-  --ai-focus-ring: rgb(74 141 246 / 30%);
-  --ai-error: #c62828;
-  --ai-shimmer-base: #666666;
-  --ai-shimmer-hi: #d9d9d9;
-  /* the running work-session header sweeps from a lighter gray than the thinking label */
-  --ai-shimmer-quiet: #888888;
-
-  /* Persistent workspace sidebar & external AI hot-reload chrome */
-  --ribbon-rail-bg: #f0f2f5;
-  --sidebar-panel-bg: #f6f7f9;
-  --indent-guide: rgb(0 0 0 / 7%);
-  --sidebar-accent: #0f7fff;
-  --sidebar-accent-soft: #eaf0fd;
-  --ai-chip-bg: #e5f0ff;
-  --ai-chip-text: #0a5ec2;
-  --ai-pulse-bg: rgb(15 127 255 / 8%);
-  --conflict-bg: #fff9eb;
-  --conflict-border: #f3d796;
-  --conflict-text: #78350f;
-  --conflict-badge-bg: #fef3c7;
-  --conflict-badge-text: #b45309;
-  --conflict-primary-bg: #b45309;
-  --conflict-primary-hover: #92400e;
-  --conflict-primary-text: #ffffff;
-  --conflict-secondary-bg: #ffffff;
-  --conflict-secondary-hover: #fef3c7;
-  --sync-toast-bg: #ffffff;
-  --sync-toast-border: #c2e5cf;
-  --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 10%);
-
-  /* Windows Alt KeyTip badges */
-  --keytip-bg: #242424;
-  --keytip-text: #ffffff;
-  --keytip-border: #3a3a3a;
-  --keytip-shadow: 0 2px 6px rgb(0 0 0 / 28%);
+  --ai-focus-ring: rgba(200, 98, 62, 0.25);
+  --ai-error: #d13438;
+  --ai-shimmer-base: #847f76;
+  --ai-shimmer-hi: #ddd8cc;
+  --ai-shimmer-quiet: #9a948a;
 }
 
 [data-theme='dark'] {
-  --surface: #1e1e1e;
-  --surface-subtle: #2a2a2a;
-  --chrome-bg: #252525;
-  --ribbon-frame-bg: #1a1a1a;
-  --ribbon-card-shadow: 0 0 0 1px rgb(255 255 255 / 9%);
-  --canvas: #2b2b2b;
-  --border: #3a3a3a;
-  --border-subtle: #3a3a3a;
-  --border-strong: #555;
-  --border-hover: #555;
-  --text: #e4e4e4;
-  --text-primary: #e4e4e4;
-  --text-secondary: #a0a0a0;
-  --text-tertiary: #a0a0a0;
-  --text-muted: #949494;
-  --text-dim: #a0a0a0;
-  --hover: #333;
-  --pressed: #3c3c3c;
-  --active-bg: #454545;
-  --bg-hover: #333;
-  --bg-hover-subtle: #333;
-  --bg-hover-strong: #444;
-  --bg-hover-accent: #444;
-  --bg-content: #1a1a1a;
-  --icon-muted: #666;
-  --danger: #d13438;
-  --danger-bg: #3a2020;
+  color-scheme: dark;
+
+  /* Interface scale (overridden inline on documentElement when scaled) */
+  --ui-scale: 1;
+
+  /* Typography */
+  --font-sans:
+    'Plus Jakarta Sans', 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+  --font-serif: 'Newsreader', 'Noto Serif SC', Georgia, serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+  --gs-font-sans: var(--font-sans);
+
+  --text-body-lg: 16px;
+  --text-body: 13px;
+  --text-small: 12px;
+  --text-caption: 11px;
+  --text-micro: 10px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Radius scale */
+  --radius-6: 6px;
+  --radius-8: 8px;
+  --radius-11: 11px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-30: 30px;
+  --radius-pill: 999px;
+
+  /* Z-index layers */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-sidebar: 40;
+  --z-ribbon: 60;
+  --z-popover: 200;
+  --z-toast: 400;
+  --z-modal: 600;
+  --z-tooltip: 800;
+
+  /* Motion */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Dark: Obsidian Micro-Glow C+ surfaces */
+  --surface: #1b1e25;
+  --chrome-bg: #1b1e25;
+  --surface-glass: rgba(28, 31, 39, 0.88);
+  --surface-subtle: #16181e;
+  --bg-home: #101216;
+  --bg-content: #101216;
+  --tabbar-bg: #0e1014;
+  --tabstrip-bg: #0e1014;
+  --tab-idle: rgba(255, 255, 255, 0.032);
+  --tab-active: #222630;
+  --rail-bg: #121419;
+  --ribbon-rail-bg: #121419;
+  --sidebar-bg: #16181e;
+  --sidebar-panel-bg: #16181e;
+  --sidebar-foot-bg: #13151a;
+  --ribbon-frame-bg: #101216;
+  --canvas: #0b0d10;
+  --canvas-bg: #0b0d10;
+  --status-bg: #121419;
+  --seg-track-bg: #181b22;
+  --tray-bg: #15181f;
+  --input-bg: #171a21;
+  --kbd-bg: #20242e;
+  --overlay-bg: rgba(5, 7, 10, 0.68);
+  --color-bg-overlay: rgba(5, 7, 10, 0.68);
+  --crop-shade-bg: rgba(5, 7, 10, 0.58);
+
+  /* Borders & 1px top optical highlight */
+  --border: rgba(255, 255, 255, 0.078);
+  --border-subtle: rgba(255, 255, 255, 0.05);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-hover: rgba(255, 255, 255, 0.19);
+  --indent-guide: rgba(255, 255, 255, 0.05);
+  --top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.085);
+
+  /* Interactive states */
+  --hover: rgba(255, 255, 255, 0.055);
+  --pressed: rgba(255, 255, 255, 0.1);
+  --active-bg: rgba(255, 255, 255, 0.085);
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --bg-hover-subtle: rgba(255, 255, 255, 0.04);
+  --bg-hover-strong: rgba(255, 255, 255, 0.1);
+  --bg-hover-accent: rgba(255, 255, 255, 0.12);
+
+  /* Text hierarchy & icons */
+  --text-primary: #f4f5f6;
+  --text: #f4f5f6;
+  --text-secondary: #a1a7b4;
+  --text-tertiary: #6e7686;
+  --text-muted: #6e7686;
+  --text-dim: #a1a7b4;
+  --icon-muted: #5d6472;
+
+  /* Primary CTA & secondary ghost controls */
+  --cta-bg: #f5f5f4;
+  --cta-fg: #111111;
+  --ghost-bg: rgba(255, 255, 255, 0.05);
+  --ghost-border: rgba(255, 255, 255, 0.11);
+
+  /* Accent (restrained <= 2% viewport; apps may override in styles.css) */
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.11);
+  --accent-border: rgba(56, 189, 248, 0.24);
+  --accent-text: #7dd3fc;
+  --on-accent: #0b0d10;
+
+  /* Live sync / MCP status */
+  --sync-ok: #34d399;
+  --sync-bg: rgba(52, 211, 153, 0.12);
+  --sync-border: rgba(52, 211, 153, 0.25);
+  --success: #34d399;
+  --success-bg: rgba(52, 211, 153, 0.12);
+  --success-border: rgba(52, 211, 153, 0.25);
+
+  /* Danger / error */
+  --color-error: #f87171;
+  --color-error-hover: #fca5a5;
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.12);
+  --danger-border: rgba(248, 113, 113, 0.28);
+
+  /* Warm amber conflict banner (36px ExternalSyncBanner) */
+  --conflict-bg: rgba(245, 158, 11, 0.14);
+  --conflict-border: rgba(245, 158, 11, 0.3);
+  --conflict-fg: #fcd34d;
+  --conflict-text: #fcd34d;
+  --conflict-badge-bg: rgba(245, 158, 11, 0.22);
+  --conflict-badge-fg: #fde68a;
+  --conflict-badge-text: #fde68a;
+  --conflict-btn-bg: #f59e0b;
+  --conflict-btn-fg: #141008;
+  --conflict-primary-bg: #f59e0b;
+  --conflict-primary-hover: #fbbf24;
+  --conflict-primary-text: #141008;
+  --conflict-secondary-bg: rgba(255, 255, 255, 0.06);
+  --conflict-secondary-hover: rgba(245, 158, 11, 0.22);
+
+  /* External reload toast aliases */
+  --sync-toast-bg: rgba(28, 31, 39, 0.88);
+  --sync-toast-border: rgba(255, 255, 255, 0.13);
+  --sync-toast-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 34px rgba(0, 0, 0, 0.58);
+
+  /* Editor marks, find highlights & canvas selection */
   --docs-revision-bar: #ff6b6b;
   --docs-grammar-mark: #6ea8ff;
   --docs-spelling-mark: #ff6b6b;
-  --search-hit-bg: #745a1e;
-  --search-hit-active-bg: #d4781f;
-  --search-hit-active-ink: #1e1e1e;
-  --object-select: #4a9eff;
-  --object-handle-bg: #1e1e1e;
-  --danger-border: #5a3030;
-  --success: #52c082;
-  --success-bg: #20342a;
-  --success-border: #33543f;
-  --color-bg-overlay: rgb(0 0 0 / 60%);
-  --shadow-modal-strong: 0 20px 25px rgb(0 0 0 / 30%);
-  --shadow-btn-hover: 0 2px 8px rgb(0 0 0 / 50%);
-  --shadow-menu: 0 8px 24px rgb(0 0 0 / 55%);
-
-  --color-btn-primary: #e4e4e4;
-  --color-btn-primary-hover: #d0d0d0;
-  --color-btn-primary-text: #1e1e1e;
-  --color-ai-action: var(--color-brand-secondary);
-  --color-ai-action-hover: color-mix(in srgb, var(--color-brand-secondary) 85%, white);
-  --color-ai-action-text: #ffffff;
-  --color-brand-secondary: #4a9eff;
-  --color-text-primary: #e4e4e4;
-  --color-text-secondary: #a0a0a0;
-  --color-text-tertiary: #8a8a8a;
-  --color-bg-page: #1e1e1e;
-  --color-bg-subtle: #2a2a2a;
-  --color-border-default: #3a3a3a;
-  --color-border-strong: #555;
-  --color-border-brand: #4a9eff;
-
-  --toolbar-ink: #e0e3e7;
-  --toolbar-label: #b2b7be;
-  --toolbar-hover: rgb(255 255 255 / 8%);
-  --toolbar-pressed: rgb(255 255 255 / 14%);
-  --toolbar-hairline: #36383d;
-  --toolbar-divider: rgb(255 255 255 / 12%);
-  --toolbar-field-border: #4d5259;
-  --toolbar-well: #232323;
-
-  color-scheme: dark;
-  --ai-composer-shadow: 0 6px 30px rgb(0 0 0 / 30%);
-  --ai-composer-bg: #2b2b2e;
-  --ai-composer-placeholder: #b8bbbf;
-  --ai-chip-border: #444444;
-  --ai-chip-border-hover: #555555;
-  --ai-send-disabled-bg: rgb(238 238 238 / 19%);
-  --ai-logo-mono: brightness(0) invert(0.89);
-  --ai-focus-ring: rgb(74 158 255 / 40%);
-  --ai-error: #f28b82;
-  --ai-shimmer-base: #8a8a8a;
-  --ai-shimmer-hi: #d0d0d0;
-  --ai-shimmer-quiet: #8a8a8a;
-
-  /* Persistent workspace sidebar & external AI hot-reload chrome */
-  --ribbon-rail-bg: #1a1a1a;
-  --sidebar-panel-bg: #252525;
-  --indent-guide: rgb(255 255 255 / 7%);
-  --sidebar-accent: #3f99ff;
-  --sidebar-accent-soft: #24354d;
-  --ai-chip-bg: #1f3450;
-  --ai-chip-text: #7cc0ff;
-  --ai-pulse-bg: rgb(63 153 255 / 13%);
-  --conflict-bg: #312514;
-  --conflict-border: #66491f;
-  --conflict-text: #fde68a;
-  --conflict-badge-bg: #473215;
-  --conflict-badge-text: #fbbf24;
-  --conflict-primary-bg: #e59a1a;
-  --conflict-primary-hover: #f5a623;
-  --conflict-primary-text: #1c1306;
-  --conflict-secondary-bg: #3d2f1a;
-  --conflict-secondary-hover: #4d3b20;
-  --sync-toast-bg: #262928;
-  --sync-toast-border: #2f543e;
-  --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+  --search-hit-bg: rgba(250, 204, 21, 0.28);
+  --search-hit-active-bg: #f59e0b;
+  --search-hit-active-ink: #0b0d10;
+  --object-select: #38bdf8;
+  --object-handle-bg: #1b1e25;
 
   /* Windows Alt KeyTip badges */
-  --keytip-bg: #f0f0f0;
-  --keytip-text: #1a1a1a;
-  --keytip-border: #d0d0d0;
-  --keytip-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+  --keytip-bg: #f4f5f6;
+  --keytip-text: #0e1014;
+  --keytip-border: rgba(255, 255, 255, 0.28);
+  --keytip-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+
+  /* Shadows & optical elevation */
+  --shadow-tab:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.085),
+    0 2px 8px rgba(0, 0, 0, 0.36);
+  --shadow-pill: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 2px 10px rgba(0, 0, 0, 0.35);
+  --shadow-float: inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 12px 32px rgba(0, 0, 0, 0.44);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-toast: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 34px rgba(0, 0, 0, 0.58);
+  --shadow-paper: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 54px rgba(0, 0, 0, 0.65);
+  --shadow-menu: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 36px rgba(0, 0, 0, 0.56);
+  --shadow-modal:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(255, 255, 255, 0.09);
+  --shadow-modal-strong:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.68),
+    0 0 0 1px rgba(255, 255, 255, 0.09);
+  --shadow-screentip: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.54);
+  --shadow-btn-hover: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --ribbon-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 12px 32px rgba(0, 0, 0, 0.44);
+
+  /* Orbit Home & editor accents */
+  --orbit-arc: rgba(255, 255, 255, 0.14);
+  --orbit-card-bg: rgba(29, 33, 42, 0.9);
+  --orbit-card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 32px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+  --orbit-stage-bg: linear-gradient(165deg, #1a1d24 0%, #14171d 100%);
+  --orbit-stage-border: rgba(255, 255, 255, 0.08);
+  --stamp-ink: rgba(244, 245, 246, 0.52);
+  --stamp-star: #f4f5f6;
+  --bar-hatch-a: rgba(244, 245, 246, 0.16);
+  --bar-hatch-b: rgba(244, 245, 246, 0.04);
+  --bar-border: rgba(244, 245, 246, 0.12);
+  --bar-peak-a: #67d4fc;
+  --bar-peak-b: #38bdf8;
+  --home-ambient:
+    radial-gradient(640px 340px at 94% 2%, rgba(56, 189, 248, 0.055) 0%, transparent 72%),
+    radial-gradient(500px 300px at 12% 96%, rgba(52, 211, 153, 0.04) 0%, transparent 72%);
+  --editor-ambient: radial-gradient(
+    620px 240px at 50% 0%,
+    rgba(56, 189, 248, 0.042) 0%,
+    transparent 72%
+  );
+  --rev-border: #38bdf8;
+  --rev-bg: rgba(56, 189, 248, 0.075);
+  --rev-chip-bg: rgba(56, 189, 248, 0.16);
+  --rev-chip-fg: #7dd3fc;
+  --zoom-track: #262a34;
+  --zoom-knob: #f4f5f6;
+
+  /* Toolbar / ribbon chrome */
+  --toolbar-ink: #e4e6eb;
+  --toolbar-label: #a1a7b4;
+  --toolbar-hover: rgba(255, 255, 255, 0.055);
+  --toolbar-pressed: rgba(255, 255, 255, 0.1);
+  --toolbar-hairline: rgba(255, 255, 255, 0.078);
+  --toolbar-divider: rgba(255, 255, 255, 0.1);
+  --toolbar-field-border: rgba(255, 255, 255, 0.13);
+  --toolbar-well: #15181f;
+
+  /* Backward-compatible semantic aliases */
+  --color-btn-primary: #f5f5f4;
+  --color-btn-primary-hover: #e4e4e2;
+  --color-btn-primary-text: #111111;
+  --color-ai-action: var(--color-brand-secondary);
+  --color-ai-action-hover: color-mix(in srgb, var(--color-brand-secondary) 85%, white);
+  --color-ai-action-text: #0b0d10;
+  --color-brand-secondary: #38bdf8;
+  --color-text-primary: #f4f5f6;
+  --color-text-secondary: #a1a7b4;
+  --color-text-tertiary: #6e7686;
+  --color-bg-page: #1b1e25;
+  --color-bg-subtle: #16181e;
+  --color-border-default: rgba(255, 255, 255, 0.078);
+  --color-border-strong: rgba(255, 255, 255, 0.13);
+  --color-border-brand: #38bdf8;
+  --sidebar-accent: #38bdf8;
+  --sidebar-accent-soft: rgba(56, 189, 248, 0.11);
+  --ai-chip-bg: rgba(56, 189, 248, 0.11);
+  --ai-chip-text: #7dd3fc;
+  --ai-pulse-bg: rgba(56, 189, 248, 0.11);
+  --ai-composer-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+  --ai-composer-bg: #1b1e25;
+  --ai-composer-placeholder: #a1a7b4;
+  --ai-chip-border: rgba(255, 255, 255, 0.078);
+  --ai-chip-border-hover: rgba(255, 255, 255, 0.15);
+  --ai-send-disabled-bg: rgba(255, 255, 255, 0.08);
+  --ai-logo-mono: brightness(0) invert(0.89);
+  --ai-focus-ring: rgba(56, 189, 248, 0.35);
+  --ai-error: #f87171;
+  --ai-shimmer-base: #6e7686;
+  --ai-shimmer-hi: #a1a7b4;
+  --ai-shimmer-quiet: #6e7686;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
-    --surface: #1e1e1e;
-    --surface-subtle: #2a2a2a;
-    --chrome-bg: #252525;
-    --ribbon-frame-bg: #1a1a1a;
-    --ribbon-card-shadow: 0 0 0 1px rgb(255 255 255 / 9%);
-    --canvas: #2b2b2b;
-    --border: #3a3a3a;
-    --border-subtle: #3a3a3a;
-    --border-strong: #555;
-    --border-hover: #555;
-    --text: #e4e4e4;
-    --text-primary: #e4e4e4;
-    --text-secondary: #a0a0a0;
-    --text-tertiary: #a0a0a0;
-    --text-muted: #949494;
-    --text-dim: #a0a0a0;
-    --hover: #333;
-    --pressed: #3c3c3c;
-    --active-bg: #454545;
-    --bg-hover: #333;
-    --bg-hover-subtle: #333;
-    --bg-hover-strong: #444;
-    --bg-hover-accent: #444;
-    --bg-content: #1a1a1a;
-    --icon-muted: #666;
-    --danger: #d13438;
-    --danger-bg: #3a2020;
+    color-scheme: dark;
+
+    /* Interface scale (overridden inline on documentElement when scaled) */
+    --ui-scale: 1;
+
+    /* Typography */
+    --font-sans:
+      'Plus Jakarta Sans', 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+      sans-serif;
+    --font-serif: 'Newsreader', 'Noto Serif SC', Georgia, serif;
+    --font-mono: 'Cascadia Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+    --gs-font-sans: var(--font-sans);
+
+    --text-body-lg: 16px;
+    --text-body: 13px;
+    --text-small: 12px;
+    --text-caption: 11px;
+    --text-micro: 10px;
+
+    /* Spacing scale */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+
+    /* Radius scale */
+    --radius-6: 6px;
+    --radius-8: 8px;
+    --radius-11: 11px;
+    --radius-12: 12px;
+    --radius-14: 14px;
+    --radius-16: 16px;
+    --radius-30: 30px;
+    --radius-pill: 999px;
+
+    /* Z-index layers */
+    --z-base: 1;
+    --z-sticky: 20;
+    --z-sidebar: 40;
+    --z-ribbon: 60;
+    --z-popover: 200;
+    --z-toast: 400;
+    --z-modal: 600;
+    --z-tooltip: 800;
+
+    /* Motion */
+    --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* Dark: Obsidian Micro-Glow C+ surfaces */
+    --surface: #1b1e25;
+    --chrome-bg: #1b1e25;
+    --surface-glass: rgba(28, 31, 39, 0.88);
+    --surface-subtle: #16181e;
+    --bg-home: #101216;
+    --bg-content: #101216;
+    --tabbar-bg: #0e1014;
+    --tabstrip-bg: #0e1014;
+    --tab-idle: rgba(255, 255, 255, 0.032);
+    --tab-active: #222630;
+    --rail-bg: #121419;
+    --ribbon-rail-bg: #121419;
+    --sidebar-bg: #16181e;
+    --sidebar-panel-bg: #16181e;
+    --sidebar-foot-bg: #13151a;
+    --ribbon-frame-bg: #101216;
+    --canvas: #0b0d10;
+    --canvas-bg: #0b0d10;
+    --status-bg: #121419;
+    --seg-track-bg: #181b22;
+    --tray-bg: #15181f;
+    --input-bg: #171a21;
+    --kbd-bg: #20242e;
+    --overlay-bg: rgba(5, 7, 10, 0.68);
+    --color-bg-overlay: rgba(5, 7, 10, 0.68);
+    --crop-shade-bg: rgba(5, 7, 10, 0.58);
+
+    /* Borders & 1px top optical highlight */
+    --border: rgba(255, 255, 255, 0.078);
+    --border-subtle: rgba(255, 255, 255, 0.05);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --border-hover: rgba(255, 255, 255, 0.19);
+    --indent-guide: rgba(255, 255, 255, 0.05);
+    --top-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.085);
+
+    /* Interactive states */
+    --hover: rgba(255, 255, 255, 0.055);
+    --pressed: rgba(255, 255, 255, 0.1);
+    --active-bg: rgba(255, 255, 255, 0.085);
+    --bg-hover: rgba(255, 255, 255, 0.055);
+    --bg-hover-subtle: rgba(255, 255, 255, 0.04);
+    --bg-hover-strong: rgba(255, 255, 255, 0.1);
+    --bg-hover-accent: rgba(255, 255, 255, 0.12);
+
+    /* Text hierarchy & icons */
+    --text-primary: #f4f5f6;
+    --text: #f4f5f6;
+    --text-secondary: #a1a7b4;
+    --text-tertiary: #6e7686;
+    --text-muted: #6e7686;
+    --text-dim: #a1a7b4;
+    --icon-muted: #5d6472;
+
+    /* Primary CTA & secondary ghost controls */
+    --cta-bg: #f5f5f4;
+    --cta-fg: #111111;
+    --ghost-bg: rgba(255, 255, 255, 0.05);
+    --ghost-border: rgba(255, 255, 255, 0.11);
+
+    /* Accent (restrained <= 2% viewport; apps may override in styles.css) */
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.11);
+    --accent-border: rgba(56, 189, 248, 0.24);
+    --accent-text: #7dd3fc;
+    --on-accent: #0b0d10;
+
+    /* Live sync / MCP status */
+    --sync-ok: #34d399;
+    --sync-bg: rgba(52, 211, 153, 0.12);
+    --sync-border: rgba(52, 211, 153, 0.25);
+    --success: #34d399;
+    --success-bg: rgba(52, 211, 153, 0.12);
+    --success-border: rgba(52, 211, 153, 0.25);
+
+    /* Danger / error */
+    --color-error: #f87171;
+    --color-error-hover: #fca5a5;
+    --danger: #f87171;
+    --danger-bg: rgba(248, 113, 113, 0.12);
+    --danger-border: rgba(248, 113, 113, 0.28);
+
+    /* Warm amber conflict banner (36px ExternalSyncBanner) */
+    --conflict-bg: rgba(245, 158, 11, 0.14);
+    --conflict-border: rgba(245, 158, 11, 0.3);
+    --conflict-fg: #fcd34d;
+    --conflict-text: #fcd34d;
+    --conflict-badge-bg: rgba(245, 158, 11, 0.22);
+    --conflict-badge-fg: #fde68a;
+    --conflict-badge-text: #fde68a;
+    --conflict-btn-bg: #f59e0b;
+    --conflict-btn-fg: #141008;
+    --conflict-primary-bg: #f59e0b;
+    --conflict-primary-hover: #fbbf24;
+    --conflict-primary-text: #141008;
+    --conflict-secondary-bg: rgba(255, 255, 255, 0.06);
+    --conflict-secondary-hover: rgba(245, 158, 11, 0.22);
+
+    /* External reload toast aliases */
+    --sync-toast-bg: rgba(28, 31, 39, 0.88);
+    --sync-toast-border: rgba(255, 255, 255, 0.13);
+    --sync-toast-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 34px rgba(0, 0, 0, 0.58);
+
+    /* Editor marks, find highlights & canvas selection */
     --docs-revision-bar: #ff6b6b;
     --docs-grammar-mark: #6ea8ff;
     --docs-spelling-mark: #ff6b6b;
-    --search-hit-bg: #745a1e;
-    --search-hit-active-bg: #d4781f;
-    --search-hit-active-ink: #1e1e1e;
-    --object-select: #4a9eff;
-    --object-handle-bg: #1e1e1e;
-    --danger-border: #5a3030;
-    --success: #52c082;
-    --success-bg: #20342a;
-    --success-border: #33543f;
-    --color-bg-overlay: rgb(0 0 0 / 60%);
-    --shadow-modal-strong: 0 20px 25px rgb(0 0 0 / 30%);
-    --shadow-btn-hover: 0 2px 8px rgb(0 0 0 / 50%);
-    --shadow-menu: 0 8px 24px rgb(0 0 0 / 55%);
-
-    --color-btn-primary: #e4e4e4;
-    --color-btn-primary-hover: #d0d0d0;
-    --color-btn-primary-text: #1e1e1e;
-    --color-ai-action: var(--color-brand-secondary);
-    --color-ai-action-hover: color-mix(in srgb, var(--color-brand-secondary) 85%, white);
-    --color-ai-action-text: #ffffff;
-    --color-brand-secondary: #4a9eff;
-    --color-text-primary: #e4e4e4;
-    --color-text-secondary: #a0a0a0;
-    --color-text-tertiary: #8a8a8a;
-    --color-bg-page: #1e1e1e;
-    --color-bg-subtle: #2a2a2a;
-    --color-border-default: #3a3a3a;
-    --color-border-strong: #555;
-    --color-border-brand: #4a9eff;
-
-    --toolbar-ink: #e0e3e7;
-    --toolbar-label: #b2b7be;
-    --toolbar-hover: rgb(255 255 255 / 8%);
-    --toolbar-pressed: rgb(255 255 255 / 14%);
-    --toolbar-hairline: #36383d;
-    --toolbar-divider: rgb(255 255 255 / 12%);
-    --toolbar-field-border: #4d5259;
-    --toolbar-well: #232323;
-
-    color-scheme: dark;
-    --ai-composer-shadow: 0 6px 30px rgb(0 0 0 / 30%);
-    --ai-composer-bg: #2b2b2e;
-    --ai-composer-placeholder: #b8bbbf;
-    --ai-chip-border: #444444;
-    --ai-chip-border-hover: #555555;
-    --ai-send-disabled-bg: rgb(238 238 238 / 19%);
-    --ai-logo-mono: brightness(0) invert(0.89);
-    --ai-focus-ring: rgb(74 158 255 / 40%);
-    --ai-error: #f28b82;
-    --ai-shimmer-base: #8a8a8a;
-    --ai-shimmer-hi: #d0d0d0;
-    --ai-shimmer-quiet: #8a8a8a;
-
-    /* Persistent workspace sidebar & external AI hot-reload chrome */
-    --ribbon-rail-bg: #1a1a1a;
-    --sidebar-panel-bg: #252525;
-    --indent-guide: rgb(255 255 255 / 7%);
-    --sidebar-accent: #3f99ff;
-    --sidebar-accent-soft: #24354d;
-    --ai-chip-bg: #1f3450;
-    --ai-chip-text: #7cc0ff;
-    --ai-pulse-bg: rgb(63 153 255 / 13%);
-    --conflict-bg: #312514;
-    --conflict-border: #66491f;
-    --conflict-text: #fde68a;
-    --conflict-badge-bg: #473215;
-    --conflict-badge-text: #fbbf24;
-    --conflict-primary-bg: #e59a1a;
-    --conflict-primary-hover: #f5a623;
-    --conflict-primary-text: #1c1306;
-    --conflict-secondary-bg: #3d2f1a;
-    --conflict-secondary-hover: #4d3b20;
-    --sync-toast-bg: #262928;
-    --sync-toast-border: #2f543e;
-    --sync-toast-shadow: 0 6px 20px rgb(0 0 0 / 40%);
+    --search-hit-bg: rgba(250, 204, 21, 0.28);
+    --search-hit-active-bg: #f59e0b;
+    --search-hit-active-ink: #0b0d10;
+    --object-select: #38bdf8;
+    --object-handle-bg: #1b1e25;
 
     /* Windows Alt KeyTip badges */
-    --keytip-bg: #f0f0f0;
-    --keytip-text: #1a1a1a;
-    --keytip-border: #d0d0d0;
-    --keytip-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+    --keytip-bg: #f4f5f6;
+    --keytip-text: #0e1014;
+    --keytip-border: rgba(255, 255, 255, 0.28);
+    --keytip-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+
+    /* Shadows & optical elevation */
+    --shadow-tab:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.085),
+      0 2px 8px rgba(0, 0, 0, 0.36);
+    --shadow-pill: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 2px 10px rgba(0, 0, 0, 0.35);
+    --shadow-float: inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 12px 32px rgba(0, 0, 0, 0.44);
+    --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 8px 24px rgba(0, 0, 0, 0.32);
+    --shadow-toast: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 34px rgba(0, 0, 0, 0.58);
+    --shadow-paper: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 20px 54px rgba(0, 0, 0, 0.65);
+    --shadow-menu: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 36px rgba(0, 0, 0, 0.56);
+    --shadow-modal:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.68),
+      0 0 0 1px rgba(255, 255, 255, 0.09);
+    --shadow-modal-strong:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 24px 60px rgba(0, 0, 0, 0.68),
+      0 0 0 1px rgba(255, 255, 255, 0.09);
+    --shadow-screentip: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 28px rgba(0, 0, 0, 0.54);
+    --shadow-btn-hover: 0 2px 10px rgba(0, 0, 0, 0.45);
+    --ribbon-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.085), 0 12px 32px rgba(0, 0, 0, 0.44);
+
+    /* Orbit Home & editor accents */
+    --orbit-arc: rgba(255, 255, 255, 0.14);
+    --orbit-card-bg: rgba(29, 33, 42, 0.9);
+    --orbit-card-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 14px 32px rgba(0, 0, 0, 0.45),
+      0 0 0 1px rgba(255, 255, 255, 0.08);
+    --orbit-stage-bg: linear-gradient(165deg, #1a1d24 0%, #14171d 100%);
+    --orbit-stage-border: rgba(255, 255, 255, 0.08);
+    --stamp-ink: rgba(244, 245, 246, 0.52);
+    --stamp-star: #f4f5f6;
+    --bar-hatch-a: rgba(244, 245, 246, 0.16);
+    --bar-hatch-b: rgba(244, 245, 246, 0.04);
+    --bar-border: rgba(244, 245, 246, 0.12);
+    --bar-peak-a: #67d4fc;
+    --bar-peak-b: #38bdf8;
+    --home-ambient:
+      radial-gradient(640px 340px at 94% 2%, rgba(56, 189, 248, 0.055) 0%, transparent 72%),
+      radial-gradient(500px 300px at 12% 96%, rgba(52, 211, 153, 0.04) 0%, transparent 72%);
+    --editor-ambient: radial-gradient(
+      620px 240px at 50% 0%,
+      rgba(56, 189, 248, 0.042) 0%,
+      transparent 72%
+    );
+    --rev-border: #38bdf8;
+    --rev-bg: rgba(56, 189, 248, 0.075);
+    --rev-chip-bg: rgba(56, 189, 248, 0.16);
+    --rev-chip-fg: #7dd3fc;
+    --zoom-track: #262a34;
+    --zoom-knob: #f4f5f6;
+
+    /* Toolbar / ribbon chrome */
+    --toolbar-ink: #e4e6eb;
+    --toolbar-label: #a1a7b4;
+    --toolbar-hover: rgba(255, 255, 255, 0.055);
+    --toolbar-pressed: rgba(255, 255, 255, 0.1);
+    --toolbar-hairline: rgba(255, 255, 255, 0.078);
+    --toolbar-divider: rgba(255, 255, 255, 0.1);
+    --toolbar-field-border: rgba(255, 255, 255, 0.13);
+    --toolbar-well: #15181f;
+
+    /* Backward-compatible semantic aliases */
+    --color-btn-primary: #f5f5f4;
+    --color-btn-primary-hover: #e4e4e2;
+    --color-btn-primary-text: #111111;
+    --color-ai-action: var(--color-brand-secondary);
+    --color-ai-action-hover: color-mix(in srgb, var(--color-brand-secondary) 85%, white);
+    --color-ai-action-text: #0b0d10;
+    --color-brand-secondary: #38bdf8;
+    --color-text-primary: #f4f5f6;
+    --color-text-secondary: #a1a7b4;
+    --color-text-tertiary: #6e7686;
+    --color-bg-page: #1b1e25;
+    --color-bg-subtle: #16181e;
+    --color-border-default: rgba(255, 255, 255, 0.078);
+    --color-border-strong: rgba(255, 255, 255, 0.13);
+    --color-border-brand: #38bdf8;
+    --sidebar-accent: #38bdf8;
+    --sidebar-accent-soft: rgba(56, 189, 248, 0.11);
+    --ai-chip-bg: rgba(56, 189, 248, 0.11);
+    --ai-chip-text: #7dd3fc;
+    --ai-pulse-bg: rgba(56, 189, 248, 0.11);
+    --ai-composer-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
+    --ai-composer-bg: #1b1e25;
+    --ai-composer-placeholder: #a1a7b4;
+    --ai-chip-border: rgba(255, 255, 255, 0.078);
+    --ai-chip-border-hover: rgba(255, 255, 255, 0.15);
+    --ai-send-disabled-bg: rgba(255, 255, 255, 0.08);
+    --ai-logo-mono: brightness(0) invert(0.89);
+    --ai-focus-ring: rgba(56, 189, 248, 0.35);
+    --ai-error: #f87171;
+    --ai-shimmer-base: #6e7686;
+    --ai-shimmer-hi: #a1a7b4;
+    --ai-shimmer-quiet: #6e7686;
   }
 }

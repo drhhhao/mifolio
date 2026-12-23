@@ -11,7 +11,7 @@ import type {
   AiStreamChunk,
   AiStreamRequest,
   CodexModelCatalog,
-} from '@genoffice/ai-provider'
+} from '@mifolio/ai-provider'
 import type { UpdateChannel, UpdateUiState } from './update-api'
 import type {
   AttachmentInfo,
@@ -21,9 +21,9 @@ import type {
   KbFileInfo,
   KbReadPage,
   KbSearchHit,
-} from '@genoffice/agent-core'
-import type { AiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
-import type { MeasurementUnit, MeasurementUnitState } from '@genoffice/ui/measurement'
+} from '@mifolio/agent-core'
+import type { AiPanelPrefs } from '@mifolio/ui/ai-panel-prefs'
+import type { MeasurementUnit, MeasurementUnitState } from '@mifolio/ui/measurement'
 
 export interface AttachmentAddResult {
   accepted: AttachmentInfo[]
@@ -47,7 +47,7 @@ export interface AttachmentImageResult {
   error?: string
 }
 
-/** UI language; kept self-contained here (mirrors Lang in @genoffice/i18n) */
+/** UI language; kept self-contained here (mirrors Lang in @mifolio/i18n) */
 
 export type UiLanguage =
   | 'zh'
@@ -78,14 +78,14 @@ export type UiLanguage =
 export type UiTheme = 'light' | 'dark' | 'system'
 
 /**
- * Document page theme preference (genoffice#1811): what the editors' canvas/paper does
+ * Document page theme preference (mifolio#1811): what the editors' canvas/paper does
  * relative to the UI theme. 'follow' reproduces the previous single-theme
  * behavior; 'light'/'dark' pin the paper regardless of the UI theme.
  */
 export type DocTheme = 'follow' | 'light' | 'dark'
 
 /** shell-wide AutoSave default for every editor; updatedAt is 0 until first set */
-/** mirrors AUTHOR_NAME_MAX in @genoffice/electron-utils (the renderer cannot import it) */
+/** mirrors AUTHOR_NAME_MAX in @mifolio/electron-utils (the renderer cannot import it) */
 export const AUTHOR_NAME_MAX = 120
 
 /** mirrors PDF_DEFAULT_ZOOMS in electron-utils; kept literal so the renderer never pulls node code */
@@ -111,7 +111,7 @@ export interface AutoSaveDefault {
 export {
   CSV_IMPORT_DEFAULT_LIMIT_MB,
   CSV_IMPORT_LIMIT_CHOICES_MB,
-} from '@genoffice/xlsx-gateway/gateway/csv-limits'
+} from '@mifolio/xlsx-gateway/gateway/csv-limits'
 
 /** local MCP server state (persisted in userData/app-settings.json) */
 export interface McpStatus {
@@ -293,7 +293,7 @@ export interface HomeApi {
   // ---- knowledge-base ask panel: the reader's starred corpus, askable ----
   /** the starred corpus as the AI's knowledge base */
   kbList(): Promise<KbFileInfo[]>
-  /** the skills the user installed into GenOffice */
+  /** the skills the user installed into Mifolio */
   skillsList(): Promise<UserSkillEntry[]>
   /** one installed skill's body, by name */
   skillText(name: string): Promise<string>
@@ -313,7 +313,7 @@ export interface HomeApi {
   }): Promise<{ path: string }>
   /** the work and output directories the Ask AI CLI tools use for one conversation */
   kbCliContext(sessionId: string): Promise<CliContext>
-  /** run the bundled genoffice CLI for one conversation (confined; see main/home-cli.ts);
+  /** run the bundled mifolio CLI for one conversation (confined; see main/home-cli.ts);
    *  `sources` are the attached files whose folders the CLI may read */
   kbRunCli(
     sessionId: string,
@@ -356,7 +356,7 @@ export interface HomeApi {
   removeRecent(paths: string[]): Promise<void>
   /** unstar files in bulk (Starred view selection bar); the recents list and the files are untouched */
   unstarPaths(paths: string[]): Promise<void>
-  /** star the documents directly in a folder (genoffice#3167); resolves to how many were newly starred */
+  /** star the documents directly in a folder (mifolio#3167); resolves to how many were newly starred */
   starFolderFiles?(dir: string): Promise<number>
   /** reveal the file in Finder / Explorer */
   revealPath(path: string): Promise<void>
@@ -428,10 +428,16 @@ export interface HomeApi {
   /** mark onboarding done; analytics remains enabled unless separately opted out */
   setOnboardingSeen(): Promise<boolean>
   /** current UI theme preference (persisted in userData/app-settings.json) */
+  /** interface size as a zoom factor; 1 is the default */
+  getUiScale(): Promise<number>
+  /** resolves to the factor in effect, clamped to the preset range */
+  setUiScale(scale: number): Promise<number>
+  /** interface size changed anywhere (menu, shortcut, tab-strip button) */
+  onUiScaleChanged(handler: (scale: number) => void): () => void
   getTheme(): Promise<UiTheme>
   /** switch + persist the UI theme; broadcasts 'app:theme-changed' to all web contents */
   setTheme(theme: UiTheme): Promise<void>
-  /** current document page theme preference (genoffice#1811, persisted in userData/app-settings.json) */
+  /** current document page theme preference (mifolio#1811, persisted in userData/app-settings.json) */
   getDocumentTheme(): Promise<DocTheme>
   /** switch + persist the document page theme; broadcasts 'app:document-theme-changed' to all web contents */
   setDocumentTheme(theme: DocTheme): Promise<void>
@@ -451,12 +457,12 @@ export interface HomeApi {
   getTabSleepEnabled(): Promise<boolean>
   setTabSleepEnabled(on: boolean): Promise<void>
   /** whether the documents open at the last close reopen at launch (default off) */
-  /** opening a document from Home adds its tab without switching to it (genoffice#2990) */
+  /** opening a document from Home adds its tab without switching to it (mifolio#2990) */
   getStayOnHome?(): Promise<boolean>
   setStayOnHome?(on: boolean): Promise<void>
   getRestoreLastSession(): Promise<boolean>
   setRestoreLastSession(on: boolean): Promise<void>
-  /** folders excluded from recents, search and session restore (genoffice#2844) */
+  /** folders excluded from recents, search and session restore (mifolio#2844) */
   getExcludedFolders(): Promise<string[]>
   setExcludedFolders(paths: string[]): Promise<string[]>
   /** a directory picker for the exclusion editor; no side effects */
@@ -493,7 +499,7 @@ export interface HomeApi {
   getAiPanelPrefs(): Promise<AiPanelPrefs>
   /** merge + persist; broadcasts 'app:ai-panel-prefs-changed' to all web contents */
   setAiPanelPrefs(patch: Partial<AiPanelPrefs>): Promise<AiPanelPrefs>
-  /** effective default save folder for new/untitled files (configured in userData/app-settings.json, falls back to <Documents>/GenOffice) */
+  /** effective default save folder for new/untitled files (configured in userData/app-settings.json, falls back to <Documents>/Mifolio) */
   getDefaultSaveDir(): Promise<string>
   /** directory picker to change the default save folder; resolves to the new folder, or null when canceled or the pick was unusable */
   pickDefaultSaveDir(): Promise<string | null>
@@ -740,6 +746,9 @@ export const HOME_CHANNELS = {
   getAppVersion: 'home:get-app-version',
   onboardingSeen: 'home:onboarding-seen',
   setOnboardingSeen: 'home:set-onboarding-seen',
+  getUiScale: 'home:get-ui-scale',
+  setUiScale: 'home:set-ui-scale',
+  uiScaleChanged: 'home:ui-scale-changed',
   getTheme: 'home:get-theme',
   setTheme: 'home:set-theme',
   getDocumentTheme: 'home:get-document-theme',

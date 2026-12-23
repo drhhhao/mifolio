@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Editor } from '@tiptap/core'
-import type { SectionSettings } from '@genoffice/docx-engine'
+import type { SectionSettings } from '@mifolio/docx-engine'
 import { t } from '../i18n/locale'
 import { useMeasurement } from '../use-measurement'
-import { GAP_BAND, PAGE_TURN_SEL } from '../editor/pagination-gaps'
+import { GAP_BAND, HIDE_WS_GAP_BAND, PAGE_TURN_SEL } from '../editor/pagination-gaps'
 import { useRulerFollow } from './ruler-follow'
 import {
   INDENT_SNAP_TWIPS,
@@ -74,11 +74,11 @@ export function clampVerticalMarginDrag(
  */
 export function pageTopsOnScreen(
   pmTop: number,
-  gaps: readonly { top: number; marginBottomPx: number }[],
+  gaps: readonly { top: number; marginBottomPx: number; bandPx?: number }[],
   factor: number,
 ): number[] {
   const tops = [pmTop]
-  for (const g of gaps) tops.push(g.top + (g.marginBottomPx + GAP_BAND) * factor)
+  for (const g of gaps) tops.push(g.top + (g.marginBottomPx + (g.bandPx ?? GAP_BAND)) * factor)
   return tops.sort((a, b) => a - b)
 }
 
@@ -107,10 +107,39 @@ export function rulerPageIndex(
 }
 
 /**
+ * Visible body height (unzoomed px) of the active page when white space is
+ * hidden: every page before the last ends at the seam below it (not the full
+ * page body height), matching Word's clipped vertical ruler. Returns null for
+ * the last page.
+ */
+export function hiddenRulerBodyHeight(
+  tops: readonly number[],
+  pageIdx: number,
+  zoom: number,
+  bandPx = HIDE_WS_GAP_BAND,
+): number | null {
+  const cur = tops[pageIdx]
+  const next = tops[pageIdx + 1]
+  if (cur === undefined || next === undefined || !(zoom > 0)) return null
+  return Math.max(0, (next - cur) / zoom - bandPx)
+}
+
+interface RulerPagePos {
+  top: number
+  /** unzoomed visible body height on a shortened hidden-whitespace page, else null */
+  maxBodyH: number | null
+}
+
+/**
  * Top of the caret's page relative to the ruler's bar, in the bar's zoomed
  * coordinates (screen px / zoom), or null before the editor is laid out.
  */
-function measurePageTop(bar: HTMLElement, editor: Editor | null, zoom: number): number | null {
+function measurePageTop(
+  bar: HTMLElement,
+  editor: Editor | null,
+  zoom: number,
+  bodyTops: boolean,
+): RulerPagePos | null {
   if (!editor || editor.isDestroyed) return null
   const pm = editor.view.dom as HTMLElement
   if (!pm.isConnected) return null
@@ -119,15 +148,22 @@ function measurePageTop(bar: HTMLElement, editor: Editor | null, zoom: number): 
   const gaps = Array.from(pm.querySelectorAll<HTMLElement>(PAGE_TURN_SEL)).map((g) => ({
     top: g.getBoundingClientRect().top,
     marginBottomPx: Number.parseFloat(g.style.getPropertyValue('--gap-mb')) || 0,
+    bandPx: Number.parseFloat(g.style.getPropertyValue('--gap-band')) || GAP_BAND,
   }))
   const tops = pageTopsOnScreen(pmRect.top, gaps, zoom)
+  // with white space hidden every other entry is a body top, so page 1 is too
+  if (bodyTops) tops[0] = pmRect.top + (parseFloat(getComputedStyle(pm).paddingTop) || 0) * zoom
   let caretY = pmRect.top
   try {
     caretY = editor.view.coordsAtPos(editor.state.selection.head).top
   } catch {
     /* position not laid out yet: stay on the first page */
   }
-  return (tops[rulerPageIndex(tops, caretY, barRect.top, barRect.bottom)]! - barRect.top) / zoom
+  const idx = rulerPageIndex(tops, caretY, barRect.top, barRect.bottom)
+  return {
+    top: (tops[idx]! - barRect.top) / zoom,
+    maxBodyH: bodyTops ? hiddenRulerBodyHeight(tops, idx, zoom) : null,
+  }
 }
 
 /** a dotted line across the window at the dragged margin */
@@ -159,6 +195,7 @@ export function VerticalRuler({
   editor,
   zoom = 1,
   top = 0,
+  hideWhitespace = false,
   onMarginsChange,
   onOpenPageSetup,
 }: {
@@ -168,6 +205,8 @@ export function VerticalRuler({
   zoom?: number
   /** where the strip starts in the document area (below the horizontal ruler), px */
   top?: number
+  /** true when Print Layout hides top/bottom page white space */
+  hideWhitespace?: boolean
   onMarginsChange?: (margins: { top: number; bottom: number }) => void
   /** Called when the user double-clicks the gray top or bottom margin zone. */
   onOpenPageSetup?: () => void
@@ -178,14 +217,22 @@ export function VerticalRuler({
   const marginTop = twipsToPx(dims.marginTop)
   const marginBottom = twipsToPx(dims.marginBottom)
   const barRef = useRef<HTMLDivElement>(null)
-  const [pageTop, setPageTop] = useState<number | null>(null)
+  const [pagePos, setPagePos] = useState<RulerPagePos | null>(null)
   const [altSegments, setAltSegments] = useState<RulerAltSegment[] | null>(null)
   useRulerFollow(editor, () => {
     const bar = barRef.current
     if (!bar) return
-    const next = measurePageTop(bar, editor, zoom)
-    setPageTop((prev) =>
-      prev !== null && next !== null && Math.abs(prev - next) < 0.25 ? prev : next,
+    const next = measurePageTop(bar, editor, zoom, hideWhitespace)
+    setPagePos((prev) =>
+      prev !== null &&
+      next !== null &&
+      Math.abs(prev.top - next.top) < 0.25 &&
+      (prev.maxBodyH === next.maxBodyH ||
+        (prev.maxBodyH !== null &&
+          next.maxBodyH !== null &&
+          Math.abs(prev.maxBodyH - next.maxBodyH) < 0.25))
+        ? prev
+        : next,
     )
   })
 
@@ -307,12 +354,24 @@ export function VerticalRuler({
   return (
     <div className="vruler-bar" ref={barRef} style={{ top, width: vrulerBarWidth(zoom) }}>
       <div className="vruler-zoom" style={{ zoom }}>
-        {pageTop !== null && (
+        {pagePos !== null && (
           <div
             className="vruler"
             role="group"
             aria-label={t('appRulerVertical')}
-            style={{ top: pageTop, height }}
+            style={{
+              top: hideWhitespace ? pagePos.top - marginTop : pagePos.top,
+              height,
+              ...(hideWhitespace
+                ? {
+                    clipPath: `inset(${marginTop}px 0 ${
+                      pagePos.maxBodyH !== null
+                        ? Math.max(marginBottom, height - marginTop - pagePos.maxBodyH)
+                        : marginBottom
+                    }px 0)`,
+                  }
+                : {}),
+            }}
           >
             <div
               className="vruler-zone"

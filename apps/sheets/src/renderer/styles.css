@@ -1,50 +1,58 @@
 /* Per-app accent (excel-green family) + sheets-only tokens.
  * Chrome tokens (surface/text/border/…, AI panel --color-*) come from
- * @genoffice/ui/tokens.css; nothing here may shadow those names. */
+ * @mifolio/ui/tokens.css; nothing here may shadow those names except the
+ * per-app brand accent overrides. */
 :root {
-  /* the Sheets app icon's green (shell tab / file-xlsx badge), so the selected
-     tab and toggled controls wear the same green as the icon */
-  --excel-green: #4fa16b;
-  --excel-green-dark: #43895b;
-  --excel-green-soft: #e9f3ed;
+  /* Sheets brand green — restrained accent for active sheet chrome & context */
+  --excel-green: #107c41;
+  --excel-green-dark: #0e6836;
+  --excel-green-soft: rgba(16, 124, 65, 0.1);
+  --excel-green-border: rgba(16, 124, 65, 0.24);
   --accent: var(--excel-green);
   --accent-dark: var(--excel-green-dark);
   --accent-soft: var(--excel-green-soft);
+  --accent-border: var(--excel-green-border);
+  --accent-text: #0e6836;
+  --on-accent: #ffffff;
 
-  --surface-hover: #edf1ee;
-  /* ribbon toggle states match the slides ribbon (--hover / --active-bg):
-     neutral gray, not the app's green-tinted surface hover */
-  --ribbon-hover: var(--color-bg-subtle);
-  --ribbon-active: #eaeaea;
-  --focus: rgb(33 115 70 / 24%);
+  --surface-hover: var(--hover);
+  --ribbon-hover: var(--hover);
+  --ribbon-active: var(--pressed);
+  --focus: rgba(16, 124, 65, 0.24);
   --radius-4: 4px;
-  --radius-6: 6px;
-  --radius-small: var(--radius-4);
-  --radius-medium: var(--radius-6);
-  --shadow-panel: 0 8px 24px rgb(0 0 0 / 10%);
-  --shadow-modal: 0 3px 30px rgb(0 0 0 / 8%);
+  --radius-small: var(--radius-6);
+  --radius-medium: var(--radius-8);
+  --shadow-panel: var(--shadow-menu);
 
-  /* sheets-local chrome shades */
-  --sheets-error: #b3261e;
-  --sheets-ai-error: #c62828;
-  --sheets-ai-error-border: rgb(198 40 40 / 45%);
-  --sheets-ai-error-bg: rgb(198 40 40 / 8%);
-  --sheets-notice-border: rgb(33 115 70 / 25%);
-  --sheets-statusbar-bg: #f3f4f6;
-  --sheets-statusbar-border: #e1e4e8;
-  --sheets-statusbar-hover: rgb(0 0 0 / 8%);
-  --sheets-zoom-slider: #8a8886;
-  --sheets-focus-ring: rgb(35 36 37 / 20%);
-  --sheets-shimmer-base: #666666;
-  --sheets-shimmer-hi: #d9d9d9;
-  --sheets-scroll-thumb: rgb(0 0 0 / 25%);
-  --sheets-chip-bg: #f3f7f4;
-  --sheets-member-bg: #f6f8f7;
-  --sheets-member-ink: #5c6660;
+  /* sheets-local chrome shades (v3 Warm Alabaster A+) */
+  --sheets-error: var(--color-error);
+  --sheets-ai-error: var(--color-error);
+  --sheets-ai-error-border: var(--danger-border);
+  --sheets-ai-error-bg: var(--danger-bg);
+  --sheets-notice-border: rgba(16, 124, 65, 0.24);
+  --sheets-statusbar-bg: var(--status-bg);
+  --sheets-statusbar-border: var(--border);
+  --sheets-statusbar-hover: var(--hover);
+  --sheets-zoom-slider: var(--zoom-knob);
+  --sheets-focus-ring: rgba(16, 124, 65, 0.22);
+  --sheets-shimmer-base: var(--ai-shimmer-base);
+  --sheets-shimmer-hi: var(--ai-shimmer-hi);
+  --sheets-scroll-thumb: rgba(42, 34, 24, 0.22);
+  --sheets-chip-bg: var(--tray-bg);
+  --sheets-member-bg: var(--surface-subtle);
+  --sheets-member-ink: var(--text-secondary);
   --sheets-validation-prompt-bg: #ffffe1;
   --sheets-validation-prompt-border: #808080;
   --sheets-validation-prompt-ink: #555;
   --sheets-validation-prompt-shadow: rgb(0 0 0 / 18%);
+
+  /* Formula bar chrome follows the Univer document theme (html.univer-dark)
+   * so formula canvas text always maintains full contrast in every app×doc combo */
+  --sheets-formula-bg: #ffffff;
+  --sheets-formula-input-bg: #faf8f3;
+  --sheets-formula-text: #171513;
+  --sheets-formula-muted: #57534c;
+  --sheets-formula-border: rgba(42, 34, 24, 0.085);
 
   /* content-side constants: charts, shapes and their selection chrome sit on
    * the paper-like grid and never follow the theme */
@@ -70,39 +78,40 @@
   --sheets-shape-ink: #596068;
   --sheets-content-danger: #b42318;
 
-  /* dark chips and black translucent masks/shadows hold in both themes */
-  --sheets-chip-remove-bg: #000;
+  /* dark chips and translucent masks/shadows */
+  --sheets-chip-remove-bg: #141311;
   --sheets-chip-remove-hover: #4b4e51;
   --sheets-chip-remove-ink: #fff;
-  --sheets-toast-bg: rgb(35 35 37 / 92%);
-  --sheets-toast-error-bg: rgb(196 49 75 / 95%);
-  --sheets-toast-ink: #fff;
-  --sheets-toast-ok: #34c759;
+  --sheets-toast-bg: var(--surface-glass);
+  --sheets-toast-error-bg: var(--danger-bg);
+  --sheets-toast-ink: var(--text-primary);
+  --sheets-toast-ok: var(--sync-ok);
   --sheets-on-accent-hover: rgb(255 255 255 / 22%);
-  --sheets-mask-bg: rgb(0 0 0 / 50%);
-  --sheets-mask-bg-strong: rgb(0 0 0 / 50%);
-  --sheets-shadow-drop: 0 6px 20px rgb(0 0 0 / 14%), 0 1px 3px rgb(0 0 0 / 8%);
-  --sheets-shadow-menu: 0 6px 20px rgb(0 0 0 / 18%);
-  --sheets-shadow-pane: 0 4px 18px rgb(0 0 0 / 12%);
-  --sheets-shadow-card: 0 1px 2px rgb(0 0 0 / 4%);
+  --sheets-mask-bg: var(--overlay-bg);
+  --sheets-mask-bg-strong: var(--overlay-bg);
+  --sheets-shadow-drop: var(--shadow-menu);
+  --sheets-shadow-menu: var(--shadow-menu);
+  --sheets-shadow-pane: var(--shadow-float);
+  --sheets-shadow-card: var(--shadow-card);
   --sheets-shadow-chart: 0 1px 3px rgb(0 0 0 / 12%);
   --sheets-shadow-copilot: 4px 0 16px rgb(24 60 40 / 5%);
-  --sheets-shadow-badge: 0 2px 6px rgb(74 92 255 / 25%);
-  --sheets-shadow-slicer: 0 6px 18px rgb(15 40 30 / 14%);
-  --sheets-shadow-toast: 0 4px 16px rgb(0 0 0 / 18%);
+  --sheets-shadow-badge: 0 2px 6px rgb(16 124 65 / 25%);
+  --sheets-shadow-slicer: var(--shadow-float);
+  --sheets-shadow-toast: var(--shadow-toast);
   /* View ▸ Page Layout: the desk the pages lie on, and their rulers */
-  --sheets-page-layout-bg: #e4e4e4;
-  --sheets-page-shadow: 0 1px 4px rgb(0 0 0 / 22%);
-  --sheets-ruler-bg: #ffffff;
-  --sheets-ruler-margin: #d6d6d6;
-  --sheets-ruler-ink: #6b6b6b;
+  --sheets-page-layout-bg: var(--canvas);
+  --sheets-page-shadow: var(--shadow-paper);
+  --sheets-ruler-bg: var(--surface);
+  --sheets-ruler-margin: var(--seg-track-bg);
+  --sheets-ruler-ink: var(--text-tertiary);
 
-  /* Same stack as docs/slides — an Inter fallback here made ribbon labels
-     render in a different face than the other apps on machines with Inter */
   font-family:
-    'Segoe UI',
+    'Plus Jakarta Sans',
+    'Inter',
+    'Noto Sans SC',
     -apple-system,
     BlinkMacSystemFont,
+    'Segoe UI',
     var(--ui-cjk),
     sans-serif;
   color: var(--text);
@@ -110,77 +119,99 @@
   font-synthesis: none;
 }
 
+html.univer-dark {
+  --sheets-formula-bg: #151820;
+  --sheets-formula-input-bg: #1b1e25;
+  --sheets-formula-text: #f4f5f6;
+  --sheets-formula-muted: #a1a7b4;
+  --sheets-formula-border: rgba(255, 255, 255, 0.09);
+}
+
 [data-theme='dark'] {
+  --excel-green: #34a853;
+  --excel-green-dark: #6ee7b7;
+  --excel-green-soft: rgba(52, 168, 83, 0.14);
+  --excel-green-border: rgba(52, 168, 83, 0.32);
   --accent: #34a853;
-  --accent-dark: #58b380;
-  --accent-soft: #1d3328;
-  --surface-hover: #333;
-  --ribbon-hover: #333;
-  --ribbon-active: #454545;
-  --focus: rgb(52 168 83 / 40%);
-  --shadow-panel: 0 8px 24px rgb(0 0 0 / 45%);
-  --sheets-error: #e57373;
-  --sheets-ai-error: #f28b82;
-  --sheets-ai-error-border: rgb(242 139 130 / 45%);
-  --sheets-ai-error-bg: rgb(242 139 130 / 12%);
-  --sheets-notice-border: rgb(52 168 83 / 35%);
-  --sheets-statusbar-bg: #252525;
-  --sheets-statusbar-border: #3a3a3a;
-  --sheets-statusbar-hover: rgb(255 255 255 / 10%);
-  --sheets-zoom-slider: #777;
-  --sheets-focus-ring: rgb(228 228 228 / 25%);
-  --sheets-shimmer-base: #8a8a8a;
-  --sheets-shimmer-hi: #d0d0d0;
-  --sheets-scroll-thumb: rgb(255 255 255 / 28%);
-  --sheets-chip-bg: #24312a;
-  --sheets-member-bg: #2f2f2f;
-  --sheets-member-ink: #a9b2ac;
-  --sheets-validation-prompt-bg: #3c3826;
-  --sheets-validation-prompt-border: #8f8663;
+  --accent-dark: #6ee7b7;
+  --accent-soft: rgba(52, 168, 83, 0.14);
+  --accent-border: rgba(52, 168, 83, 0.32);
+  --accent-text: #6ee7b7;
+  --on-accent: #0b0d10;
+  --surface-hover: var(--hover);
+  --ribbon-hover: var(--hover);
+  --ribbon-active: var(--pressed);
+  --focus: rgba(52, 168, 83, 0.38);
+  --shadow-panel: var(--shadow-menu);
+  --sheets-error: var(--color-error);
+  --sheets-ai-error: var(--color-error);
+  --sheets-ai-error-border: var(--danger-border);
+  --sheets-ai-error-bg: var(--danger-bg);
+  --sheets-notice-border: rgba(52, 168, 83, 0.32);
+  --sheets-statusbar-bg: var(--status-bg);
+  --sheets-statusbar-border: var(--border);
+  --sheets-statusbar-hover: var(--hover);
+  --sheets-zoom-slider: var(--zoom-knob);
+  --sheets-focus-ring: rgba(52, 168, 83, 0.34);
+  --sheets-shimmer-base: var(--ai-shimmer-base);
+  --sheets-shimmer-hi: var(--ai-shimmer-hi);
+  --sheets-scroll-thumb: rgba(255, 255, 255, 0.24);
+  --sheets-chip-bg: var(--tray-bg);
+  --sheets-member-bg: var(--surface-subtle);
+  --sheets-member-ink: var(--text-secondary);
+  --sheets-validation-prompt-bg: #2a2618;
+  --sheets-validation-prompt-border: #7a6d48;
   --sheets-validation-prompt-ink: #f2ecd0;
-  --sheets-validation-prompt-shadow: rgb(0 0 0 / 45%);
-  --sheets-page-layout-bg: #1b1b1b;
-  --sheets-page-shadow: 0 1px 6px rgb(0 0 0 / 70%);
-  --sheets-ruler-bg: #2b2b2b;
-  --sheets-ruler-margin: #3c3c3c;
-  --sheets-ruler-ink: #a3a3a3;
+  --sheets-validation-prompt-shadow: rgba(0, 0, 0, 0.45);
+  --sheets-page-layout-bg: var(--canvas);
+  --sheets-page-shadow: var(--shadow-paper);
+  --sheets-ruler-bg: var(--surface);
+  --sheets-ruler-margin: var(--seg-track-bg);
+  --sheets-ruler-ink: var(--text-tertiary);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
+    --excel-green: #34a853;
+    --excel-green-dark: #6ee7b7;
+    --excel-green-soft: rgba(52, 168, 83, 0.14);
+    --excel-green-border: rgba(52, 168, 83, 0.32);
     --accent: #34a853;
-    --accent-dark: #58b380;
-    --accent-soft: #1d3328;
-    --surface-hover: #333;
-    --ribbon-hover: #333;
-    --ribbon-active: #454545;
-    --focus: rgb(52 168 83 / 40%);
-    --shadow-panel: 0 8px 24px rgb(0 0 0 / 45%);
-    --sheets-error: #e57373;
-    --sheets-ai-error: #f28b82;
-    --sheets-ai-error-border: rgb(242 139 130 / 45%);
-    --sheets-ai-error-bg: rgb(242 139 130 / 12%);
-    --sheets-notice-border: rgb(52 168 83 / 35%);
-    --sheets-statusbar-bg: #252525;
-    --sheets-statusbar-border: #3a3a3a;
-    --sheets-statusbar-hover: rgb(255 255 255 / 10%);
-    --sheets-zoom-slider: #777;
-    --sheets-focus-ring: rgb(228 228 228 / 25%);
-    --sheets-shimmer-base: #8a8a8a;
-    --sheets-shimmer-hi: #d0d0d0;
-    --sheets-scroll-thumb: rgb(255 255 255 / 28%);
-    --sheets-chip-bg: #24312a;
-    --sheets-member-bg: #2f2f2f;
-    --sheets-member-ink: #a9b2ac;
-    --sheets-validation-prompt-bg: #3c3826;
-    --sheets-validation-prompt-border: #8f8663;
+    --accent-dark: #6ee7b7;
+    --accent-soft: rgba(52, 168, 83, 0.14);
+    --accent-border: rgba(52, 168, 83, 0.32);
+    --accent-text: #6ee7b7;
+    --on-accent: #0b0d10;
+    --surface-hover: var(--hover);
+    --ribbon-hover: var(--hover);
+    --ribbon-active: var(--pressed);
+    --focus: rgba(52, 168, 83, 0.38);
+    --shadow-panel: var(--shadow-menu);
+    --sheets-error: var(--color-error);
+    --sheets-ai-error: var(--color-error);
+    --sheets-ai-error-border: var(--danger-border);
+    --sheets-ai-error-bg: var(--danger-bg);
+    --sheets-notice-border: rgba(52, 168, 83, 0.32);
+    --sheets-statusbar-bg: var(--status-bg);
+    --sheets-statusbar-border: var(--border);
+    --sheets-statusbar-hover: var(--hover);
+    --sheets-zoom-slider: var(--zoom-knob);
+    --sheets-focus-ring: rgba(52, 168, 83, 0.34);
+    --sheets-shimmer-base: var(--ai-shimmer-base);
+    --sheets-shimmer-hi: var(--ai-shimmer-hi);
+    --sheets-scroll-thumb: rgba(255, 255, 255, 0.24);
+    --sheets-chip-bg: var(--tray-bg);
+    --sheets-member-bg: var(--surface-subtle);
+    --sheets-member-ink: var(--text-secondary);
+    --sheets-validation-prompt-bg: #2a2618;
+    --sheets-validation-prompt-border: #7a6d48;
     --sheets-validation-prompt-ink: #f2ecd0;
-    --sheets-validation-prompt-shadow: rgb(0 0 0 / 45%);
-    --sheets-page-layout-bg: #1b1b1b;
-    --sheets-page-shadow: 0 1px 6px rgb(0 0 0 / 70%);
-    --sheets-ruler-bg: #2b2b2b;
-    --sheets-ruler-margin: #3c3c3c;
-    --sheets-ruler-ink: #a3a3a3;
+    --sheets-validation-prompt-shadow: rgba(0, 0, 0, 0.45);
+    --sheets-page-layout-bg: var(--canvas);
+    --sheets-page-shadow: var(--shadow-paper);
+    --sheets-ruler-bg: var(--surface);
+    --sheets-ruler-margin: var(--seg-track-bg);
+    --sheets-ruler-ink: var(--text-tertiary);
   }
 }
 
@@ -206,14 +237,14 @@
  * Office sans families the OS lacks silently fall back to Chromium's serif
  * default on the grid canvas. local() keeps a real installed font first; the
  * bundled Carlito (metric-compatible with Calibri, shared via
- * @genoffice/ui/fonts) guarantees Excel-matching widths before the
+ * @mifolio/ui/fonts) guarantees Excel-matching widths before the
  * Helvetica/Arial approximations. Canvas fillText never triggers @font-face
  * downloads, so main.tsx loads these explicitly. */
 @font-face {
   font-family: Aptos;
   src:
     local('Aptos'), local('Calibri'), local('Carlito'),
-    url('@genoffice/ui/fonts/Carlito-Regular.ttf'), local('Helvetica Neue'), local('Arial');
+    url('@mifolio/ui/fonts/Carlito-Regular.ttf'), local('Helvetica Neue'), local('Arial');
   font-display: block;
 }
 
@@ -222,7 +253,7 @@
   font-weight: bold;
   src:
     local('Aptos Bold'), local('Calibri Bold'), local('Carlito Bold'),
-    url('@genoffice/ui/fonts/Carlito-Bold.ttf'), local('Helvetica Neue Bold'), local('Arial Bold');
+    url('@mifolio/ui/fonts/Carlito-Bold.ttf'), local('Helvetica Neue Bold'), local('Arial Bold');
   font-display: block;
 }
 
@@ -231,7 +262,7 @@
   font-style: italic;
   src:
     local('Aptos Italic'), local('Calibri Italic'), local('Carlito Italic'),
-    url('@genoffice/ui/fonts/Carlito-Italic.ttf'), local('Helvetica Neue Italic'),
+    url('@mifolio/ui/fonts/Carlito-Italic.ttf'), local('Helvetica Neue Italic'),
     local('Arial Italic');
   font-display: block;
 }
@@ -242,7 +273,7 @@
   font-style: italic;
   src:
     local('Aptos Bold Italic'), local('Calibri Bold Italic'), local('Carlito Bold Italic'),
-    url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf'), local('Helvetica Neue Bold Italic'),
+    url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf'), local('Helvetica Neue Bold Italic'),
     local('Arial Bold Italic');
   font-display: block;
 }
@@ -253,21 +284,21 @@
 
 @font-face {
   font-family: Carlito;
-  src: local('Carlito'), url('@genoffice/ui/fonts/Carlito-Regular.ttf');
+  src: local('Carlito'), url('@mifolio/ui/fonts/Carlito-Regular.ttf');
   font-display: block;
 }
 
 @font-face {
   font-family: Carlito;
   font-weight: bold;
-  src: local('Carlito Bold'), url('@genoffice/ui/fonts/Carlito-Bold.ttf');
+  src: local('Carlito Bold'), url('@mifolio/ui/fonts/Carlito-Bold.ttf');
   font-display: block;
 }
 
 @font-face {
   font-family: Carlito;
   font-style: italic;
-  src: local('Carlito Italic'), url('@genoffice/ui/fonts/Carlito-Italic.ttf');
+  src: local('Carlito Italic'), url('@mifolio/ui/fonts/Carlito-Italic.ttf');
   font-display: block;
 }
 
@@ -275,14 +306,14 @@
   font-family: Carlito;
   font-weight: bold;
   font-style: italic;
-  src: local('Carlito Bold Italic'), url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf');
+  src: local('Carlito Bold Italic'), url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf');
   font-display: block;
 }
 
 @font-face {
   font-family: Calibri;
   src:
-    local('Calibri'), local('Carlito'), url('@genoffice/ui/fonts/Carlito-Regular.ttf'),
+    local('Calibri'), local('Carlito'), url('@mifolio/ui/fonts/Carlito-Regular.ttf'),
     local('Helvetica Neue'), local('Arial');
   font-display: block;
 }
@@ -291,7 +322,7 @@
   font-family: Calibri;
   font-weight: bold;
   src:
-    local('Calibri Bold'), local('Carlito Bold'), url('@genoffice/ui/fonts/Carlito-Bold.ttf'),
+    local('Calibri Bold'), local('Carlito Bold'), url('@mifolio/ui/fonts/Carlito-Bold.ttf'),
     local('Helvetica Neue Bold'), local('Arial Bold');
   font-display: block;
 }
@@ -300,7 +331,7 @@
   font-family: Calibri;
   font-style: italic;
   src:
-    local('Calibri Italic'), local('Carlito Italic'), url('@genoffice/ui/fonts/Carlito-Italic.ttf'),
+    local('Calibri Italic'), local('Carlito Italic'), url('@mifolio/ui/fonts/Carlito-Italic.ttf'),
     local('Helvetica Neue Italic'), local('Arial Italic');
   font-display: block;
 }
@@ -311,7 +342,7 @@
   font-style: italic;
   src:
     local('Calibri Bold Italic'), local('Carlito Bold Italic'),
-    url('@genoffice/ui/fonts/Carlito-BoldItalic.ttf'), local('Helvetica Neue Bold Italic'),
+    url('@mifolio/ui/fonts/Carlito-BoldItalic.ttf'), local('Helvetica Neue Bold Italic'),
     local('Arial Bold Italic');
   font-display: block;
 }
@@ -374,17 +405,21 @@ textarea:disabled {
 .goto-in-bar {
   flex: none;
   align-self: stretch;
-  padding: 0 6px;
+  padding: 0 7px;
   border: 0;
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--sheets-formula-border);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--sheets-formula-muted);
   font-size: 10px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .goto-in-bar:hover {
   background: var(--hover);
+  color: var(--sheets-formula-text);
 }
 
 /* Go To dialog: defined-name list, one row per name with its ref. */
@@ -407,6 +442,7 @@ textarea:disabled {
   justify-content: space-between;
   gap: 12px;
   width: 100%;
+  min-width: 0;
   padding: 5px 8px;
   border: 0;
   border-radius: 0;
@@ -417,6 +453,14 @@ textarea:disabled {
 
 .goto-name-list button:hover {
   background: var(--surface-hover);
+}
+
+.goto-name-list button strong,
+.goto-name-list button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .goto-name-list button span {
@@ -459,7 +503,7 @@ textarea:disabled {
 /* The ribbon's dropdown popovers render inside this header, so their z-index
  * is trapped in the header's stacking context (z-index: 10) and they paint
  * under the grid's float layers — the slicer stack and the watch window, both
- * z-index: 1000 in the root stacking order (genoffice#1767; docs/slides don't
+ * z-index: 1000 in the root stacking order (mifolio#1767; docs/slides don't
  * hit this because their .ribbon creates no stacking context). Raising the
  * popovers instead cannot work: .menu-select-drop and .sheets-color-pop are
  * both already 1000, a tie the float layers win on DOM order, and the shared
@@ -471,13 +515,13 @@ textarea:disabled {
  * ShapeGallerySelect / EditableMenuSelect -> .menu-select-drop; the ribbon
  * color tools -> .sheets-color-pop inline — the .sheets-color-pop-portal
  * variant is a child of body and is never trapped). Keying on the host also
- * keeps the header under a dialog's dim backdrop: html.genoffice-popover-open
+ * keeps the header under a dialog's dim backdrop: html.mifolio-popover-open
  * also fires for the Dropdown/ColorDropdown inside Format Cells, Name
  * Manager, Pivot, Consolidate, Subtotal, Advanced Filter and Insert Function,
  * all under .dialog-backdrop (z-index: 40) — and "dialogs always dismiss the
  * popover first" covers only dialogs opened FROM a popover, not popovers
  * opened INSIDE a dialog. */
-.excel-header:has(.menu-select-drop, .sheets-color-pop) {
+.excel-header:has(.menu-select-drop, .sheets-color-pop, .table-style-panel) {
   z-index: 1500;
 }
 
@@ -498,7 +542,7 @@ textarea:disabled {
 
 /* While a popover is open the row must deliver presses (drag regions swallow
    them), so outside-press dismissal can see presses on the blank band */
-html.genoffice-popover-open .ribbon-tabs {
+html.mifolio-popover-open .ribbon-tabs {
   -webkit-app-region: no-drag;
 }
 
@@ -560,15 +604,15 @@ html.genoffice-popover-open .ribbon-tabs {
 
 .file-menu {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 60;
-  min-width: 210px;
+  top: calc(100% + 5px);
+  inset-inline-start: 0;
+  z-index: var(--z-popover);
+  min-width: 220px;
   padding: 5px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-11);
   background: var(--surface);
-  box-shadow: var(--sheets-shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .file-menu button {
@@ -578,18 +622,19 @@ html.genoffice-popover-open .ribbon-tabs {
   gap: 16px;
   width: 100%;
   border: 0;
-  border-radius: 4px;
-  padding: 8px 12px;
+  border-radius: var(--radius-8);
+  padding: 7px 10px;
   background: transparent;
-  color: var(--text);
-  font-size: 13px;
-  text-align: left;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  text-align: start;
   cursor: pointer;
   white-space: nowrap;
+  transition: background var(--transition-fast);
 }
 
 .file-menu button:hover:not(:disabled) {
-  background: var(--ribbon-hover);
+  background: var(--hover);
 }
 
 .file-menu button:disabled {
@@ -600,12 +645,13 @@ html.genoffice-popover-open .ribbon-tabs {
 .file-menu-sep {
   height: 1px;
   margin: 4px 6px;
-  background: var(--border);
+  background: var(--border-subtle);
 }
 
 .file-menu-key {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
 }
 
 .ribbon-tabs-spacer {
@@ -768,7 +814,7 @@ html.genoffice-popover-open .ribbon-tabs {
   overflow-x: scroll;
   overflow-y: hidden;
   /* Slim visible scrollbar so mouse users can reach overflowed groups
-     (genspark-ai/genoffice#55). Its 5px lane is carved out of the bottom
+     (genspark-ai/mifolio#55). Its 5px lane is carved out of the bottom
      padding, keeping the 80px band and the content area unchanged; Chromium
      paints a thumb only while the row actually overflows. */
   padding: 6px 12px 1px;
@@ -1663,7 +1709,7 @@ html.genoffice-popover-open .ribbon-tabs {
   anchor-scope: --menu-select;
 }
 
-/* Anchor positioning for the shared Word-style color panel (@genoffice/ui
+/* Anchor positioning for the shared Word-style color panel (@mifolio/ui
    .gcp-palette draws the chrome; this only places it under its trigger). */
 .sheets-color-pop {
   position: fixed;
@@ -1856,7 +1902,7 @@ html.genoffice-popover-open .ribbon-tabs {
 .menu-select-drop {
   position: fixed;
   position-anchor: --menu-select;
-  top: calc(anchor(bottom) + 4px);
+  top: calc(anchor(bottom) + 5px);
   left: anchor(left);
   /* near the right window edge, right-align to the trigger */
   position-try-fallbacks: flip-inline;
@@ -1865,14 +1911,15 @@ html.genoffice-popover-open .ribbon-tabs {
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  min-width: 148px;
+  gap: 1px;
+  min-width: 152px;
   max-height: 320px;
   overflow-y: auto;
-  padding: 4px;
+  padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  box-shadow: var(--sheets-shadow-drop);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .menu-select-drop button {
@@ -1882,21 +1929,23 @@ html.genoffice-popover-open .ribbon-tabs {
   height: auto;
   border: none;
   background: none;
-  text-align: left;
-  font-size: 12.5px;
+  text-align: start;
+  font-size: 12px;
   padding: 6px 10px;
-  border-radius: 4px;
+  border-radius: var(--radius-8);
   cursor: pointer;
-  color: var(--text);
+  color: var(--text-primary);
   white-space: nowrap;
+  transition: background var(--transition-fast);
 }
 
 .menu-select-drop button:hover {
-  background: var(--ribbon-hover);
+  background: var(--hover);
 }
 
 .menu-select-drop button.on {
-  background: var(--ribbon-hover);
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -2035,35 +2084,11 @@ button.check-item:hover {
   opacity: 0.45;
 }
 
-/* Interface scale (issue #1913).
- *
- * Each chrome surface opts in on its own, and the workbook canvas
- * (`.workbook-area` / `#univer-container`) is deliberately NOT on this list.
- * That is the mechanism: the document zoom is the app's own per-app state, and
- * the interface scale is applied to its *siblings*. They cannot compound,
- * because nothing contains both.
- *
- * `zoom` rather than a window zoom for the same reason — see
- * apps/shell/src/main/ui-scale.ts for why `webContents.setZoomFactor()` would
- * drag the canvas along with the chrome. */
-.excel-header,
-.status-bar,
-.copilot,
-#univer-container [data-u-comp='formula-bar'],
-#univer-container footer {
-  zoom: var(--ui-scale);
-}
-
 /* AI panel on the left, spanning from the ribbon to the status bar (unified with docs);
  * its column is drag-resizable: driven by --copilot-width (updated by the AiChatPanel resizer) */
 .sheet-body {
   display: grid;
-  /* The AI panel's slot has to grow with the scale as well. Its column is
-   * `--copilot-width`, and `.copilot` is `zoom`ed, so a 2x panel inside an
-   * unscaled 360px slot paints 720px of content into 360px of grid — the
-   * heading clips, the composer overlaps the model name, and both overflow
-   * into the document. */
-  grid-template-columns: calc(var(--copilot-width, 360px) * var(--ui-scale)) minmax(0, 1fr);
+  grid-template-columns: var(--copilot-width, 360px) minmax(0, 1fr);
   min-height: 0;
   transition: grid-template-columns 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -2100,57 +2125,79 @@ button.check-item:hover {
   z-index: 35;
   display: grid;
   place-items: center;
-  background: var(--surface);
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .workbook-opening-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  min-width: 240px;
+  gap: 12px;
+  min-width: 280px;
+  padding: 20px 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-16);
+  background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-modal);
 }
 
 .workbook-opening-bar {
   width: 240px;
   height: 6px;
-  border-radius: 3px;
-  background: var(--accent-soft);
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
   overflow: hidden;
 }
 
 .workbook-opening-bar-fill {
   height: 100%;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   transition: width 120ms linear;
 }
 
 .workbook-opening-percent {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .workbook-opening-cancel {
-  margin-top: 4px;
+  margin-top: 2px;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.workbook-opening-cancel:hover {
+  background: var(--hover);
 }
 
 .csv-empty-notice {
   position: absolute;
   z-index: 20;
   top: 12px;
-  left: 12px;
-  right: 12px;
+  inset-inline: 12px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--sheets-notice-border);
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent-dark);
+  padding: 8px 14px;
+  border: 1px solid var(--conflict-border);
+  border-radius: var(--radius-11);
+  background: var(--conflict-bg);
+  color: var(--conflict-fg);
+  box-shadow: var(--shadow-card);
   font-size: 12px;
+  font-weight: 500;
 }
 
 .csv-empty-notice span {
@@ -2158,18 +2205,26 @@ button.check-item:hover {
 }
 
 .csv-empty-notice button {
-  border: 1px solid var(--sheets-notice-border);
-  border-radius: 4px;
-  padding: 4px 8px;
-  background: var(--surface);
-  color: var(--accent-dark);
+  height: 26px;
+  border: 1px solid var(--conflict-border);
+  border-radius: var(--radius-pill);
+  padding: 0 11px;
+  background: var(--conflict-secondary-bg);
+  color: var(--conflict-fg);
+  font-size: 11.5px;
+  font-weight: 500;
   cursor: pointer;
+}
+
+.csv-empty-notice button:hover {
+  background: var(--conflict-secondary-hover);
 }
 
 .csv-empty-notice button.csv-empty-notice-close {
   border: 0;
   background: transparent;
   font-size: 16px;
+  padding: 0 6px;
 }
 
 /* ================= status bar (unified with docs/slides) ================= */
@@ -2309,29 +2364,32 @@ button.check-item:hover {
 .status-stats-menu {
   position: fixed;
   z-index: 1000;
-  min-width: 180px;
-  padding: 4px;
+  min-width: 196px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
+  gap: 1px;
   background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: var(--shadow-menu);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .status-stats-menu button {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 5px 9px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-8);
   background: transparent;
   color: inherit;
   font-size: 12px;
-  text-align: left;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .status-stats-menu button:hover {
@@ -3414,13 +3472,20 @@ textarea:focus {
 
 .allow-edit-name {
   font-weight: 600;
-  min-width: 90px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .allow-edit-ref {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+}
+
+.allow-edit-list li button {
+  flex-shrink: 0;
 }
 
 .dialog-actions-inline {
@@ -3497,27 +3562,31 @@ textarea:focus {
   position: fixed;
   z-index: 4001;
   display: flex;
-  min-width: 168px;
+  min-width: 176px;
   flex-direction: column;
-  padding: 4px;
+  gap: 1px;
+  padding: 5px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-11);
   background: var(--surface);
-  box-shadow: var(--sheets-shadow-menu);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .chart-menu button {
-  padding: 6px 12px;
+  padding: 6px 10px;
   border: none;
   background: none;
-  border-radius: 4px;
+  border-radius: var(--radius-8);
+  color: var(--text-primary);
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .chart-menu button:hover {
-  background: var(--surface-hover);
+  background: var(--hover);
 }
 
 /* Chart format pane, docked to the right edge as a task pane */
@@ -3525,17 +3594,19 @@ textarea:focus {
   position: fixed;
   z-index: 900;
   top: 140px;
-  right: 12px;
-  bottom: 40px;
+  inset-inline-end: 12px;
+  bottom: 64px;
   display: flex;
-  width: 250px;
+  width: 264px;
+  max-width: calc(100vw - 32px);
   flex-direction: column;
   overflow-y: auto;
   padding: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--sheets-shadow-pane);
+  border-radius: var(--radius-14);
+  background: var(--sidebar-bg);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-float);
   font-size: 12px;
   gap: 10px;
 }
@@ -3544,26 +3615,55 @@ textarea:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12.5px;
   font-weight: 600;
+  color: var(--text-primary);
+}
+
+.chart-format-pane header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chart-format-pane header button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
-  background: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 14px;
   cursor: pointer;
+}
+
+.chart-format-pane header button:hover {
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .chart-format-pane .pane-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--top-highlight);
 }
 
 .chart-format-pane .pane-section > strong {
   font-size: 11px;
+  font-weight: 600;
   color: var(--text-secondary);
 }
 
@@ -3572,15 +3672,18 @@ textarea:focus {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  color: var(--text-secondary);
 }
 
 .chart-format-pane input[type='number'],
 .chart-format-pane input[type='text'],
 .chart-format-pane select {
   width: 120px;
-  padding: 3px 6px;
+  padding: 4px 7px;
   border: 1px solid var(--border-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-6);
+  background: var(--input-bg);
+  color: var(--text-primary);
   font-size: 12px;
 }
 
@@ -3589,13 +3692,14 @@ textarea:focus {
 }
 
 /* Select Data dialog */
-.select-data-dialog {
-  width: 560px;
+.format-cells-dialog.select-data-dialog {
+  width: min(560px, 92vw);
 }
 
 /* Combo mode: two extra columns (series type, secondary axis). */
-.select-data-dialog.combo {
-  width: 720px;
+.format-cells-dialog.select-data-dialog.combo {
+  width: min(720px, 92vw);
+  max-width: min(92vw, 720px);
 }
 
 .select-data-rows {
@@ -3946,20 +4050,21 @@ textarea:focus {
   cursor: pointer;
 }
 
-/* Format Cells dialog (⌘1) */
+/* Format Cells dialog (⌘1) and shared 44-dialog v3 shell */
 .dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 40;
   display: grid;
   place-items: center;
-  background: var(--sheets-mask-bg);
-  backdrop-filter: blur(4px);
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
 }
 
 .format-cells-dialog {
   display: grid;
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
   /* The tab row cannot compress below its labels, and the single grid column
      sizes every row to that width — with a fixed 420px card, locales with
      long tab labels (fr 490px, pl 528px measured) paint the fields, lists and
@@ -3969,13 +4074,14 @@ textarea:focus {
      <output> keeps overflow: hidden, so a long cell value contributes no
      min-content and cannot widen the card. */
   width: min-content;
-  min-width: 420px;
+  min-width: min(420px, calc(100vw - 32px));
   max-width: min(92vw, 560px);
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  padding: 14px;
+  border-radius: var(--radius-16);
+  padding: 16px 18px;
   background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-modal);
 }
 
 .encrypted-workbook-password-dialog {
@@ -4035,28 +4141,48 @@ textarea:focus {
 .format-cells-dialog header {
   font-size: 14px;
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .dialog-tabs {
   display: flex;
+  align-items: center;
   gap: 2px;
-  border-bottom: 1px solid var(--border);
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
 }
 
 .dialog-tabs button {
   border: 0;
-  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  padding: 4px 11px;
   background: transparent;
+  color: var(--text-secondary);
   font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.dialog-tabs button:hover:not(.active) {
+  color: var(--text-primary);
+  background: var(--hover);
 }
 
 .dialog-tabs button.active {
-  color: var(--accent-dark);
+  background: var(--tab-active);
+  color: var(--text-primary);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: var(--shadow-pill);
 }
 
 .dialog-body {
+  min-width: 0;
   min-height: 150px;
 }
 
@@ -4069,8 +4195,8 @@ textarea:focus {
 .dialog-grid label {
   display: grid;
   gap: 4px;
-  color: var(--text-muted);
-  font-size: 11px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
 }
 
 .dialog-grid select,
@@ -4079,13 +4205,20 @@ textarea:focus {
      narrow columns (e.g. the 3-column header/footer dialog) to overflow. */
   width: 100%;
   min-width: 0;
-  height: 26px;
+  height: 28px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  padding: 0 6px;
+  border-radius: var(--radius-8);
+  padding: 0 8px;
   font-size: 12px;
-  color: var(--text);
-  background: var(--surface);
+  color: var(--text-primary);
+  background: var(--input-bg);
+}
+
+.dialog-grid select:focus-visible,
+.dialog-grid input:not([type='checkbox']):not([type='radio']):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus);
 }
 
 .dialog-grid .dialog-check {
@@ -4320,45 +4453,49 @@ textarea:focus {
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 8px;
+  padding-top: 4px;
 }
 
-/* Genspark DS modal footer buttons: secondary = bg-subtle, primary = black (#232425) */
+/* v3 modal footer buttons: secondary = ghost pill, primary = high-contrast CTA pill */
 .dialog-actions button,
 .select-data-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  /* .primary-action/.secondary set min-height: 34px globally; the DS sm size wins here */
-  min-height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 12px;
-  background: var(--color-bg-page);
-  color: var(--color-text-primary);
-  font-size: 13px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 15px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--transition-fast);
 }
 
 .dialog-actions button:hover:not(:disabled),
 .select-data-actions button:hover:not(:disabled) {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-primary);
+  background: var(--hover);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
 }
 
 .dialog-actions button:active:not(:disabled),
 .select-data-actions button:active:not(:disabled) {
-  filter: brightness(0.88);
   transform: scale(0.98);
 }
 
 .dialog-actions button:focus-visible,
 .select-data-actions button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px var(--sheets-focus-ring);
+  box-shadow: 0 0 0 3px var(--focus);
 }
 
 .dialog-actions button:disabled,
@@ -4370,17 +4507,18 @@ textarea:focus {
 .dialog-actions button.primary,
 .dialog-actions .primary-action,
 .select-data-actions button.primary {
-  border-color: var(--color-btn-primary);
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
+  border-color: transparent;
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-weight: 600;
 }
 
 .dialog-actions button.primary:hover:not(:disabled),
 .dialog-actions .primary-action:hover:not(:disabled),
 .select-data-actions button.primary:hover:not(:disabled) {
-  border-color: var(--color-btn-primary-hover);
+  border-color: transparent;
   background: var(--color-btn-primary-hover);
-  color: var(--color-btn-primary-text);
+  color: var(--cta-fg);
 }
 
 .dialog-actions button {
@@ -4454,6 +4592,15 @@ textarea:focus {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
   padding: 3px 6px;
+}
+
+.reference-list li code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reference-list li button {
+  flex-shrink: 0;
 }
 
 /* Insert Function dialog */
@@ -4581,7 +4728,9 @@ textarea:focus {
 
 .fn-args-call-result {
   margin: 0;
+  min-width: 0;
   min-height: 1.2em;
+  overflow-wrap: anywhere;
   text-align: right;
   color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -4590,6 +4739,8 @@ textarea:focus {
 
 .fn-args-result {
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding-top: 6px;
   border-top: 1px solid var(--border);
   font-size: 12px;
@@ -4626,7 +4777,7 @@ textarea:focus {
 
 .screenshot-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   max-height: 300px;
   overflow-y: auto;
@@ -4637,6 +4788,8 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  overflow: hidden;
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
@@ -4675,6 +4828,7 @@ textarea:focus {
    the single grid column (and with it the grid and the actions) past it */
 .icons-dialog .dialog-tabs {
   flex-wrap: wrap;
+  border-radius: var(--radius-14);
 }
 
 .icons-dialog .dialog-tabs button {
@@ -4865,10 +5019,11 @@ textarea:focus {
   grid-column: 1 / -1;
 }
 .name-manager-dialog {
-  width: 520px;
+  width: min(520px, calc(100vw - 32px));
 }
 .name-manager-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   margin-bottom: 10px;
   font-size: 12px;
@@ -4878,10 +5033,17 @@ textarea:focus {
   text-align: left;
   padding: 4px 6px;
   border-bottom: 1px solid var(--border);
-  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.name-manager-table th:last-child,
+.name-manager-table td:last-child {
+  width: 34px;
+  padding-inline: 2px;
+  text-align: center;
+  overflow: visible;
+  text-overflow: clip;
 }
 .name-manager-table tbody tr {
   cursor: pointer;
@@ -4928,8 +5090,8 @@ textarea:focus {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: var(--sheets-mask-bg-strong);
-  backdrop-filter: blur(4px);
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4938,10 +5100,13 @@ textarea:focus {
 
 .modal {
   width: 440px;
+  max-width: calc(100vw - 32px);
+  border: 1px solid var(--border-strong);
   background: var(--surface);
-  border-radius: 16px;
-  padding: 22px 24px;
-  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  border-radius: var(--radius-16);
+  padding: 20px 22px;
+  box-shadow: var(--top-highlight), var(--shadow-modal);
 }
 
 .modal h2 {
@@ -5049,909 +5214,6 @@ textarea:focus {
   background: var(--accent);
 }
 
-/* ---- AI chat panel ---- */
-
-.ai-chat {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  flex-direction: column;
-  /* uniform 16px flex gap between blocks, messages carry no margin */
-  gap: 16px;
-  overflow-y: auto;
-  padding: 32px 16px;
-  font-family: var(--gs-font-sans);
-}
-
-.ai-chat-empty {
-  margin-top: 36px;
-  padding: 0 10px;
-  text-align: center;
-}
-
-.ai-chat-empty-title {
-  font-size: var(--text-body-lg);
-  font-weight: 600;
-  color: var(--color-text-primary);
-  margin-bottom: 8px;
-}
-
-.ai-chat-empty-body {
-  color: var(--color-text-secondary);
-  font-size: var(--text-small);
-  line-height: 1.5;
-}
-
-/* Chat messages (scaled to the 14px panel): user = gray pill, AI = plain text without a bubble, no accent colors */
-.ai-msg {
-  position: relative;
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
-/* User pill: gray, fully rounded (no tail) */
-.ai-msg-user {
-  align-self: flex-end;
-  color: var(--color-text-primary);
-  background: var(--color-bg-subtle);
-  padding: 8px 16px;
-  border-radius: 14px;
-  max-width: 80%;
-  line-height: 1.5;
-}
-
-.ai-msg-assistant {
-  align-self: stretch;
-  border: none;
-  background: none;
-  padding: 0;
-  max-width: 100%;
-  color: var(--color-text-primary);
-  white-space: normal;
-}
-
-/* an error reply: the shared AI error red at the 13px the other editors use */
-.ai-msg-error {
-  border-color: var(--sheets-ai-error-border);
-  color: var(--ai-error);
-  font-size: 13px;
-}
-
-.ai-md p,
-.ai-md ul,
-.ai-md ol {
-  margin: 0 0 16px;
-}
-
-.ai-md :last-child {
-  margin-bottom: 0;
-}
-
-/* blank markdown paragraphs would each eat a 16px margin — the stream never renders them */
-.ai-md p:empty {
-  display: none;
-}
-
-.ai-md .ai-md-h {
-  font-weight: 700;
-  line-height: 1.3;
-  margin: 20px 0 8px;
-}
-
-.ai-md .ai-md-h:first-child {
-  margin-top: 0;
-}
-
-.ai-md ul,
-.ai-md ol {
-  margin-bottom: 20px;
-  padding-left: 20px;
-}
-
-.ai-md li {
-  margin-left: 20px;
-  line-height: 28px;
-}
-
-/* inline code: neutral gray chip (deliberately not red), 2px below body size */
-.ai-md code {
-  border-radius: 4px;
-  padding: 1px 6px;
-  background: var(--color-bg-subtle);
-  color: var(--color-text-secondary);
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 14px;
-}
-
-/* in-answer citation links: click jumps the grid to the cited cell/range */
-.ai-md .ai-md-nav {
-  color: var(--accent);
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-/* Elapsed run time next to the typing indicator */
-.ai-typing-row {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-/* expanded step detail: subtle gray card, no border */
-.ai-tool-output {
-  background: var(--color-bg-subtle);
-  border: none;
-  border-radius: 12px;
-  font-family:
-    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 14px;
-  color: var(--color-text-primary);
-  max-height: 300px;
-  overflow-y: auto;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.ai-tool-output-pre {
-  padding: 12px 16px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  line-height: 1.5;
-}
-
-/* Inline "Applied N edits [Undo]" banner shown after auto-apply */
-.ai-auto-applied {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.ai-auto-applied-text {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.ai-undo-btn {
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--accent);
-  font-size: 11.5px;
-  cursor: pointer;
-  transition: background 0.1s;
-}
-
-.ai-undo-btn:hover {
-  background: var(--accent);
-  color: var(--sheets-on-accent);
-  border-color: var(--accent);
-}
-
-/* Thinking indicator (white background, no container):
- * phase one = two bouncing blue dots (alternating small/large); phase two = shimmering "Thinking…" text + streaming caret block */
-.ai-typing {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 0;
-  font-size: 15px;
-} /* Thinking indicator: shimmer label above two grow/shrink dots */
-.ai-typing {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 4px 0;
-}
-
-.ai-typing-label {
-  display: inline-block;
-  position: relative;
-  font-size: 14px;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  color: var(--sheets-shimmer-base);
-  -webkit-text-fill-color: transparent;
-  background: var(--sheets-shimmer-base)
-    linear-gradient(
-      to left,
-      var(--sheets-shimmer-base),
-      var(--sheets-shimmer-hi) 50%,
-      var(--sheets-shimmer-base)
-    );
-  background-clip: text;
-  -webkit-background-clip: text;
-  background-repeat: no-repeat;
-  background-size: 70% 100%;
-  animation: ai-thinking-shimmer 1.2s infinite alternate linear;
-}
-
-.ai-typing-elapsed {
-  font-variant-numeric: tabular-nums;
-}
-
-@keyframes ai-thinking-shimmer {
-  0% {
-    background-position: -100% top;
-  }
-  100% {
-    background-position: 250% top;
-  }
-}
-
-.ai-typing-dots {
-  height: 12px;
-  display: flex;
-  gap: 2px;
-}
-
-.ai-typing-dot-slot {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 12px;
-}
-
-.ai-typing-dot-grow,
-.ai-typing-dot-shrink {
-  background: var(--color-brand-secondary);
-  border-radius: 50%;
-}
-
-.ai-typing-dot-grow {
-  animation: ai-dot-grow 2s infinite;
-}
-
-.ai-typing-dot-shrink {
-  animation: ai-dot-shrink 2s infinite;
-}
-
-@keyframes ai-dot-grow {
-  0%,
-  100% {
-    width: 4px;
-    height: 4px;
-    opacity: 0.45;
-  }
-  50% {
-    width: 12px;
-    height: 12px;
-    opacity: 1;
-  }
-}
-
-@keyframes ai-dot-shrink {
-  0%,
-  100% {
-    width: 12px;
-    height: 12px;
-    opacity: 1;
-  }
-  50% {
-    width: 4px;
-    height: 4px;
-    opacity: 0.45;
-  }
-}
-
-/* streaming caret at the tail of streaming assistant text */
-.ai-msg-streaming .ai-md > :last-child::after {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 1em;
-  margin-left: 2px;
-  border-radius: 1px;
-  background: var(--color-text-secondary);
-  vertical-align: text-bottom;
-  animation: ai-caret-blink 900ms steps(1, end) infinite;
-}
-
-@keyframes ai-caret-blink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  51%,
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-typing-label,
-  .ai-msg-streaming .ai-md > :last-child::after {
-    animation: none;
-  }
-}
-
-.ai-preview-card {
-  align-self: stretch;
-}
-
-/* ─── Chat attachments (📎 button + chips, same structure as docs/slides AI panels) ── */
-
-/* attach — brand-supplied paperclip art, 20×20 (5/9 of the 36px enter button) */
-.ai-attach-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
-  transition: all var(--transition-fast);
-}
-
-.ai-attach-btn img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.ai-attach-btn:hover {
-  filter: brightness(0.7);
-}
-
-/* Selection-scope chip above the composer: shown only for a deliberate
-   multi-cell selection, so the resting single-cell state adds no chrome.
-   Its row is inset by the shared input-box sheet. */
-.ai-scope-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 6px 3px 10px;
-  border-radius: var(--radius-30);
-  background: var(--accent-soft);
-  color: var(--accent-dark);
-  font-size: var(--text-caption);
-  font-weight: 500;
-}
-
-/* the run in flight owns this scope: no dismiss control, so no room for one */
-.ai-scope-hint.is-locked {
-  padding-right: 10px;
-}
-
-.ai-scope-clear {
-  display: inline-flex;
-  align-items: center;
-  border: none;
-  background: none;
-  padding: 0;
-  color: inherit;
-  opacity: 0.65;
-  cursor: pointer;
-}
-
-.ai-scope-clear:hover {
-  opacity: 1;
-}
-
-/* attachment chips above the composer */
-.ai-attachments {
-  display: flex;
-  gap: 8px;
-  /* single row inside the prompt box, above the textarea (Genspark composer style):
-     extra images run past the box edge and scroll horizontally.
-     scroll (not auto) + zero bottom padding: the always-present 4px scrollbar lane
-     doubles as the bottom padding, so overflowing never grows the strip and
-     shifts its content up */
-  overflow-x: scroll;
-  /* side insets are transparent borders, not padding: overflow clips at the
-     padding edge, so side padding would let scrolled items slide flush against
-     the box edges — borders keep the 14px gaps while scrolling */
-  padding: 13px 0 0;
-  border-inline: 14px solid transparent;
-  margin-bottom: -6px;
-}
-
-.ai-attachments > * {
-  flex-shrink: 0;
-}
-
-/* The 4px scrollbar lane is always reserved (no layout jump when it appears);
-   the thumb is painted only while scrolling (.is-scrolling from the strip's onScroll) */
-.ai-attachments::-webkit-scrollbar {
-  height: 4px;
-}
-
-.ai-attachments::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: transparent;
-}
-
-.ai-attachments.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--sheets-scroll-thumb);
-}
-
-/* Image attachments: square thumbnail with a round dark remove button on its corner */
-.ai-attachment-thumb {
-  position: relative;
-}
-
-.ai-attachment-thumb img {
-  display: block;
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: 12px;
-}
-
-.ai-attachment-thumb-remove {
-  position: absolute;
-  top: -10px;
-  right: -2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: var(--sheets-chip-remove-bg);
-  color: var(--sheets-chip-remove-ink);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.ai-attachment-thumb-remove:hover {
-  background: var(--sheets-chip-remove-hover);
-}
-
-/* The card's 1px border shifts its absolutely-positioned button inward by 1px
-   on both axes; land the borderless thumbs' button on the exact same spot */
-.ai-attachment-thumb .ai-attachment-thumb-remove {
-  top: -9px;
-  right: -1px;
-}
-
-/* image thumb before its preview arrives (or when reading fails): neutral tile + type icon */
-.ai-attachment-thumb-pending {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  background: var(--bg-content);
-}
-
-.ai-attachment-thumb .ai-attachment-thumb-pending img {
-  width: 26px;
-  height: 26px;
-}
-
-/* Non-image attachments (pdf, xlsx, …): fixed-width bordered card — brand type
-   icon + truncated name and size, same height and remove button as the thumbs */
-.ai-attachment-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 190px;
-  height: 56px;
-  padding: 0 14px 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 12px;
-  background: var(--bg-content);
-}
-
-/* the type icon sits in its own bordered white tile, like the Genspark card */
-.ai-attachment-card-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.ai-attachment-card-icon img {
-  display: block;
-  width: 26px;
-  height: 26px;
-}
-
-.ai-attachment-card-meta {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.ai-attachment-card-name {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-attachment-card-size {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-}
-
-/* attachments echoed on a sent user message (read-only: no remove button, smaller thumbs) */
-.ai-msg-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.ai-msg-attachments .ai-attachment-thumb img {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-}
-
-.ai-msg-attachments .ai-attachment-card {
-  width: auto;
-  max-width: 190px;
-  height: 44px;
-  background: var(--surface);
-}
-
-.ai-msg-attachments .ai-attachment-card-icon {
-  width: 32px;
-  height: 32px;
-  background: var(--surface-subtle);
-}
-
-.ai-msg-attachments .ai-attachment-card-icon img {
-  width: 22px;
-  height: 22px;
-}
-
-.ai-attachment-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 4px 2px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--sheets-chip-bg);
-  font-size: 11.5px;
-  color: var(--text);
-  max-width: 100%;
-}
-
-.ai-attachment-chip svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
-.ai-attachment-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0;
-}
-
-.ai-attachment-remove:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.ai-attach-notice {
-  margin-bottom: 7px;
-  font-size: 11.5px;
-  color: var(--sheets-ai-error);
-}
-
-/* whole-panel drop target highlight */
-.ai-panel-dragover {
-  outline: 2px dashed var(--accent);
-  outline-offset: -4px;
-}
-
-.link-button {
-  display: inline;
-  border: none;
-  padding: 0;
-  color: var(--accent-dark);
-  background: none;
-  font-size: inherit;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-/* ─── Slicer ─────────────────────────────────────────────────────────── */
-
-/* Field picker: grid of button tiles */
-.slicer-picker-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 4px 18px 10px;
-}
-
-.slicer-picker-field {
-  padding: 6px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.slicer-picker-field:hover {
-  border-color: var(--accent);
-  color: var(--accent-dark);
-}
-
-/* Slicer overlay stack on the right side of the worksheet */
-.slicer-stack {
-  position: fixed;
-  top: 190px;
-  right: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  z-index: 1000;
-  max-height: calc(100vh - 260px);
-  overflow-y: auto;
-}
-
-.slicer-panel {
-  width: 190px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--sheets-shadow-slicer);
-  overflow: hidden;
-}
-
-.slicer-panel header {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px 6px 10px;
-  background: var(--accent);
-  color: var(--sheets-on-accent);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.slicer-title {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.slicer-clear,
-.slicer-close {
-  border: none;
-  background: transparent;
-  color: var(--sheets-on-accent);
-  font-size: 13px;
-  line-height: 1;
-  padding: 2px 4px;
-  cursor: pointer;
-  border-radius: 4px;
-}
-
-.slicer-clear:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.slicer-clear:hover:not(:disabled),
-.slicer-close:hover {
-  background: var(--sheets-on-accent-hover);
-}
-
-.slicer-members {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.slicer-member {
-  text-align: left;
-  padding: 4px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 5px;
-  background: var(--sheets-member-bg);
-  color: var(--sheets-member-ink);
-  font-size: 12.5px;
-  cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.slicer-member.selected {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--sheets-on-accent);
-}
-
-.slicer-member:hover:not(.selected) {
-  border-color: var(--accent);
-}
-
-.timeline-range {
-  padding: 6px 10px 0;
-  color: var(--sheets-member-ink);
-  font-size: 12px;
-}
-
-.timeline-months {
-  display: flex;
-  gap: 2px;
-  padding: 8px;
-  max-width: 260px;
-  overflow-x: auto;
-}
-
-.timeline-month {
-  flex: 0 0 auto;
-  min-width: 22px;
-  padding: 4px 4px;
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--sheets-member-bg);
-  color: var(--sheets-member-ink);
-  font-size: 11.5px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.timeline-month.selected {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--sheets-on-accent);
-}
-
-.timeline-month:hover:not(.selected) {
-  border-color: var(--accent);
-}
-
-/* Univer's bottom sheet-switcher: the selected tab label ships in Univer's
-   primary blue (univer-text-primary-700); recolor it to the Excel green. */
-[data-u-comp='slide-tab-item'][aria-selected='true'] {
-  color: var(--accent) !important;
-}
-
-/* The gridlines toggle at the right of the sheet bar is a two-tone icon whose
-   accent path hardcodes fill=var(--univer-primary-600); neutralize the blue. */
-.univerjs-icon-hide-gridlines-double-icon {
-  --univer-primary-600: currentColor;
-}
-
-/* Univer paints its popups (right-click menus, dropdowns, dialogs) from the
- * DOCUMENT theme, while `color-scheme` on :root follows the APP chrome. When
- * the two differ — a dark app with the document theme pinned light — the UA
- * system colors inside the popups resolve to their dark variants: the menu
- * item buttons only carry Univer's dark-mode text class, so their labels turn
- * white on the light menu surface and vanish (genoffice#2041). Track Univer's
- * own dark flag so its popups get the UA scheme matching what they render.
- * Submenus portal to body, outside .univer-popup (genoffice#2960). */
-.univer-popup,
-[data-u-context-menu-submenu] {
-  color-scheme: light;
-}
-
-.univer-dark .univer-popup,
-.univer-dark [data-u-context-menu-submenu] {
-  color-scheme: dark;
-}
-
-/* The right-click menu must never be taller than the window (genoffice#2603).
- * Univer caps its panel with an inline `max-height` that React writes once,
- * and a second hook (`useScrollYOverContainer`) erases that inline value the
- * first time any menu fits — a row/column header menu, or the cell menu in a
- * tall window. React never writes it back, so the next long cell menu renders
- * at full height: pinned to the top edge, running off the bottom, with nothing
- * to scroll. Holding the cap in the stylesheet makes it independent of that
- * inline value; `!important` also outranks the hook's own fallback, which
- * measures against the workbook area instead of the window the popup is
- * positioned in. The panel already scrolls (`overflow-y: auto`) once capped,
- * and Univer places the popup from the capped height, so it stays on screen.
- * 16px matches Univer's own 8px viewport padding on each side. */
-.univer-popup > section > .univer-overflow-y-auto {
-  max-height: calc(100vh - 16px) !important;
-}
-
-/* The right-click menu at the pitch of a macOS menu, as Excel shows it. Univer
- * gives every item a 32px minimum and 4px between items, 36px a row, so the
- * cell menu stands about 870px tall. Items take 24px with no gap between them;
- * the 4px above and below each separator stays, so the groups still read
- * apart. Submenus portal to body and get the same rows. */
-.univer-popup > section > .univer-overflow-y-auto,
-.univer-popup > section > .univer-overflow-y-auto .univer-grid,
-[data-u-context-menu-submenu] .univer-grid {
-  row-gap: 0;
-}
-
-.univer-popup > section > .univer-overflow-y-auto button.univer-min-h-8,
-[data-u-context-menu-submenu] button.univer-min-h-8 {
-  min-height: 24px;
-}
-
-/* A submenu Univer keeps for its 500 ms close delay once the pointer has
- * moved to another item: hidden at once (context-submenu-switch.ts). */
-[data-u-context-menu-submenu][data-submenu-stale] {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-.ai-msg-undelivered {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--sheets-ai-error);
-}
-
-.ai-retry-btn {
-  border: 1px solid var(--sheets-ai-error-border);
-  border-radius: 4px;
-  background: none;
-  padding: 1px 8px;
-  font-size: 12px;
-  color: var(--sheets-ai-error);
-  cursor: pointer;
-}
-
-.ai-retry-btn:hover {
-  background: var(--sheets-ai-error-bg);
-}
-
-.ai-login-btn {
-  margin-top: 8px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent);
-  padding: 4px 14px;
-  font-size: 13px;
-  color: var(--sheets-on-accent);
-  cursor: pointer;
-}
-
-.ai-login-btn:hover {
-  opacity: 0.88;
-}
-
 /* ================= transient toast (save feedback) ================= */
 
 .app-toast {
@@ -5963,12 +5225,15 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 16px;
-  border-radius: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
   background: var(--sheets-toast-bg);
+  backdrop-filter: blur(12px);
   color: var(--sheets-toast-ink);
-  font-size: 13px;
-  box-shadow: var(--sheets-shadow-toast);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--top-highlight), var(--sheets-shadow-toast);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -5996,7 +5261,9 @@ textarea:focus {
 }
 
 .app-toast.error {
+  border-color: var(--danger-border);
   background: var(--sheets-toast-error-bg);
+  color: var(--color-error);
 }
 
 .app-toast-icon {
@@ -6060,19 +5327,21 @@ textarea:focus {
   cursor: crosshair !important;
 }
 
-/* Watch Window: floating non-modal panel (Formulas > Watch Window) */
+/* Watch Window & External Links: floating non-modal panel */
 .watch-window {
   position: fixed;
-  right: 18px;
-  bottom: 64px;
-  width: 420px;
-  max-height: 320px;
+  inset-inline-end: 18px;
+  bottom: 68px;
+  width: 440px;
+  max-width: calc(100vw - 36px);
+  max-height: 330px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-14);
   background: var(--surface);
-  box-shadow: var(--sheets-shadow-slicer);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-modal);
   overflow: hidden;
   z-index: 1000;
 }
@@ -6081,32 +5350,235 @@ textarea:focus {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px 6px 10px;
-  background: var(--accent);
-  color: var(--sheets-on-accent);
+  padding: 9px 10px 9px 14px;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .watch-title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .watch-add,
 .watch-close {
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--sheets-on-accent);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
   line-height: 1;
-  padding: 3px 6px;
+  padding: 4px 8px;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--radius-pill);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
-.watch-add:hover,
+.watch-add {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.watch-add:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
 .watch-close:hover {
-  background: var(--sheets-on-accent-hover);
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+/* Slicer & Timeline floating panels (Data / Insert ▸ Slicer & Timeline) */
+.slicer-stack {
+  position: fixed;
+  top: 148px;
+  inset-inline-end: 20px;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.slicer-panel {
+  pointer-events: auto;
+  width: 244px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-14);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-float);
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.slicer-panel header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 12px;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border-subtle);
+  font-weight: 600;
+}
+
+.slicer-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.slicer-clear,
+.slicer-close {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.slicer-clear:hover:not(:disabled),
+.slicer-close:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.slicer-members {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 9px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.slicer-member {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.slicer-member:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.slicer-member.selected {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.timeline-panel {
+  width: 316px;
+}
+
+.timeline-range {
+  padding: 6px 12px 2px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.timeline-months {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  padding: 7px 10px 10px;
+  overflow-x: auto;
+}
+
+.timeline-month {
+  flex: 0 0 auto;
+  min-width: 36px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.timeline-month:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.timeline-month.selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.slicer-picker-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.slicer-picker-field {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.slicer-picker-field:hover {
+  background: var(--hover);
+  border-color: var(--border-hover);
+}
+
+/* Keep ExternalReloadToast clear of Sheets' dual bottom bar (sheet tabs + status bar) */
+.external-reload-toast {
+  bottom: 66px;
 }
 
 .watch-empty {
@@ -6162,11 +5634,17 @@ textarea:focus {
   background: var(--accent-soft);
 }
 
+.watch-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
 .watch-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12px;
-  overflow-y: auto;
 }
 
 .watch-table th,
@@ -6174,10 +5652,23 @@ textarea:focus {
   padding: 4px 8px;
   text-align: left;
   border-bottom: 1px solid var(--border);
-  max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.watch-table th:last-child,
+.watch-table td:last-child {
+  width: 34px;
+  padding-inline: 4px;
+  text-align: end;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.watch-table-links th:last-child,
+.watch-table-links td:last-child {
+  width: 112px;
 }
 
 .watch-table th {
@@ -6214,7 +5705,7 @@ textarea:focus {
   display: none;
 }
 
-/* ── Shared dropdown (@genoffice/ui gs-dd) app sizing ──────────────────────
+/* ── Shared dropdown (@mifolio/ui gs-dd) app sizing ──────────────────────
    Ports the old native-select metrics per container so replacing <select>
    with the themed Dropdown doesn't shift layout (reference: the matching
    block in apps/slides styles.css). */
@@ -6329,16 +5820,22 @@ textarea:focus {
 .find-replace-panel {
   position: fixed;
   top: 96px;
-  right: 24px;
+  inset-inline-end: 24px;
   z-index: 120;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   width: min(560px, calc(100vw - 32px));
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
-  padding: 14px;
+  border-radius: var(--radius-16);
+  padding: 16px;
   background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-modal);
+}
+
+.find-replace-panel > * {
+  min-width: 0;
 }
 
 .find-replace-panel header {
@@ -6370,6 +5867,7 @@ textarea:focus {
 
 .find-replace-panel .fr-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -6386,13 +5884,13 @@ textarea:focus {
 .find-replace-panel .fr-options select {
   width: 100%;
   min-width: 0;
-  height: 26px;
+  height: 28px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  padding: 0 6px;
+  border-radius: var(--radius-8);
+  padding: 0 8px;
   font-size: 12px;
-  color: var(--text);
-  background: var(--surface);
+  color: var(--text-primary);
+  background: var(--input-bg);
 }
 
 .find-replace-panel .fr-options {
@@ -6427,9 +5925,14 @@ textarea:focus {
 
 .find-replace-panel .fr-results {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
+}
+
+.find-replace-panel .fr-results > * {
+  min-width: 0;
 }
 
 .find-replace-panel .fr-results table {
@@ -6438,7 +5941,7 @@ textarea:focus {
   font-size: 12px;
   display: block;
   max-height: 220px;
-  overflow-y: auto;
+  overflow: auto;
 }
 
 .find-replace-panel .fr-results th,
@@ -6487,13 +5990,19 @@ textarea:focus {
 
 .find-replace-panel .spell-detail {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }
 
+.find-replace-panel .spell-detail > * {
+  min-width: 0;
+}
+
 .find-replace-panel .spell-detail-text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   font-size: 12px;
   word-break: break-word;
@@ -6588,13 +6097,20 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 }
 .table-style-gallery {
   position: relative;
+  anchor-name: --table-style-gallery;
+  anchor-scope: --table-style-gallery;
 }
 .table-style-panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 30;
+  position: fixed;
+  position-anchor: --table-style-gallery;
+  top: calc(anchor(bottom) + 5px);
+  left: anchor(left);
+  /* flip to right-aligned when near the right window edge */
+  position-try-fallbacks: flip-inline;
+  position-visibility: anchors-visible;
+  z-index: 1000;
   width: 520px;
+  max-width: calc(100vw - 16px);
   max-height: 60vh;
   overflow: auto;
   padding: 8px 10px 10px;
@@ -6611,7 +6127,7 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 }
 .table-style-grid {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
 }
 .table-style-swatch {
@@ -6724,25 +6240,73 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   margin-right: auto;
 }
 
+/* Multi-sheet group editing status banner */
+.sheet-group-banner {
+  position: fixed;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 960;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  height: 32px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  color: var(--accent-text);
+  box-shadow: var(--top-highlight), var(--shadow-toast);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sheet-group-banner > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-group-banner button {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sheet-group-banner button:hover {
+  background: var(--hover);
+}
+
 /* Excel-style sheet-tab context menu (replaces Univer's footer tab menu). */
 .sheet-tab-menu {
   position: fixed;
   z-index: 1000;
   min-width: 220px;
-  padding: 4px;
+  padding: 5px;
   display: flex;
   flex-direction: column;
+  gap: 1px;
   background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: var(--shadow-menu);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .sheet-tab-menu hr {
   margin: 4px 6px;
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .sheet-tab-menu [role='menuitem'] {
@@ -6751,14 +6315,15 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 5px 10px;
+  padding: 6px 10px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-8);
   background: transparent;
   color: inherit;
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .sheet-tab-menu [role='menuitem']:hover:not(:disabled),
@@ -6767,7 +6332,7 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 }
 
 .sheet-tab-menu [role='menuitem']:disabled {
-  color: var(--text-muted);
+  color: var(--text-tertiary);
   cursor: default;
 }
 
@@ -6779,12 +6344,12 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   position: absolute;
   left: 100%;
   bottom: 0;
-  margin-left: 2px;
+  margin-left: 4px;
   padding: 6px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: var(--shadow-menu);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .sheet-tab-menu-sub.flip .sheet-tab-menu-pop {
@@ -6862,17 +6427,18 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 /* Review ▸ Comments task pane (threaded comments) */
 .threaded-comments-pane {
   position: fixed;
-  top: 96px;
-  right: 24px;
-  bottom: 48px;
+  top: 140px;
+  inset-inline-end: 16px;
+  bottom: 64px;
   z-index: 120;
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100vw - 32px));
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  border-radius: var(--radius-14);
+  background: var(--sidebar-bg);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-float);
   overflow: hidden;
 }
 
@@ -6907,6 +6473,7 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   overflow-y: auto;
   padding: 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-content: start;
 }
@@ -6919,11 +6486,13 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 
 .tc-thread {
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px;
+  border-radius: var(--radius-11);
+  padding: 10px 11px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   background: var(--surface);
+  box-shadow: var(--top-highlight);
 }
 
 .tc-thread.focused {
@@ -6936,6 +6505,7 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 
 .tc-thread > header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 12px;
@@ -6965,6 +6535,7 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 
 .tc-entry {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -6976,12 +6547,18 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 
 .tc-entry-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
   font-size: 12px;
 }
 
 .tc-author {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
 }
 
@@ -7047,12 +6624,13 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 }
 
 .tc-button {
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
   font-size: 12px;
-  padding: 4px 10px;
+  font-weight: 500;
+  padding: 4px 12px;
   cursor: pointer;
 }
 
@@ -7061,9 +6639,9 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 }
 
 .tc-button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--surface);
+  border-color: transparent;
+  background: var(--cta-bg);
+  color: var(--cta-fg);
 }
 
 .tc-button:disabled {
@@ -7075,15 +6653,18 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   position: fixed;
   z-index: 130;
   width: 280px;
+  max-width: calc(100vw - 16px);
   max-height: 60vh;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 10px;
+  padding: 11px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-11);
   background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
   pointer-events: none;
 }
 
@@ -7185,16 +6766,19 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   position: fixed;
   z-index: 900;
   top: 140px;
-  right: 12px;
-  bottom: 40px;
+  inset-inline-end: 12px;
+  bottom: 64px;
   display: flex;
   width: 280px;
+  max-width: calc(100vw - 24px);
   flex-direction: column;
+  overflow: hidden;
   padding: 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: var(--sheets-shadow-pane);
+  border-radius: var(--radius-14);
+  background: var(--sidebar-bg);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-float);
   font-size: 12px;
   gap: 10px;
   user-select: none;
@@ -7206,13 +6790,27 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12.5px;
   font-weight: 600;
 }
 .pivot-fields-pane header button {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
-  background: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 14px;
   cursor: pointer;
+}
+.pivot-fields-pane header button:hover {
+  background: var(--hover);
+  color: var(--text-primary);
 }
 .pivot-fields-pane > strong,
 .pivot-field-list > strong,
@@ -7227,29 +6825,35 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   flex: 1 1 40%;
   min-height: 80px;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .pivot-field-list ul {
   flex: 1;
   margin: 0;
-  padding: 4px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--top-highlight);
   list-style: none;
   overflow-y: auto;
 }
 .pivot-field-list li label {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
-  border-radius: 3px;
+  gap: 7px;
+  padding: 3px 6px;
+  border-radius: var(--radius-6);
   cursor: grab;
 }
 .pivot-field-list li label:hover {
   background: var(--hover);
 }
+.pivot-field-list li input[type='checkbox'] {
+  accent-color: var(--accent);
+}
 .pivot-field-list li span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -7259,25 +6863,27 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   flex: 1 1 60%;
   min-height: 160px;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 .pivot-area-grid {
   display: grid;
   flex: 1;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: 1fr 1fr;
-  gap: 6px;
+  gap: 7px;
   min-height: 0;
 }
 .pivot-area {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  background: var(--surface-subtle);
+  gap: 5px;
+  padding: 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--top-highlight);
 }
 .pivot-area.is-drop-target {
   border-color: var(--accent);
@@ -7288,16 +6894,17 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   flex: 1;
   min-height: 24px;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   overflow-y: auto;
 }
 .pivot-chip {
   display: flex;
   align-items: center;
+  min-width: 0;
   min-height: 22px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-6);
+  background: var(--tray-bg);
   cursor: grab;
 }
 .pivot-chip.is-dragging {
@@ -7310,23 +6917,31 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   flex-direction: column;
   padding: 2px 6px;
   overflow: hidden;
+}
+.pivot-chip-text,
+.pivot-chip-label small {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .pivot-chip-label small {
-  color: var(--text-muted);
+  color: var(--text-tertiary);
   font-size: 10px;
 }
 .pivot-chip > button {
   flex: none;
   width: 20px;
   border: none;
-  border-left: 1px solid var(--border-subtle);
+  border-inline-start: 1px solid var(--border-subtle);
   background: none;
+  color: var(--text-secondary);
   cursor: pointer;
 }
 .pivot-chip > button:hover {
   background: var(--hover);
+  color: var(--text-primary);
 }
 .pivot-drop-marker {
   height: 2px;
@@ -7337,11 +6952,11 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 .pivot-drag-ghost {
   position: fixed;
   z-index: 1000;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border: 1px solid var(--border-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-6);
   background: var(--surface);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
   pointer-events: none;
 }
 .pivot-chip-menu {
@@ -7350,18 +6965,20 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   display: flex;
   min-width: 200px;
   flex-direction: column;
-  padding: 4px 0;
+  gap: 1px;
+  padding: 5px;
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-11);
   background: var(--surface);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
   transform: translateX(-100%);
 }
 .pivot-chip-menu button {
-  padding: 4px 12px;
+  padding: 5px 10px;
   border: none;
+  border-radius: var(--radius-8);
   background: none;
-  color: var(--text);
+  color: var(--text-primary);
   font-size: 12px;
   text-align: start;
   cursor: pointer;
@@ -7370,7 +6987,7 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   background: var(--hover);
 }
 .pivot-chip-menu button:disabled {
-  color: var(--text-muted);
+  color: var(--text-tertiary);
   cursor: default;
 }
 .pivot-fields-pane footer {
@@ -7384,6 +7001,17 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   display: flex;
   align-items: center;
   gap: 6px;
+  color: var(--text-secondary);
+}
+.pivot-fields-pane footer .primary-action {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 /* Picture/shape right-click menu: separators and nested submenus */
@@ -7509,17 +7137,18 @@ body > div:has([data-u-comp='find-replace-dialog']) {
    the other is open rather than covering it. */
 .note-pictures-pane {
   position: fixed;
-  top: 96px;
-  right: 24px;
-  bottom: 48px;
+  top: 140px;
+  inset-inline-end: 16px;
+  bottom: 64px;
   z-index: 121;
   display: flex;
   flex-direction: column;
   width: min(340px, calc(100vw - 32px));
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  border-radius: var(--radius-14);
+  background: var(--sidebar-bg);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-float);
   overflow: hidden;
 }
 
@@ -7558,6 +7187,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   overflow-y: auto;
   padding: 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -7571,6 +7201,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 
 .note-pictures-pane .np-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 8px;
   border: 1px solid var(--border);
@@ -7587,6 +7218,10 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 .note-pictures-pane .np-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -7604,12 +7239,17 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 
 .note-pictures-pane .np-author,
 .note-hover-card .np-author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: 12px;
 }
 
 .note-pictures-pane .np-remove,
 .note-hover-card .np-remove {
+  flex-shrink: 0;
   margin-left: auto;
   border: 0;
   background: transparent;
@@ -7662,15 +7302,18 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   position: fixed;
   z-index: 130;
   width: 260px;
+  max-width: calc(100vw - 16px);
   max-height: 50vh;
   overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
-  padding: 10px;
+  padding: 11px 12px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-11);
   background: var(--surface);
-  box-shadow: var(--shadow-modal);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 .note-hover-card > header {
@@ -7683,13 +7326,13 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .streamed-filter-panel {
   box-sizing: border-box;
   width: min(400px, 90vw);
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-14);
   background: var(--surface);
-  color: var(--text);
-  box-shadow: var(--shadow-menu);
-  font-size: 13px;
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+  font-size: 12.5px;
 }
 
 .streamed-filter-tabs,
@@ -7703,11 +7346,23 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 
 .streamed-filter-panel button,
 .streamed-filter-search {
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
   color: inherit;
-  padding: 4px 8px;
+  padding: 5px 9px;
+}
+
+.streamed-filter-panel button {
+  background: var(--ghost-bg);
+  border-color: var(--ghost-border);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.streamed-filter-panel button:hover:not(:disabled) {
+  background: var(--hover);
 }
 
 .streamed-filter-panel button:disabled {
@@ -7720,7 +7375,10 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 .streamed-filter-tabs button[aria-pressed='true'] {
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .streamed-filter-search,
@@ -7732,7 +7390,8 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .streamed-filter-checklist {
   margin: 8px 0;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-11);
+  background: var(--surface-subtle);
   padding: 8px;
 }
 
@@ -7742,6 +7401,11 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   gap: 8px;
   min-height: 25px;
   padding-inline: 4px;
+  border-radius: var(--radius-6);
+}
+
+.streamed-filter-checklist label:hover {
+  background: var(--hover);
 }
 
 .streamed-filter-checklist label span {
@@ -7756,7 +7420,8 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 .streamed-filter-checklist small {
-  opacity: 0.7;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .streamed-filter-items {
@@ -7770,9 +7435,10 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 .streamed-filter-panel .streamed-filter-confirm {
-  background: var(--color-btn-primary);
-  color: var(--color-btn-primary-text);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
   border-color: transparent;
+  font-weight: 600;
 }
 
 /* ---- Excel's shrinking ribbon (ribbon-fit.ts) ----
@@ -7969,18 +7635,18 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .ribbon .ribbon-group.ribbon-collapsed[data-group-open] > .ribbon-group-content {
   position: fixed;
   position-anchor: --ribbon-group;
-  top: calc(anchor(bottom) + 4px);
+  top: calc(anchor(bottom) + 5px);
   left: anchor(left);
   position-try-fallbacks: flip-inline;
   z-index: 1000;
   display: flex;
   align-items: center;
-  height: 74px;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  height: 76px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
   background: var(--surface);
-  box-shadow: var(--shadow-menu);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
 }
 
 /* ---- Sheet tab bar in Excel's order: ‹ › | tabs | + ----
@@ -8013,50 +7679,267 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   pointer-events: none;
 }
 
-/* ================= Office 365 Fluent ribbon & status chrome =================
- * Raised floating card band over the chrome frame, crisp 3-tier Office icon
- * scale, and unified 28px status bar. Every colour reads from shared tokens. */
+/* ================= Mifolio v3 Orbit Ribbon, FormulaBar & Dual Bottom Bar =================
+ * Orbit capsule segmented Ribbon tabs, floating glass command strip with dark-mode
+ * 1px top optical highlight, doc-theme-safe FormulaBar & Univer popups, and
+ * aligned dual bottom bar (28px Sheet Tabs strip + 28px StatusBar). */
 
 .excel-header {
   background: var(--ribbon-frame-bg);
-  border-bottom-color: var(--toolbar-hairline);
-  /* every ribbon plate (hover, pressed) reads the shared translucent tints */
-  --ribbon-hover: var(--toolbar-hover);
-  --ribbon-active: var(--toolbar-pressed);
+  border-bottom: 1px solid var(--border);
+  --ribbon-hover: var(--hover);
+  --ribbon-active: var(--pressed);
+}
+
+.excel-header button:active:not(:disabled) {
+  filter: none;
 }
 
 .excel-header .ribbon-tabs {
-  height: 38px;
-  min-height: 38px;
-}
-
-.excel-header .ribbon {
-  margin: 2px 10px 7px;
-  border-radius: 8px;
-  background: var(--chrome-bg);
-  box-shadow: var(--ribbon-card-shadow);
-  color: var(--toolbar-label);
-}
-
-.excel-header:not(.ribbon-compact) .ribbon {
-  height: 84px;
-  min-height: 84px;
-}
-
-/* ---- tab row ---- */
-.ribbon-tabs > button:not(.qa-btn) {
-  color: var(--toolbar-label);
-  font-weight: 500;
-}
-
-.ribbon-tabs > button:not(.qa-btn):hover {
+  height: 40px;
+  min-height: 40px;
+  padding: 6px 12px 4px;
+  gap: 0;
+  background: var(--ribbon-frame-bg);
   color: var(--text-primary);
 }
 
-.ribbon-tabs > button:not(.qa-btn).active,
-.ribbon-tabs > button:not(.qa-btn).contextual {
-  color: var(--accent);
+/* Preserve standalone-window traffic-light / caption-button insets */
+.excel-header .ribbon-tabs.ribbon-tabs-mac {
+  padding-left: 84px;
+}
+
+.excel-header .ribbon-tabs.ribbon-tabs-win {
+  padding-right: 150px;
+}
+
+/* File menu capsule button */
+.excel-header .ribbon-tab-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 11px;
+  margin-inline-end: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  color: var(--text-primary);
+  font-size: 12px;
   font-weight: 600;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.excel-header .ribbon-tab-file:hover {
+  background: var(--hover);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.excel-header .ribbon-tab-file.open {
+  background: var(--tab-active);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-pill);
+}
+
+/* QatBar compact capsule tray */
+.excel-header .ribbon-tabs .gs-qat {
+  height: 28px;
+  padding-inline: 4px;
+  margin-inline-end: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+}
+
+/* AutoSave toggle alignment */
+.excel-header .ribbon-tabs .autosave-toggle {
+  height: 28px;
+  margin-inline: 2px 6px;
+  gap: 5px;
+}
+
+.excel-header .ribbon-tabs .autosave-knob {
+  width: 28px;
+  height: 15px;
+  border-radius: var(--radius-pill);
+}
+
+.excel-header .ribbon-tabs .autosave-knob::after {
+  width: 11px;
+  height: 11px;
+}
+
+.excel-header .ribbon-tabs .autosave-toggle.on .autosave-knob::after {
+  left: 15px;
+}
+
+.excel-header .ribbon-tabs .autosave-text {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.excel-header .ribbon-tabs .qa-sep {
+  height: 15px;
+  margin-inline: 2px 8px;
+  background: var(--border-strong);
+}
+
+/* Orbit capsule segmented Ribbon tabs (kept as direct children of .ribbon-tabs
+ * for 100% E2E selector compatibility) */
+.excel-header .ribbon-tabs > button:not(.qa-btn) {
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--seg-track-bg);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color var(--transition-fast);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn)::before {
+  content: '';
+  position: absolute;
+  inset: 2.5px 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  z-index: -1;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):first-of-type {
+  border-start-start-radius: var(--radius-pill);
+  border-end-start-radius: var(--radius-pill);
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 12px;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):first-of-type::before {
+  inset-inline-start: 3px;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):last-of-type {
+  border-start-end-radius: var(--radius-pill);
+  border-end-end-radius: var(--radius-pill);
+  border-inline-end: 1px solid var(--border);
+  padding-inline-end: 12px;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):last-of-type::before {
+  inset-inline-end: 3px;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):hover:not(.active)::before {
+  background: var(--hover);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).active {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).active::before {
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).active::after {
+  display: none;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).contextual {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).contextual:not(.active)::before {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).contextual.active {
+  color: var(--accent-text);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn).contextual.active::before {
+  background: var(--tab-active);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-pill);
+}
+
+/* CommandSearchBox & status alignment in tab row */
+.excel-header .ribbon-tabs .gs-cmd-search {
+  width: 196px;
+  flex-shrink: 0;
+  margin-inline-start: 8px;
+}
+
+.excel-header .ribbon-tabs .workbook-status {
+  margin-inline-start: 8px;
+  color: var(--text-tertiary);
+}
+
+.excel-header .ribbon-tabs .workbook-status:empty {
+  display: none;
+}
+
+/* Floating glass Ribbon command strip */
+.excel-header .ribbon {
+  margin: 2px 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-float);
+  color: var(--toolbar-label);
+}
+
+[data-theme='dark'] .excel-header .ribbon {
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) .excel-header .ribbon {
+    background: var(--surface-glass);
+    backdrop-filter: blur(12px);
+  }
+}
+
+/* Account for 2px top+bottom border so inner clientHeight matches exact 84px / 48px */
+.excel-header:not(.ribbon-compact) .ribbon {
+  height: 86px;
+  min-height: 86px;
+}
+
+.excel-header.ribbon-compact .ribbon {
+  height: 50px;
+  min-height: 50px;
 }
 
 /* ---- ink ---- */
@@ -8106,13 +7989,13 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   color: var(--toolbar-ink);
 }
 
-/* ---- plates: 5px corners; the AI entries hover like every big button ---- */
+/* ---- plates: v3 6px corners; the AI entries hover like every big button ---- */
 .excel-header .ribbon-tool,
 .excel-header .ribbon-tool.large .tool-icon-row,
 .excel-header .ribbon-tool.large.as-button.ai-entry,
 .excel-header .inline-tools :is(span, button):not(.menu-select-drop *),
 .excel-header .tool-stack button {
-  border-radius: 5px;
+  border-radius: var(--radius-6);
 }
 
 .excel-header .ribbon-tool.large.ai-entry:not(:disabled):hover,
@@ -8128,15 +8011,16 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   background: var(--toolbar-pressed);
 }
 
-/* a toggled-on control is filled with the app accent, glyph in white */
+/* a toggled-on control uses restrained v3 soft-accent pill with crisp ink */
 .excel-header .inline-tools button.is-active:not(.color-tool-caret),
 .excel-header .inline-tools button.is-active:not(.color-tool-caret):hover {
-  background: var(--accent);
-  color: var(--sheets-on-accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
 .excel-header .inline-tools button.is-active:not(.color-tool-caret) .tool-symbol {
-  color: var(--sheets-on-accent);
+  color: var(--accent-text);
 }
 
 /* ---- group rules: quiet, spanning the content block ---- */
@@ -8146,14 +8030,15 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   background: var(--toolbar-divider);
 }
 
-/* ---- fields: rounded 28px fields with subtle hairline border ---- */
+/* ---- fields: rounded 28px fields with v3 input surface & border ---- */
 .excel-header .select-like.font-name,
 .excel-header .select-like.font-size,
 .excel-header .number-format,
 .excel-header .menu-select > .menu-select-edit {
   height: 28px;
-  border-color: var(--toolbar-field-border);
-  border-radius: 6px;
+  border-color: var(--border-strong);
+  border-radius: var(--radius-6);
+  background: var(--input-bg);
   box-shadow: none;
 }
 
@@ -8256,7 +8141,8 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
    and scale fields (outside .inline-tools) never did. A value field keeps its
    surface on hover, as the Docs font fields do. */
 .excel-header .inline-tools .select-like.menu-select-edit:hover {
-  background: var(--surface);
+  background: var(--input-bg);
+  border-color: var(--border-hover);
 }
 
 /* ---- two-row groups end on one edge ----
@@ -8479,51 +8365,163 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   font-size: 13px;
 }
 
-/* Compact Excel-style bottom chrome: tighten Univer's sheet-bar footer and
- * GenOffice's stacked status bar so their combined height stays slim. */
+/* ---- Enhanced FormulaBar & Univer Popup Dark/Light Harmony ----
+ * FormulaBar & Univer context menus follow html.univer-dark (document theme)
+ * so text contrast stays high across all 6 app×doc theme combinations. */
+#univer-container [data-u-comp='formula-bar'] {
+  background: var(--sheets-formula-bg);
+  border-bottom: 1px solid var(--sheets-formula-border);
+  color: var(--sheets-formula-text);
+}
+
+#univer-container [data-u-comp='formula-bar'] input {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--sheets-formula-text);
+}
+
+.univer-popup,
+[data-u-context-menu-submenu] {
+  color-scheme: light;
+}
+
+html.univer-dark .univer-popup,
+html.univer-dark [data-u-context-menu-submenu] {
+  color-scheme: dark;
+}
+
+.univer-popup > section > div,
+[data-u-context-menu-submenu] > div {
+  border-radius: var(--radius-11);
+}
+
+/* ---- Dual Bottom Bar: Upper 28px Sheet Tabs strip + Lower 28px StatusBar ---- */
 #univer-container footer {
-  background: var(--ribbon-frame-bg);
-  border-top: 1px solid var(--toolbar-hairline);
+  background: var(--tray-bg);
+  border-top: 1px solid var(--border);
 }
 
 #univer-container footer > section {
-  height: 26px;
-  min-height: 26px;
-  padding-top: 0;
-  padding-bottom: 0;
+  height: 28px;
+  min-height: 28px;
+  padding-block: 0;
+  padding-inline: 6px 10px;
+  background: transparent;
+  font-variant-numeric: tabular-nums;
 }
 
 #univer-container footer [data-u-comp='slide-tab-item'] {
   height: 22px;
   min-height: 22px;
-  padding-top: 0;
-  padding-bottom: 0;
-  font-size: 12px;
+  padding: 0 10px;
+  border-radius: var(--radius-6);
+  font-size: 11.5px;
   line-height: 22px;
+  color: var(--text-secondary);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+#univer-container footer [data-u-comp='slide-tab-item']:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+#univer-container footer [data-u-comp='slide-tab-item'][aria-selected='true'] {
+  background: var(--tab-active) !important;
+  color: var(--accent-text) !important;
+  font-weight: 600;
+  box-shadow: var(--shadow-tab);
 }
 
 .status-bar {
-  height: 22px;
-  min-height: 22px;
-  font-size: 11px;
-  color: var(--toolbar-label);
-  background: var(--ribbon-frame-bg);
-  border-top-color: var(--toolbar-hairline);
+  height: 28px;
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background: var(--status-bg);
+  border-top: 1px solid var(--border);
+}
+
+.status-bar .status-mode {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  min-width: 0;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.status-bar .status-flag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border: 1px solid var(--conflict-border);
+  border-radius: var(--radius-pill);
+  background: var(--conflict-bg);
+  color: var(--conflict-fg);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.status-bar .view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin-inline-end: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-6);
+  background: var(--seg-track-bg);
+}
+
+.status-bar .view-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--text-tertiary);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.status-bar .view-btn:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.status-bar .view-btn[aria-checked='true'] {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-tab);
 }
 
 .status-bar .zoom-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
-  border-radius: 4px;
-  color: var(--toolbar-ink);
+  border-radius: var(--radius-6);
+  color: var(--text-secondary);
 }
 
 .status-bar .zoom-btn:hover {
-  background: var(--toolbar-hover);
+  background: var(--hover);
+  color: var(--text-primary);
 }
 
 .status-bar .zoom-slider-wrap {
@@ -8531,7 +8529,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   display: inline-flex;
   align-items: center;
   width: 104px;
-  height: 18px;
+  height: 20px;
 }
 
 .status-bar .zoom-slider-wrap::before {
@@ -8542,7 +8540,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   width: 1px;
   height: 8px;
   transform: translate(-50%, -50%);
-  background: var(--toolbar-field-border);
+  background: var(--border-strong);
   pointer-events: none;
 }
 
@@ -8552,7 +8550,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   position: relative;
   z-index: 1;
   width: 104px;
-  height: 18px;
+  height: 20px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -8561,36 +8559,34 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .status-bar .zoom-slider::-webkit-slider-runnable-track {
   height: 2px;
   border-radius: 1px;
-  background: var(--toolbar-field-border);
+  background: var(--zoom-track);
 }
 
 .status-bar .zoom-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 10px;
-  height: 10px;
-  margin-top: -4px;
+  width: 11px;
+  height: 11px;
+  margin-top: -4.5px;
   border-radius: 50%;
-  background: var(--toolbar-ink);
-  border: 2px solid var(--chrome-bg);
-  box-shadow: 0 0 0 1px var(--toolbar-field-border);
+  background: var(--zoom-knob);
+  border: 2px solid var(--surface);
+  box-shadow: 0 0 0 1px var(--border-strong);
 }
 
 .status-bar .zoom-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
-  min-width: 36px;
-  height: 18px;
-  padding: 0 4px;
-  border-radius: 4px;
+  min-width: 38px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-6);
+  color: var(--text-primary);
 }
 
 .status-bar .zoom-value:hover {
-  background: var(--toolbar-hover);
-}
-
-.status-bar .view-btn {
-  width: 20px;
-  height: 18px;
+  background: var(--hover);
 }
 
 /* ---- every stack sits on the ribbon's shared row grid ---- */
@@ -8678,7 +8674,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 
 /* ---- no scrollbar under the band ----
  * An overflowing band is reached through the edge arrows
- * (@genoffice/ui ribbon-edge-scroll), the trackpad or the wheel. The 5px lane
+ * (@mifolio/ui ribbon-edge-scroll), the trackpad or the wheel. The 5px lane
  * the scrollbar kept reserved goes back into the bottom padding, so the
  * content box, and with it every row line, stays where it was. */
 .excel-header .ribbon::-webkit-scrollbar {

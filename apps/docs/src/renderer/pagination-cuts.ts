@@ -221,6 +221,44 @@ export function topPushAt(cuts: readonly PageCut[], page: number): number | unde
   return undefined
 }
 
+/**
+ * Word's Hide White Space (checked in Word 365) cuts every page but the last
+ * right below its lowest content: how much of the page's blank remainder
+ * (`padPx`) has to stay. A footnote sits at the page bottom, so its page keeps
+ * the full height; a drawing or a w:vAlign shift keeps as far as it reaches.
+ */
+export function hiddenPagePad(
+  cut: Pick<PageCut, 'end' | 'usedPx' | 'padPx' | 'boxes' | 'floats' | 'anchored'>,
+  page: {
+    blocks: readonly BlockBox[]
+    floatBoxes: readonly FloatBox[]
+    footnotes: boolean
+    /** how far w:vAlign moves the page's text down */
+    vAlignPx: number
+    /** header push past the top margin (page-edge offsets count from pgMar top) */
+    topPushPx: number
+  },
+): number {
+  if (page.footnotes) return cut.padPx
+  let over = page.vAlignPx
+  for (const i of cut.boxes) {
+    const f = page.floatBoxes[i]
+    if (!f) continue
+    // page-positioned drawings are measured from the body top, the rest in the flow
+    const bottom = f.pinned
+      ? f.top + f.height - cut.usedPx
+      : f.pageRelV
+        ? f.top - f.anchorTop - (f.pageRelFromPage ? page.topPushPx : 0) + f.height - cut.usedPx
+        : f.top + f.height - cut.end
+    over = Math.max(over, bottom)
+  }
+  for (const i of [...cut.floats, ...cut.anchored]) {
+    const b = page.blocks[i]
+    if (b) over = Math.max(over, b.top + (b.anchorDyPx ?? 0) + b.height - cut.end)
+  }
+  return Math.min(cut.padPx, Math.max(0, Math.ceil(over)))
+}
+
 /** Paper edges of every page a gap opens, in flow px from the editor box top
  *  (zoom 1): where its paper starts, where the previous paper ends, and the gap
  *  box itself */

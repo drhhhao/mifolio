@@ -112,11 +112,11 @@
 
 .set-nav-dot {
   flex-shrink: 0;
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   margin-left: auto;
   border-radius: 50%;
-  background: var(--danger);
+  background: var(--accent);
 }
 
 .set-pane {
@@ -223,10 +223,30 @@
   min-width: 0;
 }
 
+.set-field-stack .set-field-label {
+  overflow-wrap: anywhere;
+}
+
 .set-field-desc {
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* "Details" after a shortened description opens the full text under it */
+.set-desc-more {
+  margin-inline-start: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.set-desc-more:hover {
+  text-decoration: underline;
 }
 
 /* MCP service row: the label + description + status stack reads better with the
@@ -247,6 +267,11 @@
   margin-top: 3px;
 }
 
+.set-mcp-status > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .set-status-dot {
   flex-shrink: 0;
   width: 8px;
@@ -256,11 +281,12 @@
 }
 
 .set-status-dot.running {
-  background: var(--success);
+  background: var(--sync-ok);
+  box-shadow: 0 0 0 2.5px var(--sync-bg);
 }
 
 .set-status-dot.error {
-  background: var(--danger);
+  background: var(--color-error);
 }
 
 /* MCP pane: client config example — heading row with the copy button, then the
@@ -276,14 +302,16 @@
 
 .set-config-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 10px 20px;
 }
 
 /* MCP pane: compact action group in a config/log head row */
 .set-btn-row {
   display: flex;
+  flex-wrap: wrap;
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
@@ -293,9 +321,10 @@
 .set-code {
   margin: 0;
   padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--surface-subtle);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--tray-bg);
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-primary);
@@ -407,7 +436,7 @@
   background: var(--surface);
 }
 
-/* Shared dropdown (@genoffice/ui gs-dd) in settings rows: borderless text
+/* Shared dropdown (@mifolio/ui gs-dd) in settings rows: borderless text
  * trigger matching the old .set-select-wrap look */
 .set-dd {
   flex-shrink: 0;
@@ -507,7 +536,8 @@
 .set-input {
   flex-shrink: 0;
   width: 46%;
-  min-width: 200px;
+  min-width: min(200px, 100%);
+  max-width: 100%;
   padding: 6px 10px;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
@@ -991,20 +1021,22 @@
 /* Settings → About: the one-click update entry next to the version row */
 .set-update-btn {
   flex-shrink: 0;
-  padding: 4px 10px;
+  height: 28px;
+  padding: 0 14px;
   border: none;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-radius: var(--radius-pill);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
   font: inherit;
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .set-update-btn:hover,
 .set-update-btn:focus-visible {
-  filter: brightness(0.95);
+  background: var(--color-btn-primary-hover);
 }
 
 .set-ai-endpoint-row {

@@ -1,6 +1,6 @@
 /* Per-app accent (word-blue family) + docs-only tokens.
  * Chrome tokens (surface/text/border/…, AI panel --color-*) come from
- * @genoffice/ui/tokens.css; nothing here may shadow those names. */
+ * @mifolio/ui/tokens.css; nothing here may shadow those names. */
 :root {
   /* the Docs app icon's blue (shell tab / file-docx badge), so the selected
    * tab, toggled controls and the icon read as one blue */
@@ -9,7 +9,10 @@
   --word-heading: #2f5496;
   --accent: var(--word-blue);
   --accent-dark: var(--word-blue-dark);
-  --accent-soft: #e8f1fb;
+  --accent-soft: rgb(50 118 205 / 10%);
+  --accent-border: rgb(50 118 205 / 22%);
+  --accent-text: #255aa3;
+  --docs-ribbon-card-bg: var(--surface);
 
   /* Pages-flavoured chrome (measured off Pages' toolbar and inspector) */
   /* toolbar ink: a step lighter than the gray ramp's 700/500 pair, toward
@@ -40,47 +43,48 @@
   --docs-del-bg: rgb(185 28 28 / 6%);
   --docs-ai-error-border: rgb(198 40 40 / 45%);
   --docs-ai-error-bg: rgb(198 40 40 / 8%);
-  --docs-ok-ink: #2e7d32;
-  --docs-ok-bg: #e6f2e6;
-  --docs-ok-border: #a5d6a7;
-  --docs-ok-dot: #2e9e44;
-  --docs-chip-bg: #f6f8fc;
-  --docs-brand-ghost: rgb(15 127 255 / 8%);
-  --docs-brand-ghost-weak: rgb(15 127 255 / 6%);
-  --docs-brand-ring: rgb(15 127 255 / 40%);
-  --docs-focus-ring: rgb(35 36 37 / 20%);
-  --docs-input-focus: #0f7fff;
-  --docs-input-ring: rgb(15 127 255 / 10%);
-  --docs-error-ring: rgb(239 68 68 / 10%);
-  --docs-scroll-thumb: rgb(0 0 0 / 25%);
-  --docs-tooltip-bg: #232425;
-  --docs-tooltip-ink: #ffffff;
-  --docs-statusbar-bg: #f3f4f6;
-  --docs-statusbar-border: #e1e4e8;
-  --docs-statusbar-hover: rgb(0 0 0 / 8%);
-  --docs-zoom-slider: #8a8886;
-  --docs-ruler-bg: #f3f2f1;
-  --docs-ruler-tick: #b9b9b9;
-  --docs-ruler-border: #d6d6d6;
-  --docs-ruler-ink: #666;
-  --docs-ruler-btn-bg: #e0e0e0;
-  --docs-ruler-btn-hover: #d0d0d0;
-  --docs-ruler-btn-border: #ccc;
-  --docs-ruler-btn-ink: #333;
-  --docs-ruler-tab-guide: #aaa;
-  --docs-ruler-zone: rgb(0 0 0 / 8%);
+  --docs-ok-ink: var(--sync-ok);
+  --docs-ok-bg: var(--sync-bg);
+  --docs-ok-border: var(--sync-border);
+  --docs-ok-dot: var(--sync-ok);
+  --docs-chip-bg: var(--tray-bg);
+  --docs-brand-ghost: rgb(50 118 205 / 9%);
+  --docs-brand-ghost-weak: rgb(50 118 205 / 6%);
+  --docs-brand-ring: rgb(50 118 205 / 35%);
+  --docs-focus-ring: rgb(23 21 19 / 18%);
+  --docs-input-focus: var(--word-blue);
+  --docs-input-ring: rgb(50 118 205 / 12%);
+  --docs-error-ring: rgb(209 52 56 / 12%);
+  --docs-scroll-thumb: rgb(42 34 24 / 22%);
+  --docs-tooltip-bg: var(--keytip-bg);
+  --docs-tooltip-ink: var(--keytip-text);
+  --docs-statusbar-bg: var(--status-bg);
+  --docs-statusbar-border: var(--border);
+  --docs-statusbar-hover: var(--hover);
+  --docs-zoom-slider: var(--zoom-knob);
+  --docs-ruler-bg: var(--surface);
+  --docs-ruler-tick: var(--border-strong);
+  --docs-ruler-border: var(--border);
+  --docs-ruler-ink: var(--text-tertiary);
+  --docs-ruler-btn-bg: var(--tray-bg);
+  --docs-ruler-btn-hover: var(--hover);
+  --docs-ruler-btn-border: var(--border);
+  --docs-ruler-btn-ink: var(--text-secondary);
+  --docs-ruler-tab-guide: var(--border-strong);
+  --docs-ruler-zone: var(--seg-track-bg);
   --docs-gap-cut: #b6c2d2;
   --docs-pv-canvas: #525659;
-  --docs-overlay: rgb(0 0 0 / 50%);
-  --docs-page-shadow: 0 1px 3px rgb(0 0 0 / 28%), 0 4px 16px rgb(0 0 0 / 10%);
-  --docs-gap-inset: inset 0 8px 8px -8px rgb(0 0 0 / 35%), inset 0 -3px 3px -3px rgb(0 0 0 / 18%);
-  --docs-shadow-menu: 0 8px 24px rgb(0 0 0 / 18%);
-  --docs-shadow-ctx: 0 8px 28px rgb(0 0 0 / 22%);
-  --docs-shadow-modal: 0 3px 30px rgb(0 0 0 / 8%);
-  --docs-shadow-modal-gs: 0 12px 40px rgb(0 0 0 / 16%);
-  --docs-shadow-chip: 0 2px 8px rgb(0 0 0 / 12%);
-  --docs-shadow-tooltip: 0 4px 6px rgb(0 0 0 / 10%);
-  --docs-shadow-toast: 0 4px 16px rgb(0 0 0 / 18%);
+  --docs-overlay: var(--overlay-bg);
+  --docs-page-shadow: var(--shadow-paper);
+  --docs-gap-inset:
+    inset 0 8px 8px -8px rgb(42 34 24 / 20%), inset 0 -3px 3px -3px rgb(42 34 24 / 10%);
+  --docs-shadow-menu: var(--shadow-menu);
+  --docs-shadow-ctx: var(--shadow-menu);
+  --docs-shadow-modal: var(--shadow-modal);
+  --docs-shadow-modal-gs: var(--shadow-modal);
+  --docs-shadow-chip: var(--shadow-card);
+  --docs-shadow-tooltip: var(--shadow-screentip);
+  --docs-shadow-toast: var(--shadow-toast);
 
   /* brand-fixed chrome: identical in both themes */
   --docs-on-accent: #fff;
@@ -90,19 +94,19 @@
   --docs-badge-gradient: linear-gradient(135deg, #6a5cff 0%, #2b88f8 55%, #29c3a6 120%);
   --docs-shadow-badge: 0 2px 6px rgb(74 92 255 / 25%);
   --docs-shadow-badge-strong: 0 2px 6px rgb(74 92 255 / 35%);
-  --docs-chip-remove-bg: #000;
-  --docs-chip-remove-hover: #4b4e51;
-  --docs-chip-remove-ink: #fff;
+  --docs-chip-remove-bg: #171513;
+  --docs-chip-remove-hover: #3d3934;
+  --docs-chip-remove-ink: #faf8f3;
   /* table move handle floats over the always-white page: fixed colors */
   --docs-table-handle-bg: #ffffff;
   --docs-table-handle-hover: #f0f0f0;
   --docs-table-handle-border: #b8bcc4;
   --docs-table-handle-ink: #444444;
   --docs-knob-dot: #fff;
-  --docs-toast-bg: rgb(35 35 37 / 92%);
-  --docs-toast-error-bg: rgb(196 49 75 / 95%);
-  --docs-toast-ink: #fff;
-  --docs-toast-ok: #34c759;
+  --docs-toast-bg: var(--surface-glass);
+  --docs-toast-error-bg: var(--danger);
+  --docs-toast-ink: var(--text-primary);
+  --docs-toast-ok: var(--sync-ok);
 }
 
 /* content-side constants: everything painted on the paper (including the AI
@@ -135,6 +139,7 @@
   --docs-paper-hf-tag-bg: #dbe7f4;
   --docs-paper-hf-tag-ink: #224186;
   --docs-paper-crop-mark: #b4b4b4;
+  --docs-paper-seam: #c6c6c6;
   --docs-paper-chip-bg: #fafafa;
   --docs-paper-select-bg: #e8f1fb;
   --docs-paper-stripe: #f0f0f0;
@@ -229,129 +234,133 @@
 
 [data-theme='dark'] {
   --word-blue: #4a9eff;
-
   --word-blue-dark: #3a8eef;
   --word-heading: #6cabf0;
-  --accent-soft: #1e3a5f;
+  --accent-soft: rgb(74 158 255 / 14%);
+  --accent-border: rgb(74 158 255 / 28%);
+  --accent-text: #7cc0ff;
+  --docs-ribbon-card-bg: var(--surface-glass);
 
   --docs-heading-3: #7fa8e0;
   --docs-accent-ghost: rgb(74 158 255 / 18%);
-  --docs-copilot-bg-a: #322c46;
-  --docs-copilot-bg-b: #253546;
-  --docs-swatch-outline: rgb(255 255 255 / 25%);
+  --docs-copilot-bg-a: #242038;
+  --docs-copilot-bg-b: #1c2838;
+  --docs-swatch-outline: rgb(255 255 255 / 22%);
   --docs-swatch-outline-strong: rgb(255 255 255 / 30%);
-  --docs-swatch-border: #666;
+  --docs-swatch-border: #5a6270;
   --docs-ins-ink: #6fcf8f;
   --docs-ins-bg: rgb(111 207 143 / 10%);
-  --docs-del-ink: #f28b82;
-  --docs-del-bg: rgb(242 139 130 / 10%);
-  --docs-ai-error-border: rgb(242 139 130 / 45%);
-  --docs-ai-error-bg: rgb(242 139 130 / 12%);
-  --docs-ok-ink: #7bd88a;
-  --docs-ok-bg: #16351c;
-  --docs-ok-border: #2e5c36;
-  --docs-ok-dot: #34c759;
-  --docs-chip-bg: #2a2f36;
+  --docs-del-ink: #f87171;
+  --docs-del-bg: rgb(248 113 113 / 10%);
+  --docs-ai-error-border: rgb(248 113 113 / 42%);
+  --docs-ai-error-bg: rgb(248 113 113 / 12%);
+  --docs-ok-ink: var(--sync-ok);
+  --docs-ok-bg: var(--sync-bg);
+  --docs-ok-border: var(--sync-border);
+  --docs-ok-dot: var(--sync-ok);
+  --docs-chip-bg: var(--tray-bg);
   --docs-brand-ghost: rgb(74 158 255 / 14%);
   --docs-brand-ghost-weak: rgb(74 158 255 / 10%);
   --docs-brand-ring: rgb(74 158 255 / 45%);
-  --docs-focus-ring: rgb(228 228 228 / 25%);
-  --docs-input-focus: #4a9eff;
+  --docs-focus-ring: rgb(244 245 246 / 22%);
+  --docs-input-focus: var(--word-blue);
   --docs-input-ring: rgb(74 158 255 / 20%);
-  --docs-error-ring: rgb(242 139 130 / 20%);
-  --docs-scroll-thumb: rgb(255 255 255 / 28%);
-  --docs-tooltip-bg: #e4e4e4;
-  --docs-tooltip-ink: #1e1e1e;
-  --docs-statusbar-bg: #252525;
-  --docs-statusbar-border: #3a3a3a;
-  --docs-statusbar-hover: rgb(255 255 255 / 10%);
-  --docs-zoom-slider: #8a8a8a;
-  --docs-ruler-bg: #2d2d2d;
-  --docs-ruler-tick: #6a6a6a;
-  --docs-ruler-border: #444;
-  --docs-ruler-ink: #a0a0a0;
-  --docs-ruler-btn-bg: #3a3a3a;
-  --docs-ruler-btn-hover: #4a4a4a;
-  --docs-ruler-btn-border: #555;
-  --docs-ruler-btn-ink: #d0d0d0;
-  --docs-ruler-tab-guide: #777;
-  --docs-ruler-zone: rgb(255 255 255 / 10%);
-  --docs-gap-cut: #56606c;
-  --docs-pv-canvas: #1f1f1f;
-  --docs-overlay: rgb(0 0 0 / 55%);
-  --docs-page-shadow: 0 1px 3px rgb(0 0 0 / 60%), 0 4px 16px rgb(0 0 0 / 40%);
+  --docs-error-ring: rgb(248 113 113 / 20%);
+  --docs-scroll-thumb: rgb(255 255 255 / 24%);
+  --docs-tooltip-bg: var(--keytip-bg);
+  --docs-tooltip-ink: var(--keytip-text);
+  --docs-statusbar-bg: var(--status-bg);
+  --docs-statusbar-border: var(--border);
+  --docs-statusbar-hover: var(--hover);
+  --docs-zoom-slider: var(--zoom-knob);
+  --docs-ruler-bg: var(--surface);
+  --docs-ruler-tick: var(--border-strong);
+  --docs-ruler-border: var(--border);
+  --docs-ruler-ink: var(--text-tertiary);
+  --docs-ruler-btn-bg: var(--tray-bg);
+  --docs-ruler-btn-hover: var(--hover);
+  --docs-ruler-btn-border: var(--border);
+  --docs-ruler-btn-ink: var(--text-secondary);
+  --docs-ruler-tab-guide: var(--border-strong);
+  --docs-ruler-zone: var(--seg-track-bg);
+  --docs-gap-cut: #4b5563;
+  --docs-pv-canvas: #0b0d10;
+  --docs-overlay: var(--overlay-bg);
+  --docs-page-shadow: var(--shadow-paper);
   --docs-gap-inset: inset 0 8px 8px -8px rgb(0 0 0 / 65%), inset 0 -3px 3px -3px rgb(0 0 0 / 40%);
-  --docs-shadow-menu: 0 8px 24px rgb(0 0 0 / 55%);
-  --docs-shadow-ctx: 0 8px 28px rgb(0 0 0 / 60%);
-  --docs-shadow-modal: 0 20px 50px rgb(0 0 0 / 65%);
-  --docs-shadow-modal-gs: 0 20px 50px rgb(0 0 0 / 65%);
-  --docs-shadow-chip: 0 2px 8px rgb(0 0 0 / 40%);
-  --docs-shadow-tooltip: 0 4px 6px rgb(0 0 0 / 30%);
-  --docs-shadow-toast: 0 4px 16px rgb(0 0 0 / 45%);
+  --docs-shadow-menu: var(--shadow-menu);
+  --docs-shadow-ctx: var(--shadow-menu);
+  --docs-shadow-modal: var(--shadow-modal);
+  --docs-shadow-modal-gs: var(--shadow-modal);
+  --docs-shadow-chip: var(--shadow-card);
+  --docs-shadow-tooltip: var(--shadow-screentip);
+  --docs-shadow-toast: var(--shadow-toast);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']):not([data-theme='dark']) {
     --word-blue: #4a9eff;
-
     --word-blue-dark: #3a8eef;
     --word-heading: #6cabf0;
-    --accent-soft: #1e3a5f;
+    --accent-soft: rgb(74 158 255 / 14%);
+    --accent-border: rgb(74 158 255 / 28%);
+    --accent-text: #7cc0ff;
+    --docs-ribbon-card-bg: var(--surface-glass);
 
     --docs-heading-3: #7fa8e0;
     --docs-accent-ghost: rgb(74 158 255 / 18%);
-    --docs-copilot-bg-a: #322c46;
-    --docs-copilot-bg-b: #253546;
-    --docs-swatch-outline: rgb(255 255 255 / 25%);
+    --docs-copilot-bg-a: #242038;
+    --docs-copilot-bg-b: #1c2838;
+    --docs-swatch-outline: rgb(255 255 255 / 22%);
     --docs-swatch-outline-strong: rgb(255 255 255 / 30%);
-    --docs-swatch-border: #666;
+    --docs-swatch-border: #5a6270;
     --docs-ins-ink: #6fcf8f;
     --docs-ins-bg: rgb(111 207 143 / 10%);
-    --docs-del-ink: #f28b82;
-    --docs-del-bg: rgb(242 139 130 / 10%);
-    --docs-ai-error-border: rgb(242 139 130 / 45%);
-    --docs-ai-error-bg: rgb(242 139 130 / 12%);
-    --docs-ok-ink: #7bd88a;
-    --docs-ok-bg: #16351c;
-    --docs-ok-border: #2e5c36;
-    --docs-ok-dot: #34c759;
-    --docs-chip-bg: #2a2f36;
+    --docs-del-ink: #f87171;
+    --docs-del-bg: rgb(248 113 113 / 10%);
+    --docs-ai-error-border: rgb(248 113 113 / 42%);
+    --docs-ai-error-bg: rgb(248 113 113 / 12%);
+    --docs-ok-ink: var(--sync-ok);
+    --docs-ok-bg: var(--sync-bg);
+    --docs-ok-border: var(--sync-border);
+    --docs-ok-dot: var(--sync-ok);
+    --docs-chip-bg: var(--tray-bg);
     --docs-brand-ghost: rgb(74 158 255 / 14%);
     --docs-brand-ghost-weak: rgb(74 158 255 / 10%);
     --docs-brand-ring: rgb(74 158 255 / 45%);
-    --docs-focus-ring: rgb(228 228 228 / 25%);
-    --docs-input-focus: #4a9eff;
+    --docs-focus-ring: rgb(244 245 246 / 22%);
+    --docs-input-focus: var(--word-blue);
     --docs-input-ring: rgb(74 158 255 / 20%);
-    --docs-error-ring: rgb(242 139 130 / 20%);
-    --docs-scroll-thumb: rgb(255 255 255 / 28%);
-    --docs-tooltip-bg: #e4e4e4;
-    --docs-tooltip-ink: #1e1e1e;
-    --docs-statusbar-bg: #252525;
-    --docs-statusbar-border: #3a3a3a;
-    --docs-statusbar-hover: rgb(255 255 255 / 10%);
-    --docs-zoom-slider: #8a8a8a;
-    --docs-ruler-bg: #2d2d2d;
-    --docs-ruler-tick: #6a6a6a;
-    --docs-ruler-border: #444;
-    --docs-ruler-ink: #a0a0a0;
-    --docs-ruler-btn-bg: #3a3a3a;
-    --docs-ruler-btn-hover: #4a4a4a;
-    --docs-ruler-btn-border: #555;
-    --docs-ruler-btn-ink: #d0d0d0;
-    --docs-ruler-tab-guide: #777;
-    --docs-ruler-zone: rgb(255 255 255 / 10%);
-    --docs-gap-cut: #56606c;
-    --docs-pv-canvas: #1f1f1f;
-    --docs-overlay: rgb(0 0 0 / 55%);
-    --docs-page-shadow: 0 1px 3px rgb(0 0 0 / 60%), 0 4px 16px rgb(0 0 0 / 40%);
+    --docs-error-ring: rgb(248 113 113 / 20%);
+    --docs-scroll-thumb: rgb(255 255 255 / 24%);
+    --docs-tooltip-bg: var(--keytip-bg);
+    --docs-tooltip-ink: var(--keytip-text);
+    --docs-statusbar-bg: var(--status-bg);
+    --docs-statusbar-border: var(--border);
+    --docs-statusbar-hover: var(--hover);
+    --docs-zoom-slider: var(--zoom-knob);
+    --docs-ruler-bg: var(--surface);
+    --docs-ruler-tick: var(--border-strong);
+    --docs-ruler-border: var(--border);
+    --docs-ruler-ink: var(--text-tertiary);
+    --docs-ruler-btn-bg: var(--tray-bg);
+    --docs-ruler-btn-hover: var(--hover);
+    --docs-ruler-btn-border: var(--border);
+    --docs-ruler-btn-ink: var(--text-secondary);
+    --docs-ruler-tab-guide: var(--border-strong);
+    --docs-ruler-zone: var(--seg-track-bg);
+    --docs-gap-cut: #4b5563;
+    --docs-pv-canvas: #0b0d10;
+    --docs-overlay: var(--overlay-bg);
+    --docs-page-shadow: var(--shadow-paper);
     --docs-gap-inset: inset 0 8px 8px -8px rgb(0 0 0 / 65%), inset 0 -3px 3px -3px rgb(0 0 0 / 40%);
-    --docs-shadow-menu: 0 8px 24px rgb(0 0 0 / 55%);
-    --docs-shadow-ctx: 0 8px 28px rgb(0 0 0 / 60%);
-    --docs-shadow-modal: 0 20px 50px rgb(0 0 0 / 65%);
-    --docs-shadow-modal-gs: 0 20px 50px rgb(0 0 0 / 65%);
-    --docs-shadow-chip: 0 2px 8px rgb(0 0 0 / 40%);
-    --docs-shadow-tooltip: 0 4px 6px rgb(0 0 0 / 30%);
-    --docs-shadow-toast: 0 4px 16px rgb(0 0 0 / 45%);
+    --docs-shadow-menu: var(--shadow-menu);
+    --docs-shadow-ctx: var(--shadow-menu);
+    --docs-shadow-modal: var(--shadow-modal);
+    --docs-shadow-modal-gs: var(--shadow-modal);
+    --docs-shadow-chip: var(--shadow-card);
+    --docs-shadow-tooltip: var(--shadow-screentip);
+    --docs-shadow-toast: var(--shadow-toast);
   }
 }
 
@@ -385,14 +394,16 @@ body,
 }
 
 body {
-  font-family:
+  font-family: var(
+    --font-sans,
     'Segoe UI',
     -apple-system,
     BlinkMacSystemFont,
     var(--ui-cjk),
-    sans-serif;
-  color: var(--text);
-  background: var(--chrome-bg);
+    sans-serif
+  );
+  color: var(--text-primary);
+  background: var(--ribbon-frame-bg);
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
   /* The document itself never scrolls: a too-wide ribbon (or any other
@@ -471,7 +482,7 @@ button {
 
 /* While a popover is open the row must deliver presses (drag regions swallow
    them), so outside-press dismissal can see presses on the blank band */
-html.genoffice-popover-open .ribbon-tabs {
+html.mifolio-popover-open .ribbon-tabs {
   -webkit-app-region: no-drag;
 }
 
@@ -768,7 +779,7 @@ html.genoffice-popover-open .ribbon-tabs {
 }
 
 /* Slim visible scrollbar so mouse users can reach overflowed groups
-   (genspark-ai/genoffice#55 precedent from the sheets ribbon). */
+   (genspark-ai/mifolio#55 precedent from the sheets ribbon). */
 .ribbon-body::-webkit-scrollbar {
   height: 5px;
 }
@@ -1674,7 +1685,7 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--hover);
 }
 
-/* Anchor positioning for the shared Word-style color panel (@genoffice/ui
+/* Anchor positioning for the shared Word-style color panel (@mifolio/ui
    .gcp-palette draws the chrome; this only places it under its trigger). */
 .docs-color-pop {
   position: fixed;
@@ -2194,6 +2205,7 @@ html.genoffice-popover-open .ribbon-tabs {
   position-visibility: anchors-visible;
   z-index: 60;
   width: 312px;
+  max-width: calc(100vw - 16px);
   max-height: 420px;
   overflow-y: auto;
   background: var(--surface);
@@ -2329,9 +2341,11 @@ html.genoffice-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   right: anchor(right);
+  position-try-fallbacks: flip-inline;
   position-visibility: anchors-visible;
   z-index: 60;
   width: 300px;
+  max-width: calc(100vw - 16px);
   max-height: 420px;
   overflow-y: auto;
   background: var(--surface);
@@ -2388,8 +2402,9 @@ html.genoffice-popover-open .ribbon-tabs {
   background: var(--active-bg);
 }
 
-.equation-modal {
-  min-width: 460px;
+.modal.equation-modal {
+  width: 460px;
+  min-width: 0;
 }
 
 .equation-mathtype-note {
@@ -3543,7 +3558,7 @@ th[data-rev-fmt] {
   content: '\2193';
 }
 
-/* non-breaking space mark (genspark-ai/genoffice#2809): Word's ° over the
+/* non-breaking space mark (genspark-ai/mifolio#2809): Word's ° over the
    character (formatting-marks.ts decorates it only while marks are on), out of
    flow so the space keeps its width */
 .show-marks .doc-page .doc-fmt-nbsp {
@@ -3567,7 +3582,7 @@ th[data-rev-fmt] {
   user-select: none;
 }
 
-/* space mark (genoffice#2809): Word's dot in every ordinary space, one path
+/* space mark (mifolio#2809): Word's dot in every ordinary space, one path
    for the spaces near the viewport (space-marks.ts), laid over the text */
 .doc-fmt-spaces {
   display: none;
@@ -3590,7 +3605,7 @@ th[data-rev-fmt] {
   fill: var(--docs-paper-mark);
 }
 
-/* tab mark (genspark-ai/genoffice#2809): Word's arrow at the start of each tab's
+/* tab mark (genspark-ai/mifolio#2809): Word's arrow at the start of each tab's
    gap. Drawn over the gap, out of flow, so the tab keeps its advance and the
    line its height; ::before belongs to the tab's leader and wrap break. */
 .show-marks .doc-page .doc-tab {
@@ -4581,7 +4596,7 @@ th[data-rev-fmt] {
   position: absolute;
   pointer-events: none;
   --cm: var(--docs-paper-crop-mark);
-  --cm-len: 16px;
+  --cm-len: 24px;
   background-repeat: no-repeat;
 }
 
@@ -4737,6 +4752,10 @@ th[data-rev-fmt] {
 
 .nav-tab {
   flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border: none;
   background: none;
   padding: 5px 0 6px;
@@ -5344,6 +5363,9 @@ th[data-rev-fmt] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text);
 }
 
@@ -6400,7 +6422,7 @@ th[data-rev-fmt] {
    on this span made the table-row cut measuring split a two-line row across
    pages. */
 .doc-balanced-space {
-  font-family: 'GenOffice Balanced Space';
+  font-family: 'Mifolio Balanced Space';
 }
 
 /* dark page in the light theme: Word's gray band around the dark paper — one
@@ -6437,6 +6459,7 @@ th[data-rev-fmt] {
     --docs-paper-hf-tag-bg: #28323e;
     --docs-paper-hf-tag-ink: #94afec;
     --docs-paper-crop-mark: #606060;
+    --docs-paper-seam: #4a4a4a;
     --docs-paper-chip-bg: #222222;
     --docs-paper-select-bg: #222a32;
     --docs-paper-stripe: #2b2b2b;
@@ -6720,9 +6743,95 @@ th[data-rev-fmt] {
   background: linear-gradient(
     to bottom,
     var(--page-bg, var(--docs-paper)) 0 var(--gap-mb, 96px),
-    var(--canvas) var(--gap-mb, 96px) calc(var(--gap-mb, 96px) + 28px),
-    var(--page-bg, var(--docs-paper)) calc(var(--gap-mb, 96px) + 28px) 100%
+    var(--canvas) var(--gap-mb, 96px) calc(var(--gap-mb, 96px) + var(--gap-band, 28px)),
+    var(--page-bg, var(--docs-paper)) calc(var(--gap-mb, 96px) + var(--gap-band, 28px)) 100%
   );
+}
+
+/* Word Hide White Space (double-click between pages or top edge of page 1):
+   collapses margins, headers/footers and the blank end of each page to a 1px
+   seam line without altering actual pagination. The corner marks of the two
+   pages stay, their upright strokes crossing the seam. */
+.page-wrap.hide-whitespace .page-gap-paper::after {
+  --cm-down: var(--gap-band, 10px);
+  --cm-up: var(--gap-band, 10px);
+}
+
+.page-wrap.hide-whitespace .page-gap::before {
+  background: linear-gradient(
+    to bottom,
+    var(--page-bg, var(--docs-paper)) 0 50%,
+    var(--docs-paper-seam) 50% calc(50% + 1px),
+    var(--page-bg, var(--docs-paper)) calc(50% + 1px) 100%
+  );
+  box-shadow: none;
+}
+
+/* differing-width documents: each .page-sheet paints its own paper width up to
+   the seam, so the gap only draws the 1px seam line without overhanging into the canvas */
+.page-wrap.paper-mixed.hide-whitespace .page-gap::before {
+  left: var(--gap-page-x, 0px);
+  width: var(--gap-page-w, 100%);
+  right: auto;
+  background: linear-gradient(
+    to bottom,
+    transparent 0 50%,
+    var(--docs-paper-seam) 50% calc(50% + 1px),
+    transparent calc(50% + 1px) 100%
+  );
+}
+
+.page-wrap.hide-whitespace .page-gap-table-fill {
+  --seam-y: calc(var(--gap-mb, 0px) + var(--gap-band, 10px) / 2);
+  background: linear-gradient(
+    to bottom,
+    var(--page-bg, var(--docs-paper)) 0 var(--seam-y),
+    var(--docs-paper-seam) var(--seam-y) calc(var(--seam-y) + 1px),
+    var(--page-bg, var(--docs-paper)) calc(var(--seam-y) + 1px) 100%
+  );
+}
+
+/* last page footnotes stay inside the paper just above the bottom crop marks (Word) */
+.page-wrap.hide-whitespace .page-notes:not(.page-endnotes) {
+  position: absolute;
+  bottom: var(--page-mb, 5px);
+  left: var(--last-page-x, calc((100% - var(--markup-w, 0px) - var(--page-w, 816px)) / 2));
+  margin: 0;
+  padding: 4px var(--page-mr, 96px) 2px var(--page-ml, 96px);
+  background: transparent;
+}
+
+/* Word-style vertical collapse/expand cursors and floating ScreenTip on hover */
+.editor-scroll.ws-hover-hide,
+.editor-scroll.ws-hover-hide * {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 10L7 5h3V1h4v4h3zM4 11h16v2H4zM12 14l-5 5h3v4h4v-4h3z' fill='black' stroke='white' stroke-width='1.1' stroke-linejoin='round'/%3E%3C/svg%3E")
+      12 12,
+    ns-resize !important;
+}
+
+.editor-scroll.ws-hover-show,
+.editor-scroll.ws-hover-show * {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M12 1L7 6h3v4h4V6h3zM4 11h16v2H4zM12 23l-5-5h3v-4h4v4h3z' fill='black' stroke='white' stroke-width='1.1' stroke-linejoin='round'/%3E%3C/svg%3E")
+      12 12,
+    ns-resize !important;
+}
+
+.ws-toggle-tip {
+  position: fixed;
+  display: none;
+  pointer-events: none;
+  z-index: 600;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-screentip);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
 /* differing-width documents (syncPageSheets): the shared paper goes transparent and
@@ -9314,7 +9423,7 @@ body.docs-run-pic-dragging .doc-run-pic-frame {
 
 /* an exact line is the rule's height whatever sits on it (Word): a capped run
    box still sits on the run's own baseline-relative centre, so a larger run's
-   box rose above the strut and grew the line (genoffice issue 2798). A zero box
+   box rose above the strut and grew the line (mifolio issue 2798). A zero box
    keeps the run's glyphs where they were and leaves the line to the strut.
    Text runs only (doc-style-css EXACT_RUN): a run laid out as a box of its own
    (horizontal in vertical, two lines in one, fitted text) and the stacked rows
@@ -10135,8 +10244,9 @@ body.docs-run-pic-dragging .doc-run-pic-frame {
 }
 
 /* data grid of the Insert Chart dialog */
-.modal-chart {
-  min-width: 460px;
+.modal.modal-chart {
+  width: 460px;
+  min-width: 0;
 }
 
 /* the 16 chart types overflow the 460px modal on one line: wrap them */
@@ -10794,1379 +10904,6 @@ body.docs-crop-active
   white-space: nowrap;
 }
 
-/* ================= AI panel (Copilot-style pane) ================= */
-
-/* drag handle on the panel's right edge — resize the panel horizontally */
-.ai-panel-resizer {
-  position: absolute;
-  right: -3px;
-  top: 0;
-  bottom: 0;
-  width: 7px;
-  cursor: col-resize;
-  z-index: 20;
-  background: transparent;
-}
-
-/* while dragging: keep the col-resize cursor everywhere, no text selection */
-.ai-panel-resizing {
-  cursor: col-resize;
-  user-select: none;
-}
-
-/* collapsed AI sidebar: thin rail on the left edge */
-.ai-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 34px;
-  padding: 12px 2px;
-  border: none;
-  border-left: var(--ai-panel-border-left, 0px) solid var(--border);
-  border-right: var(--ai-panel-border-right, 1px) solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.ai-rail:hover {
-  background: var(--hover);
-}
-
-/* Boundary between the restored transcript and the live turn */
-/* clickable starter prompts in the empty state — suggestion chips:
- * 30px-radius outline pills, 13px/400 */
-/* Chat messages (scaled to the 14px panel): user = gray pill, AI = plain text without a bubble, no accent colors */
-/* markdown body inside assistant bubbles */
-.ai-md {
-  white-space: normal;
-}
-
-.ai-md p,
-.ai-md ul,
-.ai-md ol {
-  margin: 0 0 16px;
-}
-
-.ai-md :last-child {
-  margin-bottom: 0;
-}
-
-/* blank markdown paragraphs would each eat a 16px margin — the stream never renders them */
-.ai-md p:empty {
-  display: none;
-}
-
-.ai-md ul,
-.ai-md ol {
-  margin-bottom: 20px;
-  padding-left: 20px;
-}
-
-.ai-md li {
-  margin-left: 20px;
-  line-height: 28px;
-}
-
-.ai-md .ai-md-h {
-  font-weight: 700;
-  line-height: 1.3;
-  margin: 20px 0 8px;
-}
-
-.ai-md .ai-md-h:first-child {
-  margin-top: 0;
-}
-
-/* inline code: neutral gray chip (deliberately not red), 2px below body size */
-.ai-md code {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--color-bg-subtle);
-  color: var(--color-text-secondary);
-  font-size: 14px;
-  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
-}
-
-/* User pill: gray, fully rounded (no tail) */
-/* ---- interactive mind map card (generate_mindmap) ---- */
-.ai-mindmap {
-  margin-top: 12px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--color-bg-subtle);
-}
-
-.ai-msg-assistant .ai-mindmap:first-child,
-.ai-mindmap:only-child {
-  margin-top: 0;
-}
-
-.ai-mindmap-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--color-border-default);
-  background: var(--surface);
-}
-
-.ai-mindmap-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-text-primary);
-}
-
-.ai-mindmap-count {
-  font-size: 12px;
-  color: var(--color-text-tertiary);
-}
-
-.ai-mindmap-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 4px;
-}
-
-.ai-mindmap-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-  transition:
-    color 0.15s cubic-bezier(0.4, 0, 0.2, 1),
-    background 0.15s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.ai-mindmap-btn:hover {
-  color: var(--color-text-primary);
-  background: var(--hover);
-}
-
-.ai-mindmap-btn:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--docs-focus-ring);
-}
-
-.ai-mindmap-viewport {
-  position: relative;
-  height: 300px;
-  overflow: hidden;
-  cursor: grab;
-  touch-action: none;
-}
-
-.ai-mindmap-viewport:active {
-  cursor: grabbing;
-}
-
-.ai-mindmap-canvas {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
-  user-select: none;
-}
-
-.ai-mindmap-edges path {
-  fill: none;
-  stroke: var(--color-border-strong);
-  stroke-width: 1.5;
-}
-
-.ai-mindmap-node {
-  cursor: pointer;
-}
-
-.ai-mindmap-node rect {
-  fill: var(--surface);
-  stroke: var(--color-border-strong);
-  stroke-width: 1;
-}
-
-.ai-mindmap-node.root rect {
-  fill: var(--color-ai-action);
-  stroke: var(--color-ai-action);
-}
-
-.ai-mindmap-node .ai-mindmap-label {
-  fill: var(--color-text-primary);
-  font-size: 12.5px;
-}
-
-.ai-mindmap-node.root .ai-mindmap-label {
-  fill: var(--color-ai-action-text);
-}
-
-.ai-mindmap-node:hover rect {
-  stroke: var(--color-ai-action);
-}
-
-.ai-mindmap-node:focus-visible {
-  outline: none;
-}
-
-.ai-mindmap-node:focus-visible rect {
-  stroke: var(--color-ai-action);
-  stroke-width: 2;
-}
-
-.ai-mindmap-badge {
-  cursor: pointer;
-}
-
-.ai-mindmap-badge rect {
-  fill: var(--color-brand-secondary);
-  stroke: none;
-}
-
-.ai-mindmap-badge text {
-  fill: var(--color-ai-action-text);
-  font-size: 10px;
-}
-
-.ai-mindmap-toggle {
-  cursor: pointer;
-}
-
-.ai-mindmap-toggle rect,
-.ai-mindmap-toggle circle {
-  fill: var(--hover);
-  stroke: var(--color-border-strong);
-  stroke-width: 1;
-}
-
-.ai-mindmap-toggle text {
-  fill: var(--color-text-secondary);
-  font-size: 10px;
-}
-
-.ai-mindmap-toggle:hover rect,
-.ai-mindmap-toggle:hover circle {
-  stroke: var(--color-ai-action);
-}
-
-/* Row holding the typing indicator and its elapsed count */
-.ai-typing-row {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-/* expanded step detail: subtle gray card, no border */
-.ai-tool-output {
-  background: var(--color-bg-subtle);
-  border: none;
-  border-radius: 12px;
-  font-family:
-    ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  font-size: 14px;
-  color: var(--text-primary);
-  max-height: 300px;
-  overflow-y: auto;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.ai-tool-output-pre {
-  padding: 12px 16px;
-  white-space: pre-wrap;
-  word-break: break-word;
-  line-height: 1.5;
-}
-
-/* streaming caret at the tail of streaming assistant text */
-.ai-msg-streaming .ai-md > :last-child::after {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 1em;
-  margin-left: 2px;
-  border-radius: 1px;
-  background: var(--color-text-secondary);
-  vertical-align: text-bottom;
-  animation: ai-caret-blink 900ms steps(1, end) infinite;
-}
-
-@keyframes ai-caret-blink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  51%,
-  100% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ai-typing-label,
-  .ai-msg-streaming .ai-md > :last-child::after {
-    animation: none;
-  }
-}
-
-/* hover actions under assistant messages (copy / regenerate):
- * borderless 30px icon buttons, radius 8, hover = subtle gray fill */
-/* Tooltip: dark pill under the button, 0.3s hover delay */
-/* Global press feedback */
-.ai-continue-btn {
-  margin-top: 8px;
-  padding: 5px 12px;
-  border: 1px solid var(--word-blue);
-  border-radius: 6px;
-  background: var(--word-blue);
-  color: var(--docs-on-accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ai-continue-btn:hover {
-  filter: brightness(0.94);
-}
-
-.ai-msg-actions {
-  margin-top: 8px;
-  display: flex;
-  gap: 6px;
-}
-
-.ai-msg-raw {
-  margin-top: 6px;
-  font-size: 11px;
-}
-
-.ai-msg-raw summary {
-  cursor: pointer;
-  color: var(--text-dim);
-  border-radius: 4px;
-  padding: 1px 4px;
-  margin: 0 -4px;
-  user-select: none;
-}
-
-.ai-msg-raw summary:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-msg-raw pre {
-  margin: 4px 0 0;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--color-bg-subtle);
-  border: 1px solid var(--border);
-  max-height: 200px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-all;
-  font-size: 10.5px;
-  color: var(--text-dim);
-}
-
-.ai-applied-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--docs-ok-ink);
-  background: var(--docs-ok-bg);
-  border-radius: 999px;
-  padding: 2px 9px;
-}
-
-.ai-applied-tag::before {
-  content: '✓';
-  font-size: 10px;
-}
-
-/* Composer floats over the chat scroll area — no top border (agent-shell §4.6) */
-.ai-composer-top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 7px;
-}
-
-/* scope chip — guidance accent (blue is reserved for guidance/onboarding) */
-.ai-scope-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  /* as tall as the "Selection only" pill beside it */
-  box-sizing: border-box;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: var(--radius-30);
-  background: var(--docs-brand-ghost);
-  font-size: var(--text-caption);
-  color: var(--color-brand-secondary);
-  font-weight: 500;
-}
-
-.ai-scope-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 7px;
-}
-
-/* the chip's preview takes its own line under the chip and the Selection only pill */
-.ai-scope-row .ai-scope-preview {
-  flex-basis: 100%;
-}
-
-.ai-scope-hint .ai-scope-label,
-.ai-scope-hint .ai-scope-clear {
-  display: inline-flex;
-  align-items: center;
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.ai-scope-hint .ai-scope-clear {
-  opacity: 0.65;
-}
-
-.ai-scope-hint .ai-scope-clear:hover {
-  opacity: 1;
-}
-
-.ai-scope-preview {
-  margin-top: 6px;
-  padding: 7px 10px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-8);
-  background: var(--color-bg-page);
-  font-size: var(--text-caption);
-  line-height: 1.5;
-  color: var(--color-text-secondary);
-  max-height: 96px;
-  overflow-y: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-/* in-answer citation links: click selects and scrolls to the cited block */
-.ai-md .ai-md-nav {
-  color: var(--accent);
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.ai-md .ai-md-nav:hover {
-  text-decoration-style: solid;
-}
-
-/* queued-edit anchor highlight inside the document (decoration, never document data) */
-.ai-queue-anchor {
-  background: var(--docs-paper-ai-anchor-bg);
-  border-bottom: 2px dashed var(--docs-paper-ai-anchor-line);
-  cursor: pointer;
-}
-
-/* a non-contiguous range added with ctrl/cmd+click (genoffice#2013): painted
-   as a decoration, never as document data. The live selection is the
-   browser's native highlight, so the system Highlight color makes the added
-   ranges read as the same selection in both themes. */
-.doc-multi-range {
-  background: Highlight;
-  color: HighlightText;
-}
-
-/* Alt+Drag rectangular / columnar text selection slices and drag marquee */
-.doc-column-select-range {
-  background: Highlight;
-  color: HighlightText;
-}
-
-.doc-column-select-marquee {
-  position: fixed;
-  z-index: 1000;
-  pointer-events: none;
-  border: 1px dashed var(--accent);
-  background: var(--accent-soft);
-}
-
-/* floating Ask-AI entry that follows the text selection */
-.ai-ask-trigger {
-  position: fixed;
-  z-index: 59;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--color-ai-action);
-  font-size: 14px;
-  font-weight: 500;
-  box-shadow: var(--docs-shadow-menu);
-  cursor: pointer;
-}
-
-.ai-ask-trigger:hover {
-  background: var(--hover);
-}
-
-/* anchored ask popover (shared look with the slides one, docs tokens) */
-.ai-ask-pop {
-  position: fixed;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-12);
-  background: var(--surface);
-  box-shadow: var(--docs-shadow-menu);
-}
-
-.ai-ask-pop-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-
-.ai-ask-pop-close:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-ask-pop-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.ai-ask-pop-title {
-  padding-right: 24px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.ai-ask-pop-sub {
-  margin-top: -4px;
-  font-size: 11.5px;
-  color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-ask-pop-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-8);
-  background: var(--color-bg-page);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 13px;
-  outline: none;
-}
-
-.ai-ask-pop-input:focus {
-  border-color: var(--accent);
-}
-
-.ai-ask-pop-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.ai-ask-chip {
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ai-ask-chip:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-ask-pop-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.ai-ask-cancel,
-.ai-ask-confirm {
-  padding: 5px 12px;
-  border-radius: var(--radius-6);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.ai-ask-cancel {
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--color-text-secondary);
-}
-
-.ai-ask-cancel:hover {
-  background: var(--hover);
-}
-
-.ai-ask-cancel:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.ai-ask-confirm {
-  border: 1px solid transparent;
-  background: var(--color-ai-action);
-  color: var(--color-ai-action-text);
-}
-
-.ai-ask-confirm:hover:not(:disabled) {
-  background: var(--color-ai-action-hover);
-}
-
-.ai-ask-confirm:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* queue card above the composer */
-.ai-queue {
-  margin-bottom: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-12);
-  background: var(--color-bg-subtle);
-  overflow: hidden;
-}
-
-.ai-queue-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-}
-
-.ai-queue-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.ai-queue-count {
-  font-size: 11px;
-  color: var(--text-dim);
-}
-
-.ai-queue-fold {
-  margin-left: auto;
-  display: inline-flex;
-  padding: 2px;
-  border: none;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  transition: transform var(--transition-fast);
-}
-
-.ai-queue-fold.folded {
-  transform: rotate(-90deg);
-}
-
-.ai-queue-hint {
-  padding: 0 10px 6px;
-  font-size: 11px;
-  color: var(--text-dim);
-}
-
-.ai-queue-list {
-  margin: 0;
-  padding: 0 6px 4px;
-  list-style: none;
-  max-height: 168px;
-  overflow-y: auto;
-}
-
-.ai-queue-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 6px;
-  border-radius: var(--radius-6);
-  font-size: 12px;
-  color: var(--text);
-  cursor: default;
-}
-
-.ai-queue-row:hover {
-  background: var(--hover);
-}
-
-.ai-queue-row.stale {
-  opacity: 0.5;
-  text-decoration: line-through;
-}
-
-.ai-queue-ord {
-  flex-shrink: 0;
-  width: 14px;
-  text-align: center;
-  font-size: 11px;
-  color: var(--color-text-tertiary);
-}
-
-.ai-queue-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-queue-target {
-  margin-right: 5px;
-  color: var(--text-dim);
-}
-
-.ai-queue-target::after {
-  content: ' ·';
-}
-
-.ai-queue-edit-input {
-  flex: 1;
-  min-width: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-6);
-  background: var(--color-bg-page);
-  color: var(--text);
-  font-family: inherit;
-  font-size: 12px;
-  outline: none;
-}
-
-.ai-queue-row-actions {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-  opacity: 0;
-}
-
-.ai-queue-row:hover .ai-queue-row-actions {
-  opacity: 1;
-}
-
-.ai-queue-row-btn {
-  display: inline-flex;
-  padding: 2px;
-  border: none;
-  border-radius: var(--radius-6);
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.ai-queue-row-btn:hover {
-  background: var(--active-bg);
-  color: var(--text);
-}
-
-.ai-queue-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px 8px;
-}
-
-.ai-queue-confirm {
-  flex: 1;
-  min-width: 0;
-  font-size: 11.5px;
-  color: var(--text-dim);
-}
-
-.ai-queue-discard {
-  padding: 4px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-6);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ai-queue-discard:hover {
-  background: var(--hover);
-}
-
-.ai-queue-send {
-  margin-left: auto;
-  padding: 4px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-6);
-  background: var(--accent);
-  color: var(--docs-on-accent);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ai-queue-send:disabled,
-.ai-queue-discard:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-/* composer card — 16px radius, default border, production float shadow */
-/* textarea: 16px / 24px fixed line-height (chat body size), auto-grow band
- * (resting height matches the sheets panel, 25% taller than default) */
-/* attach — brand-supplied paperclip art, 20×20 (5/9 of the 36px enter button), same as the sheets panel */
-.ai-attach-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  padding: 0;
-  transition: all var(--transition-fast);
-}
-
-.ai-attach-btn img {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.ai-attach-btn:hover {
-  filter: brightness(0.7);
-}
-
-/* track-changes pill: quiet gray when off, guide-blue tinted when on */
-.ai-track-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 10px;
-  flex: 0 1 auto;
-  min-width: 0;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-30);
-  background: none;
-  color: var(--color-text-secondary);
-  font-size: var(--text-caption);
-  font-weight: 500;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.ai-track-btn .ai-track-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-track-btn:hover {
-  background: var(--color-bg-subtle);
-  color: var(--color-text-primary);
-}
-
-.ai-track-btn.on {
-  border-color: var(--docs-brand-ring);
-  background: var(--docs-brand-ghost-weak);
-  color: var(--color-brand-secondary);
-}
-
-/* in the composer footer the pill is one of the 36px controls (Genspark's
-   toggle pill: a mark, then the label); the one in the selection row above
-   keeps the small size */
-.ai-input-footer .ai-track-btn {
-  gap: 4px;
-  height: 36px;
-  padding: 0 12px;
-  flex-shrink: 0;
-  font-size: var(--text-small);
-  font-weight: 400;
-  line-height: 1.29;
-}
-
-.ai-input-footer .ai-track-btn svg {
-  flex-shrink: 0;
-}
-
-/* switched off it is still a live control: the secondary ink of Genspark's
-   Auto Prompt toggle, a step darker than the grey kept for hints and disabled things */
-.ai-input-footer .ai-track-btn:not(.on) {
-  border-color: var(--ai-chip-border);
-  color: var(--color-text-secondary);
-}
-
-/* hovering only lays a plate behind it: outline and ink stay as they are */
-.ai-input-footer .ai-track-btn:not(.on):hover {
-  background: var(--hover);
-  color: var(--color-text-secondary);
-}
-
-/* switched on: Genspark's active toggle — a tenth of the blue behind, the blue itself on the outline and ink */
-.ai-input-footer .ai-track-btn.on {
-  border-color: var(--color-brand-secondary);
-  background: color-mix(in srgb, var(--color-brand-secondary) 10%, transparent);
-  color: var(--color-brand-secondary);
-}
-
-.ai-input-footer .ai-track-btn.on:hover {
-  background: color-mix(in srgb, var(--color-brand-secondary) 15%, transparent);
-}
-
-/* Docs has one more pill in the row than the other editors, so the names run out of
-   room sooner. Both pills drop their label together, never one at a time, and only when
-   both really do not fit: "+" and send with their gaps take 96px, the tracking pill 104,
-   a typical model pill 138 - about 340px in all. */
-@container ai-input-footer (max-width: 340px) {
-  .ai-input-footer:has(.ai-track-btn) .ai-model-chip:has(.gs-provider-logo) {
-    gap: 4px;
-    padding: 0 8px;
-  }
-
-  .ai-input-footer:has(.ai-track-btn) .ai-model-chip:has(.gs-provider-logo) .ai-model-chip-text,
-  .ai-input-footer .ai-track-btn .ai-track-label {
-    display: none;
-  }
-
-  .ai-input-footer .ai-track-btn {
-    padding: 0 7px;
-  }
-}
-
-/* pending-revision summary above the composer: count + reject all / accept all */
-.ai-revision-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-12);
-  background: var(--color-bg-subtle);
-}
-
-.ai-revision-bar .ai-revision-count {
-  flex: 1;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: start;
-  font: inherit;
-  font-size: var(--text-caption);
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.ai-revision-bar .ai-revision-count:disabled {
-  cursor: default;
-}
-
-.ai-revision-chevron {
-  width: 6px;
-  height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-}
-
-.ai-revision-count.open .ai-revision-chevron {
-  transform: translateY(1px) rotate(-135deg);
-}
-
-.ai-revision-list {
-  flex-basis: 100%;
-  margin: 0 -10px -8px;
-  border-top: 1px solid var(--border);
-  max-height: 40vh;
-  overflow-y: auto;
-}
-
-.ai-revision-row {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-caption);
-  cursor: pointer;
-}
-
-.ai-revision-row:last-child {
-  border-bottom: 0;
-}
-
-.ai-revision-row:hover,
-.ai-revision-row.active {
-  background: var(--hover);
-}
-
-.ai-revision-row-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-text-secondary);
-}
-
-.ai-revision-row-head b {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.ai-revision-dot {
-  width: 6px;
-  height: 6px;
-  margin-inline-end: 2px;
-  border-radius: 50%;
-  background: var(--color-border-strong);
-}
-
-.ai-revision-dot.ins {
-  background: var(--success);
-}
-
-.ai-revision-dot.del {
-  background: var(--danger);
-}
-
-.ai-revision-row-text {
-  margin-top: 3px;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ai-revision-row-text.del {
-  text-decoration: line-through;
-  color: var(--color-text-secondary);
-}
-
-.ai-revision-row-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 6px;
-}
-
-.ai-revision-reject,
-.ai-revision-accept {
-  padding: 3px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-6);
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-
-.ai-revision-accept {
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.ai-revision-reject:hover:not(:disabled),
-.ai-revision-accept:hover:not(:disabled) {
-  background: var(--surface);
-  border-color: var(--color-border-strong);
-}
-
-.ai-revision-reject:disabled,
-.ai-revision-accept:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.ai-revision-bar button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* attachment chips above the composer */
-.ai-attachments {
-  display: flex;
-  gap: 8px;
-  /* single row inside the prompt box, above the textarea (Genspark composer style):
-     extra images run past the box edge and scroll horizontally.
-     scroll (not auto) + zero bottom padding: the always-present 4px scrollbar lane
-     doubles as the bottom padding, so overflowing never grows the strip and
-     shifts its content up */
-  overflow-x: scroll;
-  /* side insets are transparent borders, not padding: overflow clips at the
-     padding edge, so side padding would let scrolled items slide flush against
-     the box edges — borders keep the 14px gaps while scrolling */
-  padding: 13px 0 0;
-  border-inline: 14px solid transparent;
-  margin-bottom: -6px;
-}
-
-.ai-attachments > * {
-  flex-shrink: 0;
-}
-
-/* The 4px scrollbar lane is always reserved (no layout jump when it appears);
-   the thumb is painted only while scrolling (.is-scrolling from the strip's onScroll) */
-.ai-attachments::-webkit-scrollbar {
-  height: 4px;
-}
-
-.ai-attachments::-webkit-scrollbar-thumb {
-  border-radius: 2px;
-  background: transparent;
-}
-
-.ai-attachments.is-scrolling::-webkit-scrollbar-thumb {
-  background: var(--docs-scroll-thumb);
-}
-
-/* Image attachments: square thumbnail with a round dark remove button on its corner */
-.ai-attachment-thumb {
-  position: relative;
-}
-
-.ai-attachment-thumb img {
-  display: block;
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: 12px;
-}
-
-.ai-attachment-thumb-remove {
-  position: absolute;
-  top: -10px;
-  right: -2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: var(--docs-chip-remove-bg);
-  color: var(--docs-chip-remove-ink);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.ai-attachment-thumb-remove:hover {
-  background: var(--docs-chip-remove-hover);
-}
-
-/* The card's 1px border shifts its absolutely-positioned button inward by 1px
-   on both axes; land the borderless thumbs' button on the exact same spot */
-.ai-attachment-thumb .ai-attachment-thumb-remove {
-  top: -9px;
-  right: -1px;
-}
-
-/* image thumb before its preview arrives (or when reading fails): neutral tile + type icon */
-.ai-attachment-thumb-pending {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 12px;
-  background: var(--bg-content);
-}
-
-.ai-attachment-thumb .ai-attachment-thumb-pending img {
-  width: 26px;
-  height: 26px;
-}
-
-/* Non-image attachments (pdf, xlsx, …): fixed-width bordered card — brand type
-   icon + truncated name and size, same height and remove button as the thumbs */
-.ai-attachment-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 190px;
-  height: 56px;
-  padding: 0 14px 0 8px;
-  border: 1px solid var(--color-border-default);
-  border-radius: 12px;
-  background: var(--bg-content);
-}
-
-/* the type icon sits in its own bordered white tile, like the Genspark card */
-.ai-attachment-card-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.ai-attachment-card-icon img {
-  display: block;
-  width: 26px;
-  height: 26px;
-}
-
-.ai-attachment-card-meta {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.ai-attachment-card-name {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ai-attachment-card-size {
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-/* attachments echoed on a sent user message (read-only: no remove button, smaller thumbs) */
-.ai-msg-attachments {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.ai-msg-attachments .ai-attachment-thumb img {
-  width: 44px;
-  height: 44px;
-  border-radius: 8px;
-}
-
-.ai-msg-attachments .ai-attachment-card {
-  width: auto;
-  max-width: 190px;
-  height: 44px;
-  background: var(--surface);
-}
-
-.ai-msg-attachments .ai-attachment-card-icon {
-  width: 32px;
-  height: 32px;
-  background: var(--surface-subtle);
-}
-
-.ai-msg-attachments .ai-attachment-card-icon img {
-  width: 22px;
-  height: 22px;
-}
-
-.ai-attachment-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 4px 2px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--docs-chip-bg);
-  font-size: 11.5px;
-  color: var(--text);
-  max-width: 100%;
-}
-
-.ai-attachment-chip svg {
-  flex-shrink: 0;
-  color: var(--word-blue);
-}
-
-.ai-attachment-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-dim);
-  font-size: 13px;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0;
-}
-
-.ai-attachment-remove:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.ai-attach-notice {
-  margin-bottom: 7px;
-  font-size: 11.5px;
-  color: var(--ai-error);
-}
-
-/* whole-panel drop target highlight */
-.ai-panel-dragover {
-  outline: 2px dashed var(--word-blue);
-  outline-offset: -4px;
-}
-
-/* icon-only enter key: transparent button chrome, visuals come from brand-supplied PNGs
- * (gray arrow = disabled, black arrow = enabled), 36×36, same as the sheets panel */
-/* Stop button while generating: brand-supplied art (white square on black), transparent button chrome */
 /* ================= status bar ================= */
 
 .status-bar {
@@ -12323,6 +11060,8 @@ body.docs-crop-active
 
 .modal {
   width: 440px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
   background: var(--surface);
   border-radius: 16px;
   padding: 22px 24px;
@@ -12640,7 +11379,7 @@ body.docs-crop-active
   border-color: var(--word-blue);
 }
 
-/* Shared dropdown (@genoffice/ui gs-dd) app sizing: modal dialogs keep the old
+/* Shared dropdown (@mifolio/ui gs-dd) app sizing: modal dialogs keep the old
    `.modal select` footprint; ribbon/table/page-number rows scope their own
    width/height below */
 .modal .gs-dd {
@@ -12742,7 +11481,7 @@ body.docs-crop-active
 
 .autocorrect-dialog .ac-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   width: 100%;
   padding: 3px 8px;
@@ -12753,6 +11492,13 @@ body.docs-crop-active
   font-size: 13px;
   text-align: start;
   cursor: pointer;
+}
+
+.autocorrect-dialog .ac-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .autocorrect-dialog .ac-row:hover {
@@ -13336,6 +12082,8 @@ body.docs-crop-active
   top: 8px;
   right: 20px;
   z-index: 60;
+  max-width: calc(100% - 40px);
+  box-sizing: border-box;
   /* the panel overlaps the ribbon-tabs row, which is a window drag region;
    * drag regions hit-test by rectangle regardless of z-order and would
    * swallow every click (notably the × close button) */
@@ -13356,12 +12104,15 @@ body.docs-crop-active
 
 .find-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
 .find-input {
-  width: 200px;
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
   height: 28px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
@@ -13493,7 +12244,7 @@ body.docs-crop-active
   overflow-y: auto;
   border-top: 1px solid var(--border);
   padding-top: 4px;
-  width: 360px;
+  width: min(360px, 100%);
 }
 
 .find-result {
@@ -15314,6 +14065,7 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 
 .dlg-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   margin: -4px 0 14px;
   border-bottom: 1px solid var(--border);
@@ -15394,6 +14146,7 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 
 .dlg-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin: -6px 0 12px;
   border-bottom: 1px solid var(--border);
@@ -15524,6 +14277,18 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
 .prefs-field select {
   align-self: flex-start;
   min-width: 180px;
+}
+
+.prefs-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.prefs-check input[type='checkbox'] {
+  width: auto;
+  margin: 0;
 }
 
 .prompt-textarea {
@@ -15695,7 +14460,7 @@ ruby.doc-ruby[data-ruby-align='right'] > rt {
   display: inline-flex;
 }
 
-/* The pen glyphs are one shared family (@genoffice/ui InkPenGlyph): the
+/* The pen glyphs are one shared family (@mifolio/ui InkPenGlyph): the
  * outline is the toolbar ink and the pen's colour — `--ink-pen-color`, set by
  * the slot — fills the tip alone. Stroked in the pen's own colour, a pale ink
  * (the default yellow highlighter, white) vanished into the band. */
@@ -17676,6 +16441,11 @@ tr > .page-gap-cut {
   color: var(--text-dim);
 }
 
+.reveal-formatting-dialog .reveal-formatting-row > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .auto-text-dialog .auto-text-list,
 .language-dialog .language-list {
   width: 100%;
@@ -17783,6 +16553,12 @@ tr > .page-gap-cut {
   background: var(--accent-soft);
 }
 
+.citations-pane .selection-pane-row > span:first-child {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
 .selection-pane .selection-pane-text,
 .citations-pane .selection-pane-text,
 .zotero-library-pane .selection-pane-text,
@@ -17826,6 +16602,9 @@ tr > .page-gap-cut {
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .zotero-library-pane .comments-pane-list {
@@ -17907,6 +16686,10 @@ tr > .page-gap-cut {
 }
 
 .zotero-quick-cite-chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 2px 8px;
   border: 0;
   border-radius: var(--radius-12);
@@ -18694,6 +17477,9 @@ tr > .page-gap-cut {
 }
 
 .mailmerge-field {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--color-bg-page);
@@ -18730,6 +17516,7 @@ tr > .page-gap-cut {
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .mailmerge-radio {
@@ -19504,7 +18291,7 @@ tr > .page-gap-cut {
 
 .properties-custom-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 12px;
   align-items: end;
 }
@@ -19651,6 +18438,7 @@ tr > .page-gap-cut {
 /* Format → Borders and Shading: Word's three tabs across the top of the dialog */
 .bs-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin: 0 0 14px;
   border-bottom: 1px solid var(--border);
@@ -22159,7 +20947,7 @@ span[data-ea-brackets='curly']::after {
 
 /* ---- no scrollbar under the band ----
  * An overflowing band is reached through the edge arrows
- * (@genoffice/ui ribbon-edge-scroll), the trackpad or the wheel. The 5px lane
+ * (@mifolio/ui ribbon-edge-scroll), the trackpad or the wheel. The 5px lane
  * the scrollbar kept reserved goes back into the bottom padding, so the
  * content box, and with it every row line, stays where it was. */
 .ribbon-body::-webkit-scrollbar {
@@ -22577,4 +21365,1055 @@ span[data-ea-brackets='curly']::after {
   width: 14px;
   color: var(--accent);
   font-weight: 700;
+}
+
+/* ==========================================================================
+   Mifolio v3 Docs UI Chrome (Light Warm Alabaster A+ / Dark Obsidian C+)
+   Pure semantic token layer — zero raw hex/rgb, zero document-content edits.
+   ========================================================================== */
+
+/* ── Ribbon Shell, Orbit Capsule Tab Track & Floating Glass Command Card ── */
+.ribbon {
+  background: var(--ribbon-frame-bg);
+  border-bottom: 1px solid var(--border);
+  --ribbon-edge-bg: var(--docs-ribbon-card-bg);
+}
+
+.ribbon-tabs {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 10px;
+  gap: 6px;
+  align-items: center;
+}
+
+.ribbon-tabs-mac {
+  padding-left: 84px;
+}
+
+.ribbon-tabs-win {
+  padding-right: 150px;
+}
+
+.ribbon-tabs .ribbon-tabs-track,
+.ribbon-tabs .ribbon-ctx-tabs,
+.ribbon-tabs .ribbon-mode-cluster {
+  -webkit-app-region: no-drag;
+}
+
+.ribbon-tab-file {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
+  margin-right: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: var(--top-highlight), var(--shadow-pill);
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.ribbon-tab-file:hover,
+.ribbon-tab-file.open {
+  background: var(--surface-subtle);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.ribbon-tabs-track {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 2px;
+  gap: 1px;
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
+  border: 1px solid var(--border);
+}
+
+.ribbon-tabs-track .ribbon-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 9px;
+  border: none;
+  border-bottom: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.ribbon-tabs-track .ribbon-tab:hover {
+  background: var(--tab-idle);
+  color: var(--text-primary);
+}
+
+.ribbon-tabs-track .ribbon-tab.active {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--top-highlight), var(--shadow-pill);
+}
+
+.ribbon-tab.active::after {
+  display: none;
+}
+
+.ribbon-ctx-tabs {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+}
+
+.ribbon-ctx-tabs:not(:has(.ribbon-tab:not([data-tab-out]))) {
+  display: none;
+}
+
+.ribbon-ctx-tabs .ribbon-tab-ctx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 9px;
+  border: none;
+  border-bottom: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.ribbon-ctx-tabs .ribbon-tab-ctx:hover {
+  background: var(--hover);
+  color: var(--accent-text);
+}
+
+.ribbon-ctx-tabs .ribbon-tab-ctx.active {
+  background: var(--tab-active);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: var(--top-highlight), var(--shadow-pill);
+}
+
+.ribbon-tabs[data-squeeze] .ribbon-tab:not(.ribbon-tab-file) {
+  padding-inline: 6px;
+}
+
+.ribbon-tabs-track .ribbon-tab[data-tab-out],
+.ribbon-ctx-tabs .ribbon-tab-ctx[data-tab-out] {
+  display: none;
+}
+
+.ribbon-tabs-more-btn {
+  width: 26px;
+  height: 26px;
+  margin-bottom: 0;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+}
+
+.ribbon-tabs-more-btn:hover,
+.ribbon-tabs-more-btn.open {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+/* AutoSave toggle & QAT alignment */
+.ribbon-tabs .gs-qat {
+  margin-right: 2px;
+}
+
+.autosave-toggle {
+  height: 26px;
+  padding: 0 4px;
+  margin-left: 2px;
+  margin-right: 2px;
+}
+
+.autosave-knob {
+  width: 28px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+}
+
+.autosave-knob::after {
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+}
+
+.autosave-toggle.on .autosave-knob {
+  background: var(--sync-ok);
+}
+
+.autosave-toggle.on .autosave-knob::after {
+  left: 14px;
+}
+
+.autosave-text {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+/* Right mode cluster (Show Comments + Editing/Reviewing/Viewing) */
+.ribbon-mode-cluster {
+  gap: 6px;
+  margin-right: 2px;
+}
+
+.ribbon-mode-split {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  overflow: visible;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.ribbon-mode-split:has(> .ribbon-mode-btn.on) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.ribbon-mode-split > .ribbon-mode-btn,
+.ribbon-mode-split > .mode-menu-wrap > .ribbon-mode-btn {
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.ribbon-mode-split > .ribbon-mode-btn:first-child {
+  gap: 5px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.ribbon-mode-split > .mode-menu-wrap > .ribbon-mode-btn {
+  width: 18px;
+  padding: 0 4px 0 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.ribbon-mode-split:hover > .ribbon-mode-btn:not(:disabled),
+.ribbon-mode-split:hover > .mode-menu-wrap > .ribbon-mode-btn:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.ribbon-mode-split > .ribbon-mode-btn.on,
+.ribbon-mode-split:has(> .ribbon-mode-btn.on) > .mode-menu-wrap > .ribbon-mode-btn:not(:disabled),
+.ribbon-mode-split > .mode-menu-wrap > .ribbon-mode-btn.open {
+  background: transparent;
+  color: var(--accent-text);
+}
+
+.ribbon-mode-split > .ribbon-mode-btn.on > svg {
+  color: var(--accent-text);
+}
+
+.ribbon-mode-cluster > .mode-menu-wrap > .ribbon-mode-btn {
+  height: 26px;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.ribbon-mode-cluster > .mode-menu-wrap > .ribbon-mode-btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.ribbon-mode-cluster > .mode-menu-wrap > .ribbon-mode-btn.open {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.ribbon-cmd-search {
+  width: 184px;
+  margin-right: 4px;
+  flex-shrink: 1;
+}
+
+.ribbon-tabs[data-squeeze='2'] .ribbon-cmd-search {
+  width: 132px;
+}
+
+/* Floating rounded Ribbon Command Card */
+.ribbon-body {
+  background: var(--docs-ribbon-card-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  box-shadow: var(--top-highlight), var(--shadow-float);
+  margin: 2px 10px 8px;
+  padding: 6px 12px 6px;
+}
+
+.ribbon:not(.ribbon-compact) .ribbon-body {
+  height: 86px;
+  min-height: 86px;
+}
+
+.ribbon-compact .ribbon-body {
+  height: 47px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.ribbon-body .rb-big,
+.ribbon-body .rb-big .rb-big-icon,
+.ribbon-body .rb-icon,
+.ribbon-body .rb-small,
+.ribbon-body .rb-big-split-caret,
+.ribbon-body .ink-pen-slot,
+.ribbon-body .rb-styles-more,
+.ribbon-body input:not(.rb-select):not([type='checkbox']):not([type='radio']) {
+  border-radius: var(--radius-6);
+}
+
+.ribbon-body .rb-icon.active,
+.ribbon-body .rb-icon.active:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+.ribbon-body .rb-icon.active svg,
+.ribbon-body .rb-icon.active .rb-caret-svg {
+  color: var(--accent-text);
+}
+
+.ribbon-body .rb-select,
+.ribbon-body .rb-caret.rb-combo-caret {
+  background: var(--input-bg);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.ribbon-body .rb-font-size,
+.ribbon-body .rb-font-family {
+  border-radius: var(--radius-6) 0 0 var(--radius-6);
+}
+
+.ribbon-body .rb-caret.rb-combo-caret {
+  border-radius: 0 var(--radius-6) var(--radius-6) 0;
+}
+
+.ribbon-body .style-card,
+.ribbon-body .style-set-card,
+.ribbon-body .style-set-wrap {
+  border-radius: var(--radius-8);
+}
+
+.ribbon-body .style-card {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+.ribbon-body .style-card.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.ribbon-dialog-launcher {
+  border-radius: var(--radius-6);
+  color: var(--text-tertiary);
+}
+
+.ribbon-dialog-launcher:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+/* ── Left Navigation Pane (Outline / Thumbnails / Search) ── */
+.nav-pane {
+  background: var(--surface-subtle);
+  border-inline-end: 1px solid var(--border);
+}
+
+.nav-pane-head {
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.nav-pane-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.nav-pane-close {
+  border-radius: var(--radius-6);
+  color: var(--text-tertiary);
+}
+
+.nav-pane-close:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.nav-tabs {
+  margin: 8px 10px 4px;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
+}
+
+.nav-tab {
+  height: 22px;
+  padding: 0 6px;
+  margin-bottom: 0;
+  border: none;
+  border-bottom: none;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.nav-tab:hover {
+  color: var(--text-primary);
+}
+
+.nav-tab.on {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  border-bottom-color: transparent;
+  box-shadow: var(--top-highlight), var(--shadow-pill);
+}
+
+.nav-search {
+  margin: 6px 10px 4px;
+  height: 26px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-tertiary);
+}
+
+.nav-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-pill);
+}
+
+.nav-row {
+  margin: 1px 6px;
+  padding: 4px 8px 4px 6px;
+  border-radius: var(--radius-8);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.nav-row:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.nav-row.on {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow:
+    var(--shadow-tab),
+    inset 2.5px 0 0 var(--accent);
+}
+
+.nav-result {
+  border-radius: var(--radius-8);
+}
+
+.nav-thumb-num {
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── All Right Docked Panes (Comments, Styles, Citations, Selection, Thesaurus, Zotero, Reviewing) ── */
+.comments-pane,
+.styles-pane {
+  background: var(--surface-subtle);
+  border-inline-start: 1px solid var(--border);
+}
+
+.comments-pane-head {
+  min-height: 36px;
+  padding: 6px 10px 6px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.comments-pane-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.comments-pane-close {
+  border-radius: var(--radius-6);
+  color: var(--text-tertiary);
+}
+
+.comments-pane-close:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.comment-thread {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  padding: 10px;
+  box-shadow: var(--top-highlight), var(--shadow-card);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.comment-thread:hover {
+  border-color: var(--border-hover);
+}
+
+.comment-thread.active {
+  border-color: var(--accent-border);
+  box-shadow:
+    var(--top-highlight),
+    0 0 0 1px var(--accent-soft),
+    var(--shadow-card);
+}
+
+.comment-when,
+.review-row-when,
+.review-pane-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.comment-reply-input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.comment-compose {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.comment-compose textarea {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.comment-compose-actions button {
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  padding: 4px 12px;
+  font-weight: 500;
+}
+
+.comment-compose-actions button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.comment-compose-actions button.primary {
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: var(--cta-fg);
+}
+
+.review-pane-meta {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.review-pane-count {
+  background: var(--kbd-bg);
+  color: var(--text-secondary);
+  border-radius: var(--radius-pill);
+}
+
+.review-pane-list {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-row {
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-card);
+}
+
+.review-row:hover,
+.review-row:focus-within {
+  border-color: var(--border-hover);
+  background: var(--surface);
+}
+
+.review-row.active {
+  background: var(--surface);
+  border-color: var(--accent-border);
+  box-shadow:
+    var(--top-highlight),
+    inset 2.5px 0 0 var(--accent),
+    var(--shadow-card);
+}
+
+.styles-pane-search {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.style-pane-card,
+.style-pane-row {
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.styles-pane-foot {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.styles-pane-foot select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-6);
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.styles-pane-new,
+.zotero-library-more {
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-pill);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.selection-pane .selection-pane-row,
+.citations-pane .selection-pane-row,
+.zotero-library-pane .selection-pane-row {
+  border-radius: var(--radius-8);
+}
+
+.selection-pane .selection-pane-row.active,
+.zotero-library-pane .selection-pane-row.active {
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+}
+
+.zotero-library-controls {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.zotero-library-controls input,
+.zotero-library-controls select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  padding: 4px 8px;
+}
+
+.zotero-library-actions {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.zotero-quick-cite {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-14);
+  background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-modal);
+}
+
+.zotero-quick-cite-chip {
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* ── Dialogs, Context Menus, Floating FindPanel, PasteOptionsChip & Toast ── */
+.modal-backdrop {
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
+}
+
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-16);
+  box-shadow: var(--top-highlight), var(--shadow-modal);
+  color: var(--text-primary);
+}
+
+.modal input:not([type='checkbox']):not([type='radio']):not([type='color']):not([type='range']),
+.modal select,
+.modal textarea {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.modal input:focus,
+.modal select:focus,
+.modal textarea:focus {
+  border-color: var(--accent);
+}
+
+.modal-actions button {
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+  padding: 0 16px;
+}
+
+.modal-actions button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-hover);
+}
+
+.modal-actions button.primary,
+.modal-actions .btn-primary {
+  border-color: var(--cta-bg);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+}
+
+.modal-actions button.primary:hover:not(:disabled),
+.modal-actions .btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+  border-color: var(--cta-bg);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+}
+
+/* Context menus & Ribbon dropdown menus */
+.ctx-menu,
+.ctx-submenu,
+.file-menu,
+.status-ctx-menu,
+.comment-menu,
+.hf-menu,
+.tbl-pen-panel {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+}
+
+.ctx-menu,
+.ctx-submenu {
+  padding: 5px;
+}
+
+.ctx-item,
+.file-menu button,
+.status-ctx-menu-item,
+.comment-menu button {
+  border-radius: var(--radius-6);
+}
+
+.ctx-item {
+  padding: 6px 10px;
+}
+
+.ctx-item:hover:not(:disabled),
+.ctx-item.ctx-item-active:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.ctx-item:hover:not(:disabled) .ctx-key,
+.ctx-item.ctx-item-active:not(:disabled) .ctx-key,
+.ctx-item:hover:not(:disabled) .ctx-arrow,
+.ctx-item.ctx-item-active:not(:disabled) .ctx-arrow,
+.ctx-item:hover:not(:disabled) .ctx-ico,
+.ctx-item.ctx-item-active:not(:disabled) .ctx-ico {
+  color: var(--accent-text);
+}
+
+.ctx-paste-btn {
+  border-radius: var(--radius-6);
+  background: var(--surface-subtle);
+  border-color: var(--border);
+}
+
+.ctx-paste-btn:hover:not(:disabled),
+.ctx-paste-btn.ctx-item-active:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.ctx-key,
+.file-menu-key {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+/* Floating Find & Replace Panel */
+.find-panel {
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-14);
+  box-shadow: var(--top-highlight), var(--shadow-float);
+  padding: 10px 12px;
+}
+
+.find-tabs {
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
+  border: 1px solid var(--border);
+}
+
+.find-tab {
+  height: 22px;
+  padding: 0 9px;
+  border: none;
+  border-bottom: none;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.find-tab.on {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  font-weight: 600;
+  border-bottom-color: transparent;
+  box-shadow: var(--top-highlight), var(--shadow-pill);
+}
+
+.find-input,
+.find-select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
+.find-action {
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--radius-8);
+  background: var(--ghost-bg);
+  color: var(--text-primary);
+}
+
+.find-btn {
+  border-radius: var(--radius-6);
+  color: var(--text-secondary);
+}
+
+.find-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.find-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* PasteOptionsChip */
+.paste-chip-btn {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-8);
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  color: var(--text-primary);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+}
+
+.paste-chip-menu {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-11);
+  background: var(--surface);
+  box-shadow: var(--top-highlight), var(--shadow-menu);
+}
+
+.paste-chip-shortcut {
+  font-family: var(--font-mono);
+}
+
+/* Rulers Chrome */
+.ruler-bar {
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.vruler-bar {
+  background: var(--surface-subtle);
+  border-inline-end: 1px solid var(--border);
+}
+
+.ruler-num,
+.vruler-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ruler-ind-firstLine {
+  border-top-color: var(--accent);
+}
+
+/* 28px Status Bar */
+.status-bar {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  background: var(--status-bg);
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.status-bar .status-item {
+  font-variant-numeric: tabular-nums;
+}
+
+.status-bar .status-track.on {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.status-bar .status-views {
+  gap: 2px;
+  padding: 1.5px;
+  margin-right: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
+  border: 1px solid var(--border);
+}
+
+.status-bar .status-view-btn {
+  width: 22px;
+  height: 19px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+}
+
+.status-bar .status-view-btn:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.status-bar .status-view-btn.on {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-pill);
+}
+
+.status-bar .zoom-btn {
+  border-radius: var(--radius-6);
+  color: var(--text-secondary);
+}
+
+.status-bar .zoom-btn:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.status-bar .zoom-slider-wrap::before {
+  background: var(--border-strong);
+}
+
+.status-bar .zoom-slider::-webkit-slider-runnable-track {
+  background: var(--zoom-track);
+}
+
+.status-bar .zoom-slider::-webkit-slider-thumb {
+  background: var(--zoom-knob);
+  border: 2px solid var(--status-bg);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.status-bar .zoom-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-6);
+}
+
+/* Transient Toast Capsule */
+.app-toast {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--docs-toast-bg);
+  backdrop-filter: blur(12px);
+  color: var(--docs-toast-ink);
+  box-shadow: var(--top-highlight), var(--docs-shadow-toast);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 7px 14px;
+}
+
+.app-toast.error {
+  background: var(--docs-toast-error-bg);
+  border-color: var(--docs-toast-error-bg);
+  color: var(--docs-on-accent);
 }

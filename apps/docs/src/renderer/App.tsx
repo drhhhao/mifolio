@@ -80,7 +80,7 @@ import {
   type MiniToolbarAction,
   type MiniToolbarAnchorRect,
   type QatCommand,
-} from '@genoffice/ui'
+} from '@mifolio/ui'
 import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
@@ -110,9 +110,11 @@ import {
 import {
   caretFontSlots,
   fillMissingRunFonts,
+  inlineCellFills,
   isForeignPasteHtml,
   pushDownWebInlineStyles,
 } from './editor/paste-web-html'
+import { stripConditionalBlocks, wordListsToHtml } from './editor/paste-word-lists'
 import {
   armPlainPaste,
   beginForeignPaste,
@@ -133,6 +135,7 @@ import {
   customLevelFromNumberingLevel,
   applySectionSettings,
   defaultSectPrXml,
+  sectionFromSectPr,
   applySectionStartType,
   applyTitlePg,
   readSections,
@@ -188,7 +191,7 @@ import {
   DEFAULT_MATH_PR,
   type KinsokuCustom,
   type DrawingGrid,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import type { AiDocContent, MergeDataSource, MergeOutputMode, OpenDocxResult } from '../shared/ipc'
 import {
   buildMailMergeFiles,
@@ -209,9 +212,9 @@ import {
   type AiPageSetupAccess,
 } from './ai/page-setup'
 import {
-  breakStandsBetweenFileBlocks,
   dropRemovedPendingSections,
   patchPendingSectPr,
+  modelCarriedBreaks,
   pendingSectionAt,
   rewritePendingSectPrs,
   sectionIndexAtBlock,
@@ -245,6 +248,8 @@ import {
 } from './hf-sections'
 import { installHfFloatEdit, tagHfFloatEl } from './editor/hf-float-edit'
 import { HF_MARGIN_SKIP, hfBandAt, pageMarginBands } from './editor/hf-margin-hit'
+import { whitespaceBandAt, whitespaceToggleBands } from './editor/whitespace-hit'
+import { setWhitespaceHidden, useWhitespaceHidden } from './whitespace-pref'
 import { loadBuiltInTableStyleInfos } from './editor/built-in-table-style-infos'
 import { hfFooterLine, hfLayoutResolved, hfPhantomSpec, hfWithPhantom } from './hf-phantom'
 import { hfVariantHeightsPx, sectionHfHeights } from './hf-heights'
@@ -252,11 +257,11 @@ import { makeGapNotesEl, measureNoteHeightDom, noteRowMetrics } from './editor/n
 import { noteAreaPx, noteColumnLayout, noteColumnWidth, noteLines } from './note-columns'
 import type { NoteColumnsStats } from './pagination-note-columns'
 import {
-  asianCharCount,
   countWords,
   documentTextForWordCount,
   listLabelText,
-  nonAsianWordCount,
+  leafTextForWordCount,
+  rangeStats,
   selectedWordCount,
   textStats,
 } from './word-count'
@@ -271,6 +276,8 @@ import {
   type EndnoteHomes,
   type SectionEndnoteGroup,
 } from './editor/section-endnotes'
+import { insertSectionBreakNode, sectionBreakPlace } from './editor/section-break'
+import { caretHfTarget, type HfTarget } from './hf-target'
 import {
   footnotesRestartPerPage,
   sectionNotePropsOf,
@@ -312,6 +319,7 @@ import {
   applyGapLedger,
   pageAtCanvasY,
   pagePaperEdges,
+  hiddenPagePad,
   pageReaderShadow,
   type FlowCarry,
   LEAD_ROW_TOL_PX,
@@ -334,6 +342,7 @@ import {
   newWidthPassState,
   resetWidthPassHistory,
   vAlignShiftSpecs,
+  vAlignShiftPx,
   verticalTextSpecs,
   blockInlineExtraPx,
   sectionVertical,
@@ -378,6 +387,8 @@ import {
 import { prepareFlow, sliceFlow, type PassContext } from './pagination-pass'
 import {
   GAP_BAND,
+  HIDE_WS_GAP_BAND,
+  HIDE_WS_EDGE_PX,
   alignGapHfStrips,
   alignTableGapFills,
   clearFloatShifts,
@@ -429,7 +440,7 @@ import { newObstacleShadow, obstaclePlanDiffs } from './editor/obstacle-plan'
 import { MultipageGrid, snapshotCanvas, type CanvasSnapshot } from './components/MultipageGrid'
 import { layoutMultipage, multipageColumns, multipageZoomForColumns } from './multipage'
 import { setColumnLayout, turnGap } from './editor/column-layout'
-import { pageMargins } from './page-margins'
+import { pageMargins, turnedPage } from './page-margins'
 import { measurePageBoxes, publishPageBoxes } from './editor/page-boxes'
 import { syncLineNumbers } from './editor/line-numbers'
 import { syncColumnRules } from './editor/column-rules'
@@ -808,7 +819,6 @@ import {
   LinkInsertModal,
   TableInsertModal,
   applyParagraphStyle,
-  clearParagraphFormatting,
   applyGalleryStyle,
   clearAllFormatting,
   insertBlankPageAt,
@@ -858,7 +868,7 @@ import { WordCountDialog, type DocStats } from './components/WordCountDialog'
 import { AutoCorrectDialog } from './components/AutoCorrectDialog'
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { applyCase, nextCaseMode, selectionText } from './editor/case-transform'
-import { stepHangingIndent, stepParagraphIndent } from './editor/indent'
+import { stepHangingIndent } from './editor/indent'
 import { focusedEditor } from './editor/caret-keys'
 import { extendModeOn } from './editor/extend-selection'
 import { PasswordDialog } from './components/PasswordDialog'
@@ -886,7 +896,6 @@ import {
   type PageFacts,
   type PageSource,
 } from './editor/field-results'
-import { alignSelectionOrTable } from './editor/direction'
 import {
   firstListNumId,
   markupShown,
@@ -933,7 +942,7 @@ import {
   rethemedValue,
   type PartsReading,
 } from './editor/theme-retheme-parts'
-import { repainted } from './commands/repeat'
+import { recordCustomRepeat, repainted } from './commands/repeat'
 import {
   recordUndoName,
   stepLabel,
@@ -1143,6 +1152,7 @@ import {
   resolveComment as resolveCommentImpl,
   startNewComment as startNewCommentImpl,
   submitNewComment as submitNewCommentImpl,
+  insertNoteInline as insertNoteInlineImpl,
   submitNote as submitNoteImpl,
   type NotePrompt,
   type ReviewContext,
@@ -1221,12 +1231,13 @@ function posFromAnchor(view: Editor['view'], anchor: LineAnchor): number | undef
  *  spans so whole-paragraph web copies keep their formatting (r181) */
 function cleanPastedHtml(html: string): string {
   const cleaned = unwrapSingleCellTable(
-    html
-      .replace(/<!--\[if[\s\S]*?<!\[endif\]-->/g, '')
+    stripConditionalBlocks(html)
       .replace(/<o:p>[\s\S]*?<\/o:p>/g, '')
       .replace(/<li([^>]*)>\s*<p[^>]*>([\s\S]*?)<\/p>\s*<\/li>/g, '<li$1>$2</li>'),
   )
-  return isForeignPasteHtml(html) ? pushDownWebInlineStyles(cleaned) : cleaned
+  return isForeignPasteHtml(html)
+    ? pushDownWebInlineStyles(inlineCellFills(wordListsToHtml(cleaned)))
+    : cleaned
 }
 
 /** Plain text for a text-mode paste whose clipboard carries no text/plain
@@ -1425,7 +1436,7 @@ export interface StatusBarPrefs {
   zoom: boolean
 }
 
-export const STATUS_BAR_PREFS_KEY = 'genoffice-docs-statusbar'
+export const STATUS_BAR_PREFS_KEY = 'mifolio-docs-statusbar'
 
 export const DEFAULT_STATUS_BAR_PREFS: StatusBarPrefs = {
   page: true,
@@ -1589,7 +1600,7 @@ export function App() {
   const multipageActiveRef = useRef<number | null>(null)
   const mpFramesRef = useRef<PageFrame[]>([])
   // Word-style dark page (editor/dark-page.ts): the shell's document-page-theme
-  // setting (genoffice#1811) decides which theme the page follows; a light
+  // setting (mifolio#1811) decides which theme the page follows; a light
   // page theme never shows a dark page, in the dark one it is on by default
   // until the user switches it off, and that choice sticks (dark-page-pref.ts)
   const themeDark = useUiThemeIsDark()
@@ -1800,10 +1811,12 @@ export function App() {
     nonce: number
   } | null>(null)
   const multiHf = sections.length > 1
+  // `titlePg` is the last section's choice; page 1 takes the first section's
+  const firstTitlePg = sections.length > 1 ? !!sections[0]?.titlePg : titlePg
   /** Variant an on-canvas edge area shows/edits: like Word, it follows its page — the header area is page 1 and the footer area the last page */
   const areaView = (kind: 'header' | 'footer'): HfView =>
     restingHfAreaVariant(kind, {
-      titlePg,
+      titlePg: kind === 'header' ? firstTitlePg : titlePg,
       evenOddHf,
       pageCount: pageInfo.total,
       ...(lastPageNo ? { lastPageNo: lastPageNo.num } : {}),
@@ -1813,10 +1826,30 @@ export function App() {
 
   /** "Different first page" toggle (ribbon checkbox); page 1's header/footer become the first-page variant, as in Word */
   const toggleTitlePg = (on: boolean) => {
+    // the section of the open strip, else the caret's (Word)
+    const live = hfSections[hfTargetOfCaret().section]
+    const at = live ? sections.findIndex((s) => s.lastBlockIndex === live.lastBlockIndex) : -1
     hfEditorRef.current?.exit()
     armPageSetupUndo()
-    setTitlePg(on)
-    setTitlePgDirty(true)
+    if (at >= 0) {
+      const patched = editor
+        ? rewritePendingSectPrs(editor, sections, (s, i) =>
+            i === at ? applyTitlePg(s.sectPrXml, on) : null,
+          )
+        : sections
+      setSections((prev) =>
+        prev.map((s, i) =>
+          i === at ? { ...s, titlePg: on, sectPrXml: patched[i]?.sectPrXml ?? s.sectPrXml } : s,
+        ),
+      )
+    }
+    // the last section is written from its own state, the others with their sectPr
+    if (at < 0 || at === sections.length - 1) {
+      setTitlePg(on)
+      setTitlePgDirty(true)
+    } else {
+      setSectionsDirty((d) => (d.includes(at) ? d : [...d, at]))
+    }
     setStatus(on ? t('appTitlePgOn') : t('appTitlePgOff'))
   }
   const [showMarks, setShowMarks] = useState(false)
@@ -2474,7 +2507,7 @@ export function App() {
         // payload goes down the plain-text lane, formatting like typing.
         // Paste and Match Style (⌥⇧⌘V / Ctrl+Shift+V) joins it: the clipboard's
         // text goes in literally whatever flavors the event carries, never
-        // through the Markdown lane below (genoffice#2856). Both flags are one-shot and
+        // through the Markdown lane below (mifolio#2856). Both flags are one-shot and
         // consumed before deciding, so an armed match-style can't leak into a
         // later plain Cmd+V.
         const matchStyle = takePlainPaste()
@@ -2749,6 +2782,21 @@ export function App() {
     // editor exit racing an AI set) must both land
     setSectionHfEdits((m) => ({ ...m, [target.key]: hfTextCommit(m[target.key], next) }))
     return true
+  }
+  /**
+   * Where Insert > Header / Footer / Page Number and the first-page choice act:
+   * the open strip, else the caret's section and the kind of page it is on (Word)
+   */
+  const hfTargetOfCaret = (): HfTarget => {
+    const open = hfEditingRef.current
+    if (open) return { section: open.section, variant: open.variant, pageIdx: open.pageIdx }
+    return caretHfTarget(editor, hfSections, pageLayoutRef.current)
+  }
+  const commitHfAtCaret = (kind: 'header' | 'footer', next: HeaderFooter) => {
+    const at = hfTargetOfCaret()
+    // an open strip would commit its own content over this one on exit
+    hfEditorRef.current?.exit()
+    commitHfAt(at.section, kind, at.variant, next)
   }
   /** a floating header picture moved or resized on section `si`'s strip
    *  (hf-float-edit); false when the strip has no part to take it */
@@ -3128,6 +3176,13 @@ export function App() {
   // The pre-zoom scroll offsets come from the last scroll event: a zoom-out can
   // shrink the overflow and clamp them before this effect gets to read them.
   const scrollPosRef = useRef({ left: 0, top: 0 })
+  const wsScrollAnchorRef = useRef<{
+    page: number
+    edge: 'top' | 'gap' | 'bottom'
+    clientY: number
+  } | null>(null)
+  const wsTipRef = useRef<HTMLDivElement | null>(null)
+  const wsHoverModeRef = useRef<'hide' | 'show' | null>(null)
   const prevZoomRef = useRef(zoom)
 
   // ---- protection enforcement (Review > Protect Document) ----
@@ -3302,7 +3357,7 @@ export function App() {
 
   // window title follows the document, so the OS window list and Switch Window show file names
   useEffect(() => {
-    document.title = doc ? doc.fileName : 'GenOffice Docs'
+    document.title = doc ? doc.fileName : 'Mifolio Docs'
   }, [doc])
 
   useEffect(() => window.desktop.onTeardown?.(() => setTornDown(true)), [])
@@ -3714,7 +3769,11 @@ export function App() {
     const outcome = await loadFileImpl(fileCtxRef.current, result)
     // a failed open with no document yet (boot, or the open that superseded the
     // boot open) must land on blank instead of the "Opening…" screen
-    if (outcome === 'failed' && !fileCtxRef.current.doc) await newFileImpl(fileCtxRef.current)
+    if (outcome === 'failed' && !fileCtxRef.current.doc) {
+      await newFileImpl(fileCtxRef.current)
+      // a blank stand-in must not pose as the file: the host reports it and closes the view
+      if (result?.path) window.desktop.reportOpenFailed?.(result.path)
+    }
     return outcome
   }, [])
   const resetFile = useCallback(() => newFileImpl(fileCtxRef.current), [])
@@ -3747,6 +3806,8 @@ export function App() {
     if (!editor) return
     return window.desktop.onExternalReload?.((payload) => {
       void (async () => {
+        // Wait for initial boot load so an external write arriving during tab open never races.
+        await bootDoneRef.current
         if (
           !payload.force &&
           (anyDirtyRef.current || dirtyRef.current || saveInFlightRef.current)
@@ -3759,7 +3820,11 @@ export function App() {
           scrollContainer: scrollContainerRef.current,
         })
         const ok = outcome === 'ok'
-        if (ok) setExternalReloadedAt(Date.now())
+        if (ok) {
+          setActiveSubEditor(null)
+          setShowPagePreview(false)
+          setExternalReloadedAt(Date.now())
+        }
         window.desktop.sendExternalReloadResult?.({ requestId: payload.requestId, ok })
       })()
     })
@@ -3786,7 +3851,7 @@ export function App() {
         bootHandledRef.current = true
         // A failed open (corrupt file etc.) falls back to a blank document —
         // otherwise the tab shows "Opening…" forever with only a status-bar
-        // line explaining why (github.com/genspark-ai/genoffice issue #102).
+        // line explaining why (github.com/genspark-ai/mifolio issue #102).
         // 'password': the prompt is up; its cancel path lands on blank instead.
         const outcome = pending ? await loadFile(pending) : 'canceled'
         if (outcome === 'canceled') await resetFile()
@@ -4117,28 +4182,6 @@ export function App() {
     [],
   )
 
-  // inserting a section break needs one save for the new section to take effect; the
-  // flag is consumed in the render after state commit, guaranteeing the save closure
-  // sees the latest sectionsDirty/trailingStartType
-  const pendingSectionSaveRef = useRef(false)
-  // sections carried in by Insert > File are modelled only by the reload: a save that
-  // raced further edits skipped it, so it is asked for again, a few times at most
-  const carriedSectionRetriesRef = useRef(0)
-  useEffect(() => {
-    if (pendingSectionSaveRef.current && doc?.filePath) {
-      pendingSectionSaveRef.current = false
-      void save(false, true).then((saved) => {
-        if (!saved || !saveIncompleteRef.current || carriedSectionRetriesRef.current <= 0) {
-          carriedSectionRetriesRef.current = 0
-          return
-        }
-        carriedSectionRetriesRef.current--
-        pendingSectionSaveRef.current = true
-        forceRender()
-      })
-    }
-  })
-
   // an unsaved break undone or deleted takes its modelled section with it
   useEffect(() => {
     const live = editor && dropRemovedPendingSections(editor.state.doc, sections)
@@ -4203,7 +4246,13 @@ export function App() {
           }
       xml = applyPageNumType(xml, pg?.fmt, pg?.start, pg?.chapter)
     }
-    return xml
+    // the start type chosen since the file was read (by an earlier break, or Page Setup)
+    const startType = isLast
+      ? trailingStartType
+      : sectionsDirty.includes(idx)
+        ? sec.startType
+        : null
+    return startType ? applySectionStartType(xml, startType) : xml
   }
 
   const insertSectionBreak = useCallback(
@@ -4212,13 +4261,15 @@ export function App() {
       afterBlockIndex?: number,
       // the AI tool's own section mirror (fresh between renders) and the sectPr copy it chose
       ai?: { sectPr: string; sections: SectionInfo[] },
-      // the save that follows re-reads the file and empties the undo history
-      saveNow = true,
     ): boolean => {
       if (!editor || !doc) return false
       const pmDoc = editor.state.doc
       const live = ai?.sections ?? sections
       // an explicit block (AI tool) targets that block's section instead of the cursor's
+      const place =
+        afterBlockIndex === undefined
+          ? sectionBreakPlace(editor)
+          : { after: Math.min(afterBlockIndex, pmDoc.childCount - 1), split: false }
       const targetSection =
         afterBlockIndex === undefined
           ? activeSection
@@ -4233,36 +4284,9 @@ export function App() {
       // type there before the copy goes in (the copy carries the same XML)
       const pendingXml = target?.pendingBreak ? applySectionStartType(target.sectPrXml, type) : null
       if (pendingXml) patchPendingSectPr(editor, live, targetSection, pendingXml)
-      const { $head } = editor.state.selection
-      let pos = $head.depth > 0 ? $head.after(1) : $head.pos
-      if (afterBlockIndex !== undefined) {
-        pos = 0
-        for (let i = 0; i <= afterBlockIndex && i < pmDoc.childCount; i++)
-          pos += pmDoc.child(i).nodeSize
-      }
-      editor
-        .chain()
-        .focus()
-        .insertContentAt(pos, {
-          type: 'docProtected',
-          attrs: {
-            blockType: 'passthrough',
-            label: 'Section break paragraph',
-            previewText: '',
-            genXml,
-          },
-        })
-        .run()
-      // modelled now, not when the save re-reads the file: a save that races
-      // further edits skips the reload, and a whole-document page setup would
-      // miss the section. A ribbon break in a never-saved document stays out
-      // of the model: it takes effect on the first save.
-      const breakAfter =
-        afterBlockIndex ?? ($head.depth > 0 ? $head.index(0) : pmDoc.childCount - 1)
-      const created =
-        target && (ai || doc.filePath)
-          ? pendingSectionAt(pmDoc, target, breakAfter, sectPrCopy)
-          : null
+      insertSectionBreakNode(editor, genXml, place, afterBlockIndex === undefined)
+      // the section is modelled here, in memory; the file is written only when the user saves
+      const created = target ? pendingSectionAt(pmDoc, target, place.after, sectPrCopy, live) : null
       // the section after the break is terminated by the "original current section sectPr",
       // whose w:type decides how the new section starts: always write the chosen type back
       // (including a nextPage reset, so a leftover continuous from the original section doesn't linger)
@@ -4287,7 +4311,7 @@ export function App() {
           if (next[targetSection + 1]) {
             next[targetSection + 1] = {
               ...next[targetSection + 1]!,
-              firstBlockIndex: created.lastBlockIndex + 1,
+              firstBlockIndex: Math.floor(created.lastBlockIndex) + 1,
               startType: type,
             }
           }
@@ -4305,12 +4329,7 @@ export function App() {
         // parse-only start type (single-column: acts like next page); the UI never inserts it
         nextColumn: t('appBreakNextPage'),
       }
-      if (doc.filePath) {
-        if (saveNow) pendingSectionSaveRef.current = true
-        setStatus(t('appSectionBreakInserted', { type: labels[type] }))
-      } else {
-        setStatus(t('appSectionBreakPending'))
-      }
+      setStatus(t('appSectionBreakInserted', { type: labels[type] }))
       return created !== null
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- effectiveSectPrXml is rebuilt per render from the state listed here
@@ -4326,12 +4345,12 @@ export function App() {
       titlePgDirty,
       pgNumEdit,
       pgNumDirtySections,
+      trailingStartType,
     ],
   )
-  // "This point forward" needs the section after the new break modelled at once: a saved
-  // document, and a caret section that is not itself waiting behind an unsaved break
-  const canApplyForward =
-    !!doc?.filePath && sections.length > 0 && !sections[activeSection]?.pendingBreak
+  // "This point forward" needs the section after the new break modelled at once: a
+  // caret section that is not itself waiting behind an unsaved break
+  const canApplyForward = sections.length > 0 && !sections[activeSection]?.pendingBreak
   const insertSectionBreakRef = useRef(insertSectionBreak)
   insertSectionBreakRef.current = insertSectionBreak
 
@@ -4760,7 +4779,7 @@ export function App() {
       window.desktop.onZoteroRequest(async (request) => {
         try {
           const activeEditor = editorRef.current
-          if (!activeEditor) throw new Error('No active GenOffice document')
+          if (!activeEditor) throw new Error('No active Mifolio document')
           // a session belongs to the document it started on: its field ids mean nothing in the next
           const generation = currentDocGeneration()
           if (request.command === 'Application_getActiveDocument')
@@ -5088,6 +5107,10 @@ export function App() {
   // ---- References: footnotes / endnotes ----
 
   const [notePrompt, setNotePrompt] = useState<NotePrompt | null>(null)
+  const [inlineEditNote, setInlineEditNote] = useState<{
+    kind: 'footnote' | 'endnote'
+    id: string
+  } | null>(null)
 
   /** App state bundle for the extracted review actions (review-actions.ts); refreshed every render. */
   const reviewCtxRef = useRef<ReviewContext>(null as unknown as ReviewContext)
@@ -5145,7 +5168,8 @@ export function App() {
   }
 
   const insertNote = useCallback((kind: 'footnote' | 'endnote') => {
-    setNotePrompt({ kind })
+    const id = insertNoteInlineImpl(reviewCtxRef.current, kind)
+    if (id) setInlineEditNote({ kind, id })
   }, [])
 
   /** what the dialog opens on: the caret's section's numbering, and the document's placement (the page has one) */
@@ -5808,13 +5832,21 @@ export function App() {
     (): number =>
       hfVariantReservedPx(
         singleHfPx,
-        hfVariantOf(titlePg, true, evenOddHf, sections[0]?.pageNumberStart ?? 1),
+        hfVariantOf(firstTitlePg, true, evenOddHf, sections[0]?.pageNumberStart ?? 1),
       ).headerPx,
-    [singleHfPx, titlePg, evenOddHf, sections],
+    [singleHfPx, firstTitlePg, evenOddHf, sections],
   )
-  const canvasTop = section ? canvasContentTopPx(sections, section, firstPageHeaderPx) : 0
+  const hideWhitespacePref = useWhitespaceHidden()
+  const whitespaceHidden = Boolean(
+    hideWhitespacePref && viewMode === 'print' && !readMode && !multipageMode && !hfEditing,
+  )
+  const fullCanvasTop = section ? canvasContentTopPx(sections, section, firstPageHeaderPx) : 0
   // trailing paper padding belongs to the last page, which draws the default footer
-  const canvasBottom = canvasSection ? effectiveBottomPx(canvasSection, singleHfPx.footerPx) : 0
+  const fullCanvasBottom = canvasSection
+    ? effectiveBottomPx(canvasSection, singleHfPx.footerPx)
+    : 0
+  const canvasTop = whitespaceHidden ? HIDE_WS_EDGE_PX : fullCanvasTop
+  const canvasBottom = whitespaceHidden ? HIDE_WS_EDGE_PX : fullCanvasBottom
 
   const singleVariantGeom = useMemo(
     () => ({
@@ -6249,7 +6281,7 @@ export function App() {
     // pixels, so block heights read under a 10% (or 88%) canvas zoom differ from
     // the 100% layout by up to a pixel per line — enough to move page breaks and
     // to park a paragraph in the wrong column of an unequal-width section
-    // (genoffice#1970). Passes measure the canvas at zoom 1 and restore the
+    // (mifolio#1970). Passes measure the canvas at zoom 1 and restore the
     // view zoom before the viewport-dependent reads (locate).
     let factor = zoom / 100
     const mTopPx = canvasTop
@@ -6637,7 +6669,8 @@ export function App() {
         headerObstacleCache.set(pageIdx, out)
         return out
       }
-      const firstPagePush = mTopPx - twipsToPx((sections[0]?.settings ?? section)?.marginTop ?? 0)
+      const firstPagePush =
+        fullCanvasTop - twipsToPx((sections[0]?.settings ?? section)?.marginTop ?? 0)
       if (!prevLayout) pageBoxes = new Map()
       const obstaclesChanged = syncWrapObstacles(
         pm,
@@ -7026,9 +7059,13 @@ export function App() {
             // heights so the gap band matches the slice capacity (firstContentHeight)
             const nextHf = hfOfPage(k + 1)
             const prevHf = hfOfPage(k)
-            const metrics = {
-              marginTop: effectiveTopPx(nextSec, nextHf.headerPx),
-              marginBottom: effectiveBottomPx(prevSec, prevHf.footerPx),
+            const gapBand = whitespaceHidden ? HIDE_WS_GAP_BAND : GAP_BAND
+            const realMarginTop = effectiveTopPx(nextSec, nextHf.headerPx)
+            const realMarginBottom = effectiveBottomPx(prevSec, prevHf.footerPx)
+            const metrics: GapMetrics = {
+              marginTop: whitespaceHidden ? 0 : realMarginTop,
+              marginBottom: whitespaceHidden ? 0 : realMarginBottom,
+              band: gapBand,
               marginLeft: twipsToPx(nextSec.marginLeft),
               marginRight: twipsToPx(nextSec.marginRight),
               // header/footer strip inset on the paper (alignGapHfStrips): survives
@@ -7053,88 +7090,104 @@ export function App() {
             const noteCols = items[0]?.cols ?? null
             const fnH =
               items.length > 0 ? noteAreaPx(items, noteCols) + noteSeparatorPx('footnote') : 0
-            const remaining = stacked ? prevCut.padPx : 0
+            // Hide White Space trims the page to its lowest content, as Word does
+            const remaining = !stacked
+              ? 0
+              : !whitespaceHidden
+                ? prevCut.padPx
+                : hiddenPagePad(prevCut, {
+                    blocks,
+                    floatBoxes: floats,
+                    footnotes: items.length > 0 && !notesBeneathText,
+                    vAlignPx: secList ? vAlignShiftPx(slices[k], secList, measured.geoms) : 0,
+                    topPushPx:
+                      effectiveTopPx(prevSec, hfOfPage(k).headerPx) - twipsToPx(prevSec.marginTop),
+                  })
+            const trimmed = stacked ? prevCut.padPx - remaining : 0
             const pullUp = stacked ? Math.max(0, prevCut.usedPx - prevCut.physUsedPx) : 0
             // used excludes the reserved footnote height (footnoteExtraPx inflates capacity
             // bookkeeping, not DOM coordinates), and the notes area already extends the gap
             // by fnH: pad covers only the rest of the shortfall
             const pad = Math.max(0, Math.round(remaining - fnH))
             // previous page's footer (bottom-margin band) + next page's header (top-margin
-            // band), so the canvas shows headers/footers on every page like Word
+            // band), so the canvas shows headers/footers on every page like Word; hidden
+            // when Hide White Space is active
             const gapFooter = pageHfOf(k, 'footer')
             const gapHeader = pageHfOf(k + 1, 'header')
             const hfEls: HTMLElement[] = []
-            {
-              const box = sectionPageBox(prevSec)
-              const el = makeGapHfEl({
-                kind: 'footer',
-                value: gapFooter.value ?? { text: '' },
-                images: gapFooter.images,
-                pageNo: pageNoTextOf(k),
-                pageTotal: visiblePages,
-                sectionPages: sectionPages[k],
-                geom: {
-                  ...hfStripGeom(prevSec, legacyBands),
-                  stripLeft: gapStripLeft(prevSec, box, k),
-                  ...stripColumnW(gapFooter, 'footer'),
-                },
-              })
-              Object.assign(el.dataset, {
-                hfKind: 'footer',
-                hfSection: String(gapFooter.section),
-                hfVariant: gapFooter.variant,
-                hfPageIdx: String(k),
-                hfPage: pageNoTextOf(k),
-                hfTotal: String(visiblePages),
-                hfSectionPages: String(sectionPages[k]),
-              })
-              el.style.top = 'auto'
-              el.style.bottom = `${GAP_BAND + metrics.marginTop + box.footerDist}px`
-              sizeGapHf(el, box)
-              // the footer belongs to the page ABOVE the gap: its own section's
-              // left margin, not the next section's (alignGapHfStrips)
-              el.style.setProperty('--hf-ml', `${bodyLeftOf(prevSec, k)}px`)
-              hfEls.push(el)
-            }
-            {
-              const box = sectionPageBox(nextSec)
-              const el = makeGapHfEl({
-                kind: 'header',
-                value: gapHeader.value ?? { text: '' },
-                images: gapHeader.images,
-                pageNo: pageNoTextOf(k + 1),
-                pageTotal: visiblePages,
-                sectionPages: sectionPages[k + 1],
-                geom: {
-                  ...hfStripGeom(nextSec, legacyBands),
-                  stripLeft: gapStripLeft(nextSec, box, k + 1),
-                  ...stripColumnW(gapHeader, 'header'),
-                },
-              })
-              Object.assign(el.dataset, {
-                hfKind: 'header',
-                hfSection: String(gapHeader.section),
-                hfVariant: gapHeader.variant,
-                hfPageIdx: String(k + 1),
-                hfPage: pageNoTextOf(k + 1),
-                hfTotal: String(visiblePages),
-                hfSectionPages: String(sectionPages[k + 1]),
-              })
-              el.style.bottom = 'auto'
-              // the strip sits at w:headerDist even under a fixed top margin above it: Word lets
-              // the body overprint the header there (probe 2026-10-30), as the first page draws it
-              el.style.top = `calc(100% + ${box.headerDist - metrics.marginTop}px)`
-              sizeGapHf(el, box)
-              el.style.setProperty('--hf-ml', `${bodyLeftOf(nextSec, k + 1)}px`)
-              hfEls.push(el)
-            }
-            // next page's floating header images (picture watermarks): behind-text,
-            // positioned from that page's origin (the gap's bottom edge is marginTop
-            // above it), like PaginationPreview's per-page watermark layer
-            for (const img of gapHeader.floats) {
-              hfEls.push(
-                tagHfFloatEl(makeHfFloatImgEl(img, floatBoxOf(k + 1), 'gap'), gapHeader, k + 1),
-              )
+            if (!whitespaceHidden) {
+              {
+                const box = sectionPageBox(prevSec)
+                const el = makeGapHfEl({
+                  kind: 'footer',
+                  value: gapFooter.value ?? { text: '' },
+                  images: gapFooter.images,
+                  pageNo: pageNoTextOf(k),
+                  pageTotal: visiblePages,
+                  sectionPages: sectionPages[k],
+                  geom: {
+                    ...hfStripGeom(prevSec, legacyBands),
+                    stripLeft: gapStripLeft(prevSec, box, k),
+                    ...stripColumnW(gapFooter, 'footer'),
+                  },
+                })
+                Object.assign(el.dataset, {
+                  hfKind: 'footer',
+                  hfSection: String(gapFooter.section),
+                  hfVariant: gapFooter.variant,
+                  hfPageIdx: String(k),
+                  hfPage: pageNoTextOf(k),
+                  hfTotal: String(visiblePages),
+                  hfSectionPages: String(sectionPages[k]),
+                })
+                el.style.top = 'auto'
+                el.style.bottom = `${gapBand + metrics.marginTop + box.footerDist}px`
+                sizeGapHf(el, box)
+                // the footer belongs to the page ABOVE the gap: its own section's
+                // left margin, not the next section's (alignGapHfStrips)
+                el.style.setProperty('--hf-ml', `${bodyLeftOf(prevSec, k)}px`)
+                hfEls.push(el)
+              }
+              {
+                const box = sectionPageBox(nextSec)
+                const el = makeGapHfEl({
+                  kind: 'header',
+                  value: gapHeader.value ?? { text: '' },
+                  images: gapHeader.images,
+                  pageNo: pageNoTextOf(k + 1),
+                  pageTotal: visiblePages,
+                  sectionPages: sectionPages[k + 1],
+                  geom: {
+                    ...hfStripGeom(nextSec, legacyBands),
+                    stripLeft: gapStripLeft(nextSec, box, k + 1),
+                    ...stripColumnW(gapHeader, 'header'),
+                  },
+                })
+                Object.assign(el.dataset, {
+                  hfKind: 'header',
+                  hfSection: String(gapHeader.section),
+                  hfVariant: gapHeader.variant,
+                  hfPageIdx: String(k + 1),
+                  hfPage: pageNoTextOf(k + 1),
+                  hfTotal: String(visiblePages),
+                  hfSectionPages: String(sectionPages[k + 1]),
+                })
+                el.style.bottom = 'auto'
+                // the strip sits at w:headerDist even under a fixed top margin above it: Word lets
+                // the body overprint the header there (probe 2026-10-30), as the first page draws it
+                el.style.top = `calc(100% + ${box.headerDist - metrics.marginTop}px)`
+                sizeGapHf(el, box)
+                el.style.setProperty('--hf-ml', `${bodyLeftOf(nextSec, k + 1)}px`)
+                hfEls.push(el)
+              }
+              // next page's floating header images (picture watermarks): behind-text,
+              // positioned from that page's origin (the gap's bottom edge is marginTop
+              // above it), like PaginationPreview's per-page watermark layer
+              for (const img of gapHeader.floats) {
+                hfEls.push(
+                  tagHfFloatEl(makeHfFloatImgEl(img, floatBoxOf(k + 1), 'gap'), gapHeader, k + 1),
+                )
+              }
             }
             const hfProps =
               hfEls.length > 0
@@ -7157,8 +7210,8 @@ export function App() {
             const prevContentH =
               twipsToPx(prevSec.pageHeight) -
               effectiveTopPx(prevSec, prevHf.headerPx) -
-              metrics.marginBottom
-            let notesMetrics: GapMetrics = { ...metrics, bodyHeight: prevContentH - fnH }
+              realMarginBottom
+            let notesMetrics: GapMetrics = { ...metrics, bodyHeight: prevContentH - fnH - trimmed }
             if (items.length > 0) {
               const contentW = twipsToPx(
                 prevSec.pageWidth - prevSec.marginLeft - prevSec.marginRight,
@@ -7347,7 +7400,7 @@ export function App() {
                           : {}),
                       })
                       if (fsplit) {
-                        const gapH = metrics.marginBottom + tablePad + GAP_BAND + metrics.marginTop
+                        const gapH = metrics.marginBottom + tablePad + gapBand + metrics.marginTop
                         carryGaps.set(fsplit.blockTop, (carryGaps.get(fsplit.blockTop) ?? 0) + gapH)
                       }
                       break
@@ -7509,8 +7562,8 @@ export function App() {
             markShown()
           })
           // first page has no gap widget; its floating header images ride a
-          // dedicated zero-height widget at the document start
-          if (slices.length > 0) {
+          // dedicated zero-height widget at the document start (hidden with white space)
+          if (!whitespaceHidden && slices.length > 0) {
             const firstHeader = pageHfOf(0, 'header')
             const floats = firstHeader.floats
             if (floats.length > 0) {
@@ -7825,7 +7878,7 @@ export function App() {
           floats,
           pm.getBoundingClientRect().top + mTopPx * factor,
           factor,
-          mTopPx - twipsToPx((sections[0]?.settings ?? section)?.marginTop ?? 0),
+          firstPagePush,
           ledgered ? { cuts, carries } : undefined,
         )
         stage('floatShifts')
@@ -7880,7 +7933,8 @@ export function App() {
           const firstFrame = pbSec
             ? { left: pageLeftOf(pbSec), width: twipsToPx(pbSec.pageWidth) }
             : undefined
-          syncPageBorders(wrapEl, borderStyle, factor, firstFrame, cuts)
+          // Word hides page borders when Hide White Space is active
+          syncPageBorders(wrapEl, whitespaceHidden ? null : borderStyle, factor, firstFrame, cuts)
           stage('pageBorders')
           syncLineNumbers(wrapEl, pm, blocks, secList ?? [], factor, blockMetaOf, firstFrame, cuts)
           stage('lineNumbers')
@@ -7900,6 +7954,7 @@ export function App() {
             factor,
             mixedPaper && viewMode === 'print' && !readMode ? (firstFrame ?? null) : null,
             cuts,
+            whitespaceHidden,
           )
         }
         syncMarginAnnotations(
@@ -7978,19 +8033,25 @@ export function App() {
           const last = slices[slices.length - 1]
           const lastSec = secList?.[last.section]?.settings ?? section
           const lastHf = hfHs?.[last.section] ?? singleHfPx
-          const paperTop = lastBand.gapBottom - effectiveTopPx(lastSec, lastHf.headerPx)
+          const lastEffTop = effectiveTopPx(lastSec, lastHf.headerPx)
+          const lastEffBottom = effectiveBottomPx(lastSec, lastHf.footerPx)
+          const lastTopShown = whitespaceHidden ? 0 : lastEffTop
+          const paperTop = lastBand.gapBottom - lastTopShown
           if (pageReaderShadow.enabled) {
             const gapEls = pm.querySelectorAll(PAGE_TURN_SEL)
             const lastGapEl = gapEls[gapEls.length - 1]
             const domTop = lastGapEl
               ? (lastGapEl.getBoundingClientRect().bottom - pm.getBoundingClientRect().top) /
                   factor -
-                effectiveTopPx(lastSec, lastHf.headerPx)
+                lastTopShown
               : NaN
             if (!(Math.abs(domTop - paperTop) <= 1))
               pageReaderShadow.report('lastPaper', domTop.toFixed(1), paperTop.toFixed(1))
           }
-          const paperH = Math.round(paperTop + twipsToPx(lastSec.pageHeight))
+          const lastPageH = whitespaceHidden
+            ? Math.max(0, twipsToPx(lastSec.pageHeight) - lastEffTop - lastEffBottom) + canvasBottom
+            : twipsToPx(lastSec.pageHeight)
+          const paperH = Math.round(paperTop + lastPageH)
           // a mixed-column last page keeps its columns stacked in the flow with no
           // following gap to pull up over the vacated space: pin the box to the
           // paper bottom (the stacked tail below holds nothing visible)
@@ -7998,6 +8059,26 @@ export function App() {
           setPaperBox(pm, paperH, !!stackedTail)
         } else {
           setPaperBox(pm, null)
+        }
+        // Keep the double-clicked page seam pinned under the pointer when
+        // toggling Hide / Show White Space (Word-style in-place collapse/expand).
+        const wsAnchor = wsScrollAnchorRef.current
+        if (wsAnchor && scroller) {
+          wsScrollAnchorRef.current = null
+          const curPmRect = pm.getBoundingClientRect()
+          let targetScreenY: number | null = null
+          if (wsAnchor.edge === 'top') targetScreenY = curPmRect.top
+          else if (wsAnchor.edge === 'bottom') targetScreenY = curPmRect.bottom
+          else {
+            const edge = pagePaperEdges(cuts, mTopPx).find(
+              (e) => e.page === wsAnchor.page && e.gap.kind !== 'cut' && !e.gap.floatGap,
+            )
+            if (edge) targetScreenY = curPmRect.top + ((edge.prevBottom + edge.top) / 2) * factor
+          }
+          if (targetScreenY !== null) {
+            const dy = targetScreenY - wsAnchor.clientY
+            if (Math.abs(dy) > 0.5) scroller.scrollTop = Math.max(0, scroller.scrollTop + dy)
+          }
         }
         {
           // stored, not run: the boxes are read when gridlines or a snapping drag ask for them
@@ -8010,6 +8091,7 @@ export function App() {
                     settingsOf: (i) =>
                       secList?.[Math.min(i, secList.length - 1)]?.settings ?? section,
                     mirrorMargins,
+                    hideWhitespace: whitespaceHidden,
                   })
               : null,
           )
@@ -8433,6 +8515,8 @@ export function App() {
     notesBeneathText,
     editNote,
     canvasTop,
+    fullCanvasTop,
+    whitespaceHidden,
     effTopSingle,
     effBottomSingle,
     singleVariantGeom,
@@ -8578,7 +8662,7 @@ export function App() {
     () => revisionAuthorCss(reviewAuthors, revisionFilter.hiddenAuthors, movesByAuthor(tcOptions)),
     [reviewAuthors, revisionFilter.hiddenAuthors, tcOptions],
   )
-  // the story view's two-ink split (own / others; genoffice#2654), scoped under
+  // the story view's two-ink split (own / others; mifolio#2654), scoped under
   // .view-story so the page view's per-author rainbow is untouched
   const [ownAuthor, setOwnAuthor] = useState(authorName())
   useEffect(() => onAuthorNameChanged(() => setOwnAuthor(authorName())), [])
@@ -8663,47 +8747,63 @@ export function App() {
   }, [editor, doc, docLoading])
 
   /** the counts of Word's Word Count dialog: pages/lines estimated from the current layout */
-  const documentStats = useCallback((): DocStats | null => {
-    if (!editor) return null
-    const text = documentTextForWordCount(editor.state.doc)
-    const pm = document.querySelector('.ProseMirror.doc-page')
-    const zoomFactor = zoom / 100
-    let lines = 0
-    if (pm) {
-      for (const el of Array.from(pm.children) as HTMLElement[]) {
-        const cs = getComputedStyle(el)
-        let lh = parseFloat(cs.lineHeight)
-        if (!Number.isFinite(lh) || lh <= 0) lh = (parseFloat(cs.fontSize) || 15) * 1.2
-        lines += Math.max(1, Math.round(el.getBoundingClientRect().height / zoomFactor / lh))
+  const documentStats = useCallback(
+    (range?: { from: number; to: number }): DocStats | null => {
+      if (!editor) return null
+      const { doc } = editor.state
+      const pm = document.querySelector('.ProseMirror.doc-page')
+      const zoomFactor = zoom / 100
+      // the top-level blocks a selection touches
+      const offsets: number[] = []
+      if (range)
+        doc.forEach((node, at) => {
+          if (at + node.nodeSize > range.from && at < range.to) offsets.push(at)
+        })
+      let lines = 0
+      if (pm) {
+        const blocks = range
+          ? offsets.map((at) => editor.view.nodeDOM(at) as HTMLElement | null)
+          : (Array.from(pm.children) as HTMLElement[])
+        for (const el of blocks) {
+          if (!(el instanceof HTMLElement)) continue
+          const cs = getComputedStyle(el)
+          let lh = parseFloat(cs.lineHeight)
+          if (!Number.isFinite(lh) || lh <= 0) lh = (parseFloat(cs.fontSize) || 15) * 1.2
+          lines += Math.max(1, Math.round(el.getBoundingClientRect().height / zoomFactor / lh))
+        }
       }
-    }
-    // Word's paragraph figure counts non-empty paragraphs, including those
-    // inside table cells (descendants, not just top-level children)
-    let paragraphs = 0
-    editor.state.doc.descendants((node) => {
-      if (node.isTextblock && documentTextForWordCount(node).trim() !== '') paragraphs++
-      return true
-    })
-    // Word counts list numbers as words (listLabelText), not as characters
-    const labels = listLabelText(editor.state.doc, editor.storage.listNumbering?.defs)
-    const stats = textStats(text)
-    return {
-      ...stats,
-      words: stats.words + countWords(labels),
-      asianChars: stats.asianChars + asianCharCount(labels),
-      nonAsianWords: stats.nonAsianWords + nonAsianWordCount(labels),
-      pages: pageInfo.total,
-      paragraphs,
-      lines,
-    }
-  }, [editor, zoom, pageInfo.total])
+      let pages = pageInfo.total
+      if (range) {
+        const on = commandHostRef.current?.pagesOf([offsets[0]!, offsets[offsets.length - 1]!])
+        pages = on ? on[on.length - 1]! - on[0]! + 1 : 1
+      }
+      return {
+        ...rangeStats(doc, editor.storage.listNumbering?.defs, range),
+        pages,
+        lines,
+      }
+    },
+    [editor, zoom, pageInfo.total],
+  )
   const openStats = useCallback(() => {
-    const body = documentStats()
+    // Word counts the selection while there is one (its notes are not part of it)
+    const selection = editor?.state.selection
+    const range =
+      selection &&
+      !selection.empty &&
+      countWords(
+        editor.state.doc.textBetween(selection.from, selection.to, '\n', leafTextForWordCount),
+      ) > 0
+        ? { from: selection.from, to: selection.to }
+        : undefined
+    const body = documentStats(range)
     if (!body) return
-    const notes = textStats([...footnotes, ...endnotes].map((note) => note.text).join('\n'))
+    const notes = textStats(
+      range ? '' : [...footnotes, ...endnotes].map((note) => note.text).join('\n'),
+    )
     // a note's lines are not laid out where they can be measured: one per paragraph
     setStats({ body, notes: { ...notes, pages: 0, lines: notes.paragraphs } })
-  }, [documentStats, footnotes, endnotes])
+  }, [editor, documentStats, footnotes, endnotes])
 
   // "has unsaved changes" check shared by the close guard and autosave; refreshed on every
   // render (all edit paths forceRender), so the guard's query reads the latest value
@@ -8725,6 +8825,7 @@ export function App() {
         dirty: !!doc && (anyDirtyRef.current || dirtyRef.current),
         autoSave: autoSave && !!doc?.filePath,
         filePath: doc?.filePath ?? null,
+        fileName: doc?.fileName ?? null,
       })
     })
     const offSave = window.desktop.onCloseSaveRequest?.(() => {
@@ -8795,10 +8896,14 @@ export function App() {
   //   ProseMirror document boundaries cleanly, matching Microsoft Word
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 's')) {
+      if ((e.metaKey || e.ctrlKey) && isCommandLetter(e, 's') && !e.altKey) {
         e.preventDefault()
         e.stopPropagation()
-        void save(e.shiftKey)
+        if (e.shiftKey && !IS_MAC) {
+          runCommand('styles-pane')
+        } else {
+          void save(e.shiftKey)
+        }
         return
       }
       if (e.defaultPrevented || e.isComposing || !doc) return
@@ -8951,18 +9056,19 @@ export function App() {
         e.preventDefault()
         updateFields()
       }
-      // Word alignment shortcuts
-      const ALIGN_KEYS: Record<string, 'left' | 'center' | 'right' | 'justify'> = {
-        l: 'left',
-        e: 'center',
-        r: 'right',
-        j: 'justify',
+      // Word alignment shortcuts (routed through runCommand so Repeat / F4 records them)
+      const ALIGN_CMDS: Record<
+        string,
+        'align-left' | 'align-center' | 'align-right' | 'align-justify'
+      > = {
+        l: 'align-left',
+        e: 'align-center',
+        r: 'align-right',
+        j: 'align-justify',
       }
-      if (isCommandKey(e) && !e.shiftKey && !e.altKey && e.key in ALIGN_KEYS && editor && canEdit) {
+      if (isCommandKey(e) && !e.shiftKey && !e.altKey && e.key in ALIGN_CMDS && editor && canEdit) {
         e.preventDefault()
-        // route into a focused textbox sub-editor, like the ribbon does
-        const target = getActiveSubEditor() ?? editor
-        alignSelectionOrTable(target, ALIGN_KEYS[e.key])
+        runCommand(ALIGN_CMDS[e.key]!)
       }
       // Word line-spacing shortcuts ⌘1 / ⌘2 / ⌘5; e.code because shifted-digit
       // layouts (AZERTY) make e.key unreliable
@@ -8989,13 +9095,16 @@ export function App() {
       const normalKey = isCommandKey(e) && e.shiftKey && !e.altKey
       if (normalKey && e.code === 'KeyN' && editor && canEdit) {
         e.preventDefault()
-        if (!getActiveSubEditor()) applyParagraphStyle(editor, 'p', ribbonStylesRef.current)
+        if (!getActiveSubEditor()) runCommand('style-normal')
       }
       if (isCommandKey(e) && e.altKey && !e.shiftKey && e.code in STYLE_KEYS && editor && canEdit) {
         e.preventDefault()
         // textboxes have no heading nodes — same gate as the ribbon style gallery
-        if (!getActiveSubEditor())
-          applyParagraphStyle(editor, STYLE_KEYS[e.code], ribbonStylesRef.current)
+        if (!getActiveSubEditor()) {
+          const styleKey = STYLE_KEYS[e.code]!
+          const runHeading = () => applyParagraphStyle(editor, styleKey, ribbonStylesRef.current)
+          recordCustomRepeat(() => [editor, getActiveSubEditor()], runHeading, runHeading)
+        }
       }
       // Word grow/shrink font ⇧⌘. / ⇧⌘, — via the ribbon closure so bursts stay coalesced
       if (
@@ -9019,7 +9128,9 @@ export function App() {
         canEdit
       ) {
         e.preventDefault()
-        ribbonActionsRef.current.nudgeFontSize?.(e.code === 'BracketRight' ? 1 : -1)
+        const delta = e.code === 'BracketRight' ? 1 : -1
+        const runNudge = () => ribbonActionsRef.current.nudgeFontSize?.(delta)
+        recordCustomRepeat(() => [editor, getActiveSubEditor()], runNudge, runNudge)
       }
       // Superscript / subscript: Shift+Cmd+= / Shift+Cmd+- on Mac (Word for Mac);
       // Ctrl+Shift+= (and Ctrl+.) / Ctrl+= (and Ctrl+,) on Windows/Linux (Word for Windows)
@@ -9052,12 +9163,13 @@ export function App() {
       ) {
         e.preventDefault()
         const target = getActiveSubEditor() ?? editor
-        applyCase(target, nextCaseMode(selectionText(target)))
+        const runCase = () => applyCase(target, nextCaseMode(selectionText(target)))
+        recordCustomRepeat(() => [editor, getActiveSubEditor()], runCase, runCase)
       }
       // Clear character formatting ⌃␣ (Word uses Ctrl+Space on both platforms)
       if (e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && e.code === 'Space' && canEdit) {
         e.preventDefault()
-        ;(getActiveSubEditor() ?? editor)?.chain().focus().unsetAllMarks().run()
+        runCommand('clear-char-formatting')
       }
       // Indent and outdent: ⌃⇧M (and ⌃M) / ⇧⌘M as in Word for Mac, Ctrl+M /
       // Ctrl+Shift+M elsewhere. Never bare ⌘M: it minimizes the window, and
@@ -9068,11 +9180,15 @@ export function App() {
       if ((indentKey || macOutdentKey) && editor && canEdit) {
         e.preventDefault()
         const out = IS_MAC ? macOutdentKey : e.shiftKey
-        if (!getActiveSubEditor()) stepParagraphIndent(editor, out ? -1 : 1)
+        if (!getActiveSubEditor()) runCommand(out ? 'indent-decrease' : 'indent-increase')
       }
       if (isCommandKey(e) && !e.altKey && e.code === 'KeyT' && editor && canEdit) {
         e.preventDefault()
-        if (!getActiveSubEditor()) stepHangingIndent(editor, e.shiftKey ? -1 : 1)
+        if (!getActiveSubEditor()) {
+          const delta = e.shiftKey ? -1 : 1
+          const runHang = () => stepHangingIndent(editor, delta)
+          recordCustomRepeat(() => [editor, getActiveSubEditor()], runHang, runHang)
+        }
       }
       // Clear paragraph formatting: Word for Mac's ⌥⌘Q, Word for Windows' Ctrl+Q (⌘Q quits on macOS)
       const clearParaKey =
@@ -9081,7 +9197,7 @@ export function App() {
         (e.ctrlKey ? !e.metaKey && !e.altKey : IS_MAC && e.metaKey && e.altKey)
       if (clearParaKey && canEdit) {
         e.preventDefault()
-        if (editor && !getActiveSubEditor()) clearParagraphFormatting(editor)
+        if (editor && !getActiveSubEditor()) runCommand('clear-para-formatting')
       }
       // Formatting marks: ⌘8 in Word for Mac, Ctrl+Shift+8 on Windows
       if (isCommandKey(e) && !e.altKey && e.code === 'Digit8' && doc) {
@@ -9372,6 +9488,28 @@ export function App() {
     listNumId: (kind, reuse) =>
       (reuse ? firstListNumId(doc?.parsed.blocks ?? EMPTY_BLOCKS, kind) : null) ??
       allocateListNumId(kind),
+    ensureListBulletStyle: (numId) => {
+      const existing = ribbonStylesRef.current
+      if (existing) {
+        for (const [id, info] of existing) {
+          if (id === 'ListBullet' || info.name?.toLowerCase() === 'list bullet') return id
+        }
+      }
+      if (!aiStyleUpsertsRef.current.ListBullet) {
+        defineStyleRef.current({
+          styleId: 'ListBullet',
+          name: 'List Bullet',
+          type: 'paragraph',
+          basedOn: 'Normal',
+          pPr: {
+            numPr: { numId, ilvl: 0 },
+            indentLeftTwips: 440,
+            firstLineTwips: -440,
+          },
+        })
+      }
+      return 'ListBullet'
+    },
     openDialog: (dialog) =>
       ({
         table: setShowTableModal,
@@ -9538,8 +9676,6 @@ export function App() {
       const home = sectionAt(first)
       const current = home && access.current(home.index)
       if (home && current) access.set(home.index, { settings: change(current.settings) })
-      // as after a section break: the layout follows the sections of the file
-      if (doc.filePath) pendingSectionSaveRef.current = true
     },
     autoMarkIndex: () => {
       if (!editor) return
@@ -9572,11 +9708,14 @@ export function App() {
           setStatus(t('ribbonLinksNotLinked'))
         else if (result.status === 'inserted' && result.leftOut > 0)
           setStatus(t('ribbonInsertFileLeftOut', { count: String(result.leftOut) }))
-        // as after a section break: the layout follows the sections of the file
-        if (result.status === 'inserted' && result.sections && doc?.filePath) {
-          pendingSectionSaveRef.current = true
-          carriedSectionRetriesRef.current = 3
-          forceRender()
+        // the sections that came along are modelled in memory, as an inserted break is
+        if (result.status === 'inserted' && result.sections) {
+          setSections(
+            (prev) =>
+              modelCarriedBreaks(editor.state.doc, prev, (xml) =>
+                sectionFromSectPr(xml, 0, 0, doc?.parsed.gutterAtTop),
+              ) ?? prev,
+          )
         }
       })
     },
@@ -9818,8 +9957,14 @@ export function App() {
       closePane: () => setSplitView(false),
     },
     headerFooter: {
-      header: shownHeader,
-      footer: shownFooter,
+      get header() {
+        const at = hfTargetOfCaret()
+        return hfValueAt(at.section, 'header', at.variant)
+      },
+      get footer() {
+        const at = hfTargetOfCaret()
+        return hfValueAt(at.section, 'footer', at.variant)
+      },
       setHeader: (next) => ribbonActions.onHeader(next),
       setFooter: (next) => ribbonActions.onFooter(next),
       setFacingPageNumber: (kind, side) => ribbonActions.onFacingPageNumber(kind, side),
@@ -9858,7 +10003,7 @@ export function App() {
   // native application menu → renderer commands
   useEffect(() => window.desktop.onMenuCommand(runCommand), [runCommand])
   // the menu's paste-and-match-style arms the plain-paste flag just before its
-  // paste event fires, so the editor skips the Markdown lane (see genoffice#2856)
+  // paste event fires, so the editor skips the Markdown lane (see mifolio#2856)
   useEffect(() => window.desktop.onPastePlain(armPlainPaste), [])
   useEffect(() => {
     setKeyLayerRunner(runCommand)
@@ -10203,6 +10348,8 @@ export function App() {
   /** open the strip editor for `kind` on page `pageIdx` (default: the document's first header / last footer) */
   const openHfEditor = (kind: 'header' | 'footer', pageIdx?: number) => {
     hfEditorRef.current?.exit()
+    // Word expands white space automatically when entering header/footer editing
+    if (hideWhitespacePref) setWhitespaceHidden(false)
     // only Print Layout shows the strips
     if (viewMode !== 'print') {
       const fromDraft = viewMode === 'draft'
@@ -10360,7 +10507,7 @@ export function App() {
     return { bands, rect: r, zf }
   }
   const hfMarginHitOf = (e: { target: EventTarget | null; clientX: number; clientY: number }) => {
-    if (readMode || isProtected || viewMode !== 'print') return null
+    if (readMode || isProtected || viewMode !== 'print' || whitespaceHidden) return null
     if (!(e.target instanceof Element) || e.target.closest(HF_MARGIN_SKIP)) return null
     if (e.target.closest('.page-hf')) return null
     const now = marginBandsNow()
@@ -10373,11 +10520,87 @@ export function App() {
     const hit = hfMarginHitRef.current(e)
     if (hit) openHfEditorRef.current(hit.kind, hit.page)
   })
-  // the body keeps its selection: no word under a margin double-click
+  // Word: hovering the inter-page gap (or the top/bottom edge of page 1 / last page)
+  // in Print Layout shows the collapse/expand cursor + tooltip; double-clicking toggles
+  // Hide / Show White Space without affecting pagination.
+  const wsToggleHitOf = (e: { target: EventTarget | null; clientX: number; clientY: number }) => {
+    if (!doc || readMode || viewMode !== 'print' || multipageMode || hfEditing) return null
+    const layout = pageLayoutRef.current
+    const pm = editor?.view.dom
+    if (!layout || layout.cuts.length === 0 || !pm) return null
+    const r = pm.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right) return null
+    const zf = zoom / 100
+    if (!(zf > 0)) return null
+    const firstMt = parseFloat(getComputedStyle(pm).paddingTop) || 0
+    const bands = whitespaceToggleBands(layout.cuts, firstMt, r.height / zf, whitespaceHidden)
+    const hit = whitespaceBandAt(bands, (e.clientY - r.top) / zf)
+    if (!hit) return null
+    if (e.target instanceof Element) {
+      if (e.target.closest('.page-hf')) return null
+      if (hit.edge !== 'gap' && e.target.closest(HF_MARGIN_SKIP)) return null
+    }
+    return hit
+  }
+  const wsToggleHitRef = useRef(wsToggleHitOf)
+  wsToggleHitRef.current = wsToggleHitOf
+  const clearWsHover = useCallback(() => {
+    if (wsHoverModeRef.current === null) return
+    wsHoverModeRef.current = null
+    scrollContainerRef.current?.classList.remove('ws-hover-hide', 'ws-hover-show')
+    if (wsTipRef.current) wsTipRef.current.style.display = 'none'
+  }, [])
+  useEffect(() => {
+    clearWsHover()
+  }, [whitespaceHidden, viewMode, readMode, multipageMode, hfEditing, clearWsHover])
+  const onEditorScrollMouseMove = useCallback(
+    (e: ReactMouseEvent<HTMLElement>) => {
+      const hit = wsToggleHitRef.current(e)
+      const scrollerEl = scrollContainerRef.current
+      const tipEl = wsTipRef.current
+      if (!hit || !scrollerEl) {
+        clearWsHover()
+        return
+      }
+      const mode: 'hide' | 'show' = whitespaceHidden ? 'show' : 'hide'
+      if (wsHoverModeRef.current !== mode) {
+        wsHoverModeRef.current = mode
+        scrollerEl.classList.toggle('ws-hover-hide', mode === 'hide')
+        scrollerEl.classList.toggle('ws-hover-show', mode === 'show')
+      }
+      if (tipEl) {
+        tipEl.textContent =
+          mode === 'hide' ? t('appHideWhitespaceTip') : t('appShowWhitespaceTip')
+        tipEl.style.display = 'block'
+        const tw = tipEl.offsetWidth || 160
+        const th = tipEl.offsetHeight || 26
+        const left = Math.min(window.innerWidth - tw - 8, Math.max(8, e.clientX + 14))
+        const top = Math.min(window.innerHeight - th - 8, Math.max(8, e.clientY + 18))
+        tipEl.style.left = `${left}px`
+        tipEl.style.top = `${top}px`
+      }
+    },
+    [whitespaceHidden, clearWsHover],
+  )
+  const triggerWsToggle = useCallback(
+    (e: ReactMouseEvent) => {
+      const hit = wsToggleHitRef.current(e)
+      if (!hit) return false
+      e.preventDefault()
+      e.stopPropagation()
+      wsScrollAnchorRef.current = { page: hit.page, edge: hit.edge, clientY: e.clientY }
+      clearWsHover()
+      setWhitespaceHidden(!hideWhitespacePref)
+      return true
+    },
+    [hideWhitespacePref, clearWsHover],
+  )
+  // the body keeps its selection: no word under a margin or white-space-gap double-click
   useEffect(() => {
     if (!editor) return
     const storage = editor.storage.doubleClickWord
-    storage.claimed = (event) => hfMarginHitRef.current(event) != null
+    storage.claimed = (event) =>
+      wsToggleHitRef.current(event) != null || hfMarginHitRef.current(event) != null
     return () => {
       storage.claimed = null
     }
@@ -10416,9 +10639,9 @@ export function App() {
     const refocus = () => {
       if (hfEditorRef.current) sub?.commands.focus()
     }
-    const sectionOf = (kind: 'header' | 'footer') =>
-      cur?.section ?? (kind === 'header' ? 0 : lastSectionIdx)
-    const variant = cur?.variant ?? 'default'
+    const at = hfTargetOfCaret()
+    const target = cur?.section ?? at.section
+    const variant = cur?.variant ?? at.variant
     switch (action.type) {
       case 'close':
         hfEditorRef.current?.exit()
@@ -10429,11 +10652,11 @@ export function App() {
         break
       case 'remove':
         hfEditorRef.current?.exit()
-        commitHfAt(sectionOf(action.kind), action.kind, variant, { text: '' })
+        commitHfAt(target, action.kind, variant, { text: '' })
         break
       case 'pageNumber':
         hfEditorRef.current?.exit()
-        commitHfAt(sectionOf(action.kind), action.kind, variant, hfPageNumberOnly(action.align))
+        commitHfAt(target, action.kind, variant, hfPageNumberOnly(action.align))
         break
       case 'pageNumberHere':
         if (sub) insertHfField(sub, 'PAGE')
@@ -10447,8 +10670,8 @@ export function App() {
       case 'removePageNumbers':
         hfEditorRef.current?.exit()
         for (const kind of ['header', 'footer'] as const) {
-          const v = hfValueAt(sectionOf(kind), kind, variant)
-          if (hfHasPageField(v)) commitHfAt(sectionOf(kind), kind, variant, hfWithoutPageMarks(v!))
+          const v = hfValueAt(target, kind, variant)
+          if (hfHasPageField(v)) commitHfAt(target, kind, variant, hfWithoutPageMarks(v!))
         }
         break
       case 'field':
@@ -10498,7 +10721,7 @@ export function App() {
         linked: hfLinkedAt(hfEditing.section, hfEditing.kind, hfEditing.variant),
         headerDistTwips: (hfSections[hfEditing.section]?.settings ?? section)?.headerDist ?? 720,
         footerDistTwips: (hfSections[hfEditing.section]?.settings ?? section)?.footerDist ?? 720,
-        titlePg,
+        titlePg: hfSections.length > 1 ? !!hfSections[hfEditing.section]?.titlePg : titlePg,
         evenOddHf,
       }
     : null
@@ -10524,17 +10747,21 @@ export function App() {
 
   // Word: double-clicking a picture only selects it (the press already did);
   // the image viewer stays on the context menu
-  const onDocDoubleClick = useCallback((e: ReactMouseEvent) => {
-    const target = e.target as HTMLElement
-    if (!target.closest('.doc-page')) return
-    const gap = target.closest('.page-gap-hf') as HTMLElement | null
-    if (gap) startGapHfEditRef.current(gap)
-    else hfMarginDblClickRef.current(e)
-  }, [])
+  const onDocDoubleClick = useCallback(
+    (e: ReactMouseEvent) => {
+      if (triggerWsToggle(e)) return
+      const target = e.target as HTMLElement
+      if (!target.closest('.doc-page')) return
+      const gap = target.closest('.page-gap-hf') as HTMLElement | null
+      if (gap) startGapHfEditRef.current(gap)
+      else hfMarginDblClickRef.current(e)
+    },
+    [triggerWsToggle],
+  )
 
-  // genoffice CLI (`open --block`, `selection`): the shell evaluates this hook
+  // mifolio CLI (`open --block`, `selection`): the shell evaluates this hook
   useEffect(() => {
-    ;(window as unknown as Record<string, unknown>).__genofficeControl = (req: ControlRequest) =>
+    ;(window as unknown as Record<string, unknown>).__mifolioControl = (req: ControlRequest) =>
       handleDocsControl(req, editor, doc !== null)
   })
 
@@ -11076,13 +11303,13 @@ export function App() {
         )
         if (!owner || !copyXml) return null
         // insertSectionBreak committed the new section to state; the mirror follows
-        const created = pendingSectionAt(pmDoc, owner, afterBlockIndex, copyXml)
+        const created = pendingSectionAt(pmDoc, owner, afterBlockIndex, copyXml, ctx.sections)
         // the remainder starts with the chosen type; a pending owner's sectPr was
         // patched in place by insertSectionBreak, the others get it written on save
         const remainderXml = applySectionStartType(copyXml, type)
         const ownerNext: SectionInfo = {
           ...owner,
-          firstBlockIndex: created.lastBlockIndex + 1,
+          firstBlockIndex: Math.floor(created.lastBlockIndex) + 1,
           startType: type,
           ...(owner.pendingBreak ? { sectPrXml: remainderXml } : {}),
         }
@@ -11347,16 +11574,9 @@ export function App() {
           )
         : sections
       // the break's own section takes the caret's index; everything after it changes.
-      // Without a save the break and the settings stay one step Undo can take back
-      const $head = editor?.state.selection.$head
-      const unsaved =
-        !!editor &&
-        !!$head &&
-        $head.depth > 0 &&
-        breakStandsBetweenFileBlocks(editor.state.doc, $head.index(0))
-      const made = insertSectionBreak(breakType, undefined, undefined, !unsaved)
-      if (made && unsaved && pageSetupUndoRef.current)
-        pageSetupUndoRef.current.madeBreak = activeSection
+      // The break and the settings stay one step Undo can take back
+      const made = insertSectionBreak(breakType)
+      if (made && pageSetupUndoRef.current) pageSetupUndoRef.current.madeBreak = activeSection
       const shift = made ? 1 : 0
       const from = activeSection + shift
       const count = sections.length + shift
@@ -11396,10 +11616,12 @@ export function App() {
       portraitH: number,
       orientation: SectionSettings['orientation'],
     ) => {
-      const sized = (s: SectionSettings): SectionSettings =>
-        orientation === 'landscape'
-          ? { ...s, orientation, pageWidth: portraitH, pageHeight: portraitW }
-          : { ...s, orientation, pageWidth: portraitW, pageHeight: portraitH }
+      const sized = (s: SectionSettings): SectionSettings => {
+        const turned = turnedPage(s, orientation)
+        return orientation === 'landscape'
+          ? { ...turned, pageWidth: portraitH, pageHeight: portraitW }
+          : { ...turned, pageWidth: portraitW, pageHeight: portraitH }
+      }
       armPageSetupUndo()
       editSectionSettings((s) => sized(s.settings))
       if (section) {
@@ -11469,10 +11691,10 @@ export function App() {
     onZoomFit: zoomFit,
     onZoomDialog: () => setShowZoomDialog(true),
     onDarkPage: updateDarkPage,
-    onHeader: (next: HeaderFooter) => commitHfAt(0, 'header', headerAreaView, next),
+    onHeader: (next: HeaderFooter) => commitHfAtCaret('header', next),
     onPageNumFormat: openPgNumModal,
     onFacingPageNumber: (kind: 'header' | 'footer', side: 'inside' | 'outside') => {
-      const si = kind === 'header' ? 0 : lastSectionIdx
+      const si = hfTargetOfCaret().section
       // odd pages are the right-hand ones: their outer edge is the right
       const odd = side === 'outside' ? 'right' : 'left'
       const even = side === 'outside' ? 'left' : 'right'
@@ -11480,9 +11702,9 @@ export function App() {
       commitHfAt(si, kind, 'default', hfPageNumberOnly(odd))
       commitHfAt(si, kind, 'even', hfPageNumberOnly(even))
     },
-    onFooter: (next: HeaderFooter) => commitHfAt(lastSectionIdx, 'footer', footerAreaView, next),
+    onFooter: (next: HeaderFooter) => commitHfAtCaret('footer', next),
     onHfAction: (action: HfAction) => onHfAction(action),
-    onHfEdit: (kind: 'header' | 'footer') => openHfEditor(kind),
+    onHfEdit: (kind: 'header' | 'footer') => openHfEditor(kind, hfTargetOfCaret().pageIdx),
     onShowRuler: setShowRuler,
     onShowNav: setShowNav,
     onShowComments: () => toggleShowComments(),
@@ -11846,7 +12068,7 @@ export function App() {
     editTarget,
   ])
   // ---- Customizable Quick Access Toolbar (P1-03) ----
-  const qatPrefs = useQatPrefs('genoffice-docs-qat', QAT_DEFAULT_IDS)
+  const qatPrefs = useQatPrefs('mifolio-docs-qat', QAT_DEFAULT_IDS)
   const qatCommands = useMemo<QatCommand[]>(
     () => [
       {
@@ -12002,7 +12224,8 @@ export function App() {
       },
       {
         id: 'right-pane',
-        selector: '.styles-pane, .comments-panel, .thesaurus-pane, .reviewing-pane',
+        selector:
+          '.styles-pane, .comments-pane, .review-pane, .a11y-pane, .selection-pane, .citations-pane, .thesaurus-pane, .zotero-library-pane',
       },
       { id: 'status-bar', selector: '.status-bar' },
     ],
@@ -12677,10 +12900,17 @@ export function App() {
   /** View ▸ Ruler: fixed bars around the document view (none in Multiple Pages) */
   const rulersShown = Boolean(doc && showRuler && rulerSection && !multipage)
   const vRulerShown = rulersShown && vRulerWanted
+  const pageBoxHeightPx = canvasBox
+    ? whitespaceHidden
+      ? Math.max(100, canvasBox.height - fullCanvasTop - fullCanvasBottom) +
+        canvasTop +
+        canvasBottom
+      : canvasBox.height
+    : undefined
   const docZoomStyle = {
     zoom: zoom / 100,
     '--page-w': canvasBox ? `${paperW}px` : undefined,
-    '--page-h': canvasBox ? `${canvasBox.height}px` : undefined,
+    '--page-h': pageBoxHeightPx !== undefined ? `${pageBoxHeightPx}px` : undefined,
     '--section-content-w': canvasBox ? `${canvasBox.contentWidth}px` : undefined,
     '--page-pad': canvasSection
       ? `${canvasTop}px ${twipsToPx(canvasSection.marginRight)}px ${canvasBottom}px ${twipsToPx(canvasSection.marginLeft)}px`
@@ -12959,6 +13189,7 @@ export function App() {
                   editor={editor}
                   zoom={zoom / 100}
                   top={rulerBarHeight(zoom / 100)}
+                  hideWhitespace={whitespaceHidden}
                   onMarginsChange={({ top, bottom }) => {
                     const sec = sections[activeSection]?.settings ?? section
                     ribbonActions.onSection({ ...sec, marginTop: top, marginBottom: bottom })
@@ -12974,7 +13205,11 @@ export function App() {
                     : undefined
                 }
                 ref={scrollContainerRef}
+                onMouseMove={onEditorScrollMouseMove}
+                onMouseLeave={clearWsHover}
+                onDoubleClick={triggerWsToggle}
                 onScroll={(e) => {
+                  clearWsHover()
                   scrollPosRef.current = {
                     left: e.currentTarget.scrollLeft,
                     top: e.currentTarget.scrollTop,
@@ -13035,7 +13270,7 @@ export function App() {
                       }
                     >
                       <div
-                        className={`${mixedPaper ? 'page-wrap paper-mixed' : 'page-wrap'}${hfEditing ? ' hf-editing' : ''}`}
+                        className={`${mixedPaper ? 'page-wrap paper-mixed' : 'page-wrap'}${hfEditing ? ' hf-editing' : ''}${whitespaceHidden ? ' hide-whitespace' : ''}`}
                         style={
                           multipage
                             ? {
@@ -13046,12 +13281,13 @@ export function App() {
                         }
                       >
                         {/* Boolean(): a trailing 0 (empty non-floating image list) must not render as a literal "0" text node */}
-                        {Boolean(
-                          multiHf ||
-                          headerAreaView !== 'default' ||
-                          hfAreaEditRequest?.kind === 'header' ||
-                          hfHasVisibleContent(shownHeader, hfImagesOf('header')),
-                        ) && (
+                        {!whitespaceHidden &&
+                          Boolean(
+                            multiHf ||
+                              headerAreaView !== 'default' ||
+                              hfAreaEditRequest?.kind === 'header' ||
+                              hfHasVisibleContent(shownHeader, hfImagesOf('header')),
+                          ) && (
                           <HeaderFooterArea
                             kind="header"
                             value={shownHeader ?? { text: '' }}
@@ -13122,6 +13358,10 @@ export function App() {
                           onSaveRichNote={(payload) => saveRichNote('footnote', payload)}
                           onDelete={(id) => deleteNote('footnote', id)}
                           readOnly={bodyLocked || readMode}
+                          autoEditId={
+                            inlineEditNote?.kind === 'footnote' ? inlineEditNote.id : null
+                          }
+                          onAutoEditConsumed={() => setInlineEditNote(null)}
                         />
                         <PageEndnotes
                           notes={tailEndnotes}
@@ -13132,13 +13372,16 @@ export function App() {
                           onSaveRichNote={(payload) => saveRichNote('endnote', payload)}
                           onDelete={(id) => deleteNote('endnote', id)}
                           readOnly={bodyLocked || readMode}
+                          autoEditId={inlineEditNote?.kind === 'endnote' ? inlineEditNote.id : null}
+                          onAutoEditConsumed={() => setInlineEditNote(null)}
                         />
-                        {Boolean(
-                          multiHf ||
-                          footerAreaView !== 'default' ||
-                          hfAreaEditRequest?.kind === 'footer' ||
-                          hfHasVisibleContent(shownFooter, hfImagesOf('footer')),
-                        ) && (
+                        {!whitespaceHidden &&
+                          Boolean(
+                            multiHf ||
+                              footerAreaView !== 'default' ||
+                              hfAreaEditRequest?.kind === 'footer' ||
+                              hfHasVisibleContent(shownFooter, hfImagesOf('footer')),
+                          ) && (
                           <HeaderFooterArea
                             kind="footer"
                             value={shownFooter ?? { text: '' }}
@@ -13223,6 +13466,7 @@ export function App() {
                 ) : (
                   <div className="start-screen start-booting">{t('appStartOpening')}</div>
                 )}
+                <div ref={wsTipRef} className="ws-toggle-tip" aria-hidden="true" />
               </main>
               {doc && splitView && (
                 <EditableSplitPane
@@ -14131,7 +14375,7 @@ export function App() {
           fileName={doc.fileName}
           properties={doc.parsed.properties}
           pending={propertyChanges}
-          loadStats={documentStats}
+          loadStats={() => documentStats()}
           loadHeadings={() =>
             editor ? collectHeadings(editor.state.doc, editor.storage.listNumbering?.styles) : []
           }
@@ -14283,7 +14527,7 @@ export function App() {
       {showPageNumbers && (
         <PageNumbersDialog
           showOnFirst={!activeTitlePg}
-          firstLocked={activeSection < sections.length - 1}
+          firstLocked={false}
           onApply={(place, align, showOnFirst) => {
             runCommand('page-number', `${place},${align}`)
             // Word hides the number on the first page by giving that page a header and footer of its own
@@ -14436,7 +14680,7 @@ export function App() {
           multiSection={sections.length > 1}
           mirror={mirrorMargins}
           titlePg={activeTitlePg}
-          titlePgLocked={activeSection < sections.length - 1}
+          titlePgLocked={false}
           evenOdd={evenOddHf}
           gridFont={gridFont}
           canApplyForward={canApplyForward}

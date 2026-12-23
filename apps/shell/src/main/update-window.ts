@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import type { UpdateUiState } from '../shared/update-api'
 import { UPDATE_CHANNELS } from '../shared/update-api'
+import { activeUiScale } from './ui-scale'
 
 /**
  * The update window: a frameless card centered over the shell window —
@@ -106,6 +107,20 @@ export function currentUpdateUiState(): UpdateUiState | null {
   return currentState
 }
 
+function resolvedTheme(): 'dark' | 'light' {
+  return nativeTheme?.shouldUseDarkColors ? 'dark' : 'light'
+}
+
+function syncDialogTheme(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
+  const theme = resolvedTheme()
+  void win.webContents
+    .executeJavaScript?.(
+      `document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)})`,
+    )
+    ?.catch?.(() => {})
+}
+
 export function showUpdateWindow(
   parent: BrowserWindow | null,
   state: UpdateUiState,
@@ -118,15 +133,17 @@ export function showUpdateWindow(
   broadcastState()
 
   if (updateWin && !updateWin.isDestroyed()) {
+    syncDialogTheme(updateWin)
     updateWin.webContents.send(UPDATE_CHANNELS.changed, currentState)
     updateWin.show()
     updateWin.focus()
     return
   }
 
+  const scale = activeUiScale()
   const win = new BrowserWindow({
-    width: 400,
-    height: 430,
+    width: Math.round(400 * scale),
+    height: Math.round(430 * scale),
     ...(parent && !parent.isDestroyed() ? { parent } : {}),
     frame: false,
     transparent: true,
@@ -146,17 +163,25 @@ export function showUpdateWindow(
   })
   updateWin = win
 
-  win.once('ready-to-show', () => win.show())
+  const onThemeUpdated = (): void => syncDialogTheme(win)
+  nativeTheme?.on?.('updated', onThemeUpdated)
+
+  win.once('ready-to-show', () => {
+    syncDialogTheme(win)
+    win.show()
+  })
   win.on('closed', () => {
+    nativeTheme?.off?.('updated', onThemeUpdated)
     updateWin = null
     if (!closingProgrammatically) actions?.onLater()
     closingProgrammatically = false
   })
 
+  const theme = resolvedTheme()
   if (process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/update.html`)
+    void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/update.html?theme=${theme}`)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/update.html'))
+    void win.loadFile(join(__dirname, '../renderer/update.html'), { query: { theme } })
   }
 }
 

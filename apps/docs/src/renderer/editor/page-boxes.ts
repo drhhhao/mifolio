@@ -4,7 +4,7 @@
  * pass hands over a reader, and the geometry is only worked out when someone
  * listens or asks.
  */
-import type { SectionSettings } from '@genoffice/docx-engine'
+import type { SectionSettings } from '@mifolio/docx-engine'
 import { pageMargins } from '../page-margins'
 import { pagePaperEdges, type PageCut } from '../pagination-cuts'
 import { effectiveBottomPx } from '../pagination-sections'
@@ -33,6 +33,10 @@ export interface PageBoxInput {
   first: { marginTop: number; marginLeft: number; left: number; width: number }
   settingsOf: (section: number) => SectionSettings | undefined
   mirrorMargins?: boolean
+  /** true when Print Layout hides top/bottom page white space */
+  hideWhitespace?: boolean
+  /** editor's bottom padding when white space is hidden (last page bottom edge) */
+  lastMarginBottom?: number
 }
 
 /** One box per sheet, from the same paper edges the page borders and sheets are placed by. */
@@ -47,7 +51,7 @@ export function pageBoxesOf(cuts: readonly PageCut[], input: PageBoxInput): Page
     marginTop: first.marginTop,
     bodyLeft: first.left + first.marginLeft,
   }
-  const close = (bottom: number) => {
+  const close = (bottom: number, isLast = false) => {
     const cut = cuts[open.page]
     const set = input.settingsOf(cut.section)
     const left = open.bodyLeft - sheet.left
@@ -64,7 +68,13 @@ export function pageBoxesOf(cuts: readonly PageCut[], input: PageBoxInput): Page
         right: set
           ? twipsToPx(pageMargins(set, cut.pageNo, input.mirrorMargins === true).right)
           : left,
-        bottom: set ? effectiveBottomPx(set, cut.hf.footerPx) : 0,
+        bottom: input.hideWhitespace
+          ? isLast
+            ? (input.lastMarginBottom ?? 0)
+            : 0
+          : set
+            ? effectiveBottomPx(set, cut.hf.footerPx)
+            : 0,
       },
     })
   }
@@ -81,8 +91,12 @@ export function pageBoxesOf(cuts: readonly PageCut[], input: PageBoxInput): Page
     }
   }
   // a last sheet of one page is as tall as its paper, whatever follows it on the canvas
+  // (when white space is hidden the paper ends at its collapsed body height, not full pageHeight)
   const lastSet = open.page === cuts.length - 1 && input.settingsOf(cuts[open.page].section)
-  close(lastSet ? open.top + twipsToPx(lastSet.pageHeight) : input.height)
+  close(
+    lastSet && !input.hideWhitespace ? open.top + twipsToPx(lastSet.pageHeight) : input.height,
+    true,
+  )
   return boxes
 }
 
@@ -105,7 +119,7 @@ export interface PageBoxes {
 export function measurePageBoxes(
   pm: HTMLElement,
   cuts: readonly PageCut[],
-  input: Pick<PageBoxInput, 'settingsOf' | 'mirrorMargins'> & {
+  input: Pick<PageBoxInput, 'settingsOf' | 'mirrorMargins' | 'hideWhitespace'> & {
     first: { left: number; width: number }
   },
 ): PageBoxes | null {
@@ -116,12 +130,15 @@ export function measurePageBoxes(
   const wr = wrap.getBoundingClientRect()
   const pr = pm.getBoundingClientRect()
   const style = getComputedStyle(pm)
+  const hideWhitespace = input.hideWhitespace ?? wrap.classList.contains('hide-whitespace')
   return {
     wrap,
     boxes: pageBoxesOf(cuts, {
       ...input,
+      hideWhitespace,
+      lastMarginBottom: parseFloat(style.paddingBottom) || 0,
       origin: { x: (pr.left - wr.left) / zoom, y: (pr.top - wr.top) / zoom },
-      height: wr.height / zoom,
+      height: (hideWhitespace ? pr.height : wr.height) / zoom,
       first: {
         ...input.first,
         marginTop: parseFloat(style.paddingTop) || 0,

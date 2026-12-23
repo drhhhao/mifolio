@@ -11,6 +11,7 @@ import {
   toUnit,
 } from '../units'
 import { UNIT_NAME_KEYS, useMeasurementUnit, useStyleAreaTwips } from '../use-measurement'
+import { setWhitespaceHidden, useWhitespaceHidden } from '../whitespace-pref'
 import { useModalKeys } from './modal-keys'
 
 export function PreferencesDialog({ onClose }: { onClose: () => void }) {
@@ -18,6 +19,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
   const modalKeys = useModalKeys(onClose)
   const unit = useMeasurementUnit()
   const styleArea = useStyleAreaTwips()
+  const hideWhitespace = useWhitespaceHidden()
 
   return (
     <div
@@ -62,6 +64,14 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
             />
             <span className="para-unit">{UNIT_SUFFIX[unit]}</span>
           </span>
+        </label>
+        <label className="fld prefs-field prefs-check">
+          <input
+            type="checkbox"
+            checked={!hideWhitespace}
+            onChange={(e) => setWhitespaceHidden(!e.target.checked)}
+          />
+          <span>{t('appPrefsShowWhitespace')}</span>
         </label>
         <div className="modal-actions">
           <button className="btn-primary" onClick={onClose}>

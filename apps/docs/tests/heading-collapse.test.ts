@@ -4,8 +4,9 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { Editor, type JSONContent } from '@tiptap/core'
-import { TextSelection } from '@tiptap/pm/state'
-import { generateParagraphXml, parseDocx } from '@genoffice/docx-engine'
+import { Plugin, TextSelection } from '@tiptap/pm/state'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { generateParagraphXml, parseDocx } from '@mifolio/docx-engine'
 import { buildDocx } from '../../../packages/docx-engine/tests/helpers/build-docx'
 import { editorExtensions } from '../src/renderer/editor/extensions'
 import { blocksToPmDoc, pmNodeToGeneratedBlock } from '../src/renderer/editor/convert'
@@ -101,6 +102,34 @@ const NESTED = [
   heading(2, 'Beta sub 2'),
   para('b3'),
 ]
+
+describe('the hover triangle', () => {
+  it('belongs to the heading, not to a page break drawn before it', () => {
+    // jsdom has no layout: the triangle falls back to the element's own box
+    Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList
+    document.elementFromPoint ??= () => null
+    const editor = createEditor([para('intro'), heading(1, 'Chapter'), para('body')])
+    document.body.appendChild(editor.view.dom)
+    const pageBreak = document.createElement('div')
+    const at = editor.state.doc.child(0).nodeSize
+    editor.registerPlugin(
+      new Plugin({
+        props: {
+          decorations: (state) =>
+            DecorationSet.create(state.doc, [Decoration.widget(at, () => pageBreak, { side: -1 })]),
+        },
+      }),
+    )
+    const shown = () => !document.querySelector<HTMLElement>('.heading-toggle-hover')!.hidden
+    const hover = (el: Element) => el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+
+    hover(pageBreak)
+    expect(shown()).toBe(false)
+    hover(editor.view.dom.querySelector('h1')!)
+    expect(shown()).toBe(true)
+    editor.view.dom.remove()
+  })
+})
 
 describe('headingBodyRange', () => {
   const rangeTexts = (content: JSONContent[], title: string, ends?: Set<number>) => {

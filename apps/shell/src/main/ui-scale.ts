@@ -1,41 +1,40 @@
 /**
- * Interface scale (issue genoffice#1913) — the user's "make the UI bigger" preference.
+ * Interface scale (issue mifolio#1913) — the user's "make the UI bigger" preference.
  *
- * ## Why a CSS variable and not `webContents.setZoomFactor()`
+ * ## One mechanism: the page zoom factor of every UI surface
  *
- * The issue suggests scaling the window and dividing each editor's own zoom by
- * the factor to compensate. That compensation is not optional, and it is the
- * whole difficulty: a window zoom changes the CSS-pixel-to-device-pixel mapping
- * for the *entire* document, so a canvas the app already scaled to 150% lands at
- * 150% x 150% the moment the chrome is scaled too. The user zooms the document
- * and the interface follows, which is the complaint restated.
+ * The shell window, every editor view and the popup windows all take the scale
+ * as their `webContents` zoom factor, which is what Windows display scaling
+ * does, per app: ribbons, menus, side panes and dialogs grow together without
+ * any stylesheet opting in. The earlier per-container CSS `zoom` reached only
+ * the shell and parts of Sheets, so the other editors ignored the setting.
  *
- * So the scale lands on one custom property instead. The main process writes it
- * into every live renderer; each chrome container opts in with
- * `zoom: var(--ui-scale)`, and document canvases — which are siblings of those
- * containers, never children — never see it. The two mechanisms cannot compose
- * because they never overlap.
+ * Document pages grow with the interface; each editor's own zoom stays
+ * independent. Print output does not change with the page zoom.
  *
- * ## What this costs, honestly
+ * Chromium shares the zoom level between pages of one host, and in development
+ * every renderer is served from `localhost`, so all UI surfaces must carry the
+ * same factor. Scaling only some of them cannot work.
  *
- * `zoom` on a container scales the pixels, so a scaled-up surface needs
- * proportionally more room and shows fewer items inside a window that stays
- * the same size. Presets reach 200% to support 4K/HiDPI screens while clamping
- * tab-strip overlays and editor content bounds so chrome never clips.
+ * Main-process layout is in DIPs and multiplies by the scale. Code that takes
+ * coordinates from a renderer (native menus, popups, screenshots) multiplies by
+ * the zoom factor. `--ui-scale` is still written to `:root` for the opposite
+ * case: room reserved for controls that stay fixed in native pixels.
  */
 import { webContents } from 'electron'
+import { isAbsolute, join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { RENDERER_SCHEME } from '@mifolio/electron-utils/renderer-scheme'
 
 import { TAB_STRIP_HEIGHT, tabStripHeight } from '../shared/tab-drag-geometry'
+import { UI_SCALE_STEPS } from '../shared/ui-scale'
 import { readAppSettings, writeAppSetting } from './app-settings'
 
 /** `app-settings.json` key; absent or 1 means "no scaling" */
 export const UI_SCALE_KEY = 'uiScale'
 
-/**
- * Presets offered by the View menu, spanning 80% through 200% so both dense
- * laptops (80%/90%) and 4K/HiDPI displays (175%/200%) are well served.
- */
-export const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const
+export { UI_SCALE_STEPS }
 
 export const UI_SCALE_MIN = UI_SCALE_STEPS[0]
 export const UI_SCALE_MAX = UI_SCALE_STEPS[UI_SCALE_STEPS.length - 1]
@@ -126,22 +125,46 @@ export function stepUiScale(scale: number, direction: 1 | -1): number {
   return next ?? clampUiScale(scale)
 }
 
+/** The shell's own built pages: its window and popups. */
+const SHELL_PAGES_DIR = join(__dirname, '../renderer')
+
+const DEV_SERVER_URL = /^http:\/\/(localhost|127\.0\.0\.1):/
+
 /**
- * Write the scale into a renderer's `:root`.
+ * Whether a page is interface the user looks at. Print and export windows load
+ * temporary files, and zooming one could change what it renders.
+ */
+export function isUiSurfaceUrl(url: string): boolean {
+  if (url.startsWith(`${RENDERER_SCHEME}://`) || DEV_SERVER_URL.test(url)) return true
+  if (!url.startsWith('file:')) return false
+  try {
+    const inside = relative(SHELL_PAGES_DIR, fileURLToPath(url))
+    return !inside.startsWith('..') && !isAbsolute(inside)
+  } catch {
+    return false
+  }
+}
+
+let activeScale = 1
+
+/** The scale the interface carries now; native popups size their windows by it. */
+export function activeUiScale(): number {
+  return activeScale
+}
+
+/**
+ * Zoom one renderer and publish the factor on its `:root`.
  *
  * An inline style, not `insertCSS`: the shared token sheet already declares
  * `--ui-scale: 1` on `:root`, and a second author-level `:root` rule loses to
- * it on sheet order — which reads as "the setting is ignored" while every call
- * reports success. An inline declaration on `documentElement` wins by
- * construction, and `executeJavaScript` needs nothing from the page, so all six
- * editors get it without knowing this module exists.
+ * it on sheet order.
  */
 export function applyUiScaleTo(contents: Electron.WebContents, scale: number): void {
-  if (contents.isDestroyed()) return
+  if (contents.isDestroyed() || !isUiSurfaceUrl(contents.getURL())) return
+  const factor = clampUiScale(scale)
+  contents.setZoomFactor(factor)
   void contents
-    .executeJavaScript(
-      `document.documentElement.style.setProperty('--ui-scale', '${clampUiScale(scale)}')`,
-    )
+    .executeJavaScript(`document.documentElement.style.setProperty('--ui-scale', '${factor}')`)
     .catch(() => {
       // A renderer torn down mid-call has nothing left to style.
     })
@@ -149,10 +172,8 @@ export function applyUiScaleTo(contents: Electron.WebContents, scale: number): v
 
 /** Push the scale to every live webContents — shell window, tab views, detached windows. */
 export function applyUiScaleToAll(scale: number): void {
-  for (const contents of webContents.getAllWebContents()) {
-    if (contents.isDestroyed()) continue
-    applyUiScaleTo(contents, scale)
-  }
+  activeScale = clampUiScale(scale)
+  for (const contents of webContents.getAllWebContents()) applyUiScaleTo(contents, activeScale)
 }
 
 /**
@@ -163,9 +184,9 @@ export function applyUiScaleToAll(scale: number): void {
  * on the next launch.
  *
  * Listeners run last because the scale changes more than pixels: the shell
- * positions every editor view below the tab strip, and that strip is `zoom`ed,
- * so the main process has to re-lay-out or the document stays underneath a
- * strip that has quietly grown over it.
+ * positions every editor view below the tab strip, and that strip grows with the
+ * scale, so the main process has to re-lay-out or the document stays underneath
+ * a strip that has quietly grown over it.
  */
 export function setUiScale(settingsPath: string, scale: number): number {
   const next = clampUiScale(scale)

@@ -1,29 +1,32 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 import { describe, expect, it, vi } from 'vitest'
 
-// The module reaches for `webContents` to stamp the value into live renderers.
-// Nothing here tests that (it needs a running Electron), but the import has to
-// resolve — same shape as tests/tab-manager.test.ts.
-vi.mock('electron', () => ({ webContents: { getAllWebContents: () => [] } }))
+// The module reaches for `webContents` to zoom live renderers; fakes stand in.
+const live = vi.hoisted(() => ({ contents: [] as unknown[] }))
+vi.mock('electron', () => ({ webContents: { getAllWebContents: () => live.contents } }))
 
 const {
   UI_SCALE_DEFAULT,
   UI_SCALE_MAX,
   UI_SCALE_MIN,
   UI_SCALE_STEPS,
+  activeUiScale,
+  applyUiScaleToAll,
   changeUiScale,
   clampUiScale,
   computeScaledContentBounds,
+  isUiSurfaceUrl,
   readUiScale,
   scaledTabStripHeight,
   stepUiScale,
 } = await import('../src/main/ui-scale')
 
 /**
- * The interface scale (genoffice#1913): the user's "make the UI bigger" preference, and
+ * The interface scale (mifolio#1913): the user's "make the UI bigger" preference, and
  * the arithmetic behind the View menu.
  *
  * The setting lives in a plain JSON file a user can hand-edit, so reading it
@@ -36,6 +39,49 @@ function settingsFile(contents: unknown): string {
   writeFileSync(path, typeof contents === 'string' ? contents : JSON.stringify(contents))
   return path
 }
+
+describe('isUiSurfaceUrl', () => {
+  const shellPage = (name: string) => pathToFileURL(join(__dirname, '../src/renderer', name)).href
+
+  it('takes editor renderers, the dev server and the shell pages', () => {
+    expect(isUiSurfaceUrl('mifolio-app://docs/index.html?mode=tab')).toBe(true)
+    expect(isUiSurfaceUrl('http://localhost:5173/?mode=tab')).toBe(true)
+    expect(isUiSurfaceUrl(shellPage('index.html'))).toBe(true)
+    expect(isUiSurfaceUrl(`${shellPage('update.html')}?theme=dark`)).toBe(true)
+  })
+
+  it('leaves print and export pages unzoomed', () => {
+    const printPage = pathToFileURL(join(tmpdir(), 'mifolio-print', 'doc.html')).href
+    expect(isUiSurfaceUrl(printPage)).toBe(false)
+    expect(isUiSurfaceUrl('data:text/html,<p>x</p>')).toBe(false)
+    expect(isUiSurfaceUrl('https://example.com/')).toBe(false)
+    expect(isUiSurfaceUrl('')).toBe(false)
+  })
+})
+
+describe('applyUiScaleToAll', () => {
+  const fake = (url: string) => ({
+    isDestroyed: () => false,
+    getURL: () => url,
+    setZoomFactor: vi.fn(),
+    executeJavaScript: vi.fn(() => Promise.resolve()),
+  })
+
+  it('zooms every UI surface by the same factor and nothing else', () => {
+    const docs = fake('mifolio-app://docs/index.html')
+    const sheets = fake('mifolio-app://sheets/index.html')
+    const print = fake('data:text/html,x')
+    live.contents = [docs, sheets, print]
+    applyUiScaleToAll(1.25)
+    expect(docs.setZoomFactor).toHaveBeenCalledWith(1.25)
+    expect(sheets.setZoomFactor).toHaveBeenCalledWith(1.25)
+    expect(print.setZoomFactor).not.toHaveBeenCalled()
+    expect(activeUiScale()).toBe(1.25)
+    applyUiScaleToAll(1)
+    expect(docs.setZoomFactor).toHaveBeenLastCalledWith(1)
+    live.contents = []
+  })
+})
 
 describe('clampUiScale', () => {
   it('keeps a value inside the preset range', () => {
@@ -106,7 +152,7 @@ describe('readUiScale', () => {
   })
 
   it('treats a missing settings file as no scaling', () => {
-    expect(readUiScale(join(tmpdir(), 'genoffice-does-not-exist', 'app-settings.json'))).toBe(1)
+    expect(readUiScale(join(tmpdir(), 'mifolio-does-not-exist', 'app-settings.json'))).toBe(1)
   })
 
   const rejected: readonly (readonly [string, unknown])[] = [

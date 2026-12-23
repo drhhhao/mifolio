@@ -21,7 +21,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises'
-import { tmpdir, userInfo } from 'node:os'
+import { tmpdir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join } from 'node:path'
 import { createCloseStateQuery } from './close-state-query'
 import { moveFile, renamedDocPath } from './doc-move'
@@ -36,6 +36,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  nativeTheme,
   screen,
   session,
   shell,
@@ -78,24 +79,20 @@ import {
   writeLegacyImportSkip,
   tileWindows,
   BUILTIN_AI_ENABLED,
-} from '@genoffice/electron-utils'
+} from '@mifolio/electron-utils'
 import {
   createDocumentDiskWatcher,
   retryOnTransientReadError,
   type DocumentDiskWatcher,
-} from '@genoffice/electron-utils/disk-watch'
+} from '@mifolio/electron-utils/disk-watch'
 import {
   emitDocumentDirtyChanged,
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
-} from '@genoffice/electron-utils/external-sync-bus'
-import { isOpenableLinkSource } from '@genoffice/electron-utils/program-files'
-import {
-  configureMetricsCache,
-  familyAliases,
-  familyVerticalMetrics,
-} from '@genoffice/font-metrics'
-import { createI18n, getUiLang, normalizeLang, setUiLang } from '@genoffice/i18n'
+} from '@mifolio/electron-utils/external-sync-bus'
+import { isOpenableLinkSource } from '@mifolio/electron-utils/program-files'
+import { configureMetricsCache, familyAliases, familyVerticalMetrics } from '@mifolio/font-metrics'
+import { createI18n, getUiLang, normalizeLang, setUiLang } from '@mifolio/i18n'
 import type {
   IpcMainInvokeEvent,
   MenuItem,
@@ -104,7 +101,7 @@ import type {
   SaveDialogOptions,
   WebContents,
 } from 'electron'
-import { parseFileToText } from '@genoffice/file-parse'
+import { parseFileToText } from '@mifolio/file-parse'
 import { convertLegacyDocToDocx } from '../../../../packages/doc2docx/src'
 import { convertHtmlToDocx } from '../../../../packages/html2docx/src'
 import { ElectronBrowserDriver } from '../../../../packages/html2docx/src/drivers/electron'
@@ -167,15 +164,20 @@ import { SAVE_AS_EXPORT_FILTERS, saveAsExportFormat } from '../shared/save-as-fo
 import {
   OPENABLE_DOC_EXTENSIONS,
   docImportKindForPath,
-  encodeOfficeLockContent,
   findOpenableDocPath,
   isMacroEnabledDocPath,
   isNativeOoxmlDocPath,
   isOpenableDocPath,
-  officeLockCandidateNames,
-  parseOfficeLockOwner,
-  primaryOfficeLockFileName,
 } from '../shared/open-file'
+import {
+  askSaveElsewhere,
+  fileProblemOfError,
+  openFailedMessage,
+  probeWritableSettled,
+  reportDocumentOpenFailed,
+  saveBlockedMessage,
+  type FileProblem,
+} from '@mifolio/electron-utils/file-access'
 import {
   buildBuiltinTemplateDocx,
   isBuiltinTemplateName,
@@ -188,7 +190,7 @@ import {
   rtfToDocxBuffer,
   templateThumbnail,
   withTemplateThumbnail,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import { uniquePathIn } from './file-name'
 import { mapBounded } from './map-bounded'
 // the shell imports it from here
@@ -232,8 +234,8 @@ import {
   validPrintGeometry,
   validPrintPaper,
 } from './print-args'
-import { printPdfViaCups } from '@genoffice/electron-utils/print-cups'
-import { printOutcome } from '@genoffice/electron-utils/print-job'
+import { printPdfViaCups } from '@mifolio/electron-utils/print-cups'
+import { printOutcome } from '@mifolio/electron-utils/print-job'
 import { addPdfBookmarks, addPdfInternalLinks } from './pdf-links'
 import {
   assignStarredGroup,
@@ -265,17 +267,17 @@ const tMain = createI18n({
     filterTheme: 'Office 主题',
     odtImportMsg: '转换 .{ext} 文档？',
     odtImportDetail:
-      'GenOffice 只编辑 .docx，不编辑 ODF。正文、标题、列表、表格和图片会转换过来；脚注、批注和文本框不会完整保留。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。', // public-hygiene: allow
+      'Mifolio 只编辑 .docx，不编辑 ODF。正文、标题、列表、表格和图片会转换过来；脚注、批注和文本框不会完整保留。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。', // public-hygiene: allow
     hwpImportDetail:
-      'GenOffice 只编辑 .docx，不编辑 HWP。正文、表格、图片、页眉和页脚会转换过来；公式、脚注和嵌入对象不会转换，自动编号会变成普通文本。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。', // public-hygiene: allow
+      'Mifolio 只编辑 .docx，不编辑 HWP。正文、表格、图片、页眉和页脚会转换过来；公式、脚注和嵌入对象不会转换，自动编号会变成普通文本。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。', // public-hygiene: allow
     odtImportConvertBtn: '转换并打开',
     importSkipConfirm: '下次直接转换，不再提示',
     docImportMsg: '转换 .{ext} 文档？',
     docImportDetail:
-      'GenOffice 只编辑 .docx，不编辑 Word 97-2003 旧版 .doc。正文、标题、列表、表格和图片会转换过来；脚注、批注和文本框不会完整保留。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。', // public-hygiene: allow
+      'Mifolio 只编辑 .docx，不编辑 Word 97-2003 旧版 .doc。正文、标题、列表、表格和图片会转换过来；脚注、批注和文本框不会完整保留。原文件不会被修改，转换出的 .docx 是一份独立副本，之后的保存都写入它。', // public-hygiene: allow
     docImportConvertBtn: '转换并打开',
     dlgSaveAs: '另存为',
-    closeUnsavedMsg: '此文档有未保存的更改。',
+    closeUnsavedMsg: '是否保存对“{name}”的更改？',
     closeUnsavedDetail: '关闭前是否保存？',
     closeNoReplyMsg: '文档没有响应,可能有未保存的更改。',
     closeNoReplyDetail: '仍要关闭吗?未保存的更改将丢失。',
@@ -290,6 +292,11 @@ const tMain = createI18n({
     extModifiedMsg: '文件已被其他程序修改。',
     extModifiedDetail: '仍要保存并覆盖磁盘上的更改吗?',
     btnOverwrite: '覆盖',
+    fileInUseMsg: '「{name}」正在被使用',
+    fileInUseDetail:
+      '此文档似乎正被 {owner}（{lock}）锁定。若在其他程序编辑时打开，可能导致保存冲突。',
+    btnOpenAnyway: '仍要打开',
+    lockUnknownOwner: '其他用户',
     dlgInsertImage: '插入图片',
     filterImages: '图片',
     dlgMergeDataSource: '选择收件人列表',
@@ -557,17 +564,17 @@ const tMain = createI18n({
     filterTheme: 'Office Themes',
     odtImportMsg: 'Convert this .{ext} document?',
     odtImportDetail:
-      'GenOffice edits .docx, not ODF. Body text, headings, lists, tables and images carry over; footnotes, comments and text boxes are not fully preserved. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
+      'Mifolio edits .docx, not ODF. Body text, headings, lists, tables and images carry over; footnotes, comments and text boxes are not fully preserved. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
     hwpImportDetail:
-      'GenOffice edits .docx, not HWP. Body text, tables, images, headers and footers carry over; equations, footnotes and embedded objects are not converted, and automatic numbering becomes plain text. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
+      'Mifolio edits .docx, not HWP. Body text, tables, images, headers and footers carry over; equations, footnotes and embedded objects are not converted, and automatic numbering becomes plain text. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
     odtImportConvertBtn: 'Convert and open',
     importSkipConfirm: 'Convert without asking next time',
     docImportMsg: 'Convert this .{ext} document?',
     docImportDetail:
-      'GenOffice edits .docx, not Word 97-2003 documents. Body text, headings, lists, tables and images carry over; footnotes, comments and text boxes are not fully preserved. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
+      'Mifolio edits .docx, not Word 97-2003 documents. Body text, headings, lists, tables and images carry over; footnotes, comments and text boxes are not fully preserved. The original file is never changed; the converted .docx is a separate copy that later saves write to.',
     docImportConvertBtn: 'Convert and open',
     dlgSaveAs: 'Save As',
-    closeUnsavedMsg: 'This document has unsaved changes.',
+    closeUnsavedMsg: 'Do you want to save changes to "{name}"?',
     closeUnsavedDetail: 'Do you want to save them before closing?',
     closeNoReplyMsg: 'The document is not responding and may have unsaved changes.',
     closeNoReplyDetail: 'Close anyway? Unsaved changes will be lost.',
@@ -584,6 +591,11 @@ const tMain = createI18n({
     extModifiedMsg: 'The file has been modified by another program.',
     extModifiedDetail: 'Save anyway and overwrite the changes on disk?',
     btnOverwrite: 'Overwrite',
+    fileInUseMsg: '{name} is currently in use',
+    fileInUseDetail:
+      'This document appears to be locked by {owner} ({lock}). Opening it while another program is editing it may cause save conflicts.',
+    btnOpenAnyway: 'Open Anyway',
+    lockUnknownOwner: 'another user',
     dlgInsertImage: 'Insert Image',
     filterImages: 'Images',
     dlgMergeDataSource: 'Select Recipient List',
@@ -853,17 +865,17 @@ const tMain = createI18n({
     filterTheme: 'Chủ đề Office',
     odtImportMsg: 'Chuyển đổi tài liệu .{ext} này?',
     odtImportDetail:
-      'GenOffice chỉnh sửa .docx chứ không chỉnh sửa ODF. Nội dung, tiêu đề, danh sách, bảng và hình ảnh được chuyển đổi; chú thích cuối trang, bình luận và hộp văn bản không được giữ đầy đủ. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
+      'Mifolio chỉnh sửa .docx chứ không chỉnh sửa ODF. Nội dung, tiêu đề, danh sách, bảng và hình ảnh được chuyển đổi; chú thích cuối trang, bình luận và hộp văn bản không được giữ đầy đủ. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
     hwpImportDetail:
-      'GenOffice chỉnh sửa .docx chứ không chỉnh sửa HWP. Nội dung, bảng, hình ảnh, đầu trang và chân trang được chuyển đổi; công thức, chú thích cuối trang và đối tượng nhúng không được chuyển đổi, còn đánh số tự động trở thành văn bản thường. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
+      'Mifolio chỉnh sửa .docx chứ không chỉnh sửa HWP. Nội dung, bảng, hình ảnh, đầu trang và chân trang được chuyển đổi; công thức, chú thích cuối trang và đối tượng nhúng không được chuyển đổi, còn đánh số tự động trở thành văn bản thường. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
     odtImportConvertBtn: 'Chuyển đổi và mở',
     importSkipConfirm: 'Lần sau chuyển đổi ngay, không hỏi lại',
     docImportMsg: 'Chuyển đổi tài liệu .{ext} này?',
     docImportDetail:
-      'GenOffice chỉnh sửa .docx chứ không chỉnh sửa tài liệu Word 97-2003 (.doc). Nội dung, tiêu đề, danh sách, bảng và hình ảnh được chuyển đổi; chú thích cuối trang, bình luận và hộp văn bản không được giữ đầy đủ. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
+      'Mifolio chỉnh sửa .docx chứ không chỉnh sửa tài liệu Word 97-2003 (.doc). Nội dung, tiêu đề, danh sách, bảng và hình ảnh được chuyển đổi; chú thích cuối trang, bình luận và hộp văn bản không được giữ đầy đủ. Tệp gốc không bao giờ bị sửa; bản .docx sau chuyển đổi là một bản sao độc lập để tiếp tục chỉnh sửa và lưu.',
     docImportConvertBtn: 'Chuyển đổi và mở',
     dlgSaveAs: 'Lưu dưới dạng',
-    closeUnsavedMsg: 'Tài liệu này có những thay đổi chưa được lưu.',
+    closeUnsavedMsg: 'Bạn có muốn lưu các thay đổi cho "{name}" không?',
     closeUnsavedDetail: 'Bạn có muốn lưu các thay đổi trước khi đóng không?',
     closeNoReplyMsg: 'Tài liệu không phản hồi và có thể có những thay đổi chưa được lưu.',
     closeNoReplyDetail: 'Vẫn đóng? Các thay đổi chưa lưu sẽ bị mất.',
@@ -880,6 +892,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Tệp đã được sửa đổi bởi một chương trình khác.',
     extModifiedDetail: 'Vẫn lưu và ghi đè các thay đổi trên ổ đĩa?',
     btnOverwrite: 'Ghi đè',
+    fileInUseMsg: '{name} hiện đang được sử dụng',
+    fileInUseDetail:
+      'Tài liệu này dường như đang bị khóa bởi {owner} ({lock}). Mở khi chương trình khác đang chỉnh sửa có thể gây xung đột lưu.',
+    btnOpenAnyway: 'Vẫn mở',
+    lockUnknownOwner: 'người dùng khác',
     dlgInsertImage: 'Chèn hình ảnh',
     filterImages: 'Hình ảnh',
     dlgMergeDataSource: 'Chọn danh sách người nhận',
@@ -1150,17 +1167,17 @@ const tMain = createI18n({
     filterTheme: 'Office Temaları',
     odtImportMsg: 'Bu .{ext} belgesi dönüştürülsün mü?',
     odtImportDetail:
-      'GenOffice ODF değil .docx düzenler. Gövde metni, başlıklar, listeler, tablolar ve resimler aktarılır; dipnotlar, açıklamalar ve metin kutuları tam olarak korunmaz. Özgün dosya hiçbir zaman değiştirilmez; dönüştürülen .docx, sonraki kaydetmelerin yazıldığı ayrı bir kopyadır.',
+      'Mifolio ODF değil .docx düzenler. Gövde metni, başlıklar, listeler, tablolar ve resimler aktarılır; dipnotlar, açıklamalar ve metin kutuları tam olarak korunmaz. Özgün dosya hiçbir zaman değiştirilmez; dönüştürülen .docx, sonraki kaydetmelerin yazıldığı ayrı bir kopyadır.',
     hwpImportDetail:
-      'GenOffice HWP değil .docx düzenler. Gövde metni, tablolar, resimler, üst bilgiler ve alt bilgiler aktarılır; denklemler, dipnotlar ve gömülü nesneler dönüştürülmez, otomatik numaralandırma düz metne dönüşür. Özgün dosya hiçbir zaman değiştirilmez; dönüştürülen .docx, sonraki kaydetmelerin yazıldığı ayrı bir kopyadır.',
+      'Mifolio HWP değil .docx düzenler. Gövde metni, tablolar, resimler, üst bilgiler ve alt bilgiler aktarılır; denklemler, dipnotlar ve gömülü nesneler dönüştürülmez, otomatik numaralandırma düz metne dönüşür. Özgün dosya hiçbir zaman değiştirilmez; dönüştürülen .docx, sonraki kaydetmelerin yazıldığı ayrı bir kopyadır.',
     odtImportConvertBtn: 'Dönüştür ve aç',
     importSkipConfirm: 'Bir dahaki sefere sormadan dönüştür',
     docImportMsg: 'Bu .{ext} belgesi dönüştürülsün mü?',
     docImportDetail:
-      'GenOffice Word 97-2003 (.doc) belgelerini değil .docx düzenler. Gövde metni, başlıklar, listeler, tablolar ve resimler aktarılır; dipnotlar, açıklamalar ve metin kutuları tam olarak korunmaz. Özgün dosya hiçbir zaman değiştirilmez; dönüştürülen .docx, sonraki kaydetmelerin yazıldığı ayrı bir kopyadır.',
+      'Mifolio Word 97-2003 (.doc) belgelerini değil .docx düzenler. Gövde metni, başlıklar, listeler, tablolar ve resimler aktarılır; dipnotlar, açıklamalar ve metin kutuları tam olarak korunmaz. Özgün dosya hiçbir zaman değiştirilmez; dönüştürülen .docx, sonraki kaydetmelerin yazıldığı ayrı bir kopyadır.',
     docImportConvertBtn: 'Dönüştür ve aç',
     dlgSaveAs: 'Farklı Kaydet',
-    closeUnsavedMsg: 'Bu belgede kaydedilmemiş değişiklikler var.',
+    closeUnsavedMsg: '"{name}" belgesindeki değişiklikleri kaydetmek istiyor musunuz?',
     closeUnsavedDetail: 'Kapatmadan önce kaydetmek ister misiniz?',
     closeNoReplyMsg: 'Belge yanıt vermiyor ve kaydedilmemiş değişiklikler içeriyor olabilir.',
     closeNoReplyDetail: 'Yine de kapatılsın mı? Kaydedilmemiş değişiklikler kaybolacak.',
@@ -1177,6 +1194,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Dosya başka bir program tarafından değiştirildi.',
     extModifiedDetail: 'Yine de kaydedilip diskteki değişikliklerin üzerine yazılsın mı?',
     btnOverwrite: 'Üzerine Yaz',
+    fileInUseMsg: '{name} şu anda kullanımda',
+    fileInUseDetail:
+      'Bu belge {owner} ({lock}) tarafından kilitlenmiş görünüyor. Başka bir program düzenlerken açmak kaydetme çakışmalarına yol açabilir.',
+    btnOpenAnyway: 'Yine de Aç',
+    lockUnknownOwner: 'başka bir kullanıcı',
     dlgInsertImage: 'Resim Ekle',
     filterImages: 'Resimler',
     dlgMergeDataSource: 'Alıcı Listesi Seç',
@@ -1446,17 +1468,17 @@ const tMain = createI18n({
     filterTheme: 'Office-témák',
     odtImportMsg: 'Átalakítsuk ezt a(z) .{ext} dokumentumot?',
     odtImportDetail:
-      'A GenOffice .docx fájlokat szerkeszt, ODF-et nem. A szövegtörzs, a címsorok, a listák, a táblázatok és a képek átmennek; a lábjegyzetek, a megjegyzések és a szövegdobozok nem maradnak meg teljesen. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
+      'A Mifolio .docx fájlokat szerkeszt, ODF-et nem. A szövegtörzs, a címsorok, a listák, a táblázatok és a képek átmennek; a lábjegyzetek, a megjegyzések és a szövegdobozok nem maradnak meg teljesen. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
     hwpImportDetail:
-      'A GenOffice .docx fájlokat szerkeszt, HWP-t nem. A szövegtörzs, a táblázatok, a képek, az élőfejek és az élőlábak átmennek; az egyenletek, a lábjegyzetek és a beágyazott objektumok nem alakulnak át, az automatikus számozás pedig egyszerű szöveggé válik. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
+      'A Mifolio .docx fájlokat szerkeszt, HWP-t nem. A szövegtörzs, a táblázatok, a képek, az élőfejek és az élőlábak átmennek; az egyenletek, a lábjegyzetek és a beágyazott objektumok nem alakulnak át, az automatikus számozás pedig egyszerű szöveggé válik. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
     odtImportConvertBtn: 'Átalakítás és megnyitás',
     importSkipConfirm: 'Átalakítás a továbbiakban kérdés nélkül',
     docImportMsg: 'Átalakítsuk ezt a(z) .{ext} dokumentumot?',
     docImportDetail:
-      'A GenOffice .docx fájlokat szerkeszt, Word 97-2003 dokumentumokat nem. A szövegtörzs, a címsorok, a listák, a táblázatok és a képek átmennek; a lábjegyzetek, a megjegyzések és a szövegdobozok nem maradnak meg teljesen. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
+      'A Mifolio .docx fájlokat szerkeszt, Word 97-2003 dokumentumokat nem. A szövegtörzs, a címsorok, a listák, a táblázatok és a képek átmennek; a lábjegyzetek, a megjegyzések és a szövegdobozok nem maradnak meg teljesen. Az eredeti fájl sosem változik; az átalakított .docx egy külön példány, amelybe a későbbi mentések kerülnek.',
     docImportConvertBtn: 'Átalakítás és megnyitás',
     dlgSaveAs: 'Mentés másként',
-    closeUnsavedMsg: 'A dokumentum nem mentett módosításokat tartalmaz.',
+    closeUnsavedMsg: 'Mented a(z) "{name}" dokumentum módosításait?',
     closeUnsavedDetail: 'Mented a módosításokat bezárás előtt?',
     closeNoReplyMsg:
       'A dokumentum nem válaszol, és lehet, hogy nem mentett módosításokat tartalmaz.',
@@ -1474,6 +1496,11 @@ const tMain = createI18n({
     extModifiedMsg: 'A fájlt egy másik program módosította.',
     extModifiedDetail: 'Mindenképp mented, és felülírod a lemezen lévő módosításokat?',
     btnOverwrite: 'Felülírás',
+    fileInUseMsg: 'A(z) {name} jelenleg használatban van',
+    fileInUseDetail:
+      'Úgy tűnik, ezt a dokumentumot {owner} ({lock}) zárolta. Ha másik program szerkesztése közben nyitja meg, mentési ütközés történhet.',
+    btnOpenAnyway: 'Megnyitás mindenképp',
+    lockUnknownOwner: 'másik felhasználó',
     dlgInsertImage: 'Kép beszúrása',
     filterImages: 'Képek',
     dlgMergeDataSource: 'Címzettlista kiválasztása',
@@ -1744,17 +1771,17 @@ const tMain = createI18n({
     filterTheme: 'Office テーマ',
     odtImportMsg: 'この .{ext} 文書を変換しますか？',
     odtImportDetail:
-      'GenOffice は ODF ではなく .docx を編集します。本文・見出し・リスト・表・画像は変換されますが、脚注・コメント・テキストボックスは完全には保持されません。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
+      'Mifolio は ODF ではなく .docx を編集します。本文・見出し・リスト・表・画像は変換されますが、脚注・コメント・テキストボックスは完全には保持されません。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
     hwpImportDetail:
-      'GenOffice は HWP ではなく .docx を編集します。本文・表・画像・ヘッダー・フッターは変換されますが、数式・脚注・埋め込みオブジェクトは変換されず、自動番号は通常のテキストになります。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
+      'Mifolio は HWP ではなく .docx を編集します。本文・表・画像・ヘッダー・フッターは変換されますが、数式・脚注・埋め込みオブジェクトは変換されず、自動番号は通常のテキストになります。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
     odtImportConvertBtn: '変換して開く',
     importSkipConfirm: '次回から確認せずに変換する',
     docImportMsg: 'この .{ext} 文書を変換しますか？',
     docImportDetail:
-      'GenOffice は Word 97-2003 形式（.doc）ではなく .docx を編集します。本文・見出し・リスト・表・画像は変換されますが、脚注・コメント・テキストボックスは完全には保持されません。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
+      'Mifolio は Word 97-2003 形式（.doc）ではなく .docx を編集します。本文・見出し・リスト・表・画像は変換されますが、脚注・コメント・テキストボックスは完全には保持されません。元のファイルは変更されず、変換後の .docx は独立したコピーとして以後の保存先になります。',
     docImportConvertBtn: '変換して開く',
     dlgSaveAs: '名前を付けて保存',
-    closeUnsavedMsg: 'このドキュメントに未保存の変更があります。',
+    closeUnsavedMsg: '「{name}」への変更を保存しますか？',
     closeUnsavedDetail: '閉じる前に保存しますか？',
     closeNoReplyMsg: 'ドキュメントが応答していません。未保存の変更がある可能性があります。',
     closeNoReplyDetail: 'それでも閉じますか?未保存の変更は失われます。',
@@ -1770,6 +1797,11 @@ const tMain = createI18n({
     extModifiedMsg: 'このファイルは別のプログラムによって変更されています。',
     extModifiedDetail: 'このまま保存してディスク上の変更を上書きしますか?',
     btnOverwrite: '上書き',
+    fileInUseMsg: '「{name}」は現在使用中です',
+    fileInUseDetail:
+      'この文書は {owner}（{lock}）によってロックされている可能性があります。別のアプリで編集中に開くと保存の競合が発生する場合があります。',
+    btnOpenAnyway: 'そのまま開く',
+    lockUnknownOwner: '別のユーザー',
     dlgInsertImage: '画像の挿入',
     filterImages: '画像',
     dlgMergeDataSource: '受信者リストを選択',
@@ -2040,17 +2072,17 @@ const tMain = createI18n({
     filterTheme: 'Office 테마',
     odtImportMsg: '이 .{ext} 문서를 변환할까요?',
     odtImportDetail:
-      'GenOffice은 ODF가 아니라 .docx를 편집합니다. 본문, 제목, 목록, 표, 이미지는 변환되지만 각주, 메모, 텍스트 상자는 완전히 유지되지 않습니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
+      'Mifolio은 ODF가 아니라 .docx를 편집합니다. 본문, 제목, 목록, 표, 이미지는 변환되지만 각주, 메모, 텍스트 상자는 완전히 유지되지 않습니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
     hwpImportDetail:
-      'GenOffice은 HWP가 아니라 .docx를 편집합니다. 본문, 표, 그림, 머리말, 꼬리말은 변환되지만 수식, 각주, 삽입 개체는 변환되지 않으며 자동 번호는 일반 텍스트로 바뀝니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
+      'Mifolio은 HWP가 아니라 .docx를 편집합니다. 본문, 표, 그림, 머리말, 꼬리말은 변환되지만 수식, 각주, 삽입 개체는 변환되지 않으며 자동 번호는 일반 텍스트로 바뀝니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
     odtImportConvertBtn: '변환 후 열기',
     importSkipConfirm: '다음부터 묻지 않고 변환',
     docImportMsg: '이 .{ext} 문서를 변환할까요?',
     docImportDetail:
-      'GenOffice은 Word 97-2003(.doc) 문서가 아니라 .docx를 편집합니다. 본문, 제목, 목록, 표, 이미지는 변환되지만 각주, 메모, 텍스트 상자는 완전히 유지되지 않습니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
+      'Mifolio은 Word 97-2003(.doc) 문서가 아니라 .docx를 편집합니다. 본문, 제목, 목록, 표, 이미지는 변환되지만 각주, 메모, 텍스트 상자는 완전히 유지되지 않습니다. 원본 파일은 변경되지 않으며, 변환된 .docx는 이후 저장이 기록되는 독립적인 사본입니다.',
     docImportConvertBtn: '변환 후 열기',
     dlgSaveAs: '다른 이름으로 저장',
-    closeUnsavedMsg: '이 문서에 저장하지 않은 변경 사항이 있습니다.',
+    closeUnsavedMsg: '"{name}"에 대한 변경 내용을 저장하시겠습니까?',
     closeUnsavedDetail: '닫기 전에 저장하시겠습니까?',
     closeNoReplyMsg: '문서가 응답하지 않으며 저장하지 않은 변경 사항이 있을 수 있습니다.',
     closeNoReplyDetail: '그래도 닫을까요? 저장하지 않은 변경 사항은 사라집니다.',
@@ -2067,6 +2099,11 @@ const tMain = createI18n({
     extModifiedMsg: '이 파일이 다른 프로그램에서 수정되었습니다.',
     extModifiedDetail: '그래도 저장하여 디스크의 변경 사항을 덮어쓸까요?',
     btnOverwrite: '덮어쓰기',
+    fileInUseMsg: '"{name}" 파일이 현재 사용 중입니다',
+    fileInUseDetail:
+      '이 문서는 {owner}({lock})에 의해 잠겨 있는 것으로 보입니다. 다른 프로그램에서 편집 중일 때 열면 저장 충돌이 발생할 수 있습니다.',
+    btnOpenAnyway: '그래도 열기',
+    lockUnknownOwner: '다른 사용자',
     dlgInsertImage: '그림 삽입',
     filterImages: '그림',
     dlgMergeDataSource: '받는 사람 목록 선택',
@@ -2337,17 +2374,17 @@ const tMain = createI18n({
     filterTheme: 'Thèmes Office',
     odtImportMsg: 'Convertir ce document .{ext} ?',
     odtImportDetail:
-      'GenOffice modifie des .docx, pas de l’ODF. Le texte, les titres, les listes, les tableaux et les images sont convertis ; les notes de bas de page, les commentaires et les zones de texte ne sont pas entièrement conservés. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
+      'Mifolio modifie des .docx, pas de l’ODF. Le texte, les titres, les listes, les tableaux et les images sont convertis ; les notes de bas de page, les commentaires et les zones de texte ne sont pas entièrement conservés. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
     hwpImportDetail:
-      'GenOffice modifie des .docx, pas des fichiers HWP. Le texte, les tableaux, les images, les en-têtes et les pieds de page sont convertis ; les équations, les notes de bas de page et les objets incorporés ne le sont pas, et la numérotation automatique devient du texte simple. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
+      'Mifolio modifie des .docx, pas des fichiers HWP. Le texte, les tableaux, les images, les en-têtes et les pieds de page sont convertis ; les équations, les notes de bas de page et les objets incorporés ne le sont pas, et la numérotation automatique devient du texte simple. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
     odtImportConvertBtn: 'Convertir et ouvrir',
     importSkipConfirm: 'La prochaine fois, convertir sans demander',
     docImportMsg: 'Convertir ce document .{ext} ?',
     docImportDetail:
-      'GenOffice modifie des .docx, pas de documents Word 97-2003 (.doc). Le texte, les titres, les listes, les tableaux et les images sont convertis ; les notes de bas de page, les commentaires et les zones de texte ne sont pas entièrement conservés. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
+      'Mifolio modifie des .docx, pas de documents Word 97-2003 (.doc). Le texte, les titres, les listes, les tableaux et les images sont convertis ; les notes de bas de page, les commentaires et les zones de texte ne sont pas entièrement conservés. Le fichier d’origine n’est jamais modifié ; le .docx converti est une copie distincte où s’effectuent les enregistrements suivants.',
     docImportConvertBtn: 'Convertir et ouvrir',
     dlgSaveAs: 'Enregistrer sous',
-    closeUnsavedMsg: 'Ce document contient des modifications non enregistrées.',
+    closeUnsavedMsg: 'Voulez-vous enregistrer les modifications apportées à « {name} » ?',
     closeUnsavedDetail: 'Voulez-vous les enregistrer avant de fermer ?',
     closeNoReplyMsg:
       'Le document ne répond pas et peut contenir des modifications non enregistrées.',
@@ -2365,6 +2402,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Le fichier a été modifié par un autre programme.',
     extModifiedDetail: 'Enregistrer quand même et écraser les modifications sur le disque ?',
     btnOverwrite: 'Écraser',
+    fileInUseMsg: '{name} est actuellement utilisé',
+    fileInUseDetail:
+      'Ce document semble verrouillé par {owner} ({lock}). L’ouvrir pendant qu’un autre programme le modifie peut provoquer des conflits d’enregistrement.',
+    btnOpenAnyway: 'Ouvrir quand même',
+    lockUnknownOwner: 'un autre utilisateur',
     dlgInsertImage: 'Insérer une image',
     filterImages: 'Images',
     dlgMergeDataSource: 'Sélectionner une liste de destinataires',
@@ -2635,17 +2677,17 @@ const tMain = createI18n({
     filterTheme: 'Office-Designs',
     odtImportMsg: 'Dieses .{ext}-Dokument konvertieren?',
     odtImportDetail:
-      'GenOffice bearbeitet .docx, nicht ODF. Text, Überschriften, Listen, Tabellen und Bilder werden übernommen; Fußnoten, Kommentare und Textfelder werden nicht vollständig bewahrt. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
+      'Mifolio bearbeitet .docx, nicht ODF. Text, Überschriften, Listen, Tabellen und Bilder werden übernommen; Fußnoten, Kommentare und Textfelder werden nicht vollständig bewahrt. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
     hwpImportDetail:
-      'GenOffice bearbeitet .docx, nicht HWP. Text, Tabellen, Bilder sowie Kopf- und Fußzeilen werden übernommen; Formeln, Fußnoten und eingebettete Objekte werden nicht konvertiert, und automatische Nummerierung wird zu normalem Text. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
+      'Mifolio bearbeitet .docx, nicht HWP. Text, Tabellen, Bilder sowie Kopf- und Fußzeilen werden übernommen; Formeln, Fußnoten und eingebettete Objekte werden nicht konvertiert, und automatische Nummerierung wird zu normalem Text. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
     odtImportConvertBtn: 'Konvertieren und öffnen',
     importSkipConfirm: 'Nächstes Mal ohne Nachfrage konvertieren',
     docImportMsg: 'Dieses .{ext}-Dokument konvertieren?',
     docImportDetail:
-      'GenOffice bearbeitet .docx, nicht Word 97-2003-Dokumente (.doc). Text, Überschriften, Listen, Tabellen und Bilder werden übernommen; Fußnoten, Kommentare und Textfelder werden nicht vollständig bewahrt. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
+      'Mifolio bearbeitet .docx, nicht Word 97-2003-Dokumente (.doc). Text, Überschriften, Listen, Tabellen und Bilder werden übernommen; Fußnoten, Kommentare und Textfelder werden nicht vollständig bewahrt. Die Originaldatei bleibt unverändert; die konvertierte .docx-Kopie ist eigenständig, und spätere Speicherungen landen in ihr.',
     docImportConvertBtn: 'Konvertieren und öffnen',
     dlgSaveAs: 'Speichern unter',
-    closeUnsavedMsg: 'Dieses Dokument enthält ungespeicherte Änderungen.',
+    closeUnsavedMsg: 'Möchten Sie die Änderungen an „{name}“ speichern?',
     closeUnsavedDetail: 'Vor dem Schließen speichern?',
     closeNoReplyMsg:
       'Das Dokument reagiert nicht und enthält möglicherweise ungespeicherte Änderungen.',
@@ -2663,6 +2705,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Die Datei wurde von einem anderen Programm geändert.',
     extModifiedDetail: 'Trotzdem speichern und die Änderungen auf dem Datenträger überschreiben?',
     btnOverwrite: 'Überschreiben',
+    fileInUseMsg: '{name} wird derzeit verwendet',
+    fileInUseDetail:
+      'Dieses Dokument scheint von {owner} ({lock}) gesperrt zu sein. Das Öffnen während der Bearbeitung durch ein anderes Programm kann zu Speicherkonflikten führen.',
+    btnOpenAnyway: 'Trotzdem öffnen',
+    lockUnknownOwner: 'einem anderen Benutzer',
     dlgInsertImage: 'Bild einfügen',
     filterImages: 'Bilder',
     dlgMergeDataSource: 'Empfängerliste auswählen',
@@ -2933,17 +2980,17 @@ const tMain = createI18n({
     filterTheme: 'Temas de Office',
     odtImportMsg: '¿Convertir este documento .{ext}?',
     odtImportDetail:
-      'GenOffice edita .docx, no ODF. El texto, los títulos, las listas, las tablas y las imágenes se convierten; las notas al pie, los comentarios y los cuadros de texto no se conservan por completo. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
+      'Mifolio edita .docx, no ODF. El texto, los títulos, las listas, las tablas y las imágenes se convierten; las notas al pie, los comentarios y los cuadros de texto no se conservan por completo. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
     hwpImportDetail:
-      'GenOffice edita .docx, no HWP. El texto, las tablas, las imágenes, los encabezados y los pies de página se convierten; las ecuaciones, las notas al pie y los objetos incrustados no, y la numeración automática pasa a ser texto normal. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
+      'Mifolio edita .docx, no HWP. El texto, las tablas, las imágenes, los encabezados y los pies de página se convierten; las ecuaciones, las notas al pie y los objetos incrustados no, y la numeración automática pasa a ser texto normal. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
     odtImportConvertBtn: 'Convertir y abrir',
     importSkipConfirm: 'La próxima vez, convertir sin preguntar',
     docImportMsg: '¿Convertir este documento .{ext}?',
     docImportDetail:
-      'GenOffice edita .docx, no documentos de Word 97-2003 (.doc). El texto, los títulos, las listas, las tablas y las imágenes se convierten; las notas al pie, los comentarios y los cuadros de texto no se conservan por completo. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
+      'Mifolio edita .docx, no documentos de Word 97-2003 (.doc). El texto, los títulos, las listas, las tablas y las imágenes se convierten; las notas al pie, los comentarios y los cuadros de texto no se conservan por completo. El archivo original nunca se modifica; el .docx convertido es una copia independiente en la que se guardan los cambios posteriores.',
     docImportConvertBtn: 'Convertir y abrir',
     dlgSaveAs: 'Guardar como',
-    closeUnsavedMsg: 'Este documento tiene cambios sin guardar.',
+    closeUnsavedMsg: '¿Desea guardar los cambios realizados en "{name}"?',
     closeUnsavedDetail: '¿Desea guardarlos antes de cerrar?',
     closeNoReplyMsg: 'El documento no responde y puede tener cambios sin guardar.',
     closeNoReplyDetail: '¿Cerrar de todos modos? Los cambios sin guardar se perderán.',
@@ -2960,6 +3007,11 @@ const tMain = createI18n({
     extModifiedMsg: 'El archivo ha sido modificado por otro programa.',
     extModifiedDetail: '¿Guardar de todos modos y sobrescribir los cambios en el disco?',
     btnOverwrite: 'Sobrescribir',
+    fileInUseMsg: '{name} está en uso actualmente',
+    fileInUseDetail:
+      'Este documento parece estar bloqueado por {owner} ({lock}). Abrirlo mientras otro programa lo edita puede provocar conflictos al guardar.',
+    btnOpenAnyway: 'Abrir de todos modos',
+    lockUnknownOwner: 'otro usuario',
     dlgInsertImage: 'Insertar imagen',
     filterImages: 'Imágenes',
     dlgMergeDataSource: 'Seleccionar lista de destinatarios',
@@ -3231,17 +3283,17 @@ const tMain = createI18n({
     filterTheme: 'ธีม Office',
     odtImportMsg: 'แปลงเอกสาร .{ext} นี้ไหม?',
     odtImportDetail:
-      'GenOffice แก้ไข .docx ไม่ใช่ ODF ข้อความ หัวข้อ รายการ ตาราง และรูปภาพจะถูกแปลง ส่วนเชิงอรรถ ความคิดเห็น และกล่องข้อความจะไม่ถูกเก็บไว้ทั้งหมด ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
+      'Mifolio แก้ไข .docx ไม่ใช่ ODF ข้อความ หัวข้อ รายการ ตาราง และรูปภาพจะถูกแปลง ส่วนเชิงอรรถ ความคิดเห็น และกล่องข้อความจะไม่ถูกเก็บไว้ทั้งหมด ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
     hwpImportDetail:
-      'GenOffice แก้ไข .docx ไม่ใช่ HWP ข้อความ ตาราง รูปภาพ หัวกระดาษ และท้ายกระดาษจะถูกแปลง ส่วนสมการ เชิงอรรถ และวัตถุที่ฝังไว้จะไม่ถูกแปลง และลำดับเลขอัตโนมัติจะกลายเป็นข้อความธรรมดา ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
+      'Mifolio แก้ไข .docx ไม่ใช่ HWP ข้อความ ตาราง รูปภาพ หัวกระดาษ และท้ายกระดาษจะถูกแปลง ส่วนสมการ เชิงอรรถ และวัตถุที่ฝังไว้จะไม่ถูกแปลง และลำดับเลขอัตโนมัติจะกลายเป็นข้อความธรรมดา ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
     odtImportConvertBtn: 'แปลงแล้วเปิด',
     importSkipConfirm: 'ครั้งถัดไปแปลงทันทีโดยไม่ต้องถาม',
     docImportMsg: 'แปลงเอกสาร .{ext} นี้ไหม?',
     docImportDetail:
-      'GenOffice แก้ไข .docx ไม่ใช่เอกสาร Word 97-2003 (.doc) ข้อความ หัวข้อ รายการ ตาราง และรูปภาพจะถูกแปลง ส่วนเชิงอรรถ ความคิดเห็น และกล่องข้อความจะไม่ถูกเก็บไว้ทั้งหมด ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
+      'Mifolio แก้ไข .docx ไม่ใช่เอกสาร Word 97-2003 (.doc) ข้อความ หัวข้อ รายการ ตาราง และรูปภาพจะถูกแปลง ส่วนเชิงอรรถ ความคิดเห็น และกล่องข้อความจะไม่ถูกเก็บไว้ทั้งหมด ไฟล์ต้นทางจะไม่ถูกแก้ไข และไฟล์ .docx ที่แปลงแล้วเป็นสำเนาแยกต่างหากที่การบันทึกครั้งต่อไปจะเขียนลง',
     docImportConvertBtn: 'แปลงแล้วเปิด',
     dlgSaveAs: 'บันทึกเป็น',
-    closeUnsavedMsg: 'เอกสารนี้มีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก',
+    closeUnsavedMsg: 'ต้องการบันทึกการเปลี่ยนแปลงใน "{name}" หรือไม่?',
     closeUnsavedDetail: 'ต้องการบันทึกก่อนปิดหรือไม่?',
     closeNoReplyMsg: 'เอกสารไม่ตอบสนองและอาจมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก',
     closeNoReplyDetail: 'ปิดต่อไปหรือไม่ การเปลี่ยนแปลงที่ยังไม่ได้บันทึกจะหายไป',
@@ -3257,6 +3309,11 @@ const tMain = createI18n({
     extModifiedMsg: 'ไฟล์ถูกแก้ไขโดยโปรแกรมอื่น',
     extModifiedDetail: 'บันทึกต่อไปและเขียนทับการเปลี่ยนแปลงบนดิสก์หรือไม่?',
     btnOverwrite: 'เขียนทับ',
+    fileInUseMsg: '{name} กำลังถูกใช้งานอยู่',
+    fileInUseDetail:
+      'เอกสารนี้ดูเหมือนจะถูกล็อกโดย {owner} ({lock}) การเปิดในขณะที่โปรแกรมอื่นกำลังแก้ไขอาจทำให้เกิดข้อขัดแย้งในการบันทึก',
+    btnOpenAnyway: 'เปิดต่อไป',
+    lockUnknownOwner: 'ผู้ใช้อื่น',
     dlgInsertImage: 'แทรกรูปภาพ',
     filterImages: 'รูปภาพ',
     dlgMergeDataSource: 'เลือกรายชื่อผู้รับ',
@@ -3527,17 +3584,17 @@ const tMain = createI18n({
     filterTheme: 'Tema Office',
     odtImportMsg: 'Konversi dokumen .{ext} ini?',
     odtImportDetail:
-      'GenOffice mengedit .docx, bukan ODF. Teks isi, judul, daftar, tabel, dan gambar ikut dikonversi; catatan kaki, komentar, dan kotak teks tidak sepenuhnya dipertahankan. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
+      'Mifolio mengedit .docx, bukan ODF. Teks isi, judul, daftar, tabel, dan gambar ikut dikonversi; catatan kaki, komentar, dan kotak teks tidak sepenuhnya dipertahankan. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
     hwpImportDetail:
-      'GenOffice mengedit .docx, bukan HWP. Teks isi, tabel, gambar, header, dan footer ikut dikonversi; persamaan, catatan kaki, dan objek tersemat tidak dikonversi, dan penomoran otomatis menjadi teks biasa. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
+      'Mifolio mengedit .docx, bukan HWP. Teks isi, tabel, gambar, header, dan footer ikut dikonversi; persamaan, catatan kaki, dan objek tersemat tidak dikonversi, dan penomoran otomatis menjadi teks biasa. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
     odtImportConvertBtn: 'Konversi dan buka',
     importSkipConfirm: 'Lain kali langsung konversi tanpa bertanya',
     docImportMsg: 'Konversi dokumen .{ext} ini?',
     docImportDetail:
-      'GenOffice mengedit .docx, bukan dokumen Word 97-2003 (.doc). Teks isi, judul, daftar, tabel, dan gambar ikut dikonversi; catatan kaki, komentar, dan kotak teks tidak sepenuhnya dipertahankan. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
+      'Mifolio mengedit .docx, bukan dokumen Word 97-2003 (.doc). Teks isi, judul, daftar, tabel, dan gambar ikut dikonversi; catatan kaki, komentar, dan kotak teks tidak sepenuhnya dipertahankan. File asli tidak pernah diubah; salinan .docx hasil konversi berdiri sendiri dan penyimpanan berikutnya ditulis ke sana.',
     docImportConvertBtn: 'Konversi dan buka',
     dlgSaveAs: 'Simpan Sebagai',
-    closeUnsavedMsg: 'Dokumen ini memiliki perubahan yang belum disimpan.',
+    closeUnsavedMsg: 'Simpan perubahan pada "{name}"?',
     closeUnsavedDetail: 'Simpan sebelum menutup?',
     closeNoReplyMsg: 'Dokumen tidak merespons dan mungkin memiliki perubahan yang belum disimpan.',
     closeNoReplyDetail: 'Tetap tutup? Perubahan yang belum disimpan akan hilang.',
@@ -3554,6 +3611,11 @@ const tMain = createI18n({
     extModifiedMsg: 'File telah diubah oleh program lain.',
     extModifiedDetail: 'Tetap simpan dan timpa perubahan di disk?',
     btnOverwrite: 'Timpa',
+    fileInUseMsg: '{name} sedang digunakan',
+    fileInUseDetail:
+      'Dokumen ini tampaknya dikunci oleh {owner} ({lock}). Membukanya saat program lain sedang mengedit dapat menyebabkan konflik penyimpanan.',
+    btnOpenAnyway: 'Tetap Buka',
+    lockUnknownOwner: 'pengguna lain',
     dlgInsertImage: 'Sisipkan Gambar',
     filterImages: 'Gambar',
     dlgMergeDataSource: 'Pilih daftar penerima',
@@ -3823,17 +3885,17 @@ const tMain = createI18n({
     filterTheme: 'Темы Office',
     odtImportMsg: 'Преобразовать этот документ .{ext}?',
     odtImportDetail:
-      'GenOffice редактирует .docx, а не ODF. Текст, заголовки, списки, таблицы и изображения переносятся; сноски, примечания и надписи сохраняются не полностью. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
+      'Mifolio редактирует .docx, а не ODF. Текст, заголовки, списки, таблицы и изображения переносятся; сноски, примечания и надписи сохраняются не полностью. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
     hwpImportDetail:
-      'GenOffice редактирует .docx, а не HWP. Текст, таблицы, изображения и колонтитулы переносятся; формулы, сноски и внедрённые объекты не преобразуются, а автоматическая нумерация становится обычным текстом. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
+      'Mifolio редактирует .docx, а не HWP. Текст, таблицы, изображения и колонтитулы переносятся; формулы, сноски и внедрённые объекты не преобразуются, а автоматическая нумерация становится обычным текстом. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
     odtImportConvertBtn: 'Преобразовать и открыть',
     importSkipConfirm: 'В следующий раз конвертировать без запроса',
     docImportMsg: 'Преобразовать этот документ .{ext}?',
     docImportDetail:
-      'GenOffice редактирует .docx, а не документы Word 97-2003 (.doc). Текст, заголовки, списки, таблицы и изображения переносятся; сноски, примечания и надписи сохраняются не полностью. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
+      'Mifolio редактирует .docx, а не документы Word 97-2003 (.doc). Текст, заголовки, списки, таблицы и изображения переносятся; сноски, примечания и надписи сохраняются не полностью. Исходный файл никогда не изменяется; преобразованный .docx — отдельная копия, в которую записывается дальнейшее сохранение.',
     docImportConvertBtn: 'Преобразовать и открыть',
     dlgSaveAs: 'Сохранить как',
-    closeUnsavedMsg: 'В этом документе есть несохранённые изменения.',
+    closeUnsavedMsg: 'Сохранить изменения в документе «{name}»?',
     closeUnsavedDetail: 'Сохранить их перед закрытием?',
     closeNoReplyMsg: 'Документ не отвечает; возможно, есть несохранённые изменения.',
     closeNoReplyDetail: 'Всё равно закрыть? Несохранённые изменения будут потеряны.',
@@ -3850,6 +3912,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Файл был изменён другой программой.',
     extModifiedDetail: 'Всё равно сохранить и перезаписать изменения на диске?',
     btnOverwrite: 'Перезаписать',
+    fileInUseMsg: 'Файл {name} сейчас используется',
+    fileInUseDetail:
+      'Похоже, этот документ заблокирован пользователем {owner} ({lock}). Открытие во время редактирования в другой программе может вызвать конфликт сохранения.',
+    btnOpenAnyway: 'Открыть всё равно',
+    lockUnknownOwner: 'другим пользователем',
     dlgInsertImage: 'Вставить рисунок',
     filterImages: 'Изображения',
     dlgMergeDataSource: 'Выбрать список получателей',
@@ -4120,17 +4187,17 @@ const tMain = createI18n({
     filterTheme: 'نُسق Office',
     odtImportMsg: 'تحويل مستند .{ext} هذا؟',
     odtImportDetail:
-      'يحرّر GenOffice ملفات ‎.docx ولا يحرّر ODF. يُحوَّل النص والعناوين والقوائم والجداول والصور؛ أما الحواشي السفلية والتعليقات ومربعات النص فلا تُحفظ بالكامل. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
+      'يحرّر Mifolio ملفات ‎.docx ولا يحرّر ODF. يُحوَّل النص والعناوين والقوائم والجداول والصور؛ أما الحواشي السفلية والتعليقات ومربعات النص فلا تُحفظ بالكامل. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
     hwpImportDetail:
-      'يحرّر GenOffice ملفات ‎.docx ولا يحرّر HWP. يُحوَّل النص والجداول والصور والرؤوس والتذييلات؛ أما المعادلات والحواشي السفلية والكائنات المضمّنة فلا تُحوَّل، ويصبح الترقيم التلقائي نصًا عاديًا. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
+      'يحرّر Mifolio ملفات ‎.docx ولا يحرّر HWP. يُحوَّل النص والجداول والصور والرؤوس والتذييلات؛ أما المعادلات والحواشي السفلية والكائنات المضمّنة فلا تُحوَّل، ويصبح الترقيم التلقائي نصًا عاديًا. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
     odtImportConvertBtn: 'تحويل وفتح',
     importSkipConfirm: 'في المرة القادمة، حوّل دون سؤال',
     docImportMsg: 'تحويل مستند .{ext} هذا؟',
     docImportDetail:
-      'يحرّر GenOffice ملفات ‎.docx ولا يحرّر مستندات Word 97-2003 (‎.doc). يُحوَّل النص والعناوين والقوائم والجداول والصور؛ أما الحواشي السفلية والتعليقات ومربعات النص فلا تُحفظ بالكامل. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
+      'يحرّر Mifolio ملفات ‎.docx ولا يحرّر مستندات Word 97-2003 (‎.doc). يُحوَّل النص والعناوين والقوائم والجداول والصور؛ أما الحواشي السفلية والتعليقات ومربعات النص فلا تُحفظ بالكامل. لا يتغيّر الملف الأصلي أبدًا؛ والملف ‎.docx المحوَّل نسخة مستقلة تُكتب فيها عمليات الحفظ اللاحقة.',
     docImportConvertBtn: 'تحويل وفتح',
     dlgSaveAs: 'حفظ باسم',
-    closeUnsavedMsg: 'يحتوي هذا المستند على تغييرات غير محفوظة.',
+    closeUnsavedMsg: 'هل تريد حفظ التغييرات على "{name}"؟',
     closeUnsavedDetail: 'هل تريد حفظها قبل الإغلاق؟',
     closeNoReplyMsg: 'المستند لا يستجيب وقد يحتوي على تغييرات غير محفوظة.',
     closeNoReplyDetail: 'هل تريد الإغلاق رغم ذلك؟ ستفقد التغييرات غير المحفوظة.',
@@ -4147,6 +4214,11 @@ const tMain = createI18n({
     extModifiedMsg: 'تم تعديل الملف بواسطة برنامج آخر.',
     extModifiedDetail: 'هل تريد الحفظ على أي حال والكتابة فوق التغييرات على القرص؟',
     btnOverwrite: 'استبدال',
+    fileInUseMsg: 'الملف {name} قيد الاستخدام حاليًا',
+    fileInUseDetail:
+      'يبدو أن هذا المستند مقفل بواسطة {owner} ({lock}). قد يؤدي فتحه أثناء تحريره في برنامج آخر إلى تعارضات في الحفظ.',
+    btnOpenAnyway: 'فتح على أي حال',
+    lockUnknownOwner: 'مستخدم آخر',
     dlgInsertImage: 'إدراج صورة',
     filterImages: 'الصور',
     dlgMergeDataSource: 'اختيار قائمة المستلمين',
@@ -4417,17 +4489,17 @@ const tMain = createI18n({
     filterTheme: 'Temas do Office',
     odtImportMsg: 'Converter este documento .{ext}?',
     odtImportDetail:
-      'O GenOffice edita .docx, não ODF. Texto, títulos, listas, tabelas e imagens são convertidos; notas de rodapé, comentários e caixas de texto não são preservados por completo. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
+      'O Mifolio edita .docx, não ODF. Texto, títulos, listas, tabelas e imagens são convertidos; notas de rodapé, comentários e caixas de texto não são preservados por completo. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
     hwpImportDetail:
-      'O GenOffice edita .docx, não HWP. Texto, tabelas, imagens, cabeçalhos e rodapés são convertidos; equações, notas de rodapé e objetos incorporados não são, e a numeração automática vira texto comum. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
+      'O Mifolio edita .docx, não HWP. Texto, tabelas, imagens, cabeçalhos e rodapés são convertidos; equações, notas de rodapé e objetos incorporados não são, e a numeração automática vira texto comum. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
     odtImportConvertBtn: 'Converter e abrir',
     importSkipConfirm: 'Da próxima vez, converter sem perguntar',
     docImportMsg: 'Converter este documento .{ext}?',
     docImportDetail:
-      'O GenOffice edita .docx, não documentos do Word 97-2003 (.doc). Texto, títulos, listas, tabelas e imagens são convertidos; notas de rodapé, comentários e caixas de texto não são preservados por completo. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
+      'O Mifolio edita .docx, não documentos do Word 97-2003 (.doc). Texto, títulos, listas, tabelas e imagens são convertidos; notas de rodapé, comentários e caixas de texto não são preservados por completo. O arquivo original nunca é alterado; o .docx convertido é uma cópia independente em que os salvamentos seguintes são gravados.',
     docImportConvertBtn: 'Converter e abrir',
     dlgSaveAs: 'Salvar Como',
-    closeUnsavedMsg: 'Este documento tem alterações não salvas.',
+    closeUnsavedMsg: 'Deseja salvar as alterações em "{name}"?',
     closeUnsavedDetail: 'Deseja salvá-las antes de fechar?',
     closeNoReplyMsg: 'O documento não está respondendo e pode ter alterações não salvas.',
     closeNoReplyDetail: 'Fechar mesmo assim? As alterações não salvas serão perdidas.',
@@ -4444,6 +4516,11 @@ const tMain = createI18n({
     extModifiedMsg: 'O arquivo foi modificado por outro programa.',
     extModifiedDetail: 'Salvar mesmo assim e sobrescrever as alterações no disco?',
     btnOverwrite: 'Sobrescrever',
+    fileInUseMsg: '{name} está em uso no momento',
+    fileInUseDetail:
+      'Este documento parece estar bloqueado por {owner} ({lock}). Abri-lo enquanto outro programa o edita pode causar conflitos ao salvar.',
+    btnOpenAnyway: 'Abrir mesmo assim',
+    lockUnknownOwner: 'outro usuário',
     dlgInsertImage: 'Inserir Imagem',
     filterImages: 'Imagens',
     dlgMergeDataSource: 'Selecionar lista de destinatários',
@@ -4714,17 +4791,17 @@ const tMain = createI18n({
     filterTheme: 'Temi di Office',
     odtImportMsg: 'Convertire questo documento .{ext}?',
     odtImportDetail:
-      'GenOffice modifica .docx, non ODF. Testo, titoli, elenchi, tabelle e immagini vengono convertiti; note a piè di pagina, commenti e caselle di testo non sono conservati completamente. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
+      'Mifolio modifica .docx, non ODF. Testo, titoli, elenchi, tabelle e immagini vengono convertiti; note a piè di pagina, commenti e caselle di testo non sono conservati completamente. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
     hwpImportDetail:
-      'GenOffice modifica .docx, non HWP. Testo, tabelle, immagini, intestazioni e piè di pagina vengono convertiti; equazioni, note a piè di pagina e oggetti incorporati no, e la numerazione automatica diventa testo semplice. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
+      'Mifolio modifica .docx, non HWP. Testo, tabelle, immagini, intestazioni e piè di pagina vengono convertiti; equazioni, note a piè di pagina e oggetti incorporati no, e la numerazione automatica diventa testo semplice. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
     odtImportConvertBtn: 'Converti e apri',
     importSkipConfirm: 'La prossima volta converti senza chiedere',
     docImportMsg: 'Convertire questo documento .{ext}?',
     docImportDetail:
-      'GenOffice modifica .docx, non documenti Word 97-2003 (.doc). Testo, titoli, elenchi, tabelle e immagini vengono convertiti; note a piè di pagina, commenti e caselle di testo non sono conservati completamente. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
+      'Mifolio modifica .docx, non documenti Word 97-2003 (.doc). Testo, titoli, elenchi, tabelle e immagini vengono convertiti; note a piè di pagina, commenti e caselle di testo non sono conservati completamente. Il file originale non viene mai modificato; il .docx convertito è una copia indipendente su cui vengono salvate le modifiche successive.',
     docImportConvertBtn: 'Converti e apri',
     dlgSaveAs: 'Salva con nome',
-    closeUnsavedMsg: 'Questo documento contiene modifiche non salvate.',
+    closeUnsavedMsg: 'Salvare le modifiche apportate a "{name}"?',
     closeUnsavedDetail: 'Salvarle prima di chiudere?',
     closeNoReplyMsg: 'Il documento non risponde e potrebbe avere modifiche non salvate.',
     closeNoReplyDetail: 'Chiudere comunque? Le modifiche non salvate andranno perse.',
@@ -4741,6 +4818,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Il file è stato modificato da un altro programma.',
     extModifiedDetail: 'Salvare comunque e sovrascrivere le modifiche sul disco?',
     btnOverwrite: 'Sovrascrivi',
+    fileInUseMsg: '{name} è attualmente in uso',
+    fileInUseDetail:
+      'Questo documento sembra bloccato da {owner} ({lock}). Aprirlo mentre un altro programma lo modifica potrebbe causare conflitti di salvataggio.',
+    btnOpenAnyway: 'Apri comunque',
+    lockUnknownOwner: 'un altro utente',
     dlgInsertImage: 'Inserisci immagine',
     filterImages: 'Immagini',
     dlgMergeDataSource: 'Seleziona elenco destinatari',
@@ -5011,17 +5093,17 @@ const tMain = createI18n({
     filterTheme: 'Motywy pakietu Office',
     odtImportMsg: 'Skonwertować ten dokument .{ext}?',
     odtImportDetail:
-      'GenOffice edytuje .docx, a nie ODF. Tekst, nagłówki, listy, tabele i obrazy są konwertowane; przypisy, komentarze i pola tekstowe nie są zachowywane w całości. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
+      'Mifolio edytuje .docx, a nie ODF. Tekst, nagłówki, listy, tabele i obrazy są konwertowane; przypisy, komentarze i pola tekstowe nie są zachowywane w całości. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
     hwpImportDetail:
-      'GenOffice edytuje .docx, a nie HWP. Tekst, tabele, obrazy, nagłówki i stopki są konwertowane; równania, przypisy i obiekty osadzone nie są, a automatyczna numeracja staje się zwykłym tekstem. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
+      'Mifolio edytuje .docx, a nie HWP. Tekst, tabele, obrazy, nagłówki i stopki są konwertowane; równania, przypisy i obiekty osadzone nie są, a automatyczna numeracja staje się zwykłym tekstem. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
     odtImportConvertBtn: 'Konwertuj i otwórz',
     importSkipConfirm: 'Następnym razem konwertuj bez pytania',
     docImportMsg: 'Skonwertować ten dokument .{ext}?',
     docImportDetail:
-      'GenOffice edytuje .docx, a nie dokumenty Word 97-2003 (.doc). Tekst, nagłówki, listy, tabele i obrazy są konwertowane; przypisy, komentarze i pola tekstowe nie są zachowywane w całości. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
+      'Mifolio edytuje .docx, a nie dokumenty Word 97-2003 (.doc). Tekst, nagłówki, listy, tabele i obrazy są konwertowane; przypisy, komentarze i pola tekstowe nie są zachowywane w całości. Plik oryginalny nigdy nie jest zmieniany; skonwertowany .docx to niezależna kopia, do której trafiają kolejne zapisy.',
     docImportConvertBtn: 'Konwertuj i otwórz',
     dlgSaveAs: 'Zapisz jako',
-    closeUnsavedMsg: 'Ten dokument zawiera niezapisane zmiany.',
+    closeUnsavedMsg: 'Czy zapisać zmiany w dokumencie „{name}”?',
     closeUnsavedDetail: 'Czy zapisać je przed zamknięciem?',
     closeNoReplyMsg: 'Dokument nie odpowiada i może zawierać niezapisane zmiany.',
     closeNoReplyDetail: 'Zamknąć mimo to? Niezapisane zmiany zostaną utracone.',
@@ -5038,6 +5120,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Plik został zmodyfikowany przez inny program.',
     extModifiedDetail: 'Zapisać mimo to i nadpisać zmiany na dysku?',
     btnOverwrite: 'Nadpisz',
+    fileInUseMsg: 'Plik {name} jest obecnie używany',
+    fileInUseDetail:
+      'Ten dokument wygląda na zablokowany przez {owner} ({lock}). Otwarcie go podczas edycji w innym programie może spowodować konflikty zapisu.',
+    btnOpenAnyway: 'Otwórz mimo to',
+    lockUnknownOwner: 'innego użytkownika',
     dlgInsertImage: 'Wstaw obraz',
     filterImages: 'Obrazy',
     dlgMergeDataSource: 'Wybierz listę odbiorców',
@@ -5308,17 +5395,17 @@ const tMain = createI18n({
     filterTheme: 'Motivy Office',
     odtImportMsg: 'Převést tento dokument .{ext}?',
     odtImportDetail:
-      'GenOffice upravuje .docx, nikoli ODF. Text, nadpisy, seznamy, tabulky a obrázky se převedou; poznámky pod čarou, komentáře a textová pole se nepřevezmou úplně. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
+      'Mifolio upravuje .docx, nikoli ODF. Text, nadpisy, seznamy, tabulky a obrázky se převedou; poznámky pod čarou, komentáře a textová pole se nepřevezmou úplně. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
     hwpImportDetail:
-      'GenOffice upravuje .docx, nikoli HWP. Text, tabulky, obrázky, záhlaví a zápatí se převedou; rovnice, poznámky pod čarou a vložené objekty se nepřevedou a automatické číslování se změní na prostý text. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
+      'Mifolio upravuje .docx, nikoli HWP. Text, tabulky, obrázky, záhlaví a zápatí se převedou; rovnice, poznámky pod čarou a vložené objekty se nepřevedou a automatické číslování se změní na prostý text. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
     odtImportConvertBtn: 'Převést a otevřít',
     importSkipConfirm: 'Příště převést bez ptaní',
     docImportMsg: 'Převést tento dokument .{ext}?',
     docImportDetail:
-      'GenOffice upravuje .docx, nikoli dokumenty Word 97-2003 (.doc). Text, nadpisy, seznamy, tabulky a obrázky se převedou; poznámky pod čarou, komentáře a textová pole se nepřevezmou úplně. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
+      'Mifolio upravuje .docx, nikoli dokumenty Word 97-2003 (.doc). Text, nadpisy, seznamy, tabulky a obrázky se převedou; poznámky pod čarou, komentáře a textová pole se nepřevezmou úplně. Původní soubor se nikdy nemění; převedený .docx je samostatná kopie, do níž se dalším ukládáním zapisuje.',
     docImportConvertBtn: 'Převést a otevřít',
     dlgSaveAs: 'Uložit jako',
-    closeUnsavedMsg: 'Tento dokument obsahuje neuložené změny.',
+    closeUnsavedMsg: 'Chcete uložit změny v dokumentu „{name}“?',
     closeUnsavedDetail: 'Chcete je před zavřením uložit?',
     closeNoReplyMsg: 'Dokument neodpovídá a může obsahovat neuložené změny.',
     closeNoReplyDetail: 'Přesto zavřít? Neuložené změny budou ztraceny.',
@@ -5335,6 +5422,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Soubor byl změněn jiným programem.',
     extModifiedDetail: 'Přesto uložit a přepsat změny na disku?',
     btnOverwrite: 'Přepsat',
+    fileInUseMsg: 'Soubor {name} se právě používá',
+    fileInUseDetail:
+      'Zdá se, že tento dokument je uzamčen uživatelem {owner} ({lock}). Otevření při úpravách v jiném programu může způsobit konflikty ukládání.',
+    btnOpenAnyway: 'Přesto otevřít',
+    lockUnknownOwner: 'jiným uživatelem',
     dlgInsertImage: 'Vložit obrázek',
     filterImages: 'Obrázky',
     dlgMergeDataSource: 'Vybrat seznam příjemců',
@@ -5605,17 +5697,17 @@ const tMain = createI18n({
     filterTheme: "Office-thema's",
     odtImportMsg: 'Dit .{ext}-document converteren?',
     odtImportDetail:
-      'GenOffice bewerkt .docx, niet ODF. Tekst, koppen, lijsten, tabellen en afbeeldingen worden omgezet; voetnoten, opmerkingen en tekstvakken niet volledig. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
+      'Mifolio bewerkt .docx, niet ODF. Tekst, koppen, lijsten, tabellen en afbeeldingen worden omgezet; voetnoten, opmerkingen en tekstvakken niet volledig. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
     hwpImportDetail:
-      'GenOffice bewerkt .docx, niet HWP. Tekst, tabellen, afbeeldingen, kop- en voetteksten worden omgezet; vergelijkingen, voetnoten en ingesloten objecten niet, en automatische nummering wordt gewone tekst. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
+      'Mifolio bewerkt .docx, niet HWP. Tekst, tabellen, afbeeldingen, kop- en voetteksten worden omgezet; vergelijkingen, voetnoten en ingesloten objecten niet, en automatische nummering wordt gewone tekst. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
     odtImportConvertBtn: 'Converteren en openen',
     importSkipConfirm: 'Volgende keer converteren zonder te vragen',
     docImportMsg: 'Dit .{ext}-document converteren?',
     docImportDetail:
-      'GenOffice bewerkt .docx, geen Word 97-2003-documenten (.doc). Tekst, koppen, lijsten, tabellen en afbeeldingen worden omgezet; voetnoten, opmerkingen en tekstvakken niet volledig. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
+      'Mifolio bewerkt .docx, geen Word 97-2003-documenten (.doc). Tekst, koppen, lijsten, tabellen en afbeeldingen worden omgezet; voetnoten, opmerkingen en tekstvakken niet volledig. Het oorspronkelijke bestand wordt nooit gewijzigd; de omgezette .docx is een zelfstandige kopie waarin volgende opslaan-acties terechtkomen.',
     docImportConvertBtn: 'Converteren en openen',
     dlgSaveAs: 'Opslaan als',
-    closeUnsavedMsg: 'Dit document bevat niet-opgeslagen wijzigingen.',
+    closeUnsavedMsg: 'Wilt u wijzigingen in "{name}" opslaan?',
     closeUnsavedDetail: 'Wilt u ze opslaan voordat u sluit?',
     closeNoReplyMsg: 'Het document reageert niet en heeft mogelijk niet-opgeslagen wijzigingen.',
     closeNoReplyDetail: 'Toch sluiten? Niet-opgeslagen wijzigingen gaan verloren.',
@@ -5632,6 +5724,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Het bestand is door een ander programma gewijzigd.',
     extModifiedDetail: 'Toch opslaan en de wijzigingen op schijf overschrijven?',
     btnOverwrite: 'Overschrijven',
+    fileInUseMsg: '{name} is momenteel in gebruik',
+    fileInUseDetail:
+      'Dit document lijkt vergrendeld te zijn door {owner} ({lock}). Openen terwijl een ander programma het bewerkt kan opslagconflicten veroorzaken.',
+    btnOpenAnyway: 'Toch openen',
+    lockUnknownOwner: 'een andere gebruiker',
     dlgInsertImage: 'Afbeelding invoegen',
     filterImages: 'Afbeeldingen',
     dlgMergeDataSource: 'Ontvangerslijst selecteren',
@@ -5902,17 +5999,17 @@ const tMain = createI18n({
     filterTheme: 'Tema Office',
     odtImportMsg: 'Tukar dokumen .{ext} ini?',
     odtImportDetail:
-      'GenOffice menyunting .docx, bukan ODF. Teks kandungan, tajuk, senarai, jadual dan imej ditukar; nota kaki, komen dan kotak teks tidak dikekalkan sepenuhnya. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
+      'Mifolio menyunting .docx, bukan ODF. Teks kandungan, tajuk, senarai, jadual dan imej ditukar; nota kaki, komen dan kotak teks tidak dikekalkan sepenuhnya. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
     hwpImportDetail:
-      'GenOffice menyunting .docx, bukan HWP. Teks kandungan, jadual, imej, pengepala dan pengaki ditukar; persamaan, nota kaki dan objek terbenam tidak ditukar, dan penomboran automatik menjadi teks biasa. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
+      'Mifolio menyunting .docx, bukan HWP. Teks kandungan, jadual, imej, pengepala dan pengaki ditukar; persamaan, nota kaki dan objek terbenam tidak ditukar, dan penomboran automatik menjadi teks biasa. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
     odtImportConvertBtn: 'Tukar dan buka',
     importSkipConfirm: 'Lain kali terus tukar tanpa bertanya',
     docImportMsg: 'Tukar dokumen .{ext} ini?',
     docImportDetail:
-      'GenOffice menyunting .docx, bukan dokumen Word 97-2003 (.doc). Teks kandungan, tajuk, senarai, jadual dan imej ditukar; nota kaki, komen dan kotak teks tidak dikekalkan sepenuhnya. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
+      'Mifolio menyunting .docx, bukan dokumen Word 97-2003 (.doc). Teks kandungan, tajuk, senarai, jadual dan imej ditukar; nota kaki, komen dan kotak teks tidak dikekalkan sepenuhnya. Fail asal tidak pernah diubah; salinan .docx yang ditukar ialah salinan berasingan tempat simpanan seterusnya ditulis.',
     docImportConvertBtn: 'Tukar dan buka',
     dlgSaveAs: 'Simpan Sebagai',
-    closeUnsavedMsg: 'Dokumen ini mempunyai perubahan yang belum disimpan.',
+    closeUnsavedMsg: 'Adakah anda mahu menyimpan perubahan pada "{name}"?',
     closeUnsavedDetail: 'Adakah anda mahu menyimpannya sebelum menutup?',
     closeNoReplyMsg: 'Dokumen tidak bertindak balas dan mungkin ada perubahan yang belum disimpan.',
     closeNoReplyDetail: 'Tutup juga? Perubahan yang belum disimpan akan hilang.',
@@ -5929,6 +6026,11 @@ const tMain = createI18n({
     extModifiedMsg: 'Fail telah diubah oleh program lain.',
     extModifiedDetail: 'Simpan juga dan tulis ganti perubahan pada cakera?',
     btnOverwrite: 'Tulis Ganti',
+    fileInUseMsg: '{name} sedang digunakan',
+    fileInUseDetail:
+      'Dokumen ini kelihatan dikunci oleh {owner} ({lock}). Membukanya semasa program lain sedang menyunting boleh menyebabkan konflik simpanan.',
+    btnOpenAnyway: 'Buka Juga',
+    lockUnknownOwner: 'pengguna lain',
     dlgInsertImage: 'Sisipkan Imej',
     filterImages: 'Imej',
     dlgMergeDataSource: 'Pilih senarai penerima',
@@ -6199,17 +6301,17 @@ const tMain = createI18n({
     filterTheme: 'ערכות נושא של Office',
     odtImportMsg: 'להמיר את מסמך ה‑.{ext} הזה?',
     odtImportDetail:
-      'GenOffice עורך קבצי ‎.docx ולא ODF. טקסט, כותרות, רשימות, טבלאות ותמונות מומרים; הערות שוליים, תגובות ותיבות טקסט לא נשמרים במלואם. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
+      'Mifolio עורך קבצי ‎.docx ולא ODF. טקסט, כותרות, רשימות, טבלאות ותמונות מומרים; הערות שוליים, תגובות ותיבות טקסט לא נשמרים במלואם. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
     hwpImportDetail:
-      'GenOffice עורך קבצי ‎.docx ולא HWP. טקסט, טבלאות, תמונות, כותרות עליונות ותחתונות מומרים; משוואות, הערות שוליים ואובייקטים מוטמעים אינם מומרים, ומספור אוטומטי הופך לטקסט רגיל. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
+      'Mifolio עורך קבצי ‎.docx ולא HWP. טקסט, טבלאות, תמונות, כותרות עליונות ותחתונות מומרים; משוואות, הערות שוליים ואובייקטים מוטמעים אינם מומרים, ומספור אוטומטי הופך לטקסט רגיל. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
     odtImportConvertBtn: 'המר ופתח',
     importSkipConfirm: 'בפעם הבאה להמיר בלי לשאול',
     docImportMsg: 'להמיר את מסמך ה‑.{ext} הזה?',
     docImportDetail:
-      'GenOffice עורך קבצי ‎.docx ולא מסמכי Word 97-2003 (‎.doc). טקסט, כותרות, רשימות, טבלאות ותמונות מומרים; הערות שוליים, תגובות ותיבות טקסט לא נשמרים במלואם. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
+      'Mifolio עורך קבצי ‎.docx ולא מסמכי Word 97-2003 (‎.doc). טקסט, כותרות, רשימות, טבלאות ותמונות מומרים; הערות שוליים, תגובות ותיבות טקסט לא נשמרים במלואם. קובץ המקור לעולם אינו משתנה; קובץ ה‑.docx שהומר הוא עותק נפרד שאליו נכתבות השמירות הבאות.',
     docImportConvertBtn: 'המר ופתח',
     dlgSaveAs: 'שמירה בשם',
-    closeUnsavedMsg: 'במסמך זה יש שינויים שלא נשמרו.',
+    closeUnsavedMsg: 'האם לשמור את השינויים ב-"{name}"?',
     closeUnsavedDetail: 'האם לשמור אותם לפני הסגירה?',
     closeNoReplyMsg: 'המסמך אינו מגיב וייתכן שיש בו שינויים שלא נשמרו.',
     closeNoReplyDetail: 'לסגור בכל זאת? שינויים שלא נשמרו יאבדו.',
@@ -6225,6 +6327,11 @@ const tMain = createI18n({
     extModifiedMsg: 'הקובץ שונה על ידי תוכנית אחרת.',
     extModifiedDetail: 'לשמור בכל זאת ולדרוס את השינויים בדיסק?',
     btnOverwrite: 'דרוס',
+    fileInUseMsg: 'הקובץ {name} נמצא כעת בשימוש',
+    fileInUseDetail:
+      'נראה שמסמך זה נעול על-ידי {owner} ({lock}). פתיחתו בזמן שתוכנה אחרת עורכת אותו עלולה לגרום להתנגשויות שמירה.',
+    btnOpenAnyway: 'פתח בכל זאת',
+    lockUnknownOwner: 'משתמש אחר',
     dlgInsertImage: 'הוספת תמונה',
     filterImages: 'תמונות',
     dlgMergeDataSource: 'בחירת רשימת נמענים',
@@ -6493,17 +6600,17 @@ const tMain = createI18n({
     filterTheme: 'Office थीम',
     odtImportMsg: 'इस .{ext} दस्तावेज़ को बदलें?',
     odtImportDetail:
-      'GenOffice .docx संपादित करता है, ODF नहीं। मुख्य पाठ, शीर्षक, सूचियाँ, तालिकाएँ और चित्र बदल दिए जाते हैं; फुटनोट, टिप्पणियाँ और टेक्स्ट बॉक्स पूरी तरह नहीं रखे जाते। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
+      'Mifolio .docx संपादित करता है, ODF नहीं। मुख्य पाठ, शीर्षक, सूचियाँ, तालिकाएँ और चित्र बदल दिए जाते हैं; फुटनोट, टिप्पणियाँ और टेक्स्ट बॉक्स पूरी तरह नहीं रखे जाते। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
     hwpImportDetail:
-      'GenOffice .docx संपादित करता है, HWP नहीं। मुख्य पाठ, तालिकाएँ, चित्र, हेडर और फुटर बदल दिए जाते हैं; समीकरण, फुटनोट और एम्बेड किए गए ऑब्जेक्ट नहीं बदले जाते, और स्वचालित क्रमांकन सामान्य पाठ बन जाता है। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
+      'Mifolio .docx संपादित करता है, HWP नहीं। मुख्य पाठ, तालिकाएँ, चित्र, हेडर और फुटर बदल दिए जाते हैं; समीकरण, फुटनोट और एम्बेड किए गए ऑब्जेक्ट नहीं बदले जाते, और स्वचालित क्रमांकन सामान्य पाठ बन जाता है। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
     odtImportConvertBtn: 'बदलकर खोलें',
     importSkipConfirm: 'अगली बार बिना पूछे बदलें',
     docImportMsg: 'इस .{ext} दस्तावेज़ को बदलें?',
     docImportDetail:
-      'GenOffice Word 97-2003 (.doc) दस्तावेज़ नहीं, .docx संपादित करता है। मुख्य पाठ, शीर्षक, सूचियाँ, तालिकाएँ और चित्र बदल दिए जाते हैं; फुटनोट, टिप्पणियाँ और टेक्स्ट बॉक्स पूरी तरह नहीं रखे जाते। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
+      'Mifolio Word 97-2003 (.doc) दस्तावेज़ नहीं, .docx संपादित करता है। मुख्य पाठ, शीर्षक, सूचियाँ, तालिकाएँ और चित्र बदल दिए जाते हैं; फुटनोट, टिप्पणियाँ और टेक्स्ट बॉक्स पूरी तरह नहीं रखे जाते। मूल फ़ाइल कभी नहीं बदलती; बदली हुई .docx एक स्वतंत्र प्रति है जिसमें आगे के सेव लिखे जाते हैं।',
     docImportConvertBtn: 'बदलकर खोलें',
     dlgSaveAs: 'इस रूप में सहेजें',
-    closeUnsavedMsg: 'इस दस्तावेज़ में सहेजे नहीं गए परिवर्तन हैं।',
+    closeUnsavedMsg: 'क्या आप "{name}" में किए गए परिवर्तन सहेजना चाहते हैं?',
     closeUnsavedDetail: 'क्या आप बंद करने से पहले उन्हें सहेजना चाहते हैं?',
     closeNoReplyMsg: 'दस्तावेज़ प्रतिक्रिया नहीं दे रहा है और उसमें सहेजे न गए बदलाव हो सकते हैं।',
     closeNoReplyDetail: 'फिर भी बंद करें? सहेजे न गए बदलाव खो जाएँगे।',
@@ -6520,6 +6627,11 @@ const tMain = createI18n({
     extModifiedMsg: 'फ़ाइल को किसी अन्य प्रोग्राम ने बदल दिया है।',
     extModifiedDetail: 'फिर भी सहेजें और डिस्क पर मौजूद बदलावों को अधिलेखित करें?',
     btnOverwrite: 'अधिलेखित करें',
+    fileInUseMsg: '{name} अभी उपयोग में है',
+    fileInUseDetail:
+      'यह दस्तावेज़ {owner} ({lock}) द्वारा लॉक प्रतीत होता है। किसी अन्य प्रोग्राम द्वारा संपादन के दौरान इसे खोलने से सहेजने में टकराव हो सकता है।',
+    btnOpenAnyway: 'फिर भी खोलें',
+    lockUnknownOwner: 'अन्य उपयोगकर्ता',
     dlgInsertImage: 'छवि सम्मिलित करें',
     filterImages: 'छवियाँ',
     dlgMergeDataSource: 'प्राप्तकर्ता सूची चुनें',
@@ -6790,17 +6902,17 @@ const tMain = createI18n({
     filterTheme: 'Office 佈景主題',
     odtImportMsg: '轉換這個 .{ext} 文件？',
     odtImportDetail:
-      'GenOffice 只編輯 .docx，不編輯 ODF。內文、標題、清單、表格與圖片會轉換過來；註腳、註解與文字方塊不會完整保留。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。', // public-hygiene: allow
+      'Mifolio 只編輯 .docx，不編輯 ODF。內文、標題、清單、表格與圖片會轉換過來；註腳、註解與文字方塊不會完整保留。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。', // public-hygiene: allow
     hwpImportDetail:
-      'GenOffice 只編輯 .docx，不編輯 HWP。內文、表格、圖片、頁首與頁尾會轉換過來；方程式、註腳與內嵌物件不會轉換，自動編號會變成一般文字。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。', // public-hygiene: allow
+      'Mifolio 只編輯 .docx，不編輯 HWP。內文、表格、圖片、頁首與頁尾會轉換過來；方程式、註腳與內嵌物件不會轉換，自動編號會變成一般文字。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。', // public-hygiene: allow
     odtImportConvertBtn: '轉換並開啟',
     importSkipConfirm: '下次直接轉換，不再提示',
     docImportMsg: '轉換這個 .{ext} 文件？',
     docImportDetail:
-      'GenOffice 只編輯 .docx，不編輯 Word 97-2003 舊版 .doc。內文、標題、清單、表格與圖片會轉換過來；註腳、註解與文字方塊不會完整保留。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。', // public-hygiene: allow
+      'Mifolio 只編輯 .docx，不編輯 Word 97-2003 舊版 .doc。內文、標題、清單、表格與圖片會轉換過來；註腳、註解與文字方塊不會完整保留。原始檔案不會被修改，轉換後的 .docx 是獨立副本，之後的儲存都寫入它。', // public-hygiene: allow
     docImportConvertBtn: '轉換並開啟',
     dlgSaveAs: '另存新檔',
-    closeUnsavedMsg: '此文件有未儲存的變更。',
+    closeUnsavedMsg: '是否儲存對「{name}」的變更？',
     closeUnsavedDetail: '關閉前是否要儲存？',
     closeNoReplyMsg: '文件沒有回應,可能有未儲存的變更。',
     closeNoReplyDetail: '仍要關閉嗎?未儲存的變更將遺失。',
@@ -6815,6 +6927,11 @@ const tMain = createI18n({
     extModifiedMsg: '檔案已被其他程式修改。',
     extModifiedDetail: '仍要儲存並覆寫磁碟上的變更嗎?',
     btnOverwrite: '覆寫',
+    fileInUseMsg: '「{name}」正在被使用',
+    fileInUseDetail:
+      '此文件似乎正被 {owner}（{lock}）鎖定。若在其他程式編輯時開啟，可能導致儲存衝突。',
+    btnOpenAnyway: '仍要開啟',
+    lockUnknownOwner: '其他使用者',
     dlgInsertImage: '插入圖片',
     filterImages: '圖片',
     dlgMergeDataSource: '選擇收件人清單',
@@ -7117,16 +7234,7 @@ const prefetchedOpenByWc = new Map<number, Promise<OpenDocxResult>>()
 
 function startPrefetchOpen(wc: WebContents, openPath: string): void {
   const wcId = wc.id
-  const promise = (async (): Promise<OpenDocxResult> => {
-    try {
-      const prepared = await prepareDocumentForOpen(openPath, hostWindowFor(wc))
-      if (!prepared) return null
-      if (tornDownWcIds.has(wcId) || wc.isDestroyed()) return null
-      return await loadDocx(prepared, wcId)
-    } catch {
-      return null
-    }
-  })()
+  const promise = openForView(wcId, openPath, hostWindowFor(wc), true).catch(() => null)
   prefetchedOpenByWc.set(wcId, promise)
 }
 
@@ -7218,7 +7326,7 @@ async function saveDialog(event: IpcMainInvokeEvent, options: SaveDialogOptions)
   return showSaveDialogWithMemory(dialog, dialogParent(event), options, defaultSaveDir)
 }
 
-/** default folder where new files land on their first (silent) save; shared with the other editors via shell. User-configurable (app-settings.json), falls back to <Documents>/GenOffice. */
+/** default folder where new files land on their first (silent) save; shared with the other editors via shell. User-configurable (app-settings.json), falls back to <Documents>/Mifolio. */
 export function defaultSaveDir(): string {
   return configuredDefaultSaveDir(app)
 }
@@ -7294,7 +7402,7 @@ const APP_SETTINGS_PATH = () => join(app.getPath('userData'), 'app-settings.json
 const RECENT_LIMIT = 100
 
 function pushRecent(filePath: string): void {
-  // a file under an excluded folder never enters the recents list (genoffice#2844)
+  // a file under an excluded folder never enters the recents list (mifolio#2844)
   if (isUnderExcludedFolder(filePath, excludedFolderPaths())) return
   if (isHiddenExportPath(filePath)) return
   const recent = readJson<string[]>(RECENT_PATH(), [])
@@ -7321,7 +7429,7 @@ export function readRecentFiles(): string[] {
   return excluded.length === 0 ? recent : recent.filter((p) => !isUnderExcludedFolder(p, excluded))
 }
 
-/** folders excluded from recents, search and session restore (genoffice#2844); the
+/** folders excluded from recents, search and session restore (mifolio#2844); the
  *  settings file is the shell's, read here with the same JSON helpers */
 function excludedFolderPaths(): string[] {
   try {
@@ -7395,7 +7503,7 @@ export function toggleStarredFile(filePath: string): void {
   writeStarredItems(STARRED_PATH(), toggleStarredItem(readStarredItems(STARRED_PATH()), filePath))
 }
 
-/** Bulk star (Home's "Star all files in this folder", genoffice#3167); returns how many were new */
+/** Bulk star (Home's "Star all files in this folder", mifolio#3167); returns how many were new */
 export function addStarredFiles(filePaths: string[]): number {
   const items = readStarredItems(STARRED_PATH())
   const next = addStarredItems(items, filePaths)
@@ -7492,86 +7600,6 @@ const crashedWcIds = new Set<number>()
 // per renderer, kept current on open/save/save-as/rename; only the local-media allowlist reads it
 const openDocByWc = new Map<number, string>()
 
-// MS Office ~$ owner lockfiles held by open renderers, ref-counted so multiple
-// windows viewing the same document share one lock and release it only when the
-// last viewer closes.
-const heldOfficeLocksByWc = new Map<number, { docPath: string; lockPath: string }>()
-const heldOfficeLockRefCount = new Map<string, number>()
-
-function currentLockOwnerName(): string {
-  try {
-    const name = userInfo().username?.trim()
-    if (name) return name
-  } catch {
-    /* headless / restricted environment without passwd entry */
-  }
-  return 'GenOffice'
-}
-
-/**
- * Inspect whether an external Office-compatible `~$` lockfile exists beside
- * `filePath` (ignoring any lock currently held by this GenOffice process).
- */
-async function readOfficeLock(
-  filePath: string,
-): Promise<{ lockPath: string; owner: string } | null> {
-  const dir = dirname(filePath)
-  const fileName = basename(filePath)
-  for (const candidate of officeLockCandidateNames(fileName)) {
-    const lockPath = join(dir, candidate)
-    if (heldOfficeLockRefCount.has(lockPath)) continue
-    if (!existsSync(lockPath)) continue
-    try {
-      const bytes = await readFile(lockPath)
-      const owner = parseOfficeLockOwner(new Uint8Array(bytes)) ?? 'another user'
-      return { lockPath, owner }
-    } catch {
-      return { lockPath, owner: 'another user' }
-    }
-  }
-  return null
-}
-
-async function acquireOfficeLock(wcId: number, filePath: string): Promise<void> {
-  if (isHeadlessMode() || isHiddenExportPath(filePath)) return
-  const existing = heldOfficeLocksByWc.get(wcId)
-  if (existing?.docPath === filePath) return
-  if (existing) await releaseOfficeLock(wcId)
-  const lockPath = join(dirname(filePath), primaryOfficeLockFileName(basename(filePath)))
-  const prevCount = heldOfficeLockRefCount.get(lockPath) ?? 0
-  if (prevCount > 0) {
-    heldOfficeLockRefCount.set(lockPath, prevCount + 1)
-    heldOfficeLocksByWc.set(wcId, { docPath: filePath, lockPath })
-    return
-  }
-  // Never overwrite an external editor's lockfile; only create when absent
-  if (existsSync(lockPath)) return
-  try {
-    await writeFile(lockPath, encodeOfficeLockContent(currentLockOwnerName()), { flag: 'wx' })
-    heldOfficeLockRefCount.set(lockPath, 1)
-    heldOfficeLocksByWc.set(wcId, { docPath: filePath, lockPath })
-  } catch {
-    /* read-only folder or concurrent external lock: continue without locking */
-  }
-}
-
-async function releaseOfficeLock(wcId: number): Promise<void> {
-  const held = heldOfficeLocksByWc.get(wcId)
-  if (!held) return
-  heldOfficeLocksByWc.delete(wcId)
-  const remaining = (heldOfficeLockRefCount.get(held.lockPath) ?? 1) - 1
-  if (remaining > 0) {
-    heldOfficeLockRefCount.set(held.lockPath, remaining)
-    return
-  }
-  heldOfficeLockRefCount.delete(held.lockPath)
-  try {
-    await unlink(held.lockPath)
-  } catch {
-    /* lockfile already removed externally */
-  }
-}
-
 /** Notify sibling windows viewing the same saved file so they reload immediately after save. */
 function notifySameDocWindowsOnSave(sourceWcId: number, filePath: string): void {
   for (const [otherWcId, otherPath] of openDocByWc.entries()) {
@@ -7599,7 +7627,6 @@ function rememberOpenDoc(wcId: number, filePath: string): void {
   openDocByWc.set(wcId, filePath)
   if (!isHeadlessMode() && !isHiddenExportPath(filePath)) {
     ensureDocsDiskWatcher(wcId, filePath)
-    void acquireOfficeLock(wcId, filePath)
   }
 }
 
@@ -7629,7 +7656,7 @@ function allowPdfWrite(wcId: number, filePath: string): void {
 // Fidelity-harness escape hatch: headless runs have no save dialog to authorize
 // paths, so an explicitly configured directory (set only by our test scripts)
 // is treated as pre-authorized for PDF export.
-const testExportDir = process.env.GENOFFICE_TEST_EXPORT_DIR || null
+const testExportDir = process.env.MIFOLIO_TEST_EXPORT_DIR || null
 
 function canPdfWrite(wcId: number, filePath: string): boolean {
   if (testExportDir && filePath.startsWith(testExportDir + '/')) return true
@@ -7667,7 +7694,6 @@ function releaseSpellIgnores(wcId: number): void {
 
 function dropDocWriter(wcId: number): void {
   disposeDocsExternalSync(wcId)
-  void releaseOfficeLock(wcId)
   releaseSpellIgnores(wcId)
   docWritablePaths.delete(wcId)
   pendingDecryptByWc.delete(wcId)
@@ -7694,6 +7720,8 @@ const docsDirtyByWc = new Set<number>()
 const docsDiskWatcherByWc = new Map<number, DocumentDiskWatcher>()
 const docsConflictByWc = new Set<number>()
 const docsUnregisterSyncByWc = new Map<number, () => void>()
+const docsExternalReloadInFlight = new Set<number>()
+const docsExternalReloadPending = new Map<number, string>()
 let nextDocsExternalReloadReqId = 1
 const docsExternalReloadWaiters = new Map<
   number,
@@ -7714,6 +7742,8 @@ function disposeDocsExternalSync(wcId: number): void {
   docsDiskWatcherByWc.delete(wcId)
   setDocsDirtyFlag(wcId, false)
   docsConflictByWc.delete(wcId)
+  docsExternalReloadInFlight.delete(wcId)
+  docsExternalReloadPending.delete(wcId)
   for (const [reqId, waiter] of docsExternalReloadWaiters) {
     if (waiter.wcId === wcId) {
       docsExternalReloadWaiters.delete(reqId)
@@ -7773,8 +7803,6 @@ async function loadDocxForHotReload(filePath: string, wcId: number): Promise<Ope
     }
   })
   if (loaded.tooLarge || loaded.needsPassword) return null
-  markDiskEncrypted(wcId, filePath, loaded.encrypted)
-  await rememberDiskState(wcId, filePath, loaded.hash)
   return {
     path: filePath,
     name: basename(filePath),
@@ -7789,73 +7817,98 @@ async function handleDocsExternalDiskChange(wcId: number, changedPath: string): 
   const wc = webContents.fromId(wcId)
   if (!wc || wc.isDestroyed()) return
   if (openDocByWc.get(wcId) !== changedPath) return
-  let diskHash: string
+  if (docsExternalReloadInFlight.has(wcId)) {
+    docsExternalReloadPending.set(wcId, changedPath)
+    return
+  }
+  docsExternalReloadInFlight.add(wcId)
   try {
-    diskHash = sha256Hex(await retryOnTransientReadError(() => readFile(changedPath)))
-  } catch {
-    return
-  }
-  if (tornDownWcIds.has(wcId) || openDocByWc.get(wcId) !== changedPath) return
-  const recordedHash = docDiskStates.get(wcId)?.get(changedPath)?.hash
-  if (recordedHash && recordedHash === diskHash) {
-    await docsDiskWatcherByWc.get(wcId)?.acknowledge()
-    return
-  }
-  let dirty = docsDirtyByWc.has(wcId)
-  if (!dirty) {
-    dirty = await docsQueryDirty(wc)
-    if (dirty) setDocsDirtyFlag(wcId, true)
-  }
-  if (tornDownWcIds.has(wcId) || wc.isDestroyed() || openDocByWc.get(wcId) !== changedPath) return
-  if (dirty) {
-    docsConflictByWc.add(wcId)
-    emitExternalSyncEvent({
-      wcId,
-      filePath: changedPath,
-      kind: 'conflict',
-      timestamp: Date.now(),
-    })
-    return
-  }
-  let result: OpenDocxResult
-  try {
-    result = await loadDocxForHotReload(changedPath, wcId)
-  } catch (err) {
-    console.warn('[docs] external hot-reload read failed:', err)
-    return
-  }
-  if (!result || 'needsPassword' in result) return
-  if (tornDownWcIds.has(wcId) || wc.isDestroyed() || openDocByWc.get(wcId) !== changedPath) return
-  if (docsDirtyByWc.has(wcId)) {
-    docsConflictByWc.add(wcId)
-    emitExternalSyncEvent({
-      wcId,
-      filePath: changedPath,
-      kind: 'conflict',
-      timestamp: Date.now(),
-    })
-    return
-  }
-  const ok = await dispatchDocsExternalReload(wc, result, false)
-  if (tornDownWcIds.has(wcId)) return
-  if (ok) {
-    await docsDiskWatcherByWc.get(wcId)?.acknowledge()
-    setDocsDirtyFlag(wcId, false)
-    docsConflictByWc.delete(wcId)
-    emitExternalSyncEvent({
-      wcId,
-      filePath: changedPath,
-      kind: 'reloaded',
-      timestamp: Date.now(),
-    })
-  } else {
-    docsConflictByWc.add(wcId)
-    emitExternalSyncEvent({
-      wcId,
-      filePath: changedPath,
-      kind: 'conflict',
-      timestamp: Date.now(),
-    })
+    let diskHash: string
+    try {
+      diskHash = sha256Hex(await retryOnTransientReadError(() => readFile(changedPath)))
+    } catch {
+      docsDiskWatcherByWc.get(wcId)?.resetReported()
+      return
+    }
+    if (tornDownWcIds.has(wcId) || openDocByWc.get(wcId) !== changedPath) return
+    const recordedHash = docDiskStates.get(wcId)?.get(changedPath)?.hash
+    if (recordedHash && recordedHash === diskHash) {
+      await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+      return
+    }
+    let dirty = docsDirtyByWc.has(wcId)
+    if (!dirty) {
+      const state = await closeState.query(wc)
+      // Never mark a clean background/busy tab permanently dirty on a query
+      // timeout; the renderer re-checks dirtyRef before applying non-forced reloads.
+      if (!state.unresponsive && state.dirty) {
+        dirty = true
+        setDocsDirtyFlag(wcId, true)
+      }
+    }
+    if (tornDownWcIds.has(wcId) || wc.isDestroyed() || openDocByWc.get(wcId) !== changedPath) return
+    if (dirty) {
+      docsConflictByWc.add(wcId)
+      emitExternalSyncEvent({
+        wcId,
+        filePath: changedPath,
+        kind: 'conflict',
+        timestamp: Date.now(),
+      })
+      return
+    }
+    let result: OpenDocxResult
+    try {
+      result = await loadDocxForHotReload(changedPath, wcId)
+    } catch (err) {
+      console.warn('[docs] external hot-reload read failed:', err)
+      docsDiskWatcherByWc.get(wcId)?.resetReported()
+      return
+    }
+    if (!result || 'needsPassword' in result) return
+    if (tornDownWcIds.has(wcId) || wc.isDestroyed() || openDocByWc.get(wcId) !== changedPath) return
+    if (docsDirtyByWc.has(wcId)) {
+      docsConflictByWc.add(wcId)
+      emitExternalSyncEvent({
+        wcId,
+        filePath: changedPath,
+        kind: 'conflict',
+        timestamp: Date.now(),
+      })
+      return
+    }
+    const ok = await dispatchDocsExternalReload(wc, result, false)
+    if (tornDownWcIds.has(wcId)) return
+    if (ok) {
+      markDiskEncrypted(wcId, changedPath, result.encrypted === true)
+      if (result.hash) await rememberDiskState(wcId, changedPath, result.hash)
+      await docsDiskWatcherByWc.get(wcId)?.acknowledge()
+      setDocsDirtyFlag(wcId, false)
+      docsConflictByWc.delete(wcId)
+      emitExternalSyncEvent({
+        wcId,
+        filePath: changedPath,
+        kind: 'reloaded',
+        timestamp: Date.now(),
+      })
+    } else {
+      docsConflictByWc.add(wcId)
+      emitExternalSyncEvent({
+        wcId,
+        filePath: changedPath,
+        kind: 'conflict',
+        timestamp: Date.now(),
+      })
+    }
+  } finally {
+    docsExternalReloadInFlight.delete(wcId)
+    const pendingPath = docsExternalReloadPending.get(wcId)
+    if (pendingPath) {
+      docsExternalReloadPending.delete(wcId)
+      if (!tornDownWcIds.has(wcId) && openDocByWc.get(wcId) === pendingPath) {
+        void handleDocsExternalDiskChange(wcId, pendingPath)
+      }
+    }
   }
 }
 
@@ -7892,6 +7945,8 @@ function ensureDocsDiskWatcher(wcId: number, filePath: string): void {
         if (opts?.force) clearRecoveryCopy(currentPath)
         const ok = await dispatchDocsExternalReload(targetWc, result, opts?.force === true)
         if (!ok) return false
+        markDiskEncrypted(wcId, currentPath, result.encrypted === true)
+        if (result.hash) await rememberDiskState(wcId, currentPath, result.hash)
         await docsDiskWatcherByWc.get(wcId)?.acknowledge()
         setDocsDirtyFlag(wcId, false)
         docsConflictByWc.delete(wcId)
@@ -8060,7 +8115,11 @@ async function capturePreview(
   sender: WebContents,
   rect: TemplatePreviewRect | undefined,
 ): Promise<Uint8Array | null> {
-  const sides = rect ? [rect.x, rect.y, rect.width, rect.height].map(Math.round) : []
+  // the renderer measures in CSS px; capturePage takes view DIPs
+  const zoom = sender.getZoomFactor()
+  const sides = rect
+    ? [rect.x, rect.y, rect.width, rect.height].map((v) => Math.round(v * zoom))
+    : []
   if (sides.length !== 4 || sides.some((v) => !Number.isFinite(v) || v < 0)) return null
   const [x, y, width, height] = sides
   if (width < 16 || height < 16) return null
@@ -8220,31 +8279,10 @@ async function loadDocx(
 ): Promise<OpenDocxResult> {
   if (typeof filePath !== 'string' || !isNativeOoxmlDocPath(filePath)) return null
   if (!existsSync(filePath)) return null
-  // Warn if another Office application holds an active ~$ lockfile for this document
-  if (!isHeadlessMode() && !isHiddenExportPath(filePath) && process.env.GENOFFICE_E2E !== '1') {
-    const externalLock = await readOfficeLock(filePath)
-    if (externalLock) {
-      const parent = hostWindowFor(webContents.fromId(wcId)) ?? mainWindow
-      const options = {
-        type: 'warning' as const,
-        message: `${basename(filePath)} is currently in use`,
-        detail: `This document appears to be locked by ${externalLock.owner} (${basename(externalLock.lockPath)}). Opening it while another program is editing it may cause save conflicts.`,
-        buttons: ['Open Anyway', tm('btnCancel')],
-        defaultId: 1,
-        cancelId: 1,
-        noLink: true,
-      }
-      const { response } =
-        parent && !parent.isDestroyed()
-          ? await dialog.showMessageBox(parent, options)
-          : await dialog.showMessageBox(options)
-      if (response !== 0) return null
-    }
-    if (isMacroEnabledDocPath(filePath)) {
-      console.info(
-        `[docs] Opening macro-enabled package ${basename(filePath)} with VBA macros disabled`,
-      )
-    }
+  if (!isHeadlessMode() && !isHiddenExportPath(filePath) && isMacroEnabledDocPath(filePath)) {
+    console.info(
+      `[docs] Opening macro-enabled package ${basename(filePath)} with VBA macros disabled`,
+    )
   }
   const size = (await stat(filePath)).size
   const lazy = await openLazyDocx(filePath, wcId)
@@ -8307,6 +8345,43 @@ async function loadDocx(
   }
 }
 
+/**
+ * Open a document for a view. A view that holds no document yet must never
+ * settle on a blank one when its file could not be opened: the failure is
+ * reported so the host says why and closes the view.
+ */
+async function openForView(
+  wcId: number,
+  filePath: string,
+  parent: BrowserWindow | undefined,
+  emptyView: boolean,
+): Promise<OpenDocxResult> {
+  let problem: FileProblem | null = null
+  try {
+    const prepared = await prepareDocumentForOpen(filePath, parent)
+    if (tornDownWcIds.has(wcId)) return null
+    const result = prepared ? await loadDocx(prepared, wcId) : null
+    if (result) return result
+    // null otherwise: the user declined, or a dialog already explained why
+    if (prepared && !existsSync(prepared)) problem = 'missing'
+  } catch (err) {
+    console.warn('[docs] open failed:', err)
+    problem = fileProblemOfError(err)
+  }
+  if (!isHeadlessMode()) await reportOpenFailure(wcId, filePath, problem, emptyView)
+  return null
+}
+
+async function reportOpenFailure(
+  wcId: number,
+  filePath: string,
+  problem: FileProblem | null,
+  emptyView: boolean,
+): Promise<void> {
+  if (reportDocumentOpenFailed({ wcId, filePath, problem, emptyView })) return
+  if (problem) await showOpenError(wcId, openFailedMessage(getUiLang(), filePath, problem).detail)
+}
+
 // ---- IPC ----
 
 const IMAGE_MIME: Record<string, 'image/png' | 'image/jpeg' | 'image/gif'> = {
@@ -8358,7 +8433,7 @@ const TEXT_EXTS = new Set([
   'sql',
   'css',
 ])
-/** office/pdf formats get text extracted via @genoffice/file-parse; images skip extraction and go multimodal (files:read-image) */
+/** office/pdf formats get text extracted via @mifolio/file-parse; images skip extraction and go multimodal (files:read-image) */
 const ATTACHMENT_EXTS = new Set([
   ...TEXT_EXTS,
   'doc',
@@ -8444,7 +8519,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   if (!ATTACHMENT_IMAGE_EXTS.has(cleanExt)) return null
   const bytes = ipcBytes(data)
   if (!bytes || bytes.byteLength === 0) return null
-  const dir = join(app.getPath('temp'), 'genoffice-pasted')
+  const dir = join(app.getPath('temp'), 'mifolio-pasted')
   mkdirSync(dir, { recursive: true })
   prunePastedImages(dir)
   const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
@@ -8453,7 +8528,7 @@ function savePastedImage(data: unknown, ext: unknown): string | null {
   return filePath
 }
 
-/** parse an attachment to text via @genoffice/file-parse (docx/pdf/pptx/xlsx/plain text) */
+/** parse an attachment to text via @mifolio/file-parse (docx/pdf/pptx/xlsx/plain text) */
 async function extractAttachmentText(filePath: string): Promise<string> {
   const stat = statSync(filePath)
   const stamp = `${stat.mtimeMs}:${stat.size}`
@@ -8583,7 +8658,7 @@ export function registerDocsIpc(): void {
   )
   // the other spellings of the installed faces behind these names: a document
   // that declares a CJK font by its localized name needs the English spelling
-  // the browser resolves (genoffice#2449). The renderer is not trusted, but
+  // the browser resolves (mifolio#2449). The renderer is not trusted, but
   // the answer is only font names.
   ipcMain.handle('docs:font-aliases', (_event, names: unknown) => {
     if (!Array.isArray(names)) return {}
@@ -8603,9 +8678,7 @@ export function registerDocsIpc(): void {
       properties: ['openFile'],
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    const prepared = await prepareDocumentForOpen(result.filePaths[0], dialogParent(event))
-    if (!prepared) return null
-    return loadDocx(prepared, event.sender.id)
+    return openForView(event.sender.id, result.filePaths[0], dialogParent(event), false)
   })
 
   ipcMain.handle('docs:open-path', async (event, filePath: string) => {
@@ -8613,14 +8686,12 @@ export function registerDocsIpc(): void {
     // main itself handed out (recent.json), and the shared ledger carries
     // anything this view's user picked or dropped. e2e drives fixture paths.
     if (
-      process.env.GENOFFICE_E2E !== '1' &&
+      process.env.MIFOLIO_E2E !== '1' &&
       !readRecentFiles().includes(filePath) &&
       !sharedPathGrants().has(event.sender.id, filePath)
     )
       return null
-    const prepared = await prepareDocumentForOpen(filePath, dialogParent(event))
-    if (!prepared) return null
-    return loadDocx(prepared, event.sender.id)
+    return openForView(event.sender.id, filePath, dialogParent(event), false)
   })
 
   // w:altChunk HTML: the same html2docx chain as the HTML app's export, in a
@@ -8629,7 +8700,7 @@ export function registerDocsIpc(): void {
     if (typeof html !== 'string' || !html.trim() || html.length > ALT_CHUNK_HTML_MAX_CHARS) {
       return null
     }
-    const workDir = await mkdtemp(join(tmpdir(), 'genoffice-altchunk-'))
+    const workDir = await mkdtemp(join(tmpdir(), 'mifolio-altchunk-'))
     let driver: ElectronBrowserDriver | null = null
     try {
       const htmlPath = join(workDir, 'chunk.html')
@@ -8756,16 +8827,19 @@ export function registerDocsIpc(): void {
     const queued = pendingWindowOpens.get(event.sender.id)
     if (queued) {
       pendingWindowOpens.delete(event.sender.id)
-      const prepared = await prepareDocumentForOpen(queued, dialogParent(event))
-      if (!prepared) return null
-      return loadDocx(prepared, event.sender.id)
+      return openForView(event.sender.id, queued, dialogParent(event), true)
     }
     const filePath = pendingOpenPath
     pendingOpenPath = null
     if (!filePath) return null
-    const prepared = await prepareDocumentForOpen(filePath, dialogParent(event))
-    if (!prepared) return null
-    return loadDocx(prepared, event.sender.id)
+    return openForView(event.sender.id, filePath, dialogParent(event), true)
+  })
+
+  // the renderer read the bytes but could not parse them into a document, and
+  // had none before: same rule as an unreadable file
+  ipcMain.on('docs:open-failed', (event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || openDocByWc.get(event.sender.id) !== filePath) return
+    void reportOpenFailure(event.sender.id, filePath, 'unreadable', true)
   })
 
   /** returns true when this tab was opened via "New Document" and should start blank */
@@ -8812,6 +8886,25 @@ export function registerDocsIpc(): void {
         if (typeof filePath !== 'string' || !canDocWrite(event.sender.id, filePath)) {
           return { ok: false, error: 'save target is not an opened document' }
         }
+        // A target that cannot be written (Word holds it, read-only, no rights,
+        // folder gone) is not attempted: the user is offered a copy instead
+        const blocked = await probeWritableSettled(filePath)
+        if (blocked) {
+          if (auto === true) return { ok: false, reason: 'not-writable' }
+          const parent = dialogParent(event)
+          const saveElsewhere = await askSaveElsewhere(getUiLang(), filePath, blocked, (options) =>
+            parent && !parent.isDestroyed()
+              ? dialog.showMessageBox(parent, options)
+              : dialog.showMessageBox(options),
+          )
+          if (!saveElsewhere) return { ok: false, reason: 'not-writable' }
+          const saved = await saveDocAs(event, basename(filePath), data, filePath, {
+            suggestion: uniquePathIn(dirname(filePath), basename(filePath)),
+          })
+          // the edits now live in the copy: do not offer them again over the original
+          if (saved.ok) clearRecoveryCopy(filePath)
+          return saved.ok || saved.error ? saved : { ok: false, reason: 'not-writable' }
+        }
         if (await diskChangedExternally(event.sender.id, filePath)) {
           // autosave must never clobber another program's edits silently; the
           // renderer stays dirty and the next manual save raises the dialog
@@ -8821,7 +8914,7 @@ export function registerDocsIpc(): void {
             message: tm('extModifiedMsg'),
             detail: tm('extModifiedDetail'),
             buttons: [tm('btnOverwrite'), tm('btnCancel')],
-            defaultId: 0,
+            defaultId: 1,
             cancelId: 1,
             noLink: true,
           }
@@ -9011,83 +9104,100 @@ export function registerDocsIpc(): void {
     return { active: session.getSpellCheckerLanguages(), available: [...available] }
   })
 
+  async function saveDocAs(
+    event: IpcMainInvokeEvent,
+    defaultName: string,
+    data: ArrayBuffer,
+    sourcePath?: string | null,
+    redirect?: { suggestion: string },
+  ) {
+    // an orphaned (closed-tab) renderer must not open dialogs or land new files
+    if (tornDownWcIds.has(event.sender.id)) return { ok: false }
+    const result = await saveDialog(event, {
+      title: tm('dlgSaveAs'),
+      defaultPath:
+        redirect?.suggestion ??
+        saveAsSuggestion(typeof sourcePath === 'string' ? sourcePath : null, defaultName),
+      // a redirected save stays a .docx: exporting is not what was asked for
+      filters: [
+        { name: tm('filterWord'), extensions: ['docx'] },
+        ...(redirect ? [] : SAVE_AS_EXPORT_FILTERS),
+      ],
+    })
+    if (result.canceled || !result.filePath) return { ok: false }
+    // the tab may have been closed while the dialog was open; checked before the
+    // write because Save As may overwrite an existing file (no safe rollback)
+    if (tornDownWcIds.has(event.sender.id)) return { ok: false }
+    // another format is an exported copy: the renderer runs that export, the document stays where it is
+    const exportAs = saveAsExportFormat(result.filePath)
+    if (exportAs) {
+      allowPdfWrite(event.sender.id, result.filePath)
+      return { ok: false, exportAs, path: result.filePath }
+    }
+    const targetProblem = await probeWritableSettled(result.filePath)
+    if (targetProblem) {
+      const { message, detail } = saveBlockedMessage(getUiLang(), result.filePath, targetProblem)
+      return { ok: false, error: `${message} ${detail.split('\n')[0]}` }
+    }
+    try {
+      const passwordState = snapshotDocPassword(
+        event.sender.id,
+        typeof sourcePath === 'string' && sourcePath ? sourcePath : null,
+      )
+      const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
+      const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
+      const watcher = docsDiskWatcherByWc.get(event.sender.id)
+      watcher?.beginOwnWrite()
+      try {
+        await atomicWriteFile(result.filePath, bytes)
+      } finally {
+        await watcher?.endOwnWrite(result.filePath)
+      }
+      if (tornDownWcIds.has(event.sender.id)) return { ok: false }
+      allowDocWrite(event.sender.id, result.filePath)
+      rememberOpenDoc(event.sender.id, result.filePath)
+      await rememberDiskState(event.sender.id, result.filePath, sha256Hex(bytes))
+      setDocsDirtyFlag(event.sender.id, false)
+      if (docsConflictByWc.delete(event.sender.id)) {
+        emitExternalSyncEvent({
+          wcId: event.sender.id,
+          filePath: result.filePath,
+          kind: 'resolved',
+          timestamp: Date.now(),
+        })
+      }
+      pointLazyMediaAt(
+        hashes,
+        result.filePath,
+        event.sender.id,
+        passwordState.password ? plain : undefined,
+      )
+      if (tornDownWcIds.has(event.sender.id)) return { ok: false }
+      const passwordIntentPending = commitDocPasswordSave(
+        event.sender.id,
+        passwordState,
+        result.filePath,
+      )
+      pushRecent(result.filePath)
+      notifySameDocWindowsOnSave(event.sender.id, result.filePath)
+      // the renderer has no path yet to match a rename notification against,
+      // so the reply must carry the path it may save to next
+      const savedPath = notifyFileSaved(event.sender, result.filePath)
+      return {
+        ok: true,
+        path: savedPath,
+        passwordIntentPending,
+        ...reissuedDoc(!!passwordState.password, hashes, plain),
+      }
+    } catch (err) {
+      return { ok: false, error: String(err) }
+    }
+  }
+
   ipcMain.handle(
     'docs:save-as',
-    async (event, defaultName: string, data: ArrayBuffer, sourcePath?: string | null) => {
-      // an orphaned (closed-tab) renderer must not open dialogs or land new files
-      if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-      const result = await saveDialog(event, {
-        title: tm('dlgSaveAs'),
-        defaultPath: saveAsSuggestion(
-          typeof sourcePath === 'string' ? sourcePath : null,
-          defaultName,
-        ),
-        filters: [{ name: tm('filterWord'), extensions: ['docx'] }, ...SAVE_AS_EXPORT_FILTERS],
-      })
-      if (result.canceled || !result.filePath) return { ok: false }
-      // the tab may have been closed while the dialog was open; checked before the
-      // write because Save As may overwrite an existing file (no safe rollback)
-      if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-      // another format is an exported copy: the renderer runs that export, the document stays where it is
-      const exportAs = saveAsExportFormat(result.filePath)
-      if (exportAs) {
-        allowPdfWrite(event.sender.id, result.filePath)
-        return { ok: false, exportAs, path: result.filePath }
-      }
-      try {
-        const passwordState = snapshotDocPassword(
-          event.sender.id,
-          typeof sourcePath === 'string' && sourcePath ? sourcePath : null,
-        )
-        const { bytes: plain, hashes } = await materializeLazyDocx(Buffer.from(data))
-        const bytes = passwordState.password ? encryptDocx(plain, passwordState.password) : plain
-        const watcher = docsDiskWatcherByWc.get(event.sender.id)
-        watcher?.beginOwnWrite()
-        try {
-          await atomicWriteFile(result.filePath, bytes)
-        } finally {
-          await watcher?.endOwnWrite(result.filePath)
-        }
-        if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-        allowDocWrite(event.sender.id, result.filePath)
-        rememberOpenDoc(event.sender.id, result.filePath)
-        await rememberDiskState(event.sender.id, result.filePath, sha256Hex(bytes))
-        setDocsDirtyFlag(event.sender.id, false)
-        if (docsConflictByWc.delete(event.sender.id)) {
-          emitExternalSyncEvent({
-            wcId: event.sender.id,
-            filePath: result.filePath,
-            kind: 'resolved',
-            timestamp: Date.now(),
-          })
-        }
-        pointLazyMediaAt(
-          hashes,
-          result.filePath,
-          event.sender.id,
-          passwordState.password ? plain : undefined,
-        )
-        if (tornDownWcIds.has(event.sender.id)) return { ok: false }
-        const passwordIntentPending = commitDocPasswordSave(
-          event.sender.id,
-          passwordState,
-          result.filePath,
-        )
-        pushRecent(result.filePath)
-        notifySameDocWindowsOnSave(event.sender.id, result.filePath)
-        // the renderer has no path yet to match a rename notification against,
-        // so the reply must carry the path it may save to next
-        const savedPath = notifyFileSaved(event.sender, result.filePath)
-        return {
-          ok: true,
-          path: savedPath,
-          passwordIntentPending,
-          ...reissuedDoc(!!passwordState.password, hashes, plain),
-        }
-      } catch (err) {
-        return { ok: false, error: String(err) }
-      }
-    },
+    (event, defaultName: string, data: ArrayBuffer, sourcePath?: string | null) =>
+      saveDocAs(event, defaultName, data, sourcePath),
   )
 
   ipcMain.handle('docs:save-new', async (event, defaultName: string, data: ArrayBuffer) => {
@@ -9696,12 +9806,12 @@ export function registerDocsIpc(): void {
       ...printJobOptions(job),
       // the document's own paper: Chromium prints on Letter unless the job
       // states one, and an A4 sheet on Letter is taller than the paper — it
-      // splits in two, so the printed page loses its bottom (genoffice#2563)
+      // splits in two, so the printed page loses its bottom (mifolio#2563)
       ...printPaperOption(paper),
     }
     // A named printer prints silently, and Chromium's silent print on macOS
     // can drop the job outright — no queue entry, no callback error
-    // (genoffice#2347). Route those jobs through CUPS instead: printToPDF
+    // (mifolio#2347). Route those jobs through CUPS instead: printToPDF
     // bakes the pages at the document's own paper size, and lp spools a
     // real job whose queue state and failures are diagnosable.
     if (process.platform === 'darwin' && printOpts.silent) {
@@ -9803,7 +9913,7 @@ export function registerDocsIpc(): void {
     }
     if (!dir) return null
     const wcId = event.sender.id
-    const pdfPath = join(tmpdir(), `genoffice-docs-images-${randomUUID()}.pdf`)
+    const pdfPath = join(tmpdir(), `mifolio-docs-images-${randomUUID()}.pdf`)
     allowPdfWrite(wcId, pdfPath)
     imageExportTemps.set(wcId, (imageExportTemps.get(wcId) ?? new Set()).add(pdfPath))
     imageExportDirs.set(wcId, (imageExportDirs.get(wcId) ?? new Set()).add(dir))
@@ -10191,6 +10301,61 @@ export function registerDocsIpc(): void {
     },
   )
 
+  ipcMain.handle(
+    'docs:export-txt',
+    async (event, defaultName: string, text: string, outPath?: string) => {
+      if (typeof text !== 'string') return { ok: false, error: 'empty document' }
+      let filePath = outPath ?? null
+      if (filePath && !canPdfWrite(event.sender.id, filePath)) {
+        return { ok: false, error: 'export target is not an authorized path' }
+      }
+      if (!filePath) {
+        const result = await saveDialog(event, {
+          title: tm('dlgSaveAs'),
+          defaultPath: defaultName.replace(/\.docx$/i, '') + '.txt',
+          filters: [{ name: 'Plain Text', extensions: ['txt'] }],
+        })
+        if (result.canceled || !result.filePath) return { ok: false }
+        filePath = result.filePath
+        allowPdfWrite(event.sender.id, filePath)
+      }
+      try {
+        await atomicWriteFile(filePath, Buffer.from(text, 'utf8'))
+        openGeneratedFile(filePath)
+        return { ok: true, path: filePath }
+      } catch (err) {
+        return { ok: false, error: String(err), path: filePath }
+      }
+    },
+  )
+
+  ipcMain.handle(
+    'docs:export-template',
+    async (event, defaultName: string, data: ArrayBuffer, outPath?: string) => {
+      let filePath = outPath ?? null
+      if (filePath && !canPdfWrite(event.sender.id, filePath)) {
+        return { ok: false, error: 'export target is not an authorized path' }
+      }
+      if (!filePath) {
+        const result = await saveDialog(event, {
+          title: tm('dlgSaveAs'),
+          defaultPath: defaultName.replace(/\.docx$/i, '') + '.dotx',
+          filters: [{ name: 'Word Template', extensions: ['dotx'] }],
+        })
+        if (result.canceled || !result.filePath) return { ok: false }
+        filePath = result.filePath
+        allowPdfWrite(event.sender.id, filePath)
+      }
+      try {
+        const { bytes: plain } = await materializeLazyDocx(Buffer.from(data))
+        await atomicWriteFile(filePath, plain)
+        return { ok: true, path: filePath }
+      } catch (err) {
+        return { ok: false, error: String(err), path: filePath }
+      }
+    },
+  )
+
   // mixed paper-size export: the renderer prints group by group per size (other pages hidden via CSS); this produces one group's bytes
   ipcMain.handle(
     'docs:print-pdf-buffer',
@@ -10219,7 +10384,7 @@ export function registerDocsIpc(): void {
 
   // each print job's switch to print media and back leaves the pages' styles
   // and layout as garbage, which Chromium collects only once the renderer has
-  // idled for seconds: a chunked export piled up 3 GB of it (genoffice#3151)
+  // idled for seconds: a chunked export piled up 3 GB of it (mifolio#3151)
   ipcMain.handle('docs:capture-window', async (event) => {
     try {
       const image = await event.sender.capturePage()
@@ -10372,7 +10537,7 @@ interface DocsShellHooks {
   docsWindows?(): BrowserWindow[]
   /** closes the calling tab instead of the whole shell window (Cmd+W / role:'close') */
   closeActiveTab(): void
-  /** Shell router used to open exported PDFs in a new GenOffice tab. */
+  /** Shell router used to open exported PDFs in a new Mifolio tab. */
   openGeneratedPath?(path: string): boolean
   /** the open document's file was renamed or moved: recents, tabs and the views follow it */
   fileMoved?(oldPath: string, newPath: string): void
@@ -10630,7 +10795,7 @@ export function buildDocsMenu(): void {
       label: tm(labelKey ?? (def.menuKey as MainKey)),
     }
     // no role here: Electron ignores click on a role item, and the click has to
-    // arm the renderer's plain-paste flag before the paste (genoffice#2856)
+    // arm the renderer's plain-paste flag before the paste (mifolio#2856)
     if (id === 'paste-match-style') {
       const accelerator = menuAccelerator(
         menuKeyOverrides(),
@@ -10661,7 +10826,13 @@ export function buildDocsMenu(): void {
       ...item,
       ...(accelerator ? { accelerator } : {}),
       ...(def.toggle ? { type: 'checkbox' as const, checked: state.checked.includes(id) } : {}),
-      click: () => sendCommand(id as MenuCommand, payload),
+      click: () => {
+        if (id === 'new' && shellHooks) {
+          shellHooks.openTab(undefined, { newBlank: true })
+          return
+        }
+        sendCommand(id as MenuCommand, payload)
+      },
     }
   }
   // Opening a menu must not trigger an automount; validate when the user opens a file.
@@ -10868,19 +11039,35 @@ export async function exportDocsHeadless(
 
 // ---- window ----
 
+function docsTitleBarOverlay(dark: boolean): {
+  color: string
+  symbolColor: string
+  height: number
+} {
+  return dark
+    ? { color: '#0E1014', symbolColor: '#A1A7B4', height: 40 }
+    : { color: '#EEEBE3', symbolColor: '#57534C', height: 40 }
+}
+
+function docsWindowBackground(dark: boolean): string {
+  return dark ? '#101216' : '#FAF8F3'
+}
+
 export function createDocsWindow(openPath?: string): BrowserWindow {
+  const isDark = nativeTheme?.shouldUseDarkColors ?? false
   const win = new BrowserWindow({
     width: 1360,
     height: 900,
     minWidth: 720,
     minHeight: 550,
-    title: 'GenOffice Docs',
+    title: 'Mifolio Docs',
+    backgroundColor: docsWindowBackground(isDark),
     // Word-like custom title bar (document name centered, quick-access buttons)
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const }
       : {
           titleBarStyle: 'hidden' as const,
-          titleBarOverlay: { color: '#ffffff', symbolColor: '#444444', height: 40 },
+          titleBarOverlay: docsTitleBarOverlay(isDark),
         }),
     // packaged builds embed the icon (build/icon.icns|ico); dev needs the file path
     ...(isDev && process.platform !== 'darwin'
@@ -10912,6 +11099,14 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     return { action: 'deny' }
   })
 
+  const refreshTitleBarOverlay = (): void => {
+    if (process.platform === 'darwin' || win.isDestroyed()) return
+    win.setTitleBarOverlay(docsTitleBarOverlay(nativeTheme?.shouldUseDarkColors ?? false))
+  }
+  if (process.platform !== 'darwin') {
+    nativeTheme?.on?.('updated', refreshTitleBarOverlay)
+  }
+
   void win.loadURL(rendererUrl(runtime.rendererUrl, 'docs'))
   // close guard for standalone-window mode (tab mode goes through the same flow via the shell's tab-manager/window-close path)
   let closeConfirmed = false
@@ -10926,6 +11121,9 @@ export function createDocsWindow(openPath?: string): BrowserWindow {
     })
   })
   win.on('closed', () => {
+    if (process.platform !== 'darwin') {
+      nativeTheme?.off?.('updated', refreshTitleBarOverlay)
+    }
     pendingWindowOpens.delete(webContentsId)
     prefetchedOpenByWc.delete(webContentsId)
     dropDocWriter(webContentsId)
@@ -11001,7 +11199,7 @@ ipcMain.on('docs:doc-key-overrides', (event, value: unknown) => {
   if (id === activeDocsWebContents()?.id) buildDocsMenu()
 })
 
-// ── paste and match style (genoffice#2856) ──────────────────────────────────────────
+// ── paste and match style (mifolio#2856) ──────────────────────────────────────────
 // ⌥⇧⌘V / Ctrl+Shift+V must paste the clipboard's text literally, but the
 // editor's Markdown paste lane turns plain text that looks like Markdown into
 // headings and lists. So the menu item arms a one-shot plain-paste flag in the
@@ -11034,7 +11232,9 @@ function armAndPastePlain(): void {
 }
 
 ipcMain.on('docs:close-check-result', (event, state: unknown) => {
-  const s = state as { dirty?: unknown; autoSave?: unknown; filePath?: unknown } | boolean
+  const s = state as
+    | { dirty?: unknown; autoSave?: unknown; filePath?: unknown; fileName?: unknown }
+    | boolean
   closeState.answer(
     event.sender.id,
     typeof s === 'boolean'
@@ -11043,6 +11243,7 @@ ipcMain.on('docs:close-check-result', (event, state: unknown) => {
           dirty: s?.dirty === true,
           autoSave: s?.autoSave === true,
           filePath: typeof s?.filePath === 'string' ? s.filePath : null,
+          fileName: typeof s?.fileName === 'string' ? s.fileName : null,
         },
   )
 })
@@ -11076,6 +11277,8 @@ ipcMain.handle('docs:reload-from-disk', async (event): Promise<OpenDocxResult> =
   try {
     const result = await loadDocxForHotReload(filePath, wcId)
     if (!result || 'needsPassword' in result) return null
+    markDiskEncrypted(wcId, filePath, result.encrypted === true)
+    if (result.hash) await rememberDiskState(wcId, filePath, result.hash)
     await docsDiskWatcherByWc.get(wcId)?.acknowledge()
     setDocsDirtyFlag(wcId, false)
     docsConflictByWc.delete(wcId)
@@ -11154,9 +11357,11 @@ async function performDocsClose(
   }
   // autosave on (and has a path, already checked when the renderer reported): save silently and proceed; only prompt on failure
   if (state.autoSave && (await requestRendererSave(contents))) return true
+  const rawName = state.fileName || (state.filePath ? basename(state.filePath) : '')
+  const docDisplayName = rawName ? rawName.replace(/\.docx$/i, '') : tm('filterWord')
   const options = {
     type: 'warning' as const,
-    message: tm('closeUnsavedMsg'),
+    message: tm('closeUnsavedMsg', { name: docDisplayName }),
     detail: tm('closeUnsavedDetail'),
     buttons: [tm('menuSave'), tm('btnDontSave'), tm('btnCancel')],
     defaultId: 0,
@@ -11227,16 +11432,16 @@ export function startDocsStandalone(): void {
   installContextMenu(app, () => contextMenuLabels(getUiLang()))
   // dev runs must not share the packaged app's userData (recent files, AI settings)
   // or its single-instance lock — otherwise `npm run dev` silently quits whenever
-  // the installed GenOffice Docs is open and forwards its argv there instead.
+  // the installed Mifolio Docs is open and forwards its argv there instead.
   // AI_OFFICE_USER_DATA: E2E/screenshot runs isolate userData (and the
   // single-instance lock) so parallel automation sessions don't evict each other
   if (process.env.AI_OFFICE_USER_DATA) app.setPath('userData', process.env.AI_OFFICE_USER_DATA)
   else if (isDev) {
-    // "GenOffice Docs Dev" carried a space, against the XDG one-token
-    // convention (genoffice#1817); move the old profile once, as the shell does.
+    // "Mifolio Docs Dev" carried a space, against the XDG one-token
+    // convention (mifolio#1817); move the old profile once, as the shell does.
     const appData = app.getPath('appData')
-    const devDir = join(appData, 'GenOffice-Docs-Dev')
-    const oldDevDir = join(appData, 'GenOffice Docs Dev')
+    const devDir = join(appData, 'Mifolio-Docs-Dev')
+    const oldDevDir = join(appData, 'Mifolio Docs Dev')
     let userData = devDir
     if (existsSync(oldDevDir) && !existsSync(devDir)) {
       try {
@@ -11275,7 +11480,7 @@ export function startDocsStandalone(): void {
 
   app.whenReady().then(() => {
     installRendererProtocol({ docs: join(__dirname, '../renderer') })
-    setUiLang(normalizeLang(process.env.GENOFFICE_LANG ?? app.getLocale()))
+    setUiLang(normalizeLang(process.env.MIFOLIO_LANG ?? app.getLocale()))
     // packaged builds get the Dock icon from icon.icns; dev shows Electron's default
     if (isDev && process.platform === 'darwin') {
       app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'))

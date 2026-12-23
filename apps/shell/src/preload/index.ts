@@ -1,14 +1,14 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import {
   MEASUREMENT_UNIT_CHANNELS,
   isMeasurementUnit,
   isMeasurementUnitState,
-} from '@genoffice/ui/measurement'
-import type { AiSettings, CodexModelCatalog } from '@genoffice/ai-provider/browser'
-import { installDropOpenBridge } from '@genoffice/electron-utils/drop-open'
+} from '@mifolio/ui/measurement'
+import type { AiSettings, CodexModelCatalog } from '@mifolio/ai-provider/browser'
+import { installDropOpenBridge } from '@mifolio/electron-utils/drop-open'
 import type { UpdateUiState } from '../shared/update-api'
-import { normalizeAiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
+import { normalizeAiPanelPrefs } from '@mifolio/ui/ai-panel-prefs'
 import type {
   AccountLoginEvent,
   AccountStatus,
@@ -27,7 +27,7 @@ import type {
   FileSearchRerank,
   FileSearchSettings,
 } from '../shared/home-api'
-import type { ProjectApi } from '@genoffice/project-store'
+import type { ProjectApi } from '@mifolio/project-store'
 import { HOME_CHANNELS } from '../shared/home-api'
 import { INTEGRATIONS_CHANNELS } from '../shared/integrations-api'
 import type {
@@ -43,7 +43,7 @@ import { SIDEBAR_CHANNELS, sanitizeSidebarState } from '../shared/sidebar-api'
 import type { SidebarApi, SidebarMenuAction, SidebarShortcutCommand } from '../shared/sidebar-api'
 import { EXTERNAL_SYNC_CHANNELS } from '../shared/external-sync-api'
 import type { ExternalSyncApi, ExternalSyncSnapshot } from '../shared/external-sync-api'
-import type { RecoveryManifestEntry } from '@genoffice/electron-utils'
+import type { RecoveryManifestEntry } from '@mifolio/electron-utils'
 import type { CRASH_RECOVERY_CHANNELS as MainCrashRecoveryChannels } from '../main/crash-recovery-registry'
 
 const UI_LANGUAGES: readonly UiLanguage[] = [
@@ -427,6 +427,21 @@ const homeApi: HomeApi = {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setOnboardingSeen)
     return result === true
   },
+  async getUiScale() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getUiScale)
+    return typeof result === 'number' && result > 0 ? result : 1
+  },
+  async setUiScale(scale) {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.setUiScale, scale)
+    return typeof result === 'number' && result > 0 ? result : 1
+  },
+  onUiScaleChanged(handler) {
+    const listener = (_event: Electron.IpcRendererEvent, scale: unknown) => {
+      if (typeof scale === 'number' && scale > 0) handler(scale)
+    }
+    ipcRenderer.on(HOME_CHANNELS.uiScaleChanged, listener)
+    return () => ipcRenderer.removeListener(HOME_CHANNELS.uiScaleChanged, listener)
+  },
   async getTheme() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.getTheme)
     return result === 'dark' || result === 'light' ? result : 'system'
@@ -757,7 +772,7 @@ contextBridge.exposeInMainWorld('aiOffice', homeApi)
  * Model file naming.
  *
  * The same channel the editor apps expose under this name, so the shared
- * client (`@genoffice/ui`) finds one bridge wherever it runs.
+ * client (`@mifolio/ui`) finds one bridge wherever it runs.
  *
  * A global of its own rather than part of `aiOffice`: `aiOffice` is the
  * shell's home API, and an editor window that reused the name would shadow it
@@ -848,6 +863,16 @@ const integrationsApi: IntegrationsApi = {
 }
 contextBridge.exposeInMainWorld('aiOfficeIntegrations', integrationsApi)
 
+// The page carries the interface scale as its zoom factor, while native menus
+// and popups are placed in window DIPs.
+function toDip(css: number): number {
+  return Math.round(css * webFrame.getZoomFactor())
+}
+
+function atDip<T extends { x: number; y: number }>(point: T): T {
+  return { ...point, x: toDip(point.x), y: toDip(point.y) }
+}
+
 const tabsApi: TabsApi = {
   async list() {
     const result: unknown = await ipcRenderer.invoke(TABS_CHANNELS.list)
@@ -860,13 +885,13 @@ const tabsApi: TabsApi = {
     await ipcRenderer.invoke(TABS_CHANNELS.close, id)
   },
   async showMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showMenu, toDip(x), toDip(y))
   },
   async showNewMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showNewMenu, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showNewMenu, toDip(x), toDip(y))
   },
   async showTabMenu(id, x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showTabMenu, id, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showTabMenu, id, toDip(x), toDip(y))
   },
   async detach(id) {
     await ipcRenderer.invoke(TABS_CHANNELS.detach, id)
@@ -886,7 +911,12 @@ const tabsApi: TabsApi = {
   },
   onDockPreview(handler) {
     const listener = (_event: IpcRendererEvent, preview: { x: number } | null) =>
-      handler(preview && typeof preview.x === 'number' ? { x: preview.x } : null)
+      // main measures the pointer in window DIPs; the strip lays out in CSS px
+      handler(
+        preview && typeof preview.x === 'number'
+          ? { x: preview.x / webFrame.getZoomFactor() }
+          : null,
+      )
     ipcRenderer.on(TABS_CHANNELS.dockPreview, listener)
     return () => ipcRenderer.removeListener(TABS_CHANNELS.dockPreview, listener)
   },
@@ -894,7 +924,10 @@ const tabsApi: TabsApi = {
     ipcRenderer.send(TABS_CHANNELS.dockIndex, index)
   },
   async showAppMenu(x, y) {
-    await ipcRenderer.invoke(TABS_CHANNELS.showAppMenu, x, y)
+    await ipcRenderer.invoke(TABS_CHANNELS.showAppMenu, toDip(x), toDip(y))
+  },
+  async showScaleMenu(x, y) {
+    await ipcRenderer.invoke(TABS_CHANNELS.showScaleMenu, toDip(x), toDip(y))
   },
   async reorder(id, toIndex) {
     await ipcRenderer.invoke(TABS_CHANNELS.reorder, id, toIndex)
@@ -989,22 +1022,22 @@ const sidebarApi: SidebarApi = {
     return () => ipcRenderer.removeListener(SIDEBAR_CHANNELS.menuAction, listener)
   },
   async showEntryMenu(payload) {
-    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showEntryMenu, payload)
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showEntryMenu, atDip(payload))
   },
   async showVaultMenu(payload) {
-    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultMenu, payload)
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultMenu, atDip(payload))
   },
   async showVaultContextMenu(payload) {
-    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultContextMenu, payload)
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showVaultContextMenu, atDip(payload))
   },
   async showNewFileMenu(payload) {
-    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showNewFileMenu, payload)
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showNewFileMenu, atDip(payload))
   },
   async showSortMenu(payload) {
-    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showSortMenu, payload)
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showSortMenu, atDip(payload))
   },
   async showBookmarkMenu(payload) {
-    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showBookmarkMenu, payload)
+    await ipcRenderer.invoke(SIDEBAR_CHANNELS.showBookmarkMenu, atDip(payload))
   },
   async openSettings() {
     await ipcRenderer.invoke(SIDEBAR_CHANNELS.openSettings)

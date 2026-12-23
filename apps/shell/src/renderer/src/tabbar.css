@@ -5,32 +5,20 @@
  * own 0.5px bottom hairline instead of merging into the page below.
  * Metrics/colors from the Super App's Shell.css (.project-tab / .gtab /
  * --cr-* tokens). Tabs still shrink from 240px but never stretch. */
-/* Interface scale (issue #1913).
- *
- * The shell window is its own webContents and the six editors are
- * WebContentsViews painted beside it, never inside it — so zooming the shell's
- * frame cannot reach a document canvas. That is the whole reason this is a
- * `--ui-scale` variable and not a window zoom: see src/main/ui-scale.ts. */
-.app-frame {
-  zoom: var(--ui-scale);
-}
-
 .tab-bar {
-  --tabstrip-bg: #ebebeb;
-  --tabstrip-line: rgba(0, 0, 0, 0.1);
-  --tabstrip-text: #55524b;
-  --tabstrip-text-active: #000000;
-  --tab-separator: rgba(0, 0, 0, 0.18);
-  /* a touch above the Super App's 0.045/0.08: at that strength a row of
-     inactive tabs melted into one long gray band */
-  --tab-tint: rgba(0, 0, 0, 0.065);
-  --tab-tint-hover: rgba(0, 0, 0, 0.095);
-  --tab-hover: rgba(0, 0, 0, 0.04);
-  --tab-active-bg: #ffffff;
-  --tab-active-ring: 0 1px 3px rgba(0, 0, 0, 0.1);
-  --tab-drag-lift: 0 3px 12px rgba(0, 0, 0, 0.22);
-  --tab-close-hover: rgba(0, 0, 0, 0.09);
-  --tab-btn-hover: rgba(0, 0, 0, 0.08);
+  --tabstrip-bg: var(--tabbar-bg);
+  --tabstrip-line: var(--border);
+  --tabstrip-text: var(--text-secondary);
+  --tabstrip-text-active: var(--text-primary);
+  --tab-separator: var(--border-strong);
+  --tab-tint: var(--tab-idle);
+  --tab-tint-hover: var(--hover);
+  --tab-hover: var(--hover);
+  --tab-active-bg: var(--tab-active);
+  --tab-active-ring: var(--shadow-tab);
+  --tab-drag-lift: var(--shadow-float);
+  --tab-close-hover: var(--pressed);
+  --tab-btn-hover: var(--hover);
   position: fixed;
   top: 0;
   left: 0;
@@ -59,14 +47,14 @@
 
 /* While a Home popover is open the strip must deliver presses (drag regions
    swallow them), so outside-press dismissal can see presses on the blank band */
-html.genoffice-popover-open .tab-bar {
+html.mifolio-popover-open .tab-bar {
   -webkit-app-region: no-drag;
 }
 
 /* room for the macOS traffic lights (titleBarStyle: hiddenInset).
- * The strip is `zoom`ed by `--ui-scale` (up to 200% on 4K/HiDPI) while the
- * native traffic lights stay fixed in physical px, so dividing by `--ui-scale`
- * keeps the exact reserve without wasting strip width at 175%/200%. */
+ * The page is zoomed by the interface scale (see src/main/ui-scale.ts) while the
+ * native traffic lights stay fixed, so dividing by `--ui-scale` keeps the exact
+ * reserve without wasting strip width at 175%/200%. */
 .tab-bar-drag-spacer {
   width: calc(78px / var(--ui-scale));
   flex-shrink: 0;
@@ -75,17 +63,14 @@ html.genoffice-popover-open .tab-bar {
 /* desktops that put the window controls on the leading edge (some Linux
    layouts) report them as titlebar-area-x; keep the menu button clear. */
 body.overlay-title-bar .tab-bar-drag-spacer {
-  width: calc(max(8px, env(titlebar-area-x, 0px)) / var(--ui-scale));
+  width: max(8px, env(titlebar-area-x, 0px));
 }
 
 /* Windows/Linux caption buttons are drawn over the strip's trailing end
-   (titleBarOverlay); divide by `--ui-scale` so the reserve stays the exact
-   width of the native caption buttons at both <100% and 175%/200%. */
+   (titleBarOverlay); env() is already in the zoomed page's CSS px. */
 .tab-bar-caption-spacer {
   flex-shrink: 0;
-  width: calc(
-    (100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) / var(--ui-scale)
-  );
+  width: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
 }
 
 .tab-app-menu-btn {
@@ -96,19 +81,26 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   margin-right: 2px;
 }
 
+.tab-sidebar-toggle-btn.is-open {
+  background: var(--tab-idle);
+  color: var(--tabstrip-text-active);
+}
+
 .tab-sync-dot {
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
 }
 
 .tab-sync-dot-conflict {
-  background: var(--conflict-primary-bg);
+  background: var(--conflict-btn-bg);
+  box-shadow: 0 0 0 2px var(--conflict-badge-bg);
 }
 
 .tab-sync-dot-reloaded {
-  background: var(--sidebar-accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 /* a full strip scrolls instead of leaving blank space, so this band is the
@@ -148,35 +140,38 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   /* tabs shrink under pressure but never grow past 240px */
   flex: 0 1 240px;
   min-width: 104px;
-  border-radius: 8px;
+  border-radius: var(--radius-8);
   background: var(--tab-tint);
   cursor: pointer;
   color: var(--tabstrip-text);
-  font-size: 13px;
+  font-size: 12.5px;
+  line-height: 1;
   /* 400, not the Super App's 500: CJK titles at 500 read bold; the active
-     tab is told apart by its white block + darker ink instead */
+     tab is told apart by its floating card + darker ink instead */
   font-weight: 400;
   user-select: none;
   transition:
-    background 150ms ease,
-    box-shadow 150ms ease,
-    color 150ms ease;
+    background var(--transition-fast),
+    box-shadow var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .tab-item:not(.active):hover {
   background: var(--tab-tint-hover);
+  color: var(--tabstrip-text-active);
 }
 
 .tab-item.active {
   background: var(--tab-active-bg);
   color: var(--tabstrip-text-active);
+  font-weight: 500;
   box-shadow: var(--tab-active-ring);
   z-index: 1;
 }
 
 /* Home carries the product name and is never closable, so it hugs its own
  * content instead of sharing the document tabs' 240px flex basis — and it
- * never shrinks, so "GenOffice" stays whole however many tabs are open.
+ * never shrinks, so "Mifolio" stays whole however many tabs are open.
  * ("tab-home", not "home" — home.css owns `.home` for the home page
  * container living in this same document.) */
 .tab-item.tab-home {
@@ -185,7 +180,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   gap: 6px;
   padding: 0 12px;
   /* same block grammar and the same 3px strip gap as the document tabs */
-  /* Home never scrolls out of the strip (genoffice#2990): it sticks at the
+  /* Home never scrolls out of the strip (mifolio#2990): it sticks at the
    * strip's start and the other tabs pass under it. Its tint sits on an opaque
    * strip-colored layer, and the shadows cover the 3px gap around it and the
    * strip's 8px edge padding, so nothing shows through or beside it.
@@ -274,6 +269,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
 }
 
 .tab-item.tab-dormant .tab-title {
@@ -285,6 +281,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
+  line-height: 1.35;
   /* tail ellipsis, as macOS document tabs (Keynote/Numbers/Pages) do: the
      "…" says the title goes on — a fade-out does not; the full name is in
      the tab's hover tooltip */
@@ -355,12 +352,16 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   margin-left: 1px;
 }
 
+.tab-scale-btn {
+  margin: 0 2px;
+}
+
 .tab-overflow-btn {
   margin: 0 8px 0 2px;
 }
 
-/* divider between the tab strip and the tab-overview button */
-.tab-overflow-btn::before {
+/* divider between the tab strip and the trailing buttons */
+.tab-scale-btn::before {
   content: '';
   position: absolute;
   left: -6px;
@@ -372,6 +373,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 }
 
 .tab-new-btn,
+.tab-scale-btn,
 .tab-overflow-btn,
 .tab-app-menu-btn,
 .tab-sidebar-toggle-btn {
@@ -392,6 +394,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 }
 
 .tab-new-btn:hover,
+.tab-scale-btn:hover,
 .tab-overflow-btn:hover,
 .tab-app-menu-btn:hover,
 .tab-sidebar-toggle-btn:hover {
@@ -403,41 +406,15 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   padding-top: 40px;
 }
 
-/* ── Dark mode tab bar overrides (Super App dark --cr-* values) ── */
+/* ── Dark mode logo visibility (mifolio-logo.svg is monochrome black) ── */
 
-[data-theme='dark'] .tab-bar {
-  --tabstrip-bg: #1f2020;
-  --tabstrip-line: rgba(255, 255, 255, 0.09);
-  --tabstrip-text: #c7c7c7;
-  --tabstrip-text-active: #f9f9f9;
-  --tab-separator: rgba(255, 255, 255, 0.18);
-  /* dark keeps the tint faint: the step up to the active block is what reads */
-  --tab-tint: rgba(255, 255, 255, 0.04);
-  --tab-tint-hover: rgba(255, 255, 255, 0.075);
-  --tab-hover: rgba(255, 255, 255, 0.06);
-  --tab-active-bg: #424244;
-  --tab-active-ring: 0 1px 3px rgba(0, 0, 0, 0.35);
-  --tab-drag-lift: 0 3px 12px rgba(0, 0, 0, 0.5);
-  --tab-close-hover: rgba(255, 255, 255, 0.16);
-  --tab-btn-hover: rgba(255, 255, 255, 0.1);
+[data-theme='dark'] img[src*='mifolio-logo.svg'] {
+  filter: brightness(0) invert(0.95);
 }
 
-/* System dark: same overrides when following OS preference */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']):not([data-theme='dark']) .tab-bar {
-    --tabstrip-bg: #1f2020;
-    --tabstrip-line: rgba(255, 255, 255, 0.09);
-    --tabstrip-text: #c7c7c7;
-    --tabstrip-text-active: #f9f9f9;
-    --tab-separator: rgba(255, 255, 255, 0.18);
-    --tab-tint: rgba(255, 255, 255, 0.04);
-    --tab-tint-hover: rgba(255, 255, 255, 0.075);
-    --tab-hover: rgba(255, 255, 255, 0.06);
-    --tab-active-bg: #424244;
-    --tab-active-ring: 0 1px 3px rgba(0, 0, 0, 0.35);
-    --tab-drag-lift: 0 3px 12px rgba(0, 0, 0, 0.5);
-    --tab-close-hover: rgba(255, 255, 255, 0.16);
-    --tab-btn-hover: rgba(255, 255, 255, 0.1);
+  :root:not([data-theme='light']):not([data-theme='dark']) img[src*='mifolio-logo.svg'] {
+    filter: brightness(0) invert(0.95);
   }
 }
 /* Motion accessibility: suppress all animation for users who opt out */
@@ -452,7 +429,8 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 }
 
 .tab-rename-input {
-  min-width: 80px;
+  flex: 1 1 auto;
+  min-width: 0;
   max-width: 220px;
   width: 100%;
   font: inherit;
@@ -502,7 +480,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   margin: 0 2px 0 8px;
 }
 
-[dir='rtl'] .tab-overflow-btn::before {
+[dir='rtl'] .tab-scale-btn::before {
   left: auto;
   right: -6px;
 }

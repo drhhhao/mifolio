@@ -243,7 +243,7 @@ function attachErrorCollector(page: Page, label: string, errors: string[]): void
 test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
   test('1. P0-16: Silent boot, all 7 editors open cleanly with zero pageerror/console errors', async () => {
     test.setTimeout(240_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-boot-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-boot-'))
     const mdPath = join(dir, 'notes.md')
     const docxPath = join(dir, 'spec.docx')
     const xlsxPath = join(dir, 'sheet.xlsx')
@@ -270,7 +270,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       lang: 'en',
       videoDir: 'req008-boot',
       settings: { defaultSaveDir: dir, theme: 'light' },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -339,7 +339,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
 
   test('2. P0-16: ExternalReloadToast renders Traditional Chinese (zh-TW) label', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-zhtw-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-zhtw-'))
     const mdPath = join(dir, 'zhtw-notes.md')
     const docxPath = join(dir, 'zhtw-doc.docx')
     await writeFile(mdPath, '# Traditional Chinese Toast\n\nInitial version.\n', 'utf8')
@@ -350,7 +350,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       lang: 'zh-TW',
       videoDir: 'req008-zhtw-toast',
       settings: { defaultSaveDir: dir, theme: 'light' },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -400,7 +400,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
 
   test('3. P2-01: Detached window silent parity, external-sync conflict banner & splitBeside sync-scroll', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-detached-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-detached-'))
     const leftPath = join(dir, 'left.md')
     const rightPath = join(dir, 'right.md')
     const splitLeftPath = join(dir, 'split-left.md')
@@ -416,7 +416,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       lang: 'en',
       videoDir: 'req008-detached-sync',
       settings: { defaultSaveDir: dir, theme: 'light' },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -701,7 +701,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
 
   test('4a. P2-02: CrashRecoveryBanner renders pre-seeded untitled recovery entry on Home and Discard All clears it', async () => {
     test.setTimeout(120_000)
-    const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-req008-recovery-ud-'))
+    const userDataDir = await mkdtemp(join(tmpdir(), 'mifolio-req008-recovery-ud-'))
 
     // Pre-seed a never-saved untitled recovery snapshot + recovery-manifest.json before launch.
     const snapshotPath = join(userDataDir, 'recovery-untitled-draft.md')
@@ -739,7 +739,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       lang: 'en',
       videoDir: 'req008-crash-recovery',
       settings: { theme: 'light' },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -784,7 +784,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
 
   test('4b. P2-02: MS Office ~$ lockfile detection & expanded openable format routing', async () => {
     test.setTimeout(180_000)
-    const docDir = await mkdtemp(join(tmpdir(), 'genoffice-req008-formats-'))
+    const docDir = await mkdtemp(join(tmpdir(), 'mifolio-req008-formats-'))
 
     // Prepare MS Office lockfile fixtures + expanded format fixtures.
     const cleanDocx = join(docDir, 'clean-lock-test.docx')
@@ -826,7 +826,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
         stayOnHomeWhenOpening: true,
         legacyImportPrompt: false,
       },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -885,7 +885,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       await expect.poll(() => existsSync(expectedDocxLock), { timeout: 10_000 }).toBe(true)
 
       // Open shared-deck.pptx (which already has an external MS Office ~$ lockfile) and verify
-      // GenOffice opens it without overwriting the external MS Office lockfile bytes.
+      // Mifolio opens it without overwriting the external MS Office lockfile bytes.
       await page.evaluate((p) => window.aiOffice.openPath(p), lockedPptx)
       const lockedPptxTabId = await page.evaluate(async () => {
         const tabs = await (window as unknown as { aiOfficeTabs: TabsApi }).aiOfficeTabs.list()
@@ -909,8 +909,8 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
 
   test('5. P2-08: 175% & 200% UI scale ceiling persistence + RTL (ar) Workspace Sidebar mirroring', async () => {
     test.setTimeout(240_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-scale-rtl-'))
-    const scaleUserData = await mkdtemp(join(tmpdir(), 'genoffice-req008-scale-ud-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-scale-rtl-'))
+    const scaleUserData = await mkdtemp(join(tmpdir(), 'mifolio-req008-scale-ud-'))
     const mdPath = join(dir, 'layout-check.md')
     await writeFile(
       mdPath,
@@ -925,7 +925,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       lang: 'en',
       videoDir: 'req008-uiscale',
       settings: { defaultSaveDir: dir, theme: 'light' },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -970,6 +970,18 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
           ),
         )
         .toBe('1.75')
+
+      // the editor page itself is zoomed, not only the shell around it
+      await expect
+        .poll(() =>
+          app.evaluate(({ webContents }) =>
+            webContents
+              .getAllWebContents()
+              .filter((c) => c.getURL().includes('://markdown/'))
+              .map((c) => Number(c.getZoomFactor().toFixed(3))),
+          ),
+        )
+        .toEqual([1.75])
 
       const bounds175 = await getActiveViewBounds(app)
       expect(bounds175?.viewBounds).toBeTruthy()
@@ -1023,7 +1035,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       userDataDir: scaleUserData,
       lang: 'en',
       videoDir: 'req008-uiscale-relaunch',
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
     try {
       const { app, page } = relaunchedScale
@@ -1046,7 +1058,7 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       lang: 'ar',
       videoDir: 'req008-rtl-ar',
       settings: { defaultSaveDir: dir, theme: 'light' },
-      env: { GENOFFICE_E2E_SILENT: '1' },
+      env: { MIFOLIO_E2E_SILENT: '1' },
     })
 
     try {
@@ -1107,8 +1119,8 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
 
   test('6. P1-16: Headless CLI --all-sheets multi-sheet PDF export produces >= 2 pages', async () => {
     test.setTimeout(180_000)
-    const dir = await mkdtemp(join(tmpdir(), 'genoffice-req008-headless-'))
-    const userDataDir = await mkdtemp(join(tmpdir(), 'genoffice-req008-headless-ud-'))
+    const dir = await mkdtemp(join(tmpdir(), 'mifolio-req008-headless-'))
+    const userDataDir = await mkdtemp(join(tmpdir(), 'mifolio-req008-headless-ud-'))
     const xlsxPath = join(dir, 'two-sheets.xlsx')
     const pdfPath = join(dir, 'two-sheets.pdf')
 
@@ -1138,10 +1150,10 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
           const child = spawn(electronExe, args, {
             env: {
               ...hostEnv,
-              GENOFFICE_USER_DATA: userDataDir,
-              GENOFFICE_E2E: '1',
-              GENOFFICE_E2E_SILENT: '1',
-              GENOFFICE_LANG: 'en',
+              MIFOLIO_USER_DATA: userDataDir,
+              MIFOLIO_E2E: '1',
+              MIFOLIO_E2E_SILENT: '1',
+              MIFOLIO_LANG: 'en',
             },
             stdio: ['ignore', 'pipe', 'pipe'],
             windowsHide: true,

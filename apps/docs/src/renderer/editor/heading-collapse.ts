@@ -18,7 +18,7 @@ import {
 } from '@tiptap/pm/state'
 import { ReplaceStep } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import type { StyleInfo } from '@genoffice/docx-engine'
+import type { StyleInfo } from '@mifolio/docx-engine'
 import { collectHeadings, type HeadingRef } from './headings'
 import { headingAtPos, headingKey, subtreeEnd } from './nav-outline'
 import { TRACK_IGNORE } from './revisions'
@@ -690,10 +690,13 @@ function hoverToggle(view: EditorView, host: HoverHost) {
     if (target === button) return
     // Outline view folds its own rows
     if (view.dom.closest('.view-outline')) return hide()
-    const block =
+    const child =
       target instanceof Element && view.dom.contains(target)
         ? (target.closest('.ProseMirror > *') as HTMLElement | null)
         : null
+    // a widget between blocks (a page break, with the previous page's footer)
+    // resolves to the next block's position: it is not that heading
+    const block = child?.classList.contains('ProseMirror-widget') ? null : child
     if (!block || block.parentElement !== view.dom) {
       // the margin beside the heading leads to the triangle: keep it while the pointer is level with it
       if (shown) {

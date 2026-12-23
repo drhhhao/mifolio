@@ -21,42 +21,6 @@ export function formatTabTooltip(tab: TabSummary): string {
   return tab.filePath ? `${tab.title}\n${tab.filePath}` : tab.title
 }
 
-function DocIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <rect width="240" height="240" rx="48" fill="#3276CD" />
-      <path
-        d="M183.373 72H172.927C168.749 72 165.267 74.4 164.57 78C149.946 136.8 150.642 135 149.946 139.8C149.946 139.2 149.946 138.6 149.249 137.4C148.553 134.4 149.946 137.4 133.232 78C131.839 74.4 129.053 72 124.875 72H115.822C111.643 72 108.161 74.4 107.465 78C90.7509 137.4 90.7509 135.6 90.0544 139.8V137.4C89.358 134.4 80.3047 93.6 76.8227 78C75.4299 74.4 72.6442 72 68.4658 72H56.6268C51.0556 72 46.8771 76.8 48.2699 81C53.8412 100.8 67.073 147 71.2514 162.6C72.6442 166.2 76.1263 168 79.6083 168H97.0185C101.197 168 104.679 166.2 105.375 162.6L117.911 120L120 114L122.089 120C122.089 120 130.446 150 134.625 162.6C135.321 165.6 138.803 168 142.285 168H159.695C163.177 168 166.659 166.2 168.052 162.6C181.98 113.4 188.944 91.2 191.73 81C193.123 76.8 188.944 72 183.373 72Z"
-        fill="#fff"
-      />
-    </svg>
-  )
-}
-
-function SheetIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <rect width="240" height="240" rx="48" fill="#4FA16B" />
-      <path
-        d="M96.3863 61.8047C98.5543 61.8052 100.377 63.1591 101.332 65.1562L101.367 65.2148C114.487 90.1591 110.279 82.597 118.664 100.758L120.445 104.637L121.98 100.641C125.532 91.3552 127.882 85.7897 138.621 65.2031L137.031 64.373L138.632 65.2031L138.656 65.1562C139.61 63.1599 141.434 61.8064 143.601 61.8047H160.933C164.595 61.8047 167.33 65.8991 165.75 69.5977L165.375 70.3242L165.339 70.3828C160.568 79.1142 153.7 91.1365 148.019 101.062C145.182 106.02 142.633 110.459 140.8 113.695C139.885 115.311 139.148 116.643 138.632 117.586C138.378 118.052 138.169 118.436 138.023 118.723C137.951 118.864 137.877 119.002 137.824 119.121C137.799 119.178 137.772 119.259 137.742 119.344C137.727 119.386 137.704 119.452 137.683 119.531C137.669 119.588 137.625 119.77 137.625 120V120.469L137.859 120.879L165.351 169.629L165.375 169.676C167.682 173.542 164.837 178.195 160.933 178.195H143.601C141.455 178.194 139.917 177.443 139.007 176.086L138.656 175.477L138.621 175.418L131.425 161.473C126.778 152.195 128.26 153.91 121.945 139.289L120.316 135.504L118.652 139.277C115.953 145.392 114.95 148.635 109.089 160.395L101.367 175.406L101.332 175.477C100.498 177.217 98.8376 178.195 96.3863 178.195H79.6519C75.0237 178.195 72.3782 173.434 74.6246 169.676L74.6363 169.629L102.14 120.879L102.632 120L102.14 119.121L74.6832 70.4648C73.747 68.4964 73.8839 66.2974 74.8003 64.6172C75.6999 62.9712 77.3618 61.8048 79.6519 61.8047H96.3863Z"
-        fill="#fff"
-      />
-    </svg>
-  )
-}
-
-function PdfIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <rect width="240" height="240" rx="48" fill="#EF4444" />
-      <path
-        d="M102.719 63.0153C105.738 52.1477 126.265 50.9398 128.68 66.6374C131.699 75.6938 127.472 90.7878 125.661 100.448C130.491 113.127 137.133 122.183 147.397 128.22C158.264 127.013 179.395 125.202 186.641 132.447C192.678 138.485 191.471 155.389 175.774 155.389C166.717 155.389 153.434 151.767 141.963 145.126C129.284 147.541 114.19 152.974 100.907 157.804C70.7196 209.727 53.2104 186.181 55.0216 176.521C57.4366 164.446 73.7385 154.786 85.8136 148.749C91.8511 137.277 100.907 117.957 106.944 103.466C102.718 86.5617 100.304 72.6754 102.719 63.0153ZM85.2149 158.437C81.5921 161.456 70.1214 171.117 67.1026 179.569C67.1026 179.569 73.7436 176.55 85.2149 158.437ZM116.605 113.718C112.378 124.586 107.548 136.662 101.511 146.925C111.171 142.699 122.039 137.869 134.718 134.85C127.473 130.02 121.435 122.775 116.605 113.718ZM180.613 143.932C183.028 142.121 179.406 137.291 158.275 139.102C177.595 147.555 180.613 143.932 180.613 143.932ZM116.013 64.2419C114.805 64.2436 114.806 80.5436 117.221 88.9958C120.239 83.5616 120.843 64.2421 116.013 64.2419Z"
-        fill="#fff"
-      />
-    </svg>
-  )
-}
-
 function HelpIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
@@ -92,55 +56,15 @@ function HomeIcon() {
   )
 }
 
-function SlideIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <rect width="240" height="240" rx="48" fill="#D33922" />
-      <path
-        d="M130.5 72C152.5 72 167 87.75 167 109.898C167 154.195 122.5 147.797 111 147.797V175.852C111 179.297 108.5 181.758 105 181.758H90C86.5 181.758 84 179.297 84 175.852V77.9062C84 74.4609 86.5 72 90 72H130.5ZM111 124.664H124.5C129 124.664 132.5 123.188 135 120.727C140 114.82 140 104.484 135.5 99.0703C133 96.1172 129.5 95.1328 125 95.1328H111V124.664Z"
-        fill="#fff"
-      />
-    </svg>
-  )
-}
-
-/* same artwork as the home screen's file-md.svg asset */
-function MarkdownIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <rect width="240" height="240" rx="48" fill="#9A6EE8" />
-      <path
-        d="M30.5 81.5Q30.5 76 36 76L53.5 76Q57.5 76 59.06 79.68L79.72 128.28Q80.5 130.12 81.28 128.28L101.94 79.68Q103.5 76 107.5 76L125 76Q130.5 76 130.5 81.5L130.5 158.5Q130.5 164 125 164L114.5 164Q109 164 109 158.5L109 114.91Q109 113.41 108.41 114.79L89.06 160.32Q87.5 164 83.5 164L77.5 164Q73.5 164 71.94 160.32L52.59 114.79Q52 113.41 52 114.91L52 158.5Q52 164 46.5 164L36 164Q30.5 164 30.5 158.5ZM147 76L168.5 76C193.1 76 209.5 93.6 209.5 120C209.5 146.4 193.1 164 168.5 164L147 164Q141.5 164 141.5 158.5L141.5 81.5Q141.5 76 147 76ZM163 145.5L169 145.5C179.8 145.5 187 135.3 187 120C187 104.7 179.8 94.5 169 94.5L163 94.5Z"
-        fill="#fff"
-      />
-    </svg>
-  )
-}
-
-function HtmlIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 240 240" fill="none" aria-hidden="true">
-      <rect width="240" height="240" rx="48" fill="#0FA3A3" />
-      <path
-        d="M92 72L44 120L92 168M148 72L196 120L148 168"
-        stroke="#fff"
-        strokeWidth="20"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
 const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   home: <HomeIcon />,
-  docs: <DocIcon />,
-  sheets: <SheetIcon />,
-  slides: <SlideIcon />,
-  pdf: <PdfIcon />,
-  markdown: <MarkdownIcon />,
-  html: <HtmlIcon />,
-  whiteboard: <FileBadge ext="whiteboard" size={18} />,
+  docs: <FileBadge ext="docx" size={20} />,
+  sheets: <FileBadge ext="xlsx" size={20} />,
+  slides: <FileBadge ext="pptx" size={20} />,
+  pdf: <FileBadge ext="pdf" size={20} />,
+  markdown: <FileBadge ext="md" size={20} />,
+  html: <FileBadge ext="html" size={20} />,
+  whiteboard: <FileBadge ext="whiteboard" size={20} />,
   help: <HelpIcon />,
 }
 
@@ -444,7 +368,7 @@ export function TabBar({
     return () => strip.removeEventListener('wheel', onWheel)
   }, [])
 
-  // Home sticks at the strip's start (genoffice#2990): scrolling a tab into
+  // Home sticks at the strip's start (mifolio#2990): scrolling a tab into
   // view keeps it clear of Home instead of parking it underneath. The tabs
   // arrive after mount, so this waits for Home to be in the strip.
   const hasHome = tabs.some((tab) => tab.kind === 'home')
@@ -691,6 +615,25 @@ export function TabBar({
         </button>
       </div>
       <div className="tab-bar-drag-gutter" />
+      <button
+        className="tab-scale-btn"
+        title={t('uiScale')}
+        aria-label={t('uiScale')}
+        onClick={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect()
+          void window.aiOfficeTabs.showScaleMenu(Math.round(rect.left), Math.round(rect.bottom))
+        }}
+      >
+        {/* Lucide a-large-small */}
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="m15 16 2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16" />
+            <path d="M15.697 14h5.606" />
+            <path d="m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16" />
+            <path d="M3.304 13h6.392" />
+          </g>
+        </svg>
+      </button>
       <button
         className="tab-overflow-btn"
         title={t('tabList')}

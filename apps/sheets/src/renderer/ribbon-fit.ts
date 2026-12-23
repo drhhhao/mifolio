@@ -17,7 +17,7 @@
 /// the window and everything undoes. The compact density (⌥⌘K) has no room
 /// for stacked rows, so there the rows step is skipped.
 
-import { withRibbonMotion, type RibbonMotionSpec } from '@genoffice/ui/ribbon-fit-motion'
+import { withRibbonMotion, type RibbonMotionSpec } from '@mifolio/ui/ribbon-fit-motion'
 
 import { RIBBON_SCALING, type ScalingStep } from './ribbon-scaling'
 
@@ -65,7 +65,7 @@ export interface FitResult {
 }
 
 function overflows(ribbon: FitRibbon): boolean {
-  // 1px slack: a fractional --ui-scale zoom rounds scrollWidth up
+  // 1px slack: a fractional interface zoom rounds scrollWidth up
   return ribbon.scrollWidth > ribbon.clientWidth + 1
 }
 

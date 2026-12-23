@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import type { PdfPasswordUiState } from '../shared/pdf-password-api'
 import { PDF_PASSWORD_CHANNELS } from '../shared/pdf-password-api'
+import { activeUiScale } from './ui-scale'
 
 /**
  * Password prompt for encrypted PDFs (P23): a frameless modal card centered
@@ -57,6 +58,20 @@ function pushState(patch: Partial<PdfPasswordUiState>): void {
   }
 }
 
+function resolvedTheme(): 'dark' | 'light' {
+  return nativeTheme?.shouldUseDarkColors ? 'dark' : 'light'
+}
+
+function syncDialogTheme(win: BrowserWindow): void {
+  if (win.isDestroyed()) return
+  const theme = resolvedTheme()
+  void win.webContents
+    .executeJavaScript?.(
+      `document.documentElement.setAttribute('data-theme', ${JSON.stringify(theme)})`,
+    )
+    ?.catch?.(() => {})
+}
+
 /** Ask the user for the PDF password; one call = one attempt. */
 export function promptPdfPassword(
   parent: BrowserWindow | null,
@@ -74,14 +89,16 @@ export function promptPdfPassword(
   })
 
   if (pwWin && !pwWin.isDestroyed()) {
+    syncDialogTheme(pwWin)
     pwWin.webContents.send(PDF_PASSWORD_CHANNELS.changed, currentState)
     pwWin.focus()
     return promise
   }
 
+  const scale = activeUiScale()
   const win = new BrowserWindow({
-    width: 440,
-    height: 312,
+    width: Math.round(440 * scale),
+    height: Math.round(312 * scale),
     ...(parent && !parent.isDestroyed() ? { parent, modal: true } : {}),
     frame: false,
     transparent: true,
@@ -101,17 +118,25 @@ export function promptPdfPassword(
   })
   pwWin = win
 
-  win.once('ready-to-show', () => win.show())
+  const onThemeUpdated = (): void => syncDialogTheme(win)
+  nativeTheme?.on?.('updated', onThemeUpdated)
+
+  win.once('ready-to-show', () => {
+    syncDialogTheme(win)
+    win.show()
+  })
   // closing the window any other way (Alt+F4…) counts as cancel
   win.on('closed', () => {
+    nativeTheme?.off?.('updated', onThemeUpdated)
     pwWin = null
     settle(null)
   })
 
+  const theme = resolvedTheme()
   if (process.env.ELECTRON_RENDERER_URL) {
-    void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/pdf-password.html`)
+    void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/pdf-password.html?theme=${theme}`)
   } else {
-    void win.loadFile(join(__dirname, '../renderer/pdf-password.html'))
+    void win.loadFile(join(__dirname, '../renderer/pdf-password.html'), { query: { theme } })
   }
   return promise
 }

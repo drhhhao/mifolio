@@ -94,8 +94,10 @@ import { installProseMirrorPerf } from './prosemirror-perf'
 import type { EditorView } from '@tiptap/pm/view'
 import {
   CellSelection,
+  TableMap,
   addRowAfter,
   columnResizingPluginKey,
+  deleteCellSelection,
   deleteTable,
   goToNextCell,
   isInTable,
@@ -159,7 +161,7 @@ import {
   type TextboxListMarker,
   TEXTBOX_VERTS,
   rubyAlignOf,
-} from '@genoffice/docx-engine'
+} from '@mifolio/docx-engine'
 import {
   substituteBullet,
   markerFallbackFace,
@@ -245,6 +247,7 @@ import {
   serializeMarks,
 } from './caret-marks'
 import { insertColumnBreak, insertPageBreak } from './page-break'
+import { PasteWholeParagraphs } from './paste-paragraphs'
 import { ColumnLayoutExtension } from './column-layout'
 import { WrapObstaclesExtension } from './wrap-obstacles'
 import { textboxBandBottom, textboxBandTop } from './obstacle-plan'
@@ -355,6 +358,8 @@ import { TableStyleLayerExtension } from './table-style-apply'
 import { AiQueueAnchorsExtension } from './ai-queue-anchors'
 import { CheckboxToggleExtension } from './checkbox-toggle'
 import { DoubleClickWordExtension } from './dblclick-word'
+import { SmartCutPasteExtension } from './smart-cut-paste'
+import { ActionUndoGroupingExtension } from './undo-grouping'
 import { SpellMarksExtension } from './spell-marks'
 import { SpellIgnoreOnceExtension } from './spell-menu'
 import { OutlineViewExtension } from './outline-view'
@@ -1575,14 +1580,29 @@ export const HeadingEnterNextStyle = Extension.create({
       Enter: () => {
         const { $from, empty } = this.editor.state.selection
         const parent = $from.parent
-        if (
-          !empty ||
-          parent.type.name !== 'docHeading' ||
-          parent.content.size === 0 ||
-          $from.parentOffset !== parent.content.size ||
-          parent.attrs.styleId == null
-        )
-          return false
+        if (!empty || parent.type.name !== 'docHeading' || parent.content.size === 0) return false
+        // Word: the empty paragraph opened above a heading is a heading too
+        // (splitBlock would turn that half into a body paragraph)
+        if ($from.parentOffset === 0)
+          return this.editor
+            .chain()
+            .splitBlock()
+            .command(({ tr, dispatch }) => {
+              const lower = tr.selection.$from.before()
+              const above = tr.doc.resolve(lower).nodeBefore
+              if (dispatch && above)
+                tr.setNodeMarkup(lower - above.nodeSize, parent.type, {
+                  ...parent.attrs,
+                  docxIndex: null,
+                  bookmarks: null,
+                  hiddenBookmarks: null,
+                  commentStarts: null,
+                  commentEnds: null,
+                })
+              return true
+            })
+            .run()
+        if ($from.parentOffset !== parent.content.size || parent.attrs.styleId == null) return false
         return this.editor
           .chain()
           .splitBlock()
@@ -1712,6 +1732,11 @@ export const WordEditorShortcuts = Extension.create({
       'Mod-Shift--': () => insert('\u2011'),
       'Alt-Shift-ArrowUp': () => moveBlocks(this.editor, -1),
       'Alt-Shift-ArrowDown': () => moveBlocks(this.editor, 1),
+      'Ctrl-Tab': () =>
+        this.editor.commands.command(({ tr }) => {
+          tr.insertText('\t').scrollIntoView()
+          return true
+        }),
     }
     return {
       // Enter inside a break paragraph: exactly ONE half keeps the break.
@@ -1900,7 +1925,7 @@ export const DocListItem = Node.create({
         }),
       },
       // our own clipboard HTML: renderHTML emits <div class="doc-li …">, which
-      // no rule matched before r117 — pasting a GenOffice list item degraded it
+      // no rule matched before r117 — pasting a Mifolio list item degraded it
       // to plain text. kind/ilvl ride in data-para; classes are the fallback.
       {
         tag: 'div.doc-li',
@@ -4066,7 +4091,7 @@ export const DocTable = Node.create({
         },
         // prosemirror-tables previews a column drag by writing px widths onto the
         // colgroup and table; without this ProseMirror treats that as foreign DOM
-        // and redraws the table from the model on every mousemove (genoffice#1156)
+        // and redraws the table from the model on every mousemove (mifolio#1156)
         ignoreMutation: (mutation) => {
           if (mutation.type === 'selection') return false
           const { target } = mutation
@@ -4360,6 +4385,41 @@ export function deleteSelectedWholeTable(
   return false
 }
 
+/** Delete on a whole selected table empties its cells and keeps the table (Word; Backspace removes it) */
+export function clearSelectedWholeTable(
+  state: EditorState,
+  dispatch?: (transaction: Transaction) => void,
+): boolean {
+  const { selection } = state
+  if (selection instanceof NodeSelection) {
+    if (selection.node.type.spec.tableRole !== 'table') return false
+    const map = TableMap.get(selection.node)
+    const start = selection.from + 1
+    const cells = CellSelection.create(
+      state.doc,
+      start + map.map[0],
+      start + map.map[map.map.length - 1],
+    )
+    // one transaction: clear the cells as a cell selection of the whole table would
+    const tr = state.tr.setSelection(cells)
+    deleteCellSelection(
+      { selection: cells, schema: state.schema, tr } as unknown as EditorState,
+      dispatch,
+    )
+    return true
+  }
+  if (
+    selection instanceof CellSelection &&
+    selection.isRowSelection() &&
+    selection.isColSelection()
+  ) {
+    // handled even when the cells are empty already: Delete must not reach the table
+    deleteCellSelection(state, dispatch)
+    return true
+  }
+  return false
+}
+
 /** transaction meta: document load/stream paths that must not get a trailing paragraph appended mid-stream */
 export const TABLE_TRAILING_SKIP = 'tableTrailingSkip'
 
@@ -4386,7 +4446,7 @@ export const NativeTableSupport = Extension.create({
       },
       'Shift-Tab': () => goToNextCell(-1)(this.editor.state, this.editor.view.dispatch),
       Backspace: deleteWholeTable,
-      Delete: deleteWholeTable,
+      Delete: () => clearSelectedWholeTable(this.editor.state, this.editor.view.dispatch),
     }
   },
   addProseMirrorPlugins() {
@@ -7147,7 +7207,7 @@ function startRunPictureResize(
   const south = direction.includes('s')
   const corner = (west || east) && (north || south)
   const sides = { west, east, north, south }
-  // the handles sit on the box the turned picture covers (genoffice#3091)
+  // the handles sit on the box the turned picture covers (mifolio#3091)
   const axes = handleAxesOf(attrs.rotDeg, 'bounds')
   const start = { w: startW, h: startH }
   const frame = acrossAxes(axes, start)
@@ -7751,7 +7811,7 @@ function imageResizePlugin(): Plugin {
 
           const sides = { west, east, north, south }
           // the handles of a picture in the flow sit on the box it covers once turned,
-          // those of a cropped one turn with it (genoffice#3091)
+          // those of a cropped one turn with it (mifolio#3091)
           const axes = handleAxesOf(
             selectedNode?.attrs.imageRotDeg,
             cropped ? 'turned' : shiftsInFlow ? 'bounds' : 'extent',
@@ -8214,12 +8274,13 @@ export function imageDropPages(pm: HTMLElement, zoom: number): ImageDropPage[] {
     const bodyBottom =
       Number.isFinite(bodyTop) && bodyH > 0 ? bodyTop + bodyH : r.top + px(gap.dataset.bodyPad)
     const nextPaperTop = r.bottom - px(gap.style.getPropertyValue('--gap-mt'))
+    const band = px(gap.style.getPropertyValue('--gap-band')) || GAP_BAND * zoom
     pages.push({
       paperTop,
       bodyTop,
       bodyBottom,
-      // the gray band sits between this paper and the next one
-      paperBottom: Math.max(bodyBottom, nextPaperTop - GAP_BAND * zoom),
+      // the inter-page band sits between this paper and the next one
+      paperBottom: Math.max(bodyBottom, nextPaperTop - band),
     })
     bodyTop = r.bottom
     paperTop = nextPaperTop
@@ -9879,7 +9940,9 @@ export const textboxSubExtensions = [
   InsMark,
   DelMark,
   TextboxListRenumber,
-  UndoRedo.configure({ depth: 1000 }),
+  UndoRedo.configure({ depth: 1000, newGroupDelay: 600_000 }),
+  ActionUndoGroupingExtension,
+  SmartCutPasteExtension,
   HyphenationExtension.configure({ followDocument: true }),
   RtlSeparatorExtension,
   SpellIgnoreOnceExtension,
@@ -10058,7 +10121,9 @@ const declaredExtensions = [
   CommentMark,
   InsMark,
   DelMark,
-  UndoRedo.configure({ depth: 1000 }),
+  UndoRedo.configure({ depth: 1000, newGroupDelay: 600_000 }),
+  ActionUndoGroupingExtension,
+  SmartCutPasteExtension,
   MultiSelect,
   ColumnSelect,
   SearchHighlightExtension,
@@ -10072,7 +10137,7 @@ const declaredExtensions = [
   NativeTableSupport,
   // after NativeTableSupport on purpose: its border drags (column resize,
   // row height) preventDefault on their mousedown, so the chain stops before
-  // the cross-cell drag can arm over them (genspark-ai/genoffice#2329)
+  // the cross-cell drag can arm over them (genspark-ai/mifolio#2329)
   CrossCellDrag,
   TableHandle,
   TrackChangesExtension,
@@ -10103,6 +10168,7 @@ const declaredExtensions = [
   ImageCopyExtension,
   EnterReplacesSelection,
   HeadingEnterNextStyle,
+  PasteWholeParagraphs,
   WordSelectAllDelete,
   AutoLinkOnDelimiter,
   AutoCorrectExtension,

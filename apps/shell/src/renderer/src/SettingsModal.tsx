@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Dropdown } from '@genoffice/ui'
+import { Dropdown } from '@mifolio/ui'
 import type {
   AuthorNameSetting,
   DefaultAppStatus,
@@ -13,6 +13,7 @@ import {
   CSV_IMPORT_DEFAULT_LIMIT_MB,
   CSV_IMPORT_LIMIT_CHOICES_MB,
 } from '../../shared/home-api'
+import { uiScaleChoices, uiScalePercent } from '../../shared/ui-scale'
 import type { UpdateUiState } from '../../shared/update-api'
 import { useI18n } from './locale'
 import type { StringKey } from './locale'
@@ -23,7 +24,7 @@ import {
   isMeasurementUnit,
   type MeasurementUnit,
   type MeasurementUnitState,
-} from '@genoffice/ui/measurement'
+} from '@mifolio/ui/measurement'
 import './settings.css'
 import './settings-skin.css'
 import './settings-fx.css'
@@ -75,7 +76,7 @@ const THEME_OPTIONS = [
   { value: 'dark', labelKey: 'themeDark' },
 ] as const satisfies readonly { value: UiTheme; labelKey: StringKey }[]
 
-// Document page theme (genoffice#1811): the canvas/paper preference the editors follow;
+// Document page theme (mifolio#1811): the canvas/paper preference the editors follow;
 // 'follow' keeps the pre-existing behavior of riding the UI theme
 const DOC_THEME_OPTIONS = [
   { value: 'follow', labelKey: 'docThemeFollowApp' },
@@ -88,13 +89,11 @@ const CHANNEL_OPTIONS = [
   { value: 'beta', labelKey: 'channelBeta' },
 ] as const satisfies readonly { value: 'stable' | 'beta'; labelKey: StringKey }[]
 
-/** GitHub-style abbreviated stargazer count (2591 → "2.6k") — the number is
- * social proof, not a metric; the cached/exact value would only look stale */
-function formatStars(n: number): string {
-  if (n < 1000) return String(n)
-  const k = n / 1000
-  return `${k >= 100 ? Math.round(k) : (Math.round(k * 10) / 10).toString().replace(/\.0$/, '')}k`
-}
+const PDF_ZOOM_OPTIONS = [
+  { value: 'width', labelKey: 'setPdfDefaultZoomWidth' },
+  { value: 'page', labelKey: 'setPdfDefaultZoomPage' },
+  { value: 'last', labelKey: 'setPdfDefaultZoomLast' },
+] as const satisfies readonly { value: PdfDefaultZoom; labelKey: StringKey }[]
 
 export type SectionId = 'general' | 'integrations' | 'about'
 
@@ -197,6 +196,7 @@ export function SettingsModal({
   useEffect(() => {
     if (target) setSection(resolveSettingsSection(target.section))
   }, [target])
+  const [uiScale, setUiScale] = useState(1)
   const [theme, setTheme] = useState<UiTheme>('system')
   const [docTheme, setDocTheme] = useState<DocTheme>('follow')
   /** app-wide measurement unit; null until the shell answers */
@@ -205,6 +205,7 @@ export function SettingsModal({
   const [saveDir, setSaveDir] = useState('')
   const [analyticsOn, setAnalyticsOn] = useState(true)
   const [analyticsSaving, setAnalyticsSaving] = useState(false)
+  const [analyticsDetailsOpen, setAnalyticsDetailsOpen] = useState(false)
   const [autoSaveOn, setAutoSaveOn] = useState(false)
   const [tabSleepOn, setTabSleepOn] = useState(true)
   const [stayOnHomeOn, setStayOnHomeOn] = useState(false)
@@ -220,11 +221,13 @@ export function SettingsModal({
   const [pdfDefaultZoom, setPdfDefaultZoom] = useState<PdfDefaultZoom>('width')
   const [channel, setChannel] = useState<'stable' | 'beta'>('stable')
   const [appVersion, setAppVersion] = useState('')
-  const [githubStars, setGithubStars] = useState<number | null>(null)
   const [updateState, setUpdateState] = useState<UpdateUiState | null>(null)
 
   useEffect(() => {
     let alive = true
+    void window.aiOffice.getUiScale?.().then((scale) => {
+      if (alive) setUiScale(scale)
+    })
     void window.aiOffice.getTheme?.().then((th) => {
       if (alive) setTheme(th)
     })
@@ -294,12 +297,15 @@ export function SettingsModal({
         if (alive) setUpdateState(s)
       })
       .catch(() => undefined)
-    void window.aiOffice.githubStars?.().then((n) => {
-      if (alive && n !== null) setGithubStars(n)
-    })
     return () => {
       alive = false
     }
+  }, [])
+
+  // the tab-strip button, the View menu and the shortcuts change it too
+  useEffect(() => {
+    const off = window.aiOffice.onUiScaleChanged?.((scale) => setUiScale(scale))
+    return () => off?.()
   }, [])
 
   // live update state: the About row offers the update as soon as one is known
@@ -315,6 +321,13 @@ export function SettingsModal({
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [onClose])
+
+  const applyUiScale = (next: number) => {
+    void window.aiOffice
+      .setUiScale?.(next)
+      .then(setUiScale)
+      .catch(() => undefined)
+  }
 
   const applyTheme = (next: UiTheme) => {
     setTheme(next)
@@ -436,6 +449,24 @@ export function SettingsModal({
               <>
                 <h3 className="set-pane-title">{t('setSecGeneral')}</h3>
                 <h4 className="set-pane-subtitle">{t('setGrpInterface')}</h4>
+                <div className="set-field">
+                  <div className="set-field-text">
+                    <div className="set-field-stack">
+                      <label className="set-field-label">{t('uiScale')}</label>
+                      <div className="set-field-desc">{t('uiScaleDesc')}</div>
+                    </div>
+                  </div>
+                  <Dropdown
+                    className="set-dd"
+                    value={String(uiScale)}
+                    ariaLabel={t('uiScale')}
+                    options={uiScaleChoices(uiScale).map((scale) => ({
+                      value: String(scale),
+                      label: scale === 1 ? t('uiScaleDefault') : uiScalePercent(scale),
+                    }))}
+                    onPick={(v) => applyUiScale(Number(v))}
+                  />
+                </div>
                 <div className="set-field">
                   <div className="set-field-text">
                     <label className="set-field-label">{t('language')}</label>
@@ -587,26 +618,24 @@ export function SettingsModal({
                 <div className="set-field">
                   <div className="set-field-text">
                     <div className="set-field-stack">
-                      <label className="set-field-label" htmlFor="set-pdf-default-zoom">
-                        {t('setPdfDefaultZoom')}
-                      </label>
+                      <label className="set-field-label">{t('setPdfDefaultZoom')}</label>
                       <div className="set-field-desc">{t('setPdfDefaultZoomDesc')}</div>
                     </div>
                   </div>
-                  <select
-                    id="set-pdf-default-zoom"
-                    className="set-input"
+                  <Dropdown
+                    className="set-dd"
                     value={pdfDefaultZoom}
-                    onChange={(e) => {
-                      const next = e.target.value as PdfDefaultZoom
+                    ariaLabel={t('setPdfDefaultZoom')}
+                    options={PDF_ZOOM_OPTIONS.map((opt) => ({
+                      value: opt.value,
+                      label: t(opt.labelKey),
+                    }))}
+                    onPick={(v) => {
+                      const next = v as PdfDefaultZoom
                       setPdfDefaultZoom(next)
                       void window.aiOffice.setPdfDefaultZoom?.(next).then(setPdfDefaultZoom)
                     }}
-                  >
-                    <option value="width">{t('setPdfDefaultZoomWidth')}</option>
-                    <option value="page">{t('setPdfDefaultZoomPage')}</option>
-                    <option value="last">{t('setPdfDefaultZoomLast')}</option>
-                  </select>
+                  />
                 </div>
                 <div className="set-field">
                   <div className="set-field-text">
@@ -669,10 +698,7 @@ export function SettingsModal({
                 <h4 className="set-pane-subtitle">{t('setGrpStartup')}</h4>
                 <div className="set-field">
                   <div className="set-field-text">
-                    <div className="set-field-stack">
-                      <div className="set-field-label">{t('setRestoreSession')}</div>
-                      <div className="set-field-desc">{t('setRestoreSessionDesc')}</div>
-                    </div>
+                    <div className="set-field-label">{t('setRestoreSession')}</div>
                   </div>
                   <button
                     className="set-switch"
@@ -728,7 +754,20 @@ export function SettingsModal({
                   <div className="set-field-text">
                     <div className="set-field-stack">
                       <div className="set-field-label">{t('setAnalytics')}</div>
-                      <div className="set-field-desc">{t('setAnalyticsDesc')}</div>
+                      <div className="set-field-desc">
+                        {t('setAnalyticsShort')}
+                        <button
+                          type="button"
+                          className="set-desc-more"
+                          aria-expanded={analyticsDetailsOpen}
+                          onClick={() => setAnalyticsDetailsOpen((open) => !open)}
+                        >
+                          {t('setDetails')}
+                        </button>
+                      </div>
+                      {analyticsDetailsOpen && (
+                        <div className="set-field-desc">{t('setAnalyticsDesc')}</div>
+                      )}
                     </div>
                   </div>
                   <button
@@ -838,22 +877,6 @@ export function SettingsModal({
                     }}
                   />
                 </div>
-                <Field
-                  label={t('setGithub')}
-                  value={
-                    githubStars === null
-                      ? 'github.com/genspark-ai/genoffice'
-                      : `github.com/genspark-ai/genoffice · ★ ${formatStars(githubStars)}`
-                  }
-                  action={
-                    <button
-                      className="set-btn"
-                      onClick={() => void window.aiOffice.openGitHubRepo?.()}
-                    >
-                      {t('starOnGitHub')}
-                    </button>
-                  }
-                />
               </>
             )}
           </div>

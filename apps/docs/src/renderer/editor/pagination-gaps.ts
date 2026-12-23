@@ -575,10 +575,18 @@ export interface GapMetrics {
    *  the previous gap's bottom it places that page's body bottom even when the
    *  page's content ran past it */
   bodyHeight?: number
+  /** height of the inter-page band inside this gap (px); defaults to GAP_BAND */
+  band?: number
 }
 
 /** height of the gray inter-page band inside a page gap */
 export const GAP_BAND = 28
+/** height of the collapsed inter-page seam when white space is hidden (Word
+ *  365 at 100%: the content ends about 5px above the line, the next page
+ *  starts about 5px below it) */
+export const HIDE_WS_GAP_BAND = 10
+/** what stays above the first page and below the last one when hidden */
+export const HIDE_WS_EDGE_PX = HIDE_WS_GAP_BAND / 2
 
 export type GapKind = 'block' | 'inline' | 'table' | 'cut' | 'cell'
 
@@ -622,10 +630,11 @@ export function gapLedgerOf(
     const m = gap.metrics
     const kind: GapKind = 'el' in gap ? 'block' : (gap.kind ?? 'inline')
     const cut = kind === 'cut'
+    const band = m.band ?? GAP_BAND
     out.push({
       page: gap.page,
       kind,
-      heightPx: cut ? 0 : m.marginBottom + GAP_BAND + m.marginTop,
+      heightPx: cut ? 0 : m.marginBottom + band + m.marginTop,
       marginBottomPx: cut ? 0 : m.marginBottom,
       marginTopPx: cut ? 0 : m.marginTop,
       marginLeftPx: cut ? 0 : (m.sectionMarginLeft ?? m.marginLeft),
@@ -666,7 +675,9 @@ export function makeGapEl(m: GapMetrics, kind: GapKind, cols?: number): HTMLElem
     gap.className = 'page-gap-cut'
     return gap
   }
-  gap.style.height = `${m.marginBottom + GAP_BAND + m.marginTop}px`
+  const band = m.band ?? GAP_BAND
+  gap.style.height = `${m.marginBottom + band + m.marginTop}px`
+  gap.style.setProperty('--gap-band', `${band}px`)
   gap.style.setProperty('--gap-mb', `${m.marginBottom}px`)
   gap.style.setProperty('--gap-body-mb', `${m.bodyMarginBottom ?? m.marginBottom}px`)
   if (m.bodyPad) gap.dataset.bodyPad = m.bodyPad.toFixed(1)
@@ -770,7 +781,7 @@ function gapContentKey(gap: PageGapSpec): string {
   const m = gap.metrics
   // boundaryY in the key: a reused widget must not keep a stale boundary
   // (cols too: a table-structure edit must rebuild the spanning cell)
-  const mKey = `${m.marginTop},${m.marginBottom},${m.bodyMarginBottom ?? -1},${m.marginLeft},${m.marginRight},${Math.round(gap.pullUp ?? 0)},${gap.turnPull === undefined ? '' : Math.round(gap.turnPull)},${Math.round(gap.boundaryY ?? -1)},${gap.cols ?? 0},${Math.round(m.pageLeft ?? -1)}`
+  const mKey = `${m.marginTop},${m.marginBottom},${m.bodyMarginBottom ?? -1},${m.band ?? GAP_BAND},${m.marginLeft},${m.marginRight},${Math.round(gap.pullUp ?? 0)},${gap.turnPull === undefined ? '' : Math.round(gap.turnPull)},${Math.round(gap.boundaryY ?? -1)},${gap.cols ?? 0},${Math.round(m.pageLeft ?? -1)}`
   return `${mKey}${gap.notesKey ? `-${gap.notesKey}` : ''}${gap.hfKey ? `-${gap.hfKey}` : ''}`
 }
 
@@ -1758,6 +1769,7 @@ export function syncPageSheets(
   zoomFactor: number,
   first: { left: number; width: number } | null,
   cuts?: readonly PageCut[],
+  hideWhitespace = false,
 ): void {
   let layer = wrap.querySelector(':scope > .page-sheets') as HTMLElement | null
   if (!first) {
@@ -1770,8 +1782,18 @@ export function syncPageSheets(
     wrap.appendChild(layer)
   }
   layer.textContent = ''
-  for (const f of pageFramesFromGaps(wrap, zoomFactor, first, cuts)) {
-    if (f.bottom - f.top <= 10) continue
+  const frames = pageFramesFromGaps(wrap, zoomFactor, first, cuts).filter(
+    (f) => f.bottom - f.top > 10,
+  )
+  // Word's Hide White Space butts differing-width sheets flush against the 1px seam line
+  if (hideWhitespace) {
+    for (let i = 0; i + 1 < frames.length; i++) {
+      const mid = (frames[i].bottom + frames[i + 1].top) / 2
+      frames[i] = { ...frames[i], bottom: mid }
+      frames[i + 1] = { ...frames[i + 1], top: mid }
+    }
+  }
+  for (const f of frames) {
     const el = document.createElement('div')
     el.className = 'page-sheet'
     el.style.top = `${f.top}px`

@@ -1,7 +1,7 @@
 // Section geometry: page box, margins, columns, doc-grid pitch and the
 // per-block column / width / vertical-alignment specs derived from sections.
 import { CHAR_GRIDS, charPitchPt, gridRightIndentPt, LINE_GRIDS } from './char-grid'
-import type { SectionInfo, SectionSettings, TextFlowDirection } from '@genoffice/docx-engine'
+import type { SectionInfo, SectionSettings, TextFlowDirection } from '@mifolio/docx-engine'
 
 import { mirrorShiftPx } from './page-margins'
 import { hfHasVariant, hfVariantReservedPx, type HfVariant } from './pagination-hf'
@@ -253,21 +253,21 @@ export function docCharSpacePt(sections: SectionInfo[]): number | null {
 }
 
 /** Nothing Word produces is narrower than this; smaller "columns" are the
- *  degenerate state of corrupt cols metadata, not a layout (genoffice#1952). */
+ *  degenerate state of corrupt cols metadata, not a layout (mifolio#1952). */
 const MIN_USABLE_COL_PX = 36
 
 /** Narrowest wrap width a block takes from its landing column. PDF-converter
  *  output keeps formula numbers in a gutter-sized column; a paragraph the
  *  engine lands there (its measured top fell into that slot) would wrap one
  *  glyph per line and grow tall enough to stay there, so it wraps at the
- *  region's widest column instead (genoffice#1970). */
+ *  region's widest column instead (mifolio#1970). */
 const MIN_BLOCK_WRAP_PX = 72
 
 /** Column count of a section (w:cols w:num; covers equal and explicit-width columns).
  *  A count that would divide the content width below `MIN_USABLE_COL_PX` per
  *  column (or past Word's 45-column ceiling) is corrupt metadata: rendering it
  *  collapses every column to one-or-two characters beside a blank page (the
- *  catastrophic shape reported in genoffice#1952) — one-column flow is the fallback. */
+ *  catastrophic shape reported in mifolio#1952) — one-column flow is the fallback. */
 export function sectionColumns(s: SectionInfo): number {
   const num = Math.max(1, s.settings.columns ?? 1)
   if (num === 1) return 1
@@ -1067,6 +1067,22 @@ export function sectionCharSpaceSpecs(
   return specs
 }
 
+/** how far a w:vAlign (center/bottom) page's blocks move down; 0 = top aligned */
+export function vAlignShiftPx(
+  slice: PageSlice,
+  sections: SectionInfo[],
+  geoms: SectionGeom[],
+): number {
+  const va = sections[slice.section]?.settings.vAlign
+  if (va !== 'center' && va !== 'bottom') return 0
+  // vertical-text pages: contentHeight is the sideways fill, not free vertical space
+  if (slice.regions || geoms[slice.section]?.vertical) return 0
+  const colH = geoms[slice.section]?.contentHeight ?? 0
+  const free = colH - (slice.end - slice.start)
+  if (free < 1) return 0
+  return va === 'center' ? free / 2 : free
+}
+
 /**
  * sectPr w:vAlign (center/bottom) page shifts: blocks of a vertically aligned
  * page translate down into the page's free space — purely visual, through the
@@ -1086,14 +1102,8 @@ export function vAlignShiftSpecs(
   if (!sections.some((s) => s.settings.vAlign === 'center' || s.settings.vAlign === 'bottom'))
     return specs
   for (const slice of slices) {
-    const va = sections[slice.section]?.settings.vAlign
-    if (va !== 'center' && va !== 'bottom') continue
-    // vertical-text pages: contentHeight is the sideways fill, not free vertical space
-    if (slice.regions || geoms[slice.section]?.vertical) continue
-    const colH = geoms[slice.section]?.contentHeight ?? 0
-    const free = colH - (slice.end - slice.start)
-    if (free < 1) continue
-    const dy = va === 'center' ? free / 2 : free
+    const dy = vAlignShiftPx(slice, sections, geoms)
+    if (dy === 0) continue
     const page: ColumnBlockPlacement[] = []
     let whole = true
     for (const b of blocks) {
@@ -1408,7 +1418,8 @@ export function liveSections(
   sections.forEach((s, i) => {
     const first = carryFirst ?? s.firstBlockIndex
     carryFirst = null
-    if (i < sections.length - 1 && !present.has(s.lastBlockIndex)) {
+    // an unsaved break has no file block of its own: the pending model drops it itself
+    if (i < sections.length - 1 && !s.pendingBreak && !present.has(s.lastBlockIndex)) {
       changed = true
       carryFirst = first
       return

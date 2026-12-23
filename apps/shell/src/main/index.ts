@@ -37,10 +37,13 @@ import { shellWindowBackground } from './window-background'
 import {
   applyUiScaleTo,
   applyUiScaleToAll,
+  UI_SCALE_DEFAULT,
   changeUiScale,
   onUiScaleChanged,
   readUiScale,
+  setUiScale,
 } from './ui-scale'
+import { uiScaleChoices, uiScalePercent } from '../shared/ui-scale'
 import menuDocxIcon1x from './assets/menu-docx.png?asset'
 import menuDocxIcon2x from './assets/menu-docx@2x.png?asset'
 import menuXlsxIcon1x from './assets/menu-xlsx.png?asset'
@@ -63,7 +66,7 @@ import {
 } from '../../../whiteboard/src/main/whiteboard-main'
 import type { BoardPicture } from '../../../whiteboard/src/main/board-picture'
 import { LEGACY_VISIO_RE, VISIO_EXTENSIONS } from '../../../whiteboard/src/shared/visio'
-import { OPENABLE_EXTENSIONS, OPENABLE_FAMILIES } from '@genoffice/electron-utils/openable-files'
+import { OPENABLE_EXTENSIONS, OPENABLE_FAMILIES } from '@mifolio/electron-utils/openable-files'
 import { insertPictureInTab } from '../../../slides/src/main/external-picture'
 import { insertIntoLatestTab, type InsertHost } from './whiteboard-insert'
 import menuHtmlIcon1x from './assets/menu-html.png?asset'
@@ -72,7 +75,7 @@ import menuHomeIcon1x from './assets/menu-home.png?asset'
 import menuHomeIcon2x from './assets/menu-home@2x.png?asset'
 import menuWhiteboardIcon1x from './assets/menu-whiteboard.png?asset'
 import menuWhiteboardIcon2x from './assets/menu-whiteboard@2x.png?asset'
-import { createI18n, isLang, isRtlLang, normalizeLang, setUiLang, type Lang } from '@genoffice/i18n'
+import { createI18n, isLang, isRtlLang, normalizeLang, setUiLang, type Lang } from '@mifolio/i18n'
 import {
   EXCLUDED_FOLDERS_KEY,
   isUnderExcludedFolder,
@@ -118,8 +121,8 @@ import {
   sanitizePdfDefaultZoom,
   writePdfDefaultZoom,
   tileWindows,
-} from '@genoffice/electron-utils'
-import { createMainProcessProxyDispatcher } from '@genoffice/electron-utils/main-proxy'
+} from '@mifolio/electron-utils'
+import { createMainProcessProxyDispatcher } from '@mifolio/electron-utils/main-proxy'
 import {
   readAppSettings,
   writeAppSetting,
@@ -197,7 +200,7 @@ import {
   uniquePathIn,
   authorizeMcpDocWrite,
 } from '../../../docs/src/main/docs-main'
-import { blankXlsxBuffer } from '@genoffice/xlsx-gateway/gateway/csv-import-xlsx'
+import { blankXlsxBuffer } from '@mifolio/xlsx-gateway/gateway/csv-import-xlsx'
 import { blankPdfBuffer } from '../../../pdf/src/main/blank-pdf'
 import {
   applyMcpSettings,
@@ -241,6 +244,7 @@ import {
   setSheetsCloseTabHook,
   setSheetsExtraFileMenuItems,
   setSheetsHostWindowHook,
+  setSheetsNewWorkbookHook,
   setSheetsShellWindow,
   setSheetsWorkbookOpenedHook,
   startSheetsCaptureServer,
@@ -333,16 +337,17 @@ import type {
 } from '../shared/home-api'
 import { CSV_IMPORT_LIMIT_CHOICES_MB, HOME_CHANNELS } from '../shared/home-api'
 import { csvImportLimitMb } from './csv-import-limit'
-import { DEFAULT_AI_PANEL_PREFS, type AiPanelPrefs } from '@genoffice/ui/ai-panel-prefs'
+import { DEFAULT_AI_PANEL_PREFS, type AiPanelPrefs } from '@mifolio/ui/ai-panel-prefs'
 import {
   MEASUREMENT_UNIT_CHANNELS,
   defaultMeasurementUnit,
   isMeasurementUnit,
   type MeasurementUnitState,
-} from '@genoffice/ui/measurement'
+} from '@mifolio/ui/measurement'
 import type { TabKind } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
 import { showErrorDialog } from './error-dialog'
+import { createFileAccessNotices } from './file-access-notices'
 import { startRendererWatchdog } from './renderer-watchdog'
 import { handleRendererGone, isUnexpectedGone } from './renderer-gone'
 import { createTaskLimitProbe, TASK_LIMIT_SAMPLE_MS } from './task-limit'
@@ -390,8 +395,25 @@ import { FileIndexer } from './file-index/indexer'
 import { FileIndexStore } from './file-index/store'
 import { runHeadlessExport, type HeadlessExporters } from './headless-export'
 import { tabKeyAction } from './tab-keys'
+import {
+  isNewShortcutInput,
+  menuHasNewAccelerator,
+  newDocumentKindForTab,
+} from './new-shortcut'
+import {
+  createUntitledNameCounter,
+  isUntitledDocumentKind,
+  stripSheetExtension,
+} from './untitled-names'
+import { buildWindowMenuExtras, SHELL_WINDOW_ARRANGE_ID } from './window-commands'
 import { TabManager } from './tab-manager'
-import { installWorkspaceSidebar, type WorkspaceSidebarController } from './workspace-sidebar'
+import {
+  buildVaultMenuData,
+  installWorkspaceSidebar,
+  type WorkspaceSidebarController,
+} from './workspace-sidebar'
+import { closeNewMenuPopup, showNewMenuPopup } from './new-menu-popup'
+import { closeVaultMenuPopup, showVaultMenuPopup } from './vault-menu-popup'
 import { installExternalSync, type ExternalSyncController } from './external-sync'
 import { installSyncScroll, type SyncScrollController } from './sync-scroll'
 import {
@@ -451,7 +473,7 @@ import { applyUpdateChannel, checkForUpdatesNow, initAutoUpdater } from './updat
 import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
 
 /**
- * GenOffice unified shell: ONE Electron app, ONE BrowserWindow, hosting the
+ * Mifolio unified shell: ONE Electron app, ONE BrowserWindow, hosting the
  * docs and sheets modules as WebContentsView tabs behind a WPS-style tab
  * strip. The shell owns the lifecycle — single-instance lock, file-
  * association routing by extension, and per-active-tab menu switching.
@@ -472,22 +494,22 @@ for (const stream of [process.stdout, process.stderr]) {
 
 // ANY unpacked run (`npm run shell`, `npm run dev`, `npx electron .`) must not
 // share the installed app's userData or single-instance lock — otherwise a dev
-// run silently quits and forwards its argv to the running installed GenOffice.
-// GENOFFICE_USER_DATA: test drivers point this at a scratch dir so an
+// run silently quits and forwards its argv to the running installed Mifolio.
+// MIFOLIO_USER_DATA: test drivers point this at a scratch dir so an
 // automated instance can run alongside the dev instance (separate lock).
 if (!app.isPackaged) {
-  if (process.env.GENOFFICE_USER_DATA) {
-    app.setPath('userData', process.env.GENOFFICE_USER_DATA)
+  if (process.env.MIFOLIO_USER_DATA) {
+    app.setPath('userData', process.env.MIFOLIO_USER_DATA)
   } else {
-    // The dev profile used to live in "GenOffice Dev"; the space breaks
+    // The dev profile used to live in "Mifolio Dev"; the space breaks
     // unquoted shell expansions, rsync targets and .desktop Exec= lines, and
-    // XDG config entries are single tokens (genoffice#1817). "GenOffice-Dev" keeps the
-    // family naming of the packaged profile ("GenOffice"). The old directory
+    // XDG config entries are single tokens (mifolio#1817). "Mifolio-Dev" keeps the
+    // family naming of the packaged profile ("Mifolio"). The old directory
     // moves once — it sits on the same volume as appData, so the rename is
     // atomic, and a concurrent dev instance keeps its open file handles.
     const appData = app.getPath('appData')
-    const devDir = join(appData, 'GenOffice-Dev')
-    const oldDevDir = join(appData, 'GenOffice Dev')
+    const devDir = join(appData, 'Mifolio-Dev')
+    const oldDevDir = join(appData, 'Mifolio Dev')
     let userData = devDir
     if (existsSync(oldDevDir) && !existsSync(devDir)) {
       try {
@@ -514,7 +536,7 @@ if (headlessArgv.kind !== 'none') {
   app.dock?.hide()
 }
 
-// The product rename from "AI Office" to GenOffice changed the userData path; migrate old user data once
+// The product rename from "AI Office" to Mifolio changed the userData path; migrate old user data once
 if (app.isPackaged) {
   const oldDir = join(app.getPath('appData'), 'AI Office')
   const newDir = app.getPath('userData')
@@ -540,13 +562,13 @@ const PDF_OUT = app.isPackaged
   ? join(process.resourcesPath, 'modules', 'pdf')
   : join(APPS_ROOT, 'pdf', 'out')
 let cliRunner: ReturnType<typeof createCliRunner> | null = null
-/** the bundled genoffice CLI on the app's own Node runtime (MCP headless tools, Ask AI create_document) */
+/** the bundled mifolio CLI on the app's own Node runtime (MCP headless tools, Ask AI create_document) */
 function bundledCliRunner(): ReturnType<typeof createCliRunner> {
   cliRunner ??= createCliRunner({
     executable: process.execPath,
     entry: app.isPackaged
-      ? join(process.resourcesPath, 'cli', 'genoffice.cjs')
-      : join(APPS_ROOT, '..', 'packages', 'cli', 'dist', 'genoffice.cjs'),
+      ? join(process.resourcesPath, 'cli', 'mifolio.cjs')
+      : join(APPS_ROOT, '..', 'packages', 'cli', 'dist', 'mifolio.cjs'),
     // the sheets engine the app itself runs; the CLI's own lookup only knows the packaged layout and a checkout
     env: existsSync(SIDECAR_BIN) ? { XLSX_SIDECAR_PATH: SIDECAR_BIN } : {},
   })
@@ -637,7 +659,7 @@ registerPrivilegedSchemes()
 
 // ---- UI language ----
 // Persisted in userData/app-settings.json so the editor modules can read the
-// same file when they pick up i18n later. GENOFFICE_LANG overrides for tests.
+// same file when they pick up i18n later. MIFOLIO_LANG overrides for tests.
 
 const APP_SETTINGS_PATH = () => join(app.getPath('userData'), 'app-settings.json')
 const OPEN_DOCUMENTS_PATH = () => join(app.getPath('userData'), OPEN_DOCUMENTS_FILE)
@@ -665,14 +687,17 @@ setDetachedChangedListener(() => {
   const count = detachedWindowsOf('docs').length
   for (const wc of webContents.getAllWebContents())
     if (!wc.isDestroyed()) wc.send('win:detached-changed', count)
+  // Rebuild non-Docs menus so Merge All Windows / Switch Windows reflect newly detached/gathered windows
+  const activeKind = focusedDetachedKind() ?? tabManager?.getActiveTab()?.kind
+  if (activeKind && activeKind !== 'docs') applyMenuFor(activeKind)
 })
 
 let uiLang: Lang | null = null
 
 function currentLang(): Lang {
   if (uiLang) return uiLang
-  if (process.env.GENOFFICE_LANG) {
-    uiLang = normalizeLang(process.env.GENOFFICE_LANG)
+  if (process.env.MIFOLIO_LANG) {
+    uiLang = normalizeLang(process.env.MIFOLIO_LANG)
     setUiLang(uiLang)
     return uiLang
   }
@@ -772,7 +797,7 @@ function currentMcpSettings(): McpSettings {
 
 let cachedTabSleepEnabled: boolean | null = null
 
-/** "Stay on Home when opening a document" (genoffice#2990); off unless turned on */
+/** "Stay on Home when opening a document" (mifolio#2990); off unless turned on */
 let cachedStayOnHome: boolean | null = null
 function stayOnHomeEnabled(): boolean {
   cachedStayOnHome ??= readAppSettings(APP_SETTINGS_PATH()).stayOnHomeWhenOpening === true
@@ -893,7 +918,7 @@ let cachedGithubStars: number | null = null
 async function fetchGithubStars(): Promise<number | null> {
   if (cachedGithubStars !== null) return cachedGithubStars
   try {
-    const response = await fetch('https://api.github.com/repos/genspark-ai/genoffice', {
+    const response = await fetch('https://api.github.com/repos/genspark-ai/mifolio', {
       headers: { Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(5000),
     })
@@ -943,7 +968,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” 意外关闭（{reason}）。很大的文档可能需要比这台电脑剩余更多的内存。可以重新打开再试，或关闭它。诊断信息已记录。', // public-hygiene: allow
     rendererGoneTaskLimit:
-      '“{title}” 意外关闭（{reason}）。系统拒绝为 GenOffice 启动新线程，因为已达到任务数上限 {limit}。这个上限由系统或启动 GenOffice 的程序设置（cgroup pids.max / systemd TasksMax），并不是内存不足。在调高上限或关闭其他文档之前，重新打开还会失败。诊断信息已记录。', // public-hygiene: allow
+      '“{title}” 意外关闭（{reason}）。系统拒绝为 Mifolio 启动新线程，因为已达到任务数上限 {limit}。这个上限由系统或启动 Mifolio 的程序设置（cgroup pids.max / systemd TasksMax），并不是内存不足。在调高上限或关闭其他文档之前，重新打开还会失败。诊断信息已记录。', // public-hygiene: allow
     rendererGoneReopen: '重新打开',
     errFolderRootUnusable: '无法读取所选文件夹',
     menuFile: '文件',
@@ -951,13 +976,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: '在新窗口中打开',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: '未命名表格',
-    untitledDoc: '未命名文档',
-    untitledDeck: '未命名演示文稿',
-    untitledMarkdown: '未命名 Markdown',
-    untitledHtml: '未命名 HTML',
-    untitledWhiteboard: '未命名白板',
-    untitledPdf: '未命名 PDF',
+    untitledSheet: '工作簿',
+    untitledDoc: '文档',
+    untitledDeck: '演示文稿',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: '白板',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -976,7 +1001,14 @@ const tMain = createI18n({
     menuUiZoomIn: '界面放大',
     menuUiZoomOut: '界面缩小',
     menuUiZoomReset: '界面缩放重置为 100%',
+    menuUiScale: '界面大小',
+    menuUiScaleDefault: '100%（默认）',
     menuWindow: '窗口',
+    menuNewWorkbook: '新建工作簿',
+    menuNewPresentation: '新建演示文稿',
+    menuArrangeAll: '全部重排',
+    menuMergeAllWindows: '合并所有窗口',
+    menuSwitchWindows: '切换窗口',
     menuHome: '首页',
     backToHome: '返回首页',
     dlgOpenTitle: '打开文件',
@@ -1077,7 +1109,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” closed unexpectedly ({reason}). A very large document can need more memory than this computer has free. Reopen it to try again, or close it. Diagnostics have been recorded.',
     rendererGoneTaskLimit:
-      '“{title}” closed unexpectedly ({reason}). The system refused to start new threads for GenOffice because a task limit of {limit} was reached. This limit is set on the system or by the program that launched GenOffice (cgroup pids.max / systemd TasksMax); the computer is not short of memory. Reopening will fail again until the limit is raised or other documents are closed. Diagnostics have been recorded.',
+      '“{title}” closed unexpectedly ({reason}). The system refused to start new threads for Mifolio because a task limit of {limit} was reached. This limit is set on the system or by the program that launched Mifolio (cgroup pids.max / systemd TasksMax); the computer is not short of memory. Reopening will fail again until the limit is raised or other documents are closed. Diagnostics have been recorded.',
     rendererGoneReopen: 'Reopen',
     errFolderRootUnusable: 'The selected folder cannot be read',
     menuFile: 'File',
@@ -1086,16 +1118,18 @@ const tMain = createI18n({
     menuUiZoomIn: 'Interface Zoom In',
     menuUiZoomOut: 'Interface Zoom Out',
     menuUiZoomReset: 'Reset Interface Zoom',
+    menuUiScale: 'Interface size',
+    menuUiScaleDefault: '100% (default)',
     menuOpenInNewWindow: 'Open in New Window',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Untitled Spreadsheet',
-    untitledDoc: 'Untitled Document',
-    untitledDeck: 'Untitled Presentation',
-    untitledMarkdown: 'Untitled Markdown',
-    untitledHtml: 'Untitled HTML',
-    untitledWhiteboard: 'Untitled Whiteboard',
-    untitledPdf: 'Untitled PDF',
+    untitledSheet: 'Book',
+    untitledDoc: 'Document',
+    untitledDeck: 'Presentation',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Whiteboard',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1111,6 +1145,11 @@ const tMain = createI18n({
     menuClose: 'Close',
     menuEdit: 'Edit',
     menuWindow: 'Window',
+    menuNewWorkbook: 'New Workbook',
+    menuNewPresentation: 'New Presentation',
+    menuArrangeAll: 'Arrange All',
+    menuMergeAllWindows: 'Merge All Windows',
+    menuSwitchWindows: 'Switch Windows',
     menuHome: 'Home',
     backToHome: 'Back to Home',
     dlgOpenTitle: 'Open File',
@@ -1221,7 +1260,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” đã đóng đột ngột ({reason}). Một tài liệu rất lớn có thể cần nhiều bộ nhớ hơn mức máy tính này còn trống. Hãy mở lại để thử lần nữa hoặc đóng nó. Thông tin chẩn đoán đã được ghi lại.',
     rendererGoneTaskLimit:
-      '“{title}” đã đóng đột ngột ({reason}). Hệ thống từ chối khởi tạo luồng mới cho GenOffice vì đã chạm giới hạn {limit} tác vụ. Giới hạn này do hệ thống hoặc chương trình khởi chạy GenOffice đặt ra (cgroup pids.max / systemd TasksMax); máy tính không thiếu bộ nhớ. Mở lại sẽ tiếp tục thất bại cho đến khi nâng giới hạn hoặc đóng các tài liệu khác. Thông tin chẩn đoán đã được ghi lại.',
+      '“{title}” đã đóng đột ngột ({reason}). Hệ thống từ chối khởi tạo luồng mới cho Mifolio vì đã chạm giới hạn {limit} tác vụ. Giới hạn này do hệ thống hoặc chương trình khởi chạy Mifolio đặt ra (cgroup pids.max / systemd TasksMax); máy tính không thiếu bộ nhớ. Mở lại sẽ tiếp tục thất bại cho đến khi nâng giới hạn hoặc đóng các tài liệu khác. Thông tin chẩn đoán đã được ghi lại.',
     rendererGoneReopen: 'Mở lại',
     errFolderRootUnusable: 'Không thể đọc thư mục đã chọn',
     menuFile: 'Tệp',
@@ -1229,13 +1268,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Mở trong cửa sổ mới',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Bảng tính chưa có tiêu đề',
-    untitledDoc: 'Tài liệu chưa có tiêu đề',
-    untitledDeck: 'Bản trình bày chưa có tiêu đề',
-    untitledMarkdown: 'Markdown chưa có tiêu đề',
-    untitledHtml: 'HTML chưa có tiêu đề',
-    untitledWhiteboard: 'Bảng trắng chưa có tiêu đề',
-    untitledPdf: 'PDF chưa có tiêu đề',
+    untitledSheet: 'Sổ làm việc',
+    untitledDoc: 'Tài liệu',
+    untitledDeck: 'Bản trình bày',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Bảng trắng',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1254,7 +1293,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Phóng to giao diện',
     menuUiZoomOut: 'Thu nhỏ giao diện',
     menuUiZoomReset: 'Đặt lại mức phóng giao diện về 100%',
+    menuUiScale: 'Cỡ giao diện',
+    menuUiScaleDefault: '100% (mặc định)',
     menuWindow: 'Cửa sổ',
+    menuNewWorkbook: 'Sổ làm việc mới',
+    menuNewPresentation: 'Bản trình bày mới',
+    menuArrangeAll: 'Sắp xếp tất cả',
+    menuMergeAllWindows: 'Gộp tất cả cửa sổ',
+    menuSwitchWindows: 'Chuyển cửa sổ',
     menuHome: 'Trang chủ',
     backToHome: 'Quay lại Trang chủ',
     dlgOpenTitle: 'Mở tệp',
@@ -1365,7 +1411,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” beklenmedik şekilde kapandı ({reason}). Çok büyük bir belge, bu bilgisayarın boş belleğinden fazlasına ihtiyaç duyabilir. Yeniden denemek için tekrar açın veya kapatın. Tanılama bilgileri kaydedildi.',
     rendererGoneTaskLimit:
-      '“{title}” beklenmedik şekilde kapandı ({reason}). {limit} görevlik sınıra ulaşıldığı için sistem GenOffice için yeni iş parçacığı başlatmayı reddetti. Bu sınırı sistem veya GenOffice’i başlatan program belirler (cgroup pids.max / systemd TasksMax); bilgisayarın belleği yetersiz değil. Sınır yükseltilene veya başka belgeler kapatılana kadar yeniden açmak yine başarısız olur. Tanılama bilgileri kaydedildi.',
+      '“{title}” beklenmedik şekilde kapandı ({reason}). {limit} görevlik sınıra ulaşıldığı için sistem Mifolio için yeni iş parçacığı başlatmayı reddetti. Bu sınırı sistem veya Mifolio’i başlatan program belirler (cgroup pids.max / systemd TasksMax); bilgisayarın belleği yetersiz değil. Sınır yükseltilene veya başka belgeler kapatılana kadar yeniden açmak yine başarısız olur. Tanılama bilgileri kaydedildi.',
     rendererGoneReopen: 'Yeniden Aç',
     errFolderRootUnusable: 'Seçilen klasör okunamıyor',
     menuFile: 'Dosya',
@@ -1374,16 +1420,18 @@ const tMain = createI18n({
     menuUiZoomIn: 'Arayüzü Yakınlaştır',
     menuUiZoomOut: 'Arayüzü Uzaklaştır',
     menuUiZoomReset: 'Arayüz Yakınlaştırmasını Sıfırla',
+    menuUiScale: 'Arayüz boyutu',
+    menuUiScaleDefault: '100% (varsayılan)',
     menuOpenInNewWindow: 'Yeni Pencerede Aç',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Adsız Elektronik Tablo',
-    untitledDoc: 'Adsız Belge',
-    untitledDeck: 'Adsız Sunu',
-    untitledMarkdown: 'Adsız Markdown',
-    untitledHtml: 'Adsız HTML',
-    untitledWhiteboard: 'Adsız Beyaz Tahta',
-    untitledPdf: 'Adsız PDF',
+    untitledSheet: 'Kitap',
+    untitledDoc: 'Belge',
+    untitledDeck: 'Sunu',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Beyaz Tahta',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1399,6 +1447,11 @@ const tMain = createI18n({
     menuClose: 'Kapat',
     menuEdit: 'Düzenle',
     menuWindow: 'Pencere',
+    menuNewWorkbook: 'Yeni Çalışma Kitabı',
+    menuNewPresentation: 'Yeni Sunu',
+    menuArrangeAll: 'Tümünü Yerleştir',
+    menuMergeAllWindows: 'Tüm Pencereleri Birleştir',
+    menuSwitchWindows: 'Pencere Değiştir',
     menuHome: 'Ana Sayfa',
     backToHome: 'Ana Sayfaya Dön',
     dlgOpenTitle: 'Dosya Aç',
@@ -1508,7 +1561,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '„{title}” váratlanul bezárult ({reason}). Egy nagyon nagy dokumentumnak több memória kellhet, mint amennyi ezen a gépen szabad. Nyissa meg újra, vagy zárja be. A diagnosztikai adatok rögzítve.',
     rendererGoneTaskLimit:
-      '„{title}” váratlanul bezárult ({reason}). A rendszer nem engedett új szálakat indítani a GenOffice számára, mert elérte a {limit} feladatos korlátot. Ezt a korlátot a rendszer vagy a GenOffice-t indító program állítja be (cgroup pids.max / systemd TasksMax); a gépen nem a memória fogyott el. Az újranyitás mindaddig sikertelen lesz, amíg a korlátot meg nem emelik, vagy más dokumentumokat be nem zárnak. A diagnosztikai adatok rögzítve.',
+      '„{title}” váratlanul bezárult ({reason}). A rendszer nem engedett új szálakat indítani a Mifolio számára, mert elérte a {limit} feladatos korlátot. Ezt a korlátot a rendszer vagy a Mifolio-t indító program állítja be (cgroup pids.max / systemd TasksMax); a gépen nem a memória fogyott el. Az újranyitás mindaddig sikertelen lesz, amíg a korlátot meg nem emelik, vagy más dokumentumokat be nem zárnak. A diagnosztikai adatok rögzítve.',
     rendererGoneReopen: 'Újranyitás',
     errFolderRootUnusable: 'A kijelölt mappa nem olvasható',
     menuFile: 'Fájl',
@@ -1517,16 +1570,18 @@ const tMain = createI18n({
     menuUiZoomIn: 'Felület nagyítása',
     menuUiZoomOut: 'Felület kicsinyítése',
     menuUiZoomReset: 'Felületi nagyítás visszaállítása',
+    menuUiScale: 'Felület mérete',
+    menuUiScaleDefault: '100% (alapértelmezett)',
     menuOpenInNewWindow: 'Megnyitás új ablakban',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Névtelen táblázat',
-    untitledDoc: 'Névtelen dokumentum',
-    untitledDeck: 'Névtelen bemutató',
-    untitledMarkdown: 'Névtelen Markdown',
-    untitledHtml: 'Névtelen HTML',
-    untitledWhiteboard: 'Névtelen rajztábla',
-    untitledPdf: 'Névtelen PDF',
+    untitledSheet: 'Munkafüzet',
+    untitledDoc: 'Dokumentum',
+    untitledDeck: 'Bemutató',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Rajztábla',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1542,6 +1597,11 @@ const tMain = createI18n({
     menuClose: 'Bezárás',
     menuEdit: 'Szerkesztés',
     menuWindow: 'Ablak',
+    menuNewWorkbook: 'Új munkafüzet',
+    menuNewPresentation: 'Új bemutató',
+    menuArrangeAll: 'Összes elrendezése',
+    menuMergeAllWindows: 'Ablakok egyesítése',
+    menuSwitchWindows: 'Ablakváltás',
     menuHome: 'Kezdőképernyő',
     backToHome: 'Vissza a kezdőképernyőre',
     dlgOpenTitle: 'Fájl megnyitása',
@@ -1652,7 +1712,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '「{title}」が予期せず閉じました（{reason}）。非常に大きなドキュメントは、このコンピューターの空きメモリより多くを必要とする場合があります。もう一度開くか、閉じてください。診断情報を記録しました。',
     rendererGoneTaskLimit:
-      '「{title}」が予期せず閉じました（{reason}）。タスク数の上限 {limit} に達したため、システムが GenOffice の新しいスレッドの開始を拒否しました。この上限はシステムまたは GenOffice を起動したプログラムが設定したもので（cgroup pids.max / systemd TasksMax）、メモリ不足ではありません。上限を引き上げるか他のドキュメントを閉じるまで、開き直しても再び失敗します。診断情報を記録しました。',
+      '「{title}」が予期せず閉じました（{reason}）。タスク数の上限 {limit} に達したため、システムが Mifolio の新しいスレッドの開始を拒否しました。この上限はシステムまたは Mifolio を起動したプログラムが設定したもので（cgroup pids.max / systemd TasksMax）、メモリ不足ではありません。上限を引き上げるか他のドキュメントを閉じるまで、開き直しても再び失敗します。診断情報を記録しました。',
     rendererGoneReopen: 'もう一度開く',
     errFolderRootUnusable: '選択したフォルダーを読み取れません',
     menuFile: 'ファイル',
@@ -1660,13 +1720,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: '新しいウィンドウで開く',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: '無題のスプレッドシート',
-    untitledDoc: '無題のドキュメント',
-    untitledDeck: '無題のプレゼンテーション',
-    untitledMarkdown: '無題の Markdown',
-    untitledHtml: '無題の HTML',
-    untitledWhiteboard: '無題のホワイトボード',
-    untitledPdf: '無題の PDF',
+    untitledSheet: 'ブック',
+    untitledDoc: '文書',
+    untitledDeck: 'プレゼンテーション',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'ホワイトボード',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1685,7 +1745,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'UI を拡大',
     menuUiZoomOut: 'UI を縮小',
     menuUiZoomReset: 'UI の拡大率を 100% にリセット',
+    menuUiScale: '表示サイズ',
+    menuUiScaleDefault: '100%（既定）',
     menuWindow: 'ウィンドウ',
+    menuNewWorkbook: '新規ブック',
+    menuNewPresentation: '新規プレゼンテーション',
+    menuArrangeAll: 'すべて整列',
+    menuMergeAllWindows: 'すべてのウィンドウを統合',
+    menuSwitchWindows: 'ウィンドウの切り替え',
     menuHome: 'ホーム',
     backToHome: 'ホームに戻る',
     dlgOpenTitle: 'ファイルを開く',
@@ -1796,7 +1863,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 매우 큰 문서는 이 컴퓨터의 여유 메모리보다 많은 메모리가 필요할 수 있습니다. 다시 열어 시도하거나 닫으세요. 진단 정보가 기록되었습니다.',
     rendererGoneTaskLimit:
-      '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 작업 수 제한 {limit}에 도달하여 시스템이 GenOffice의 새 스레드 시작을 거부했습니다. 이 제한은 시스템 또는 GenOffice를 실행한 프로그램이 설정한 것이며(cgroup pids.max / systemd TasksMax), 메모리가 부족한 것이 아닙니다. 제한을 높이거나 다른 문서를 닫기 전에는 다시 열어도 또 실패합니다. 진단 정보가 기록되었습니다.',
+      '“{title}” 문서가 예기치 않게 닫혔습니다({reason}). 작업 수 제한 {limit}에 도달하여 시스템이 Mifolio의 새 스레드 시작을 거부했습니다. 이 제한은 시스템 또는 Mifolio를 실행한 프로그램이 설정한 것이며(cgroup pids.max / systemd TasksMax), 메모리가 부족한 것이 아닙니다. 제한을 높이거나 다른 문서를 닫기 전에는 다시 열어도 또 실패합니다. 진단 정보가 기록되었습니다.',
     rendererGoneReopen: '다시 열기',
     errFolderRootUnusable: '선택한 폴더를 읽을 수 없습니다',
     menuFile: '파일',
@@ -1804,13 +1871,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: '새 창에서 열기',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: '제목 없는 스프레드시트',
-    untitledDoc: '제목 없는 문서',
-    untitledDeck: '제목 없는 프레젠테이션',
-    untitledMarkdown: '제목 없는 Markdown',
-    untitledHtml: '제목 없는 HTML',
-    untitledWhiteboard: '제목 없는 화이트보드',
-    untitledPdf: '제목 없는 PDF',
+    untitledSheet: '통합 문서',
+    untitledDoc: '문서',
+    untitledDeck: '프레젠테이션',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: '화이트보드',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1829,7 +1896,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'UI 확대',
     menuUiZoomOut: 'UI 축소',
     menuUiZoomReset: 'UI 배율을 100%로 다시 설정',
+    menuUiScale: '인터페이스 크기',
+    menuUiScaleDefault: '100%(기본값)',
     menuWindow: '창',
+    menuNewWorkbook: '새 통합 문서',
+    menuNewPresentation: '새 프레젠테이션',
+    menuArrangeAll: '모두 정렬',
+    menuMergeAllWindows: '모든 창 병합',
+    menuSwitchWindows: '창 전환',
     menuHome: '홈',
     backToHome: '홈으로 돌아가기',
     dlgOpenTitle: '파일 열기',
@@ -1939,7 +2013,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '« {title} » s’est fermé de façon inattendue ({reason}). Un très gros document peut demander plus de mémoire que cet ordinateur n’en a de libre. Rouvrez-le pour réessayer, ou fermez-le. Les diagnostics ont été enregistrés.',
     rendererGoneTaskLimit:
-      '« {title} » s’est fermé de façon inattendue ({reason}). Le système a refusé de démarrer de nouveaux threads pour GenOffice, car la limite de {limit} tâches a été atteinte. Cette limite est fixée par le système ou par le programme qui a lancé GenOffice (cgroup pids.max / systemd TasksMax) ; l’ordinateur ne manque pas de mémoire. La réouverture échouera de nouveau tant que la limite n’aura pas été relevée ou que d’autres documents n’auront pas été fermés. Les diagnostics ont été enregistrés.',
+      '« {title} » s’est fermé de façon inattendue ({reason}). Le système a refusé de démarrer de nouveaux threads pour Mifolio, car la limite de {limit} tâches a été atteinte. Cette limite est fixée par le système ou par le programme qui a lancé Mifolio (cgroup pids.max / systemd TasksMax) ; l’ordinateur ne manque pas de mémoire. La réouverture échouera de nouveau tant que la limite n’aura pas été relevée ou que d’autres documents n’auront pas été fermés. Les diagnostics ont été enregistrés.',
     rendererGoneReopen: 'Rouvrir',
     errFolderRootUnusable: 'Le dossier sélectionné ne peut pas être lu',
     menuFile: 'Fichier',
@@ -1947,13 +2021,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Ouvrir dans une nouvelle fenêtre',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Feuille de calcul sans titre',
-    untitledDoc: 'Document sans titre',
-    untitledDeck: 'Présentation sans titre',
-    untitledMarkdown: 'Markdown sans titre',
-    untitledHtml: 'HTML sans titre',
-    untitledWhiteboard: 'Tableau blanc sans titre',
-    untitledPdf: 'PDF sans titre',
+    untitledSheet: 'Classeur',
+    untitledDoc: 'Document',
+    untitledDeck: 'Présentation',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Tableau blanc',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -1972,7 +2046,14 @@ const tMain = createI18n({
     menuUiZoomIn: "Agrandir l'interface",
     menuUiZoomOut: "Réduire l'interface",
     menuUiZoomReset: "Réinitialiser le zoom de l'interface à 100%",
+    menuUiScale: 'Taille de l’interface',
+    menuUiScaleDefault: '100% (par défaut)',
     menuWindow: 'Fenêtre',
+    menuNewWorkbook: 'Nouveau classeur',
+    menuNewPresentation: 'Nouvelle présentation',
+    menuArrangeAll: 'Réorganiser tout',
+    menuMergeAllWindows: 'Fusionner toutes les fenêtres',
+    menuSwitchWindows: 'Changer de fenêtre',
     menuHome: 'Accueil',
     backToHome: "Retour à l'accueil",
     dlgOpenTitle: 'Ouvrir un fichier',
@@ -2084,7 +2165,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '„{title}“ wurde unerwartet geschlossen ({reason}). Ein sehr großes Dokument kann mehr Speicher brauchen, als dieser Computer frei hat. Öffnen Sie es erneut oder schließen Sie es. Diagnosedaten wurden gespeichert.',
     rendererGoneTaskLimit:
-      '„{title}“ wurde unerwartet geschlossen ({reason}). Das System hat GenOffice keine neuen Threads mehr starten lassen, weil das Limit von {limit} Tasks erreicht war. Dieses Limit wird vom System oder von dem Programm gesetzt, das GenOffice gestartet hat (cgroup pids.max / systemd TasksMax); dem Computer fehlt kein Speicher. Erneutes Öffnen schlägt wieder fehl, bis das Limit angehoben wird oder andere Dokumente geschlossen werden. Diagnosedaten wurden gespeichert.',
+      '„{title}“ wurde unerwartet geschlossen ({reason}). Das System hat Mifolio keine neuen Threads mehr starten lassen, weil das Limit von {limit} Tasks erreicht war. Dieses Limit wird vom System oder von dem Programm gesetzt, das Mifolio gestartet hat (cgroup pids.max / systemd TasksMax); dem Computer fehlt kein Speicher. Erneutes Öffnen schlägt wieder fehl, bis das Limit angehoben wird oder andere Dokumente geschlossen werden. Diagnosedaten wurden gespeichert.',
     rendererGoneReopen: 'Erneut öffnen',
     errFolderRootUnusable: 'Der ausgewählte Ordner kann nicht gelesen werden',
     menuFile: 'Datei',
@@ -2092,13 +2173,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'In neuem Fenster öffnen',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Unbenannte Tabelle',
-    untitledDoc: 'Unbenanntes Dokument',
-    untitledDeck: 'Unbenannte Präsentation',
-    untitledMarkdown: 'Unbenanntes Markdown',
-    untitledHtml: 'Unbenanntes HTML',
-    untitledWhiteboard: 'Unbenanntes Whiteboard',
-    untitledPdf: 'Unbenanntes PDF',
+    untitledSheet: 'Mappe',
+    untitledDoc: 'Dokument',
+    untitledDeck: 'Präsentation',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Whiteboard',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2117,7 +2198,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Oberfläche vergrößern',
     menuUiZoomOut: 'Oberfläche verkleinern',
     menuUiZoomReset: 'Zoom der Oberfläche auf 100% zurücksetzen',
+    menuUiScale: 'Oberflächengröße',
+    menuUiScaleDefault: '100% (Standard)',
     menuWindow: 'Fenster',
+    menuNewWorkbook: 'Neue Arbeitsmappe',
+    menuNewPresentation: 'Neue Präsentation',
+    menuArrangeAll: 'Alle anordnen',
+    menuMergeAllWindows: 'Alle Fenster zusammenführen',
+    menuSwitchWindows: 'Fenster wechseln',
     menuHome: 'Startseite',
     backToHome: 'Zurück zur Startseite',
     dlgOpenTitle: 'Datei öffnen',
@@ -2230,7 +2318,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '«{title}» se cerró inesperadamente ({reason}). Un documento muy grande puede necesitar más memoria de la que este equipo tiene libre. Vuelve a abrirlo para intentarlo de nuevo o ciérralo. Se registraron los diagnósticos.',
     rendererGoneTaskLimit:
-      '«{title}» se cerró inesperadamente ({reason}). El sistema se negó a iniciar nuevos hilos para GenOffice porque se alcanzó el límite de {limit} tareas. Este límite lo fija el sistema o el programa que inició GenOffice (cgroup pids.max / systemd TasksMax); al equipo no le falta memoria. Volver a abrirlo fallará de nuevo hasta que se suba el límite o se cierren otros documentos. Se registraron los diagnósticos.',
+      '«{title}» se cerró inesperadamente ({reason}). El sistema se negó a iniciar nuevos hilos para Mifolio porque se alcanzó el límite de {limit} tareas. Este límite lo fija el sistema o el programa que inició Mifolio (cgroup pids.max / systemd TasksMax); al equipo no le falta memoria. Volver a abrirlo fallará de nuevo hasta que se suba el límite o se cierren otros documentos. Se registraron los diagnósticos.',
     rendererGoneReopen: 'Volver a abrir',
     errFolderRootUnusable: 'No se puede leer la carpeta seleccionada',
     menuFile: 'Archivo',
@@ -2238,13 +2326,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Abrir en una ventana nueva',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Hoja de cálculo sin título',
-    untitledDoc: 'Documento sin título',
-    untitledDeck: 'Presentación sin título',
-    untitledMarkdown: 'Markdown sin título',
-    untitledHtml: 'HTML sin título',
-    untitledWhiteboard: 'Pizarra sin título',
-    untitledPdf: 'PDF sin título',
+    untitledSheet: 'Libro',
+    untitledDoc: 'Documento',
+    untitledDeck: 'Presentación',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Pizarra',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2263,7 +2351,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Agrandar la interfaz',
     menuUiZoomOut: 'Reducir la interfaz',
     menuUiZoomReset: 'Restablecer el zoom de la interfaz al 100%',
+    menuUiScale: 'Tamaño de la interfaz',
+    menuUiScaleDefault: '100% (predeterminado)',
     menuWindow: 'Ventana',
+    menuNewWorkbook: 'Nuevo libro',
+    menuNewPresentation: 'Nueva presentación',
+    menuArrangeAll: 'Organizar todo',
+    menuMergeAllWindows: 'Combinar todas las ventanas',
+    menuSwitchWindows: 'Cambiar ventanas',
     menuHome: 'Inicio',
     backToHome: 'Volver al inicio',
     dlgOpenTitle: 'Abrir archivo',
@@ -2375,7 +2470,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) เอกสารที่ใหญ่มากอาจต้องใช้หน่วยความจำมากกว่าที่คอมพิวเตอร์เครื่องนี้มีว่าง เปิดใหม่เพื่อลองอีกครั้ง หรือปิดเอกสาร บันทึกข้อมูลวินิจฉัยไว้แล้ว',
     rendererGoneTaskLimit:
-      '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) ระบบปฏิเสธการเริ่มเธรดใหม่ให้ GenOffice เพราะถึงขีดจำกัดจำนวนงาน {limit} แล้ว ขีดจำกัดนี้กำหนดโดยระบบหรือโปรแกรมที่เปิด GenOffice (cgroup pids.max / systemd TasksMax) ไม่ใช่เพราะหน่วยความจำไม่พอ การเปิดใหม่จะล้มเหลวอีกจนกว่าจะเพิ่มขีดจำกัดหรือปิดเอกสารอื่น บันทึกข้อมูลวินิจฉัยไว้แล้ว',
+      '“{title}” ปิดลงโดยไม่คาดคิด ({reason}) ระบบปฏิเสธการเริ่มเธรดใหม่ให้ Mifolio เพราะถึงขีดจำกัดจำนวนงาน {limit} แล้ว ขีดจำกัดนี้กำหนดโดยระบบหรือโปรแกรมที่เปิด Mifolio (cgroup pids.max / systemd TasksMax) ไม่ใช่เพราะหน่วยความจำไม่พอ การเปิดใหม่จะล้มเหลวอีกจนกว่าจะเพิ่มขีดจำกัดหรือปิดเอกสารอื่น บันทึกข้อมูลวินิจฉัยไว้แล้ว',
     rendererGoneReopen: 'เปิดใหม่',
     errFolderRootUnusable: 'ไม่สามารถอ่านโฟลเดอร์ที่เลือกได้',
     menuFile: 'ไฟล์',
@@ -2383,13 +2478,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'เปิดในหน้าต่างใหม่',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'สเปรดชีตไม่มีชื่อ',
-    untitledDoc: 'เอกสารไม่มีชื่อ',
-    untitledDeck: 'งานนำเสนอไม่มีชื่อ',
-    untitledMarkdown: 'Markdown ไม่มีชื่อ',
-    untitledHtml: 'HTML ไม่มีชื่อ',
-    untitledWhiteboard: 'ไวท์บอร์ดไม่มีชื่อ',
-    untitledPdf: 'PDF ไม่มีชื่อ',
+    untitledSheet: 'สมุดงาน',
+    untitledDoc: 'เอกสาร',
+    untitledDeck: 'งานนำเสนอ',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'ไวท์บอร์ด',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2408,7 +2503,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'ขยายส่วนติดต่อผู้ใช้',
     menuUiZoomOut: 'ย่อส่วนติดต่อผู้ใช้',
     menuUiZoomReset: 'รีเซ็ตสเกลส่วนติดต่อผู้ใช้เป็น 100%',
+    menuUiScale: 'ขนาดส่วนติดต่อ',
+    menuUiScaleDefault: '100% (ค่าเริ่มต้น)',
     menuWindow: 'หน้าต่าง',
+    menuNewWorkbook: 'สมุดงานใหม่',
+    menuNewPresentation: 'งานนำเสนอใหม่',
+    menuArrangeAll: 'จัดเรียงทั้งหมด',
+    menuMergeAllWindows: 'รวมหน้าต่างทั้งหมด',
+    menuSwitchWindows: 'สลับหน้าต่าง',
     menuHome: 'หน้าแรก',
     backToHome: 'กลับไปหน้าแรก',
     dlgOpenTitle: 'เปิดไฟล์',
@@ -2516,7 +2618,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” tertutup tiba-tiba ({reason}). Dokumen yang sangat besar bisa membutuhkan memori lebih banyak daripada yang masih kosong di komputer ini. Buka ulang untuk mencoba lagi, atau tutup. Diagnostik sudah dicatat.',
     rendererGoneTaskLimit:
-      '“{title}” tertutup tiba-tiba ({reason}). Sistem menolak memulai thread baru untuk GenOffice karena batas {limit} tugas sudah tercapai. Batas ini ditetapkan oleh sistem atau oleh program yang menjalankan GenOffice (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka ulang akan gagal lagi sampai batas dinaikkan atau dokumen lain ditutup. Diagnostik sudah dicatat.',
+      '“{title}” tertutup tiba-tiba ({reason}). Sistem menolak memulai thread baru untuk Mifolio karena batas {limit} tugas sudah tercapai. Batas ini ditetapkan oleh sistem atau oleh program yang menjalankan Mifolio (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka ulang akan gagal lagi sampai batas dinaikkan atau dokumen lain ditutup. Diagnostik sudah dicatat.',
     rendererGoneReopen: 'Buka Ulang',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'File',
@@ -2524,13 +2626,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Buka di Jendela Baru',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Spreadsheet tanpa judul',
-    untitledDoc: 'Dokumen tanpa judul',
-    untitledDeck: 'Presentasi tanpa judul',
-    untitledMarkdown: 'Markdown tanpa judul',
-    untitledHtml: 'HTML tanpa judul',
-    untitledWhiteboard: 'Papan tulis tanpa judul',
-    untitledPdf: 'PDF tanpa judul',
+    untitledSheet: 'Buku',
+    untitledDoc: 'Dokumen',
+    untitledDeck: 'Presentasi',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Papan tulis',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2549,7 +2651,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Perbesar Antarmuka',
     menuUiZoomOut: 'Perkecil Antarmuka',
     menuUiZoomReset: 'Atur Ulang Skala Antarmuka ke 100%',
+    menuUiScale: 'Ukuran antarmuka',
+    menuUiScaleDefault: '100% (bawaan)',
     menuWindow: 'Jendela',
+    menuNewWorkbook: 'Buku Kerja Baru',
+    menuNewPresentation: 'Presentasi Baru',
+    menuArrangeAll: 'Susun Semua',
+    menuMergeAllWindows: 'Gabungkan Semua Jendela',
+    menuSwitchWindows: 'Beralih Jendela',
     menuHome: 'Beranda',
     backToHome: 'Kembali ke Beranda',
     dlgOpenTitle: 'Buka File',
@@ -2661,7 +2770,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '«{title}» неожиданно закрылся ({reason}). Очень большому документу может требоваться больше памяти, чем свободно на этом компьютере. Откройте его снова или закройте. Диагностика записана.',
     rendererGoneTaskLimit:
-      '«{title}» неожиданно закрылся ({reason}). Система отказалась запускать новые потоки для GenOffice, потому что достигнут лимит в {limit} задач. Этот лимит задан системой или программой, запустившей GenOffice (cgroup pids.max / systemd TasksMax); памяти на компьютере достаточно. Повторное открытие снова завершится ошибкой, пока лимит не будет увеличен или не будут закрыты другие документы. Диагностика записана.',
+      '«{title}» неожиданно закрылся ({reason}). Система отказалась запускать новые потоки для Mifolio, потому что достигнут лимит в {limit} задач. Этот лимит задан системой или программой, запустившей Mifolio (cgroup pids.max / systemd TasksMax); памяти на компьютере достаточно. Повторное открытие снова завершится ошибкой, пока лимит не будет увеличен или не будут закрыты другие документы. Диагностика записана.',
     rendererGoneReopen: 'Открыть снова',
     errFolderRootUnusable: 'Не удалось прочитать выбранную папку',
     menuFile: 'Файл',
@@ -2669,13 +2778,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Открыть в новом окне',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Таблица без названия',
-    untitledDoc: 'Документ без названия',
-    untitledDeck: 'Презентация без названия',
-    untitledMarkdown: 'Markdown без названия',
-    untitledHtml: 'HTML без названия',
-    untitledWhiteboard: 'Доска без названия',
-    untitledPdf: 'PDF без названия',
+    untitledSheet: 'Книга',
+    untitledDoc: 'Документ',
+    untitledDeck: 'Презентация',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Доска',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2694,7 +2803,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Увеличить интерфейс',
     menuUiZoomOut: 'Уменьшить интерфейс',
     menuUiZoomReset: 'Сбросить масштаб интерфейса к 100%',
+    menuUiScale: 'Размер интерфейса',
+    menuUiScaleDefault: '100% (по умолчанию)',
     menuWindow: 'Окно',
+    menuNewWorkbook: 'Новая книга',
+    menuNewPresentation: 'Новая презентация',
+    menuArrangeAll: 'Упорядочить все',
+    menuMergeAllWindows: 'Объединить все окна',
+    menuSwitchWindows: 'Перейти в другое окно',
     menuHome: 'Главная',
     backToHome: 'Вернуться на главную',
     dlgOpenTitle: 'Открытие файла',
@@ -2806,7 +2922,7 @@ const tMain = createI18n({
     rendererGoneBody:
       'أُغلق «{title}» بشكل غير متوقع ({reason}). قد يحتاج المستند الكبير جدًا إلى ذاكرة أكثر مما هو متاح على هذا الكمبيوتر. أعد فتحه للمحاولة مجددًا أو أغلقه. تم تسجيل معلومات التشخيص.',
     rendererGoneTaskLimit:
-      'أُغلق «{title}» بشكل غير متوقع ({reason}). رفض النظام بدء خيوط جديدة لـ GenOffice لأن حد المهام البالغ {limit} قد بُلغ. هذا الحد يضبطه النظام أو البرنامج الذي شغّل GenOffice (cgroup pids.max / systemd TasksMax)، وليس السبب نقصًا في الذاكرة. ستفشل إعادة الفتح مجددًا إلى أن يُرفع الحد أو تُغلق مستندات أخرى. تم تسجيل معلومات التشخيص.',
+      'أُغلق «{title}» بشكل غير متوقع ({reason}). رفض النظام بدء خيوط جديدة لـ Mifolio لأن حد المهام البالغ {limit} قد بُلغ. هذا الحد يضبطه النظام أو البرنامج الذي شغّل Mifolio (cgroup pids.max / systemd TasksMax)، وليس السبب نقصًا في الذاكرة. ستفشل إعادة الفتح مجددًا إلى أن يُرفع الحد أو تُغلق مستندات أخرى. تم تسجيل معلومات التشخيص.',
     rendererGoneReopen: 'إعادة الفتح',
     errFolderRootUnusable: 'لا يمكن قراءة المجلد المحدد',
     menuFile: 'ملف',
@@ -2814,13 +2930,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'فتح في نافذة جديدة',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'جدول بيانات بلا عنوان',
-    untitledDoc: 'مستند بدون عنوان',
-    untitledDeck: 'عرض تقديمي بدون عنوان',
-    untitledMarkdown: 'Markdown بدون عنوان',
-    untitledHtml: 'HTML بدون عنوان',
-    untitledWhiteboard: 'لوحة بيضاء بدون عنوان',
-    untitledPdf: 'PDF بدون عنوان',
+    untitledSheet: 'مصنف',
+    untitledDoc: 'مستند',
+    untitledDeck: 'عرض تقديمي',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'لوح أبيض',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2839,7 +2955,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'تكبير واجهة المستخدم',
     menuUiZoomOut: 'تصغير واجهة المستخدم',
     menuUiZoomReset: 'إعادة تعيين مقياس الواجهة إلى 100%',
+    menuUiScale: 'حجم الواجهة',
+    menuUiScaleDefault: '100% (افتراضي)',
     menuWindow: 'نافذة',
+    menuNewWorkbook: 'مصنف جديد',
+    menuNewPresentation: 'عرض تقديمي جديد',
+    menuArrangeAll: 'ترتيب الكل',
+    menuMergeAllWindows: 'دمج جميع النوافذ',
+    menuSwitchWindows: 'تبديل النوافذ',
     menuHome: 'الصفحة الرئيسية',
     backToHome: 'العودة إلى الصفحة الرئيسية',
     dlgOpenTitle: 'فتح ملف',
@@ -2947,7 +3070,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” fechou inesperadamente ({reason}). Um documento muito grande pode precisar de mais memória do que este computador tem livre. Reabra-o para tentar de novo ou feche-o. Os diagnósticos foram registrados.',
     rendererGoneTaskLimit:
-      '“{title}” fechou inesperadamente ({reason}). O sistema se recusou a iniciar novas threads para o GenOffice porque o limite de {limit} tarefas foi atingido. Esse limite é definido pelo sistema ou pelo programa que iniciou o GenOffice (cgroup pids.max / systemd TasksMax); não falta memória no computador. Reabrir vai falhar de novo até que o limite seja aumentado ou outros documentos sejam fechados. Os diagnósticos foram registrados.',
+      '“{title}” fechou inesperadamente ({reason}). O sistema se recusou a iniciar novas threads para o Mifolio porque o limite de {limit} tarefas foi atingido. Esse limite é definido pelo sistema ou pelo programa que iniciou o Mifolio (cgroup pids.max / systemd TasksMax); não falta memória no computador. Reabrir vai falhar de novo até que o limite seja aumentado ou outros documentos sejam fechados. Os diagnósticos foram registrados.',
     rendererGoneReopen: 'Reabrir',
     errFolderRootUnusable: 'Não é possível ler a pasta selecionada',
     menuFile: 'Arquivo',
@@ -2955,13 +3078,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Abrir em nova janela',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Planilha sem título',
-    untitledDoc: 'Documento sem título',
-    untitledDeck: 'Apresentação sem título',
-    untitledMarkdown: 'Markdown sem título',
-    untitledHtml: 'HTML sem título',
-    untitledWhiteboard: 'Quadro branco sem título',
-    untitledPdf: 'PDF sem título',
+    untitledSheet: 'Pasta',
+    untitledDoc: 'Documento',
+    untitledDeck: 'Apresentação',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Quadro branco',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -2980,7 +3103,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Aumentar a interface',
     menuUiZoomOut: 'Diminuir a interface',
     menuUiZoomReset: 'Redefinir a escala da interface para 100%',
+    menuUiScale: 'Tamanho da interface',
+    menuUiScaleDefault: '100% (padrão)',
     menuWindow: 'Janela',
+    menuNewWorkbook: 'Nova Pasta de Trabalho',
+    menuNewPresentation: 'Nova Apresentação',
+    menuArrangeAll: 'Organizar Tudo',
+    menuMergeAllWindows: 'Mesclar Todas as Janelas',
+    menuSwitchWindows: 'Alternar Janelas',
     menuHome: 'Início',
     backToHome: 'Voltar ao início',
     dlgOpenTitle: 'Abrir arquivo',
@@ -3092,7 +3222,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '«{title}» si è chiuso inaspettatamente ({reason}). Un documento molto grande può richiedere più memoria di quella libera su questo computer. Riaprilo per riprovare oppure chiudilo. La diagnostica è stata registrata.',
     rendererGoneTaskLimit:
-      '«{title}» si è chiuso inaspettatamente ({reason}). Il sistema ha rifiutato di avviare nuovi thread per GenOffice perché è stato raggiunto il limite di {limit} attività. Questo limite è impostato dal sistema o dal programma che ha avviato GenOffice (cgroup pids.max / systemd TasksMax); al computer non manca memoria. La riapertura fallirà di nuovo finché il limite non viene alzato o non vengono chiusi altri documenti. La diagnostica è stata registrata.',
+      '«{title}» si è chiuso inaspettatamente ({reason}). Il sistema ha rifiutato di avviare nuovi thread per Mifolio perché è stato raggiunto il limite di {limit} attività. Questo limite è impostato dal sistema o dal programma che ha avviato Mifolio (cgroup pids.max / systemd TasksMax); al computer non manca memoria. La riapertura fallirà di nuovo finché il limite non viene alzato o non vengono chiusi altri documenti. La diagnostica è stata registrata.',
     rendererGoneReopen: 'Riapri',
     errFolderRootUnusable: 'Impossibile leggere la cartella selezionata',
     menuFile: 'File',
@@ -3100,13 +3230,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Apri in una nuova finestra',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Foglio di calcolo senza titolo',
-    untitledDoc: 'Documento senza titolo',
-    untitledDeck: 'Presentazione senza titolo',
-    untitledMarkdown: 'Markdown senza titolo',
-    untitledHtml: 'HTML senza titolo',
-    untitledWhiteboard: 'Lavagna senza titolo',
-    untitledPdf: 'PDF senza titolo',
+    untitledSheet: 'Cartella',
+    untitledDoc: 'Documento',
+    untitledDeck: 'Presentazione',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Lavagna',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3125,7 +3255,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Ingrandisci interfaccia',
     menuUiZoomOut: 'Riduci interfaccia',
     menuUiZoomReset: "Reimposta la scala dell'interfaccia al 100%",
+    menuUiScale: 'Dimensione interfaccia',
+    menuUiScaleDefault: '100% (predefinito)',
     menuWindow: 'Finestra',
+    menuNewWorkbook: 'Nuova cartella di lavoro',
+    menuNewPresentation: 'Nuova presentazione',
+    menuArrangeAll: 'Disponi tutto',
+    menuMergeAllWindows: 'Unisci tutte le finestre',
+    menuSwitchWindows: 'Cambia finestra',
     menuHome: 'Home',
     backToHome: 'Torna alla Home',
     dlgOpenTitle: 'Apri file',
@@ -3237,7 +3374,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '„{title}” zamknął się nieoczekiwanie ({reason}). Bardzo duży dokument może potrzebować więcej pamięci, niż ten komputer ma wolnej. Otwórz go ponownie albo zamknij. Diagnostyka została zapisana.',
     rendererGoneTaskLimit:
-      '„{title}” zamknął się nieoczekiwanie ({reason}). System odmówił uruchomienia nowych wątków dla GenOffice, ponieważ osiągnięto limit {limit} zadań. Ten limit ustawia system albo program, który uruchomił GenOffice (cgroup pids.max / systemd TasksMax); komputerowi nie brakuje pamięci. Ponowne otwarcie znów się nie powiedzie, dopóki limit nie zostanie podniesiony lub inne dokumenty nie zostaną zamknięte. Diagnostyka została zapisana.',
+      '„{title}” zamknął się nieoczekiwanie ({reason}). System odmówił uruchomienia nowych wątków dla Mifolio, ponieważ osiągnięto limit {limit} zadań. Ten limit ustawia system albo program, który uruchomił Mifolio (cgroup pids.max / systemd TasksMax); komputerowi nie brakuje pamięci. Ponowne otwarcie znów się nie powiedzie, dopóki limit nie zostanie podniesiony lub inne dokumenty nie zostaną zamknięte. Diagnostyka została zapisana.',
     rendererGoneReopen: 'Otwórz ponownie',
     errFolderRootUnusable: 'Nie można odczytać wybranego folderu',
     menuFile: 'Plik',
@@ -3245,13 +3382,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Otwórz w nowym oknie',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Arkusz bez tytułu',
-    untitledDoc: 'Dokument bez tytułu',
-    untitledDeck: 'Prezentacja bez tytułu',
-    untitledMarkdown: 'Markdown bez tytułu',
-    untitledHtml: 'HTML bez tytułu',
-    untitledWhiteboard: 'Tablica bez tytułu',
-    untitledPdf: 'PDF bez tytułu',
+    untitledSheet: 'Zeszyt',
+    untitledDoc: 'Dokument',
+    untitledDeck: 'Prezentacja',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Tablica',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3270,7 +3407,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Powiększ interfejs',
     menuUiZoomOut: 'Pomniejsz interfejs',
     menuUiZoomReset: 'Resetuj skalę interfejsu do 100%',
+    menuUiScale: 'Rozmiar interfejsu',
+    menuUiScaleDefault: '100% (domyślnie)',
     menuWindow: 'Okno',
+    menuNewWorkbook: 'Nowy skoroszyt',
+    menuNewPresentation: 'Nowa prezentacja',
+    menuArrangeAll: 'Rozmieść wszystko',
+    menuMergeAllWindows: 'Połącz wszystkie okna',
+    menuSwitchWindows: 'Przełącz okna',
     menuHome: 'Strona główna',
     backToHome: 'Wróć do strony głównej',
     dlgOpenTitle: 'Otwieranie pliku',
@@ -3382,7 +3526,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '„{title}“ se neočekávaně zavřel ({reason}). Velmi velký dokument může potřebovat víc paměti, než má tento počítač volné. Otevřete ho znovu, nebo ho zavřete. Diagnostika byla zaznamenána.',
     rendererGoneTaskLimit:
-      '„{title}“ se neočekávaně zavřel ({reason}). Systém odmítl spustit nová vlákna pro GenOffice, protože byl dosažen limit {limit} úloh. Tento limit nastavuje systém nebo program, který GenOffice spustil (cgroup pids.max / systemd TasksMax); počítači nechybí paměť. Opětovné otevření znovu selže, dokud se limit nezvýší nebo se nezavřou jiné dokumenty. Diagnostika byla zaznamenána.',
+      '„{title}“ se neočekávaně zavřel ({reason}). Systém odmítl spustit nová vlákna pro Mifolio, protože byl dosažen limit {limit} úloh. Tento limit nastavuje systém nebo program, který Mifolio spustil (cgroup pids.max / systemd TasksMax); počítači nechybí paměť. Opětovné otevření znovu selže, dokud se limit nezvýší nebo se nezavřou jiné dokumenty. Diagnostika byla zaznamenána.',
     rendererGoneReopen: 'Otevřít znovu',
     errFolderRootUnusable: 'Vybranou složku nelze načíst',
     menuFile: 'Soubor',
@@ -3390,13 +3534,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Otevřít v novém okně',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Sešit bez názvu',
-    untitledDoc: 'Dokument bez názvu',
-    untitledDeck: 'Prezentace bez názvu',
-    untitledMarkdown: 'Markdown bez názvu',
-    untitledHtml: 'HTML bez názvu',
-    untitledWhiteboard: 'Tabule bez názvu',
-    untitledPdf: 'PDF bez názvu',
+    untitledSheet: 'Sešit',
+    untitledDoc: 'Dokument',
+    untitledDeck: 'Prezentace',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Tabule',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3415,7 +3559,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Zvětšit rozhraní',
     menuUiZoomOut: 'Zmenšit rozhraní',
     menuUiZoomReset: 'Obnovit měřítko rozhraní na 100%',
+    menuUiScale: 'Velikost rozhraní',
+    menuUiScaleDefault: '100% (výchozí)',
     menuWindow: 'Okno',
+    menuNewWorkbook: 'Nový sešit',
+    menuNewPresentation: 'Nová prezentace',
+    menuArrangeAll: 'Uspořádat vše',
+    menuMergeAllWindows: 'Sloučit všechna okna',
+    menuSwitchWindows: 'Přepnout okna',
     menuHome: 'Domů',
     backToHome: 'Zpět na domovskou stránku',
     dlgOpenTitle: 'Otevřít soubor',
@@ -3525,7 +3676,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '‘{title}’ is onverwacht gesloten ({reason}). Een heel groot document kan meer geheugen nodig hebben dan deze computer vrij heeft. Open het opnieuw of sluit het. De diagnose is vastgelegd.',
     rendererGoneTaskLimit:
-      '‘{title}’ is onverwacht gesloten ({reason}). Het systeem weigerde nieuwe threads voor GenOffice te starten omdat de limiet van {limit} taken was bereikt. Deze limiet is ingesteld door het systeem of door het programma dat GenOffice heeft gestart (cgroup pids.max / systemd TasksMax); de computer heeft geen geheugentekort. Opnieuw openen mislukt weer totdat de limiet is verhoogd of andere documenten zijn gesloten. De diagnose is vastgelegd.',
+      '‘{title}’ is onverwacht gesloten ({reason}). Het systeem weigerde nieuwe threads voor Mifolio te starten omdat de limiet van {limit} taken was bereikt. Deze limiet is ingesteld door het systeem of door het programma dat Mifolio heeft gestart (cgroup pids.max / systemd TasksMax); de computer heeft geen geheugentekort. Opnieuw openen mislukt weer totdat de limiet is verhoogd of andere documenten zijn gesloten. De diagnose is vastgelegd.',
     rendererGoneReopen: 'Opnieuw openen',
     errFolderRootUnusable: 'De geselecteerde map kan niet worden gelezen',
     menuFile: 'Bestand',
@@ -3533,13 +3684,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Openen in nieuw venster',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Naamloze spreadsheet',
-    untitledDoc: 'Naamloos document',
-    untitledDeck: 'Naamloze presentatie',
-    untitledMarkdown: 'Naamloos Markdown',
-    untitledHtml: 'Naamloos HTML',
-    untitledWhiteboard: 'Naamloos whiteboard',
-    untitledPdf: 'Naamloze PDF',
+    untitledSheet: 'Map',
+    untitledDoc: 'Document',
+    untitledDeck: 'Presentatie',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Whiteboard',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3558,7 +3709,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Interface vergroten',
     menuUiZoomOut: 'Interface verkleinen',
     menuUiZoomReset: 'Interfaceschaal herstellen naar 100%',
+    menuUiScale: 'Interfacegrootte',
+    menuUiScaleDefault: '100% (standaard)',
     menuWindow: 'Venster',
+    menuNewWorkbook: 'Nieuwe werkmap',
+    menuNewPresentation: 'Nieuwe presentatie',
+    menuArrangeAll: 'Alles schikken',
+    menuMergeAllWindows: 'Alle vensters samenvoegen',
+    menuSwitchWindows: 'Vensters schakelen',
     menuHome: 'Start',
     backToHome: 'Terug naar start',
     dlgOpenTitle: 'Bestand openen',
@@ -3670,7 +3828,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” tertutup tanpa diduga ({reason}). Dokumen yang sangat besar mungkin memerlukan lebih banyak memori daripada yang kosong pada komputer ini. Buka semula untuk mencuba lagi, atau tutupnya. Diagnostik telah direkodkan.',
     rendererGoneTaskLimit:
-      '“{title}” tertutup tanpa diduga ({reason}). Sistem enggan memulakan bebenang baharu untuk GenOffice kerana had {limit} tugas telah dicapai. Had ini ditetapkan oleh sistem atau oleh atur cara yang melancarkan GenOffice (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka semula akan gagal lagi sehingga had dinaikkan atau dokumen lain ditutup. Diagnostik telah direkodkan.',
+      '“{title}” tertutup tanpa diduga ({reason}). Sistem enggan memulakan bebenang baharu untuk Mifolio kerana had {limit} tugas telah dicapai. Had ini ditetapkan oleh sistem atau oleh atur cara yang melancarkan Mifolio (cgroup pids.max / systemd TasksMax); komputer tidak kekurangan memori. Membuka semula akan gagal lagi sehingga had dinaikkan atau dokumen lain ditutup. Diagnostik telah direkodkan.',
     rendererGoneReopen: 'Buka Semula',
     errFolderRootUnusable: 'Folder yang dipilih tidak dapat dibaca',
     menuFile: 'Fail',
@@ -3678,13 +3836,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'Buka dalam Tetingkap Baharu',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'Hamparan tanpa tajuk',
-    untitledDoc: 'Dokumen tanpa tajuk',
-    untitledDeck: 'Persembahan tanpa tajuk',
-    untitledMarkdown: 'Markdown tanpa tajuk',
-    untitledHtml: 'HTML tanpa tajuk',
-    untitledWhiteboard: 'Papan putih tanpa tajuk',
-    untitledPdf: 'PDF tanpa tajuk',
+    untitledSheet: 'Buku',
+    untitledDoc: 'Dokumen',
+    untitledDeck: 'Persembahan',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'Papan putih',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3703,7 +3861,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'Besarkan Antara Muka',
     menuUiZoomOut: 'Kecilkan Antara Muka',
     menuUiZoomReset: 'Set semula Skala Antara Muka kepada 100%',
+    menuUiScale: 'Saiz antara muka',
+    menuUiScaleDefault: '100% (lalai)',
     menuWindow: 'Tetingkap',
+    menuNewWorkbook: 'Buku Kerja Baharu',
+    menuNewPresentation: 'Persembahan Baharu',
+    menuArrangeAll: 'Susun Semua',
+    menuMergeAllWindows: 'Gabungkan Semua Tetingkap',
+    menuSwitchWindows: 'Tukar Tetingkap',
     menuHome: 'Laman Utama',
     backToHome: 'Kembali ke Laman Utama',
     dlgOpenTitle: 'Buka Fail',
@@ -3814,7 +3979,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '‏„{title}” נסגר באופן בלתי צפוי ({reason}). מסמך גדול מאוד עשוי לדרוש יותר זיכרון ממה שפנוי במחשב זה. פתחו אותו מחדש כדי לנסות שוב, או סגרו אותו. פרטי האבחון נרשמו.',
     rendererGoneTaskLimit:
-      '‏„{title}” נסגר באופן בלתי צפוי ({reason}). המערכת סירבה להפעיל תהליכונים חדשים עבור GenOffice מפני שהושגה מגבלת המשימות של {limit}. את המגבלה הזו קובעת המערכת או התוכנית שהפעילה את GenOffice (cgroup pids.max / systemd TasksMax); לא חסר זיכרון במחשב. פתיחה מחדש תיכשל שוב עד שהמגבלה תועלה או שמסמכים אחרים ייסגרו. פרטי האבחון נרשמו.',
+      '‏„{title}” נסגר באופן בלתי צפוי ({reason}). המערכת סירבה להפעיל תהליכונים חדשים עבור Mifolio מפני שהושגה מגבלת המשימות של {limit}. את המגבלה הזו קובעת המערכת או התוכנית שהפעילה את Mifolio (cgroup pids.max / systemd TasksMax); לא חסר זיכרון במחשב. פתיחה מחדש תיכשל שוב עד שהמגבלה תועלה או שמסמכים אחרים ייסגרו. פרטי האבחון נרשמו.',
     rendererGoneReopen: 'פתיחה מחדש',
     errFolderRootUnusable: 'לא ניתן לקרוא את התיקייה שנבחרה',
     menuFile: 'קובץ',
@@ -3822,13 +3987,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'פתח בחלון חדש',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'גיליון אלקטרוני ללא שם',
-    untitledDoc: 'מסמך ללא שם',
-    untitledDeck: 'מצגת ללא שם',
-    untitledMarkdown: 'Markdown ללא שם',
-    untitledHtml: 'HTML ללא שם',
-    untitledWhiteboard: 'לוח ללא שם',
-    untitledPdf: 'PDF ללא שם',
+    untitledSheet: 'חוברת עבודה',
+    untitledDoc: 'מסמך',
+    untitledDeck: 'מצגת',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'לוח לבן',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3847,7 +4012,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'הגדלת ממשק',
     menuUiZoomOut: 'הקטנת ממשק',
     menuUiZoomReset: 'איפוס מקנה המידה של הממשק ל־100%',
+    menuUiScale: 'גודל הממשק',
+    menuUiScaleDefault: '100% (ברירת מחדל)',
     menuWindow: 'חלון',
+    menuNewWorkbook: 'חוברת עבודה חדשה',
+    menuNewPresentation: 'מצגת חדשה',
+    menuArrangeAll: 'סדר הכל',
+    menuMergeAllWindows: 'מזג את כל החלונות',
+    menuSwitchWindows: 'החלף חלונות',
     menuHome: 'דף הבית',
     backToHome: 'חזרה לדף הבית',
     dlgOpenTitle: 'פתיחת קובץ',
@@ -3955,7 +4127,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '“{title}” अचानक बंद हो गया ({reason})। बहुत बड़े दस्तावेज़ को इस कंप्यूटर में खाली मेमोरी से अधिक मेमोरी चाहिए हो सकती है। फिर से कोशिश करने के लिए इसे दोबारा खोलें, या बंद करें। निदान जानकारी दर्ज कर ली गई है।',
     rendererGoneTaskLimit:
-      '“{title}” अचानक बंद हो गया ({reason})। सिस्टम ने GenOffice के लिए नए थ्रेड शुरू करने से मना कर दिया, क्योंकि {limit} कार्यों की सीमा पूरी हो गई थी। यह सीमा सिस्टम या GenOffice को शुरू करने वाले प्रोग्राम ने तय की है (cgroup pids.max / systemd TasksMax); कंप्यूटर में मेमोरी की कमी नहीं है। जब तक सीमा बढ़ाई नहीं जाती या दूसरे दस्तावेज़ बंद नहीं किए जाते, दोबारा खोलना फिर विफल होगा। निदान जानकारी दर्ज कर ली गई है।',
+      '“{title}” अचानक बंद हो गया ({reason})। सिस्टम ने Mifolio के लिए नए थ्रेड शुरू करने से मना कर दिया, क्योंकि {limit} कार्यों की सीमा पूरी हो गई थी। यह सीमा सिस्टम या Mifolio को शुरू करने वाले प्रोग्राम ने तय की है (cgroup pids.max / systemd TasksMax); कंप्यूटर में मेमोरी की कमी नहीं है। जब तक सीमा बढ़ाई नहीं जाती या दूसरे दस्तावेज़ बंद नहीं किए जाते, दोबारा खोलना फिर विफल होगा। निदान जानकारी दर्ज कर ली गई है।',
     rendererGoneReopen: 'फिर से खोलें',
     errFolderRootUnusable: 'चयनित फ़ोल्डर पढ़ा नहीं जा सका',
     menuFile: 'फ़ाइल',
@@ -3963,13 +4135,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: 'नई विंडो में खोलें',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: 'शीर्षकहीन स्प्रेडशीट',
-    untitledDoc: 'बिना शीर्षक दस्तावेज़',
-    untitledDeck: 'बिना शीर्षक प्रस्तुति',
-    untitledMarkdown: 'अनाम Markdown',
-    untitledHtml: 'अनाम HTML',
-    untitledWhiteboard: 'अनाम व्हाइटबोर्ड',
-    untitledPdf: 'अनाम PDF',
+    untitledSheet: 'बुक',
+    untitledDoc: 'दस्तावेज़',
+    untitledDeck: 'प्रस्तुति',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: 'व्हाइटबोर्ड',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -3988,7 +4160,14 @@ const tMain = createI18n({
     menuUiZoomIn: 'इंटरफ़ेस बड़ा करें',
     menuUiZoomOut: 'इंटरफ़ेस छोटा करें',
     menuUiZoomReset: 'इंटरफ़ेस स्केल को 100% पर रीसेट करें',
+    menuUiScale: 'इंटरफ़ेस आकार',
+    menuUiScaleDefault: '100% (डिफ़ॉल्ट)',
     menuWindow: 'विंडो',
+    menuNewWorkbook: 'नई कार्यपुस्तिका',
+    menuNewPresentation: 'नई प्रस्तुति',
+    menuArrangeAll: 'सभी व्यवस्थित करें',
+    menuMergeAllWindows: 'सभी विंडो मर्ज करें',
+    menuSwitchWindows: 'विंडो बदलें',
     menuHome: 'होम',
     backToHome: 'होम पर वापस जाएँ',
     dlgOpenTitle: 'फ़ाइल खोलें',
@@ -4100,7 +4279,7 @@ const tMain = createI18n({
     rendererGoneBody:
       '「{title}」意外關閉（{reason}）。非常大的文件可能需要比這台電腦剩餘更多的記憶體。可以重新開啟再試，或關閉它。診斷資訊已記錄。', // public-hygiene: allow
     rendererGoneTaskLimit:
-      '「{title}」意外關閉（{reason}）。系統拒絕為 GenOffice 啟動新的執行緒，因為已達到工作數上限 {limit}。這個上限由系統或啟動 GenOffice 的程式設定（cgroup pids.max / systemd TasksMax），並不是記憶體不足。在調高上限或關閉其他文件之前，重新開啟仍會失敗。診斷資訊已記錄。', // public-hygiene: allow
+      '「{title}」意外關閉（{reason}）。系統拒絕為 Mifolio 啟動新的執行緒，因為已達到工作數上限 {limit}。這個上限由系統或啟動 Mifolio 的程式設定（cgroup pids.max / systemd TasksMax），並不是記憶體不足。在調高上限或關閉其他文件之前，重新開啟仍會失敗。診斷資訊已記錄。', // public-hygiene: allow
     rendererGoneReopen: '重新開啟',
     errFolderRootUnusable: '無法讀取所選資料夾',
     menuFile: '檔案',
@@ -4108,13 +4287,13 @@ const tMain = createI18n({
     menuOpenInNewWindow: '在新視窗中開啟',
     menuNewDoc: 'Docs',
     menuNewSheet: 'Sheets',
-    untitledSheet: '未命名試算表',
-    untitledDoc: '未命名文件',
-    untitledDeck: '未命名簡報',
-    untitledMarkdown: '未命名 Markdown',
-    untitledHtml: '未命名 HTML',
-    untitledWhiteboard: '未命名白板',
-    untitledPdf: '未命名 PDF',
+    untitledSheet: '活頁簿',
+    untitledDoc: '文件',
+    untitledDeck: '簡報',
+    untitledMarkdown: 'Markdown',
+    untitledHtml: 'HTML',
+    untitledWhiteboard: '白板',
+    untitledPdf: 'PDF',
     menuNewSlide: 'Slides',
     menuNewMarkdown: 'Markdown',
     menuNewHtml: 'HTML',
@@ -4133,7 +4312,14 @@ const tMain = createI18n({
     menuUiZoomIn: '放大介面',
     menuUiZoomOut: '縮小介面',
     menuUiZoomReset: '將介面縮放重設為 100%',
+    menuUiScale: '介面大小',
+    menuUiScaleDefault: '100%（預設）',
     menuWindow: '視窗',
+    menuNewWorkbook: '新增活頁簿',
+    menuNewPresentation: '新增簡報',
+    menuArrangeAll: '全部重排',
+    menuMergeAllWindows: '合併所有視窗',
+    menuSwitchWindows: '切換視窗',
     menuHome: '首頁',
     backToHome: '返回首頁',
     dlgOpenTitle: '開啟檔案',
@@ -4210,6 +4396,193 @@ const tm = (key: Parameters<typeof tMain>[1], params?: Parameters<typeof tMain>[
 let shellWindow: BrowserWindow | null = null
 let tabManager: TabManager | null = null
 let boardInsertHost: InsertHost<BoardPicture> | undefined
+const untitledNames = createUntitledNameCounter()
+
+function untitledBaseForKind(kind: TabKind): string {
+  switch (kind) {
+    case 'whiteboard':
+      return tm('untitledWhiteboard')
+    case 'docs':
+      return tm('untitledDoc')
+    case 'slides':
+      return tm('untitledDeck')
+    case 'markdown':
+      return tm('untitledMarkdown')
+    case 'html':
+      return tm('untitledHtml')
+    case 'pdf':
+      return tm('untitledPdf')
+    case 'sheets':
+      return tm('untitledSheet')
+    case 'help':
+      return tm('menuUserGuide')
+    default:
+      return 'Mifolio'
+  }
+}
+
+function nextUntitledTitle(kind: TabKind): string {
+  if (!isUntitledDocumentKind(kind)) return untitledBaseForKind(kind)
+  return untitledNames.next(kind, untitledBaseForKind(kind))
+}
+
+function createNewTabForKind(kind: TabKind | undefined): void {
+  switch (newDocumentKindForTab(kind)) {
+    case 'sheets':
+      void newSheetTab()
+      break
+    case 'slides':
+      newSlideTab()
+      break
+    case 'markdown':
+      newMarkdownTab()
+      break
+    case 'html':
+      newHtmlTab()
+      break
+    case 'whiteboard':
+      newWhiteboardTab()
+      break
+    case 'pdf':
+      void newPdfTab()
+      break
+    default:
+      newDocTab()
+  }
+}
+
+function newMenuLabelForKind(kind: TabKind): string {
+  switch (newDocumentKindForTab(kind)) {
+    case 'sheets':
+      return tm('menuNewWorkbook')
+    case 'slides':
+      return tm('menuNewPresentation')
+    case 'markdown':
+      return tm('menuNewMarkdown')
+    case 'html':
+      return tm('menuNewHtml')
+    case 'whiteboard':
+      return WHITEBOARD_NAME
+    case 'pdf':
+      return tm('menuNewPdf')
+    default:
+      return tm('menuNewDoc')
+  }
+}
+
+/**
+ * Ensure every active tab's File menu binds CmdOrCtrl+N to create a new
+ * document of the currently active editor type (no-op if the editor's own menu
+ * builder already includes a CmdOrCtrl+N accelerator).
+ */
+function withNewMenuShortcut(kind: TabKind): void {
+  const menu = Menu.getApplicationMenu()
+  if (!menu || menuHasNewAccelerator(menu.items)) return
+  const fileMenu =
+    menu.items.find((item) => item.label === tm('menuFile')) ??
+    menu.items[process.platform === 'darwin' ? 1 : 0]
+  const submenu = fileMenu?.submenu
+  if (!submenu) return
+  const targetKind = newDocumentKindForTab(kind)
+  const label = newMenuLabelForKind(targetKind)
+  // Hide an unaccelerated duplicate (e.g. Slides on Windows/Linux where the
+  // built-in item omits Ctrl+N) so the File menu keeps a single New entry.
+  for (const existing of submenu.items) {
+    if (!existing.accelerator && existing.label === label) {
+      existing.visible = false
+    }
+  }
+  const [item] = Menu.buildFromTemplate([
+    {
+      label,
+      accelerator: 'CmdOrCtrl+N',
+      click: () => createNewTabForKind(targetKind),
+    },
+  ]).items
+  if (!item) return
+  submenu.insert(0, item)
+  Menu.setApplicationMenu(menu)
+}
+
+/**
+ * Enrich non-Docs Window menus with shell-level window actions (Open in New
+ * Window, Split Side by Side, Arrange All, Merge All Windows, Switch Windows).
+ * Docs builds its own Window menu via setDocsShellHooks and is left untouched.
+ */
+function withWindowMenu(kind: TabKind): void {
+  if (kind === 'docs') return
+  const menu = Menu.getApplicationMenu()
+  if (!menu) return
+  const winMenu = menu.items.find(
+    (item) => item.role === 'window' || item.label === tm('menuWindow'),
+  )
+  const submenu = winMenu?.submenu
+  if (!submenu || submenu.items.some((item) => item.id === SHELL_WINDOW_ARRANGE_ID)) return
+
+  const detachedOfKind = kind !== 'home' && kind !== 'help' ? detachedTabsOf(kind) : []
+  const away = detachedOfKind.some((w) => w.focused)
+  const tabs = tabManager?.list() ?? []
+  const activeTab = tabs.find((t) => t.active)
+  const scopedTabs =
+    kind !== 'home' && kind !== 'help'
+      ? tabs.filter((t) => t.kind === kind)
+      : tabs.filter((t) => t.kind !== 'home' && t.kind !== 'help')
+  const entries = [
+    ...scopedTabs.map((t) => ({ id: t.id, title: t.title, focused: t.active && !away })),
+    ...detachedOfKind,
+  ]
+  const activeDetached = focusedDetachedTab()
+  const activeWc =
+    activeDetached?.kind === kind
+      ? activeDetached.webContents
+      : activeTab
+        ? (tabManager?.webContentsForTab(activeTab.id) ?? null)
+        : null
+  const canDetachActive =
+    !activeDetached && !!activeTab && !!tabManager?.canDetachTab(activeTab.id)
+
+  const extras = buildWindowMenuExtras({
+    activeKind: kind,
+    canDetachActive,
+    sameKindCount: scopedTabs.length + detachedOfKind.length,
+    detachedOfKindCount: detachedOfKind.length,
+    entries,
+    labels: {
+      openInNewWindow: tm('menuOpenInNewWindow'),
+      splitBeside: tm('menuTabSplitBeside'),
+      arrangeAll: tm('menuArrangeAll'),
+      mergeAllWindows: tm('menuMergeAllWindows'),
+      switchWindows: tm('menuSwitchWindows'),
+    },
+    actions: {
+      openInNewWindow: () => {
+        if (activeTab && tabManager?.canDetachTab(activeTab.id)) detachTabToWindow(activeTab.id)
+      },
+      splitBeside: () => {
+        if (activeTab && tabManager?.canDetachTab(activeTab.id)) splitTabBeside(activeTab.id)
+      },
+      arrangeAll: () => {
+        if (activeWc) arrangeWindowsOfKind(kind, activeWc)
+      },
+      mergeAllWindows: () => {
+        gatherWindowsOfKind(kind, activeWc)
+      },
+      focusWindow: (id) => {
+        if (activateDetached(id)) return
+        tabManager?.activateTab(id)
+        if (shellWindow && !shellWindow.isDestroyed() && !isSilentE2e()) {
+          if (shellWindow.isMinimized()) shellWindow.restore()
+          shellWindow.focus()
+        }
+      },
+    },
+  })
+
+  for (const item of Menu.buildFromTemplate(extras).items) {
+    submenu.append(item)
+  }
+  Menu.setApplicationMenu(menu)
+}
 
 /**
  * New file from a folder view: the click remembers the folder per kind, the
@@ -4219,7 +4592,7 @@ let boardInsertHost: InsertHost<BoardPicture> | undefined
  * created, and the tab's first save moves the fresh file there.
  * key: 'doc' | 'sheet' | 'slide' | 'markdown' | 'html' | 'pdf'
  */
-/** folders the user excluded from recents, search and session restore (genoffice#2844) */
+/** folders the user excluded from recents, search and session restore (mifolio#2844) */
 function excludedFolderPaths(): string[] {
   return readExcludedFolders(readAppSettings(APP_SETTINGS_PATH()))
 }
@@ -4519,8 +4892,10 @@ function applyMenuFor(kind: TabKind): void {
     default:
       buildHomeMenu()
   }
+  withNewMenuShortcut(kind)
   withUserGuide()
   withViewMenu()
+  withWindowMenu(kind)
 }
 
 /**
@@ -4556,6 +4931,20 @@ function uiScaleMenuItems(): MenuItemConstructorOptions[] {
       accelerator: UI_ZOOM_ACCEL.reset,
       click: () => changeUiScale(APP_SETTINGS_PATH(), 0),
     },
+  ]
+}
+
+/** The tab-strip button's menu: the same choices as Settings, the current one marked. */
+function uiScaleChoiceMenuItems(): MenuItemConstructorOptions[] {
+  return [
+    { label: tm('menuUiScale'), enabled: false },
+    { type: 'separator' },
+    ...uiScaleChoices(currentUiScale).map((scale): MenuItemConstructorOptions => ({
+      label: scale === UI_SCALE_DEFAULT ? tm('menuUiScaleDefault') : uiScalePercent(scale),
+      type: 'radio',
+      checked: scale === currentUiScale,
+      click: () => setUiScale(APP_SETTINGS_PATH(), scale),
+    })),
   ]
 }
 
@@ -4601,7 +4990,7 @@ function withViewMenu(): void {
   Menu.setApplicationMenu(menu)
 }
 
-/// Interface scale (genoffice#1913). Read once at boot, then replaced by the View menu.
+/// Interface scale (mifolio#1913). Read once at boot, then replaced by the View menu.
 let currentUiScale = 1
 
 /**
@@ -4624,20 +5013,41 @@ function installGrantRelease(): void {
 
 /** Next / previous tab and Ctrl+F4 (tab-keys.ts), for the shell window and
  *  every tab in it. A detached editor window has no tabs to move between;
- *  Ctrl+F4 there closes it, as ⌘W does. */
+ *  Ctrl+F4 there closes it, as Cmd+W does. Ctrl+Tab passes through to Docs so
+ *  tables can insert literal tab characters; Ctrl+F6 switches tabs everywhere. */
 function installTabKeys(): void {
   const isMac = process.platform === 'darwin'
   app.on('web-contents-created', (_event, contents) => {
     contents.on('before-input-event', (event, input) => {
-      const action = tabKeyAction(input, isMac)
-      if (!action) return
       const inShell =
         contents === shellWindow?.webContents ||
         tabManager?.tabIdForWebContents(contents.id) !== undefined
+      const owner = BrowserWindow.fromWebContents(contents)
+      const inDetached = !inShell && !!owner && isDetachedEditorWindow(owner)
+      const activeKind =
+        contents === shellWindow?.webContents
+          ? tabManager?.getActiveTab()?.kind
+          : (tabManager?.findTabByWebContentsId(contents.id)?.kind ??
+            findDetachedByWebContentsId(contents.id)?.kind ??
+            tabManager?.getActiveTab()?.kind)
+
+      // Fallback Ctrl+N / Cmd+N routing when an editor rebuilt its menu
+      // without a New accelerator (e.g. Slides refreshing its Recent submenu).
+      if (
+        (inShell || inDetached) &&
+        isNewShortcutInput(input, isMac) &&
+        !menuHasNewAccelerator(Menu.getApplicationMenu()?.items)
+      ) {
+        event.preventDefault()
+        createNewTabForKind(activeKind)
+        return
+      }
+
+      const action = tabKeyAction(input, isMac, activeKind)
+      if (!action) return
       if (action === 'close') {
         // a slide show, the manual or a dialog window keeps its own Ctrl+F4
-        const owner = BrowserWindow.fromWebContents(contents)
-        if (!inShell && !(owner && isDetachedEditorWindow(owner))) return
+        if (!inShell && !inDetached) return
         event.preventDefault()
         closeFocusedEditor()
         return
@@ -4652,6 +5062,8 @@ function installTabKeys(): void {
 function installUiScale(): void {
   currentUiScale = readUiScale(APP_SETTINGS_PATH())
   app.on('web-contents-created', (_event, contents) => {
+    // at commit too, so a page lays out at its final size before its first frame
+    contents.on('did-navigate', () => applyUiScaleTo(contents, currentUiScale))
     contents.on('did-finish-load', () => applyUiScaleTo(contents, currentUiScale))
   })
   applyUiScaleToAll(currentUiScale)
@@ -4661,6 +5073,10 @@ function installUiScale(): void {
     currentUiScale = scale
     tabManager?.layout()
     refreshTitleBarOverlay()
+    // the Settings dropdown follows a change made by menu, button or shortcut
+    if (shellWindow && !shellWindow.isDestroyed()) {
+      shellWindow.webContents.send(HOME_CHANNELS.uiScaleChanged, scale)
+    }
   })
 }
 
@@ -4671,7 +5087,7 @@ function refreshTitleBarOverlay(): void {
 
 /** True when E2E runs request invisible, non-focus-stealing windows. */
 function isSilentE2e(): boolean {
-  return process.env.GENOFFICE_E2E === '1' && process.env.GENOFFICE_E2E_SILENT === '1'
+  return process.env.MIFOLIO_E2E === '1' && process.env.MIFOLIO_E2E_SILENT === '1'
 }
 
 function createShellWindow(): void {
@@ -4691,7 +5107,7 @@ function createShellWindow(): void {
     ...(restored ? { x: restored.x, y: restored.y } : {}),
     minWidth: SHELL_WINDOW_MIN_WIDTH,
     minHeight: SHELL_WINDOW_MIN_HEIGHT,
-    title: 'GenOffice',
+    title: 'Mifolio',
     ...(silent
       ? {
           show: false,
@@ -4755,22 +5171,10 @@ function createShellWindow(): void {
       publishAllOpenDocuments()
     },
     applyMenuFor,
-    // no extension: these tabs have no file on disk yet; the title becomes the
-    // real filename (the localized untitled default + .docx etc.) once the first save lands
-    (kind) =>
-      kind === 'whiteboard'
-        ? tm('untitledWhiteboard')
-        : kind === 'help'
-          ? tm('menuUserGuide')
-          : kind === 'docs'
-            ? tm('untitledDoc')
-            : kind === 'slides'
-              ? tm('untitledDeck')
-              : kind === 'markdown'
-                ? tm('untitledMarkdown')
-                : kind === 'html'
-                  ? tm('untitledHtml')
-                  : tm('untitledSheet'),
+    // no extension: these tabs have no file on disk yet; the title uses
+    // Office-style incrementing names (Document1 / Book1 / Presentation1) until
+    // the first save lands on a real filename
+    (kind) => nextUntitledTitle(kind),
     // the tab strip is interface chrome, so its height follows the scale
     () => currentUiScale,
     () => shellWindowBackground(nativeTheme.shouldUseDarkColors),
@@ -4790,6 +5194,61 @@ function createShellWindow(): void {
     openSettings: openSettingsView,
     openHome: () => manager.openHomeTab(),
     getLang: currentLang,
+    getMenuIcons: menuIcons,
+    openVaultPopup: ({ roots, activeRootPath, x, y, emit, buildContextMenu }) => {
+      const lang = currentLang()
+      const data = buildVaultMenuData(roots, activeRootPath, process.platform, lang)
+      showVaultMenuPopup({
+        parent: win,
+        x,
+        y,
+        lang,
+        dir: isRtlLang(lang) ? 'rtl' : 'ltr',
+        theme: currentTheme(),
+        ...data,
+        onSelectRoot: (rootPath) => emit({ type: 'select-root', rootPath }),
+        onAddRoot: () => emit({ type: 'add-root' }),
+        buildContextMenu,
+      })
+    },
+    openNewFilePopup: ({ dir, x, y, emit }) => {
+      const lang = currentLang()
+      showNewMenuPopup({
+        parent: win,
+        x,
+        y,
+        sourceKey: 'sidebar-new-file',
+        title: tm('menuSectionNew'),
+        lang,
+        dir: isRtlLang(lang) ? 'rtl' : 'ltr',
+        theme: currentTheme(),
+        items: [
+          { id: 'docs', kind: 'docx', label: tm('menuNewDoc'), subtitle: '.docx' },
+          { id: 'sheets', kind: 'xlsx', label: tm('menuNewSheet'), subtitle: '.xlsx' },
+          { id: 'slides', kind: 'pptx', label: tm('menuNewSlide'), subtitle: '.pptx' },
+          { id: 'markdown', kind: 'md', label: tm('menuNewMarkdown'), subtitle: '.md' },
+          { id: 'html', kind: 'html', label: tm('menuNewHtml'), subtitle: '.html' },
+          {
+            id: 'whiteboard',
+            kind: 'whiteboard',
+            label: WHITEBOARD_NAME,
+            subtitle: '.whiteboard',
+          },
+        ],
+        onSelect: (id) => {
+          if (
+            id === 'docs' ||
+            id === 'sheets' ||
+            id === 'slides' ||
+            id === 'markdown' ||
+            id === 'html' ||
+            id === 'whiteboard'
+          ) {
+            emit({ type: 'new-file', dir, kind: id })
+          }
+        },
+      })
+    },
     openInNewWindow: (filePath) => {
       if (focusDetachedByPath(filePath) || !openDocumentPath(filePath)) return
       const tab = manager.findTabByPath(filePath)
@@ -4818,6 +5277,8 @@ function createShellWindow(): void {
   win.once('closed', () => {
     stopSleepSweeper()
     setDetachedClosedListener(null)
+    closeNewMenuPopup()
+    closeVaultMenuPopup()
     workspaceSidebar = (workspaceSidebar?.dispose(), null)
     externalSync = (externalSync?.dispose(), null)
   })
@@ -4926,6 +5387,9 @@ function createShellWindow(): void {
     if (focused && focused !== win) focused.close()
     else tabManager?.closeActiveTab()
   })
+  setSheetsNewWorkbookHook(() => {
+    void newSheetTab()
+  })
   // ⌘W targets the focused window: in a detached slides editor window it closes
   // that window (running its own close guard), not the shell's active tab
   setSlidesCloseTabHook(() => {
@@ -4938,12 +5402,14 @@ function createShellWindow(): void {
   // The first save / save-as fires this too, so applyPendingDir also runs here.
   setSheetsWorkbookOpenedHook((wc, path) => {
     if (isHiddenExportPath(path)) return
+    void fileAccessNotices.documentOpened(wc.id, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
   })
   setSlidesOpenedHook((wc, path) => {
     if (isHiddenExportPath(path)) return
+    void fileAccessNotices.documentOpened(wc.id, path)
     manager.setTabFileFor(wc.id, path)
     detachedSetFileFor(wc.id, path)
     recordRecentFile(path)
@@ -4962,6 +5428,7 @@ function createShellWindow(): void {
   // path never renames the tab, so the open must — r115)
   setDocsFileOpenedHook((wcId, path) => {
     if (isHiddenExportPath(path)) return
+    void fileAccessNotices.documentOpened(wcId, path)
     manager.setTabFileFor(wcId, path)
     detachedSetFileFor(wcId, path)
     recordRecentFile(path)
@@ -5057,6 +5524,20 @@ function createShellWindow(): void {
 }
 
 // ---- routing: one dispatch function for every open path ----
+
+/** locked / read-only / missing documents, reported for every editor from here */
+const fileAccessNotices = createFileAccessNotices({
+  lang: () => currentLang(),
+  show: (options) =>
+    shellWindow && !shellWindow.isDestroyed()
+      ? dialog.showMessageBox(shellWindow, options)
+      : dialog.showMessageBox(options),
+  closeView: (wcId) => {
+    const tabId = tabManager?.tabIdForWebContents(wcId)
+    if (tabId) tabManager?.closeTabWithoutPrompt(tabId)
+    else closeDetachedForWebContents(wcId)
+  },
+})
 
 /**
  * Single source of truth for the open-dialog filter. .doc/.dot and .ppt route
@@ -5160,10 +5641,13 @@ interface DocsDropPlacement {
 function routeDocumentPath(
   filePath: string,
   placement?: DocsDropPlacement,
-  /** add the tab without showing it; an already open one stays where it is (genoffice#2990) */
+  /** add the tab without showing it; an already open one stays where it is (mifolio#2990) */
   background = false,
 ): boolean {
-  if (!existsSync(filePath)) return false
+  // an open document is just brought forward; anything else must be readable
+  // before a tab exists for it, or it would come up as a blank document
+  const isOpen = !!(tabManager?.findTabByPath(filePath) ?? findDetachedTabByPath(filePath))
+  if (!isOpen && !fileAccessNotices.checkOpenable(filePath)) return false
   // a detached editor window already shows this file — focus it, never a second
   // copy; a background open leaves that window where it is
   if (background ? findDetachedTabByPath(filePath) !== undefined : focusDetachedByPath(filePath))
@@ -5265,27 +5749,36 @@ async function newSheetTab(recoverAs?: string): Promise<void> {
   // recoverAs: the would-be path of a new workbook whose recovery copy
   // survived a crash; the sheets module offers it under that name
   const dir = newFileDir('sheet')
-  let suggestedPath = recoverAs ?? uniquePathIn(dir, `${tm('untitledSheet')}.xlsx`)
-  // nothing is on disk yet, so two new tabs would otherwise be promised the same name
-  for (let i = 2; !recoverAs && sheetsSuggestedPathTaken(suggestedPath); i++)
-    suggestedPath = uniquePathIn(dir, `${tm('untitledSheet')} ${i}.xlsx`)
+  let displayTitle: string
+  let suggestedPath: string
+  if (recoverAs) {
+    suggestedPath = recoverAs
+    displayTitle = stripSheetExtension(basename(recoverAs))
+  } else {
+    const base = tm('untitledSheet')
+    displayTitle = untitledNames.nextAvailable('sheets', base, (candidate) => {
+      const candidatePath = join(dir, `${candidate}.xlsx`)
+      return existsSync(candidatePath) || sheetsSuggestedPathTaken(candidatePath)
+    })
+    suggestedPath = join(dir, `${displayTitle}.xlsx`)
+  }
   try {
     // under the import root so the session-close cleanup removes it like an import copy
-    const tempDir = join(app.getPath('temp'), 'genoffice-imports', randomUUID())
+    const tempDir = join(app.getPath('temp'), 'mifolio-imports', randomUUID())
     mkdirSync(tempDir, { recursive: true })
     const backingPath = join(tempDir, basename(suggestedPath))
     // reserve the name before the first await so a second new tab picks another;
     // the first Save As starts from the name the file would have had
     markSheetsUnsavedNew(backingPath, suggestedPath, tempDir)
     try {
-      await atomicWriteFile(backingPath, await blankXlsxBuffer())
+      await atomicWriteFile(backingPath, await blankXlsxBuffer('Sheet1', { lang: currentLang() }))
     } catch (err) {
       unmarkSheetsUnsavedNew(backingPath)
       throw err
     }
     // eligible for content-derived auto-rename after the first AI generation
     markSheetsUntitledPath(backingPath)
-    tabManager?.openSheetsTab(backingPath)
+    tabManager?.openSheetsTab(backingPath, { displayTitle, unsavedNew: true })
     startQueuedWorkbookNudge()
     // no recent-file entry yet: there is no user-visible file until it is saved
     recordStarPromptDocOpen()
@@ -5293,7 +5786,7 @@ async function newSheetTab(recoverAs?: string): Promise<void> {
   } catch (err) {
     console.warn('[shell] temp workbook create failed, writing to the default folder:', err)
     try {
-      await atomicWriteFile(suggestedPath, await blankXlsxBuffer())
+      await atomicWriteFile(suggestedPath, await blankXlsxBuffer('Sheet1', { lang: currentLang() }))
       markSheetsUntitledPath(suggestedPath)
       // route directly (not via openDocumentPath) so creating a sheet emits
       // only file_new — the file_open event is reserved for opening existing files
@@ -5305,7 +5798,7 @@ async function newSheetTab(recoverAs?: string): Promise<void> {
         fallbackErr,
       )
       try {
-        tabManager?.openSheetsTab(undefined, { newBlank: true })
+        tabManager?.openSheetsTab(undefined, { newBlank: true, displayTitle, unsavedNew: true })
       } catch (finalErr) {
         surfaceNewTabError(finalErr)
       }
@@ -5337,7 +5830,7 @@ function newDocTab(): void {
 
 /** MCP: open a blank docs tab and return its webContents id, for the visible-editor bridge */
 function openBlankDocsTabForMcp(): number {
-  if (!tabManager) throw new Error('GenOffice is not ready')
+  if (!tabManager) throw new Error('Mifolio is not ready')
   const tabId = tabManager.openDocsTab(undefined, { newBlank: true })
   const view = tabManager.docsTabs().find((t) => t.id === tabId)
   if (!view) throw new Error('the new document tab could not be opened')
@@ -5354,9 +5847,13 @@ function openBlankDocsTabForMcp(): number {
  * marking is skipped, the file name is the agent's business.
  */
 async function openBlankSheetsTabForMcp(): Promise<number> {
-  if (!tabManager) throw new Error('GenOffice is not ready')
-  const filePath = uniquePathIn(defaultSaveDir(), `${tm('untitledSheet')}.xlsx`)
-  await atomicWriteFile(filePath, await blankXlsxBuffer())
+  if (!tabManager) throw new Error('Mifolio is not ready')
+  const dir = defaultSaveDir()
+  const baseName = untitledNames.nextAvailable('sheets', tm('untitledSheet'), (candidate) =>
+    existsSync(join(dir, `${candidate}.xlsx`)),
+  )
+  const filePath = join(dir, `${baseName}.xlsx`)
+  await atomicWriteFile(filePath, await blankXlsxBuffer('Sheet1', { lang: currentLang() }))
   const tabId = tabManager.openSheetsTab(filePath)
   const view = tabManager.sheetsTabs().find((t) => t.id === tabId)
   if (!view) {
@@ -5425,7 +5922,7 @@ function abandonBlankTabForMcp(
 
 /** MCP: open a blank slides tab and return its webContents id, for the visible-deck bridge */
 function openBlankSlidesTabForMcp(): number {
-  if (!tabManager) throw new Error('GenOffice is not ready')
+  if (!tabManager) throw new Error('Mifolio is not ready')
   const tabId = tabManager.openSlidesTab()
   const view = tabManager.slidesTabs().find((t) => t.id === tabId)
   if (!view) throw new Error('the new presentation tab could not be opened')
@@ -5480,7 +5977,11 @@ function newHtmlTab(): void {
  */
 async function newPdfTab(): Promise<void> {
   try {
-    const filePath = uniquePathIn(newFileDir('pdf'), `${tm('untitledPdf')}.pdf`)
+    const dir = newFileDir('pdf')
+    const baseName = untitledNames.nextAvailable('pdf', tm('untitledPdf'), (candidate) =>
+      existsSync(join(dir, `${candidate}.pdf`)),
+    )
+    const filePath = join(dir, `${baseName}.pdf`)
     await atomicWriteFile(filePath, await blankPdfBuffer())
     // Opt the file into content-derived auto-naming on its first save
     markPdfUntitledPath(filePath)
@@ -5605,7 +6106,7 @@ function registerHomeIpc(): void {
     // compromised renderer; e2e drives it with fixture paths and skips
     // the check.
     if (
-      process.env.GENOFFICE_E2E !== '1' &&
+      process.env.MIFOLIO_E2E !== '1' &&
       !isRevealablePath(path) &&
       !isBesideOpenDocument(path) &&
       !sharedPathGrants().has(event.sender.id, path)
@@ -5615,7 +6116,7 @@ function registerHomeIpc(): void {
     // no grant here: opening is its own authority, and a grant to the calling
     // view would let any view read anything beside a folder root or a recent
     // through files:read without ever opening it
-    // "Stay on Home when opening a document" (genoffice#2990): a document opened from the
+    // "Stay on Home when opening a document" (mifolio#2990): a document opened from the
     // Home page while Home is on screen is added as a tab without switching to it; an
     // explicit deep-link page target overrides background mode so the PDF opens at that page.
     const background =
@@ -5710,7 +6211,7 @@ function registerHomeIpc(): void {
   // selection action is "unstar", not "remove from recents" — removeRecent
   // keeps existing files' stars on purpose, which made the Starred view's
   // bulk removal a no-op for anything still on disk
-  // "Star all files in this folder" (genoffice#3167): the documents the folder's table
+  // "Star all files in this folder" (mifolio#3167): the documents the folder's table
   // lists (its own files, not its subfolders'), so Ask AI can answer from them
   ipcMain.handle(HOME_CHANNELS.starFolderFiles, (_event, dir: unknown): number => {
     if (!insideRoot(dir)) return 0
@@ -5846,9 +6347,24 @@ function registerHomeIpc(): void {
     }
   })
 
+  ipcMain.handle(HOME_CHANNELS.getUiScale, (): number => currentUiScale)
+  ipcMain.handle(HOME_CHANNELS.setUiScale, (_event, scale: unknown): number => {
+    if (typeof scale !== 'number' || !Number.isFinite(scale)) return currentUiScale
+    return setUiScale(APP_SETTINGS_PATH(), scale)
+  })
+
   ipcMain.handle(HOME_CHANNELS.getTheme, (): UiTheme => currentTheme())
   // editor tabs ask via the app-wide channel (symmetric with app:get-language)
   ipcMain.handle('app:get-theme', (): UiTheme => currentTheme())
+  // let editors read their shell tab title (e.g. numbered untitled names for Save As / close prompts)
+  ipcMain.handle(
+    'app:get-tab-title',
+    (event): string | null =>
+      (
+        tabManager?.describeWebContents(event.sender.id) ??
+        describeDetachedWebContents(event.sender.id)
+      )?.title ?? null,
+  )
 
   ipcMain.handle(HOME_CHANNELS.setTheme, (_event, theme: unknown) => {
     if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
@@ -6195,7 +6711,7 @@ function registerHomeIpc(): void {
       const displaced: string[] = []
       const result = movePathsInto(sources, targetDir, conflictPolicy, folderErrors(), {
         replaceExisting: (path) => {
-          const parked = join(dirname(path), `.genoffice-replaced-${Date.now()}-${basename(path)}`)
+          const parked = join(dirname(path), `.mifolio-replaced-${Date.now()}-${basename(path)}`)
           const files = isDir(path) ? trackedFilesUnder(path) : [path]
           renameSync(path, parked)
           return {
@@ -6285,8 +6801,8 @@ function registerHomeIpc(): void {
     const state = readStarPrompt()
     const docOpens = state.docOpens ?? 0
     // dev preview of the card without waiting out the value thresholds
-    // (same pattern as GENOFFICE_FAKE_UPDATE); nothing is recorded
-    if (!app.isPackaged && process.env.GENOFFICE_FORCE_STAR_PROMPT) return { show: true, docOpens }
+    // (same pattern as MIFOLIO_FAKE_UPDATE); nothing is recorded
+    if (!app.isPackaged && process.env.MIFOLIO_FORCE_STAR_PROMPT) return { show: true, docOpens }
     const grant = (): StarPromptShow => {
       writeStarPrompt(withShown(state, now))
       starPromptSessionGrant = { show: true, docOpens }
@@ -6392,16 +6908,16 @@ function detachTabToWindow(id: string): void {
   if (!isSilentE2e()) win.focus()
 }
 
-/** Docs' Arrange All: the shell window is a tile only while its active tab is a Docs document */
-function arrangeDocsWindows(from: WebContents): void {
+/** Tile every open tab and detached window of `kind` side by side on the active display. */
+function arrangeWindowsOfKind(kind: TabKind, from: WebContents): void {
   const fromWindow = detachedWindowForWebContents(from.id) ?? shellWindow
   if (!fromWindow || fromWindow.isDestroyed()) return
-  let shellShowsDocs = false
+  let shellShowsKind = false
   if (tabManager && shellWindow && !shellWindow.isDestroyed()) {
     for (const tab of tabManager.list()) {
-      if (tab.kind !== 'docs') continue
+      if (tab.kind !== kind) continue
       if (tab.active) {
-        shellShowsDocs = true
+        shellShowsKind = true
         continue
       }
       tabManager.webContentsForTab(tab.id)
@@ -6410,13 +6926,13 @@ function arrangeDocsWindows(from: WebContents): void {
     }
   }
   const windows = [
-    ...(shellShowsDocs && shellWindow ? [shellWindow] : []),
-    ...detachedWindowsOf('docs'),
+    ...(shellShowsKind && shellWindow ? [shellWindow] : []),
+    ...detachedWindowsOf(kind),
   ]
   const ordered = [fromWindow, ...windows.filter((w) => w !== fromWindow)].filter((w) =>
     windows.includes(w),
   )
-  if (shellShowsDocs && shellWindow && windows.length > 1)
+  if (shellShowsKind && shellWindow && windows.length > 1)
     shellBoundsBeforeArrange ??= shellWindow.getBounds()
   tileWindows(ordered, screen.getDisplayMatching(fromWindow.getBounds()).workArea, holdDocking)
   if (!isSilentE2e()) {
@@ -6425,26 +6941,64 @@ function arrangeDocsWindows(from: WebContents): void {
   }
 }
 
+/** Docs' Arrange All: the shell window is a tile only while its active tab is a Docs document */
+function arrangeDocsWindows(from: WebContents): void {
+  arrangeWindowsOfKind('docs', from)
+}
+
 /** the shell window's place before Arrange All made a tile of it */
 let shellBoundsBeforeArrange: Rectangle | null = null
 
-/** the inverse of Arrange All: every detached Docs window becomes a tab of the shell window again */
-function gatherDocsWindows(from: WebContents): void {
-  const tabs = releaseDetachedOf('docs')
+/** The inverse of Arrange All: every detached window of `kind` becomes a tab of the shell window again. */
+function gatherWindowsOfKind(kind: TabKind, from: WebContents | null): void {
+  const tabs = releaseDetachedOf(kind)
   const manager = ensureTabManager()
   for (const tab of tabs) manager.attachTab(tab)
   const win = shellWindow
   if (!win || win.isDestroyed()) return
   if (shellBoundsBeforeArrange && tabs.length > 0) win.setBounds(shellBoundsBeforeArrange)
   shellBoundsBeforeArrange = null
-  const fromTab = from.isDestroyed() ? undefined : manager.tabIdForWebContents(from.id)
+  const fromTab = from && !from.isDestroyed() ? manager.tabIdForWebContents(from.id) : undefined
   if (fromTab) manager.activateTab(fromTab)
   if (!isSilentE2e()) {
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
-    if (!from.isDestroyed()) from.focus()
+    if (from && !from.isDestroyed()) from.focus()
   }
+}
+
+/** the inverse of Arrange All: every detached Docs window becomes a tab of the shell window again */
+function gatherDocsWindows(from: WebContents): void {
+  gatherWindowsOfKind('docs', from)
+}
+
+/** Detach `id` into a side-by-side right window paired with the shell's remaining active tab. */
+function splitTabBeside(id: string): void {
+  if (!tabManager || !shellWindow) return
+  const record = tabManager.detachTab(id)
+  if (!record) return
+  const win = createDetachedEditorWindow({ ...record, applyMenuFor })
+  const area = screen.getDisplayMatching(shellWindow.getBounds()).workArea
+  const half = Math.floor(area.width / 2)
+  if (shellWindow.isMaximized()) shellWindow.unmaximize()
+  const tile = () => {
+    if (!shellWindow || shellWindow.isDestroyed()) return
+    shellWindow.setBounds({ x: area.x, y: area.y, width: half, height: area.height })
+  }
+  // leaving fullscreen is asynchronous (macOS animates it) and restores the
+  // pre-fullscreen bounds on completion, which would undo an immediate tile
+  if (shellWindow.isFullScreen()) {
+    shellWindow.once('leave-full-screen', tile)
+    shellWindow.setFullScreen(false)
+  } else {
+    tile()
+  }
+  win.setBounds({ x: area.x + half, y: area.y, width: area.width - half, height: area.height })
+  const activeTab = tabManager.getActiveTab()
+  const leftWc = activeTab ? tabManager.webContentsForTab(activeTab.id) : undefined
+  if (leftWc && !leftWc.isDestroyed()) syncScroll?.pair(leftWc, record.view.webContents)
+  if (!isSilentE2e()) win.focus()
 }
 
 /** Tear-off: the tab leaves the strip for a window created under the held
@@ -6543,32 +7097,7 @@ function tabMenuActions(): TabMenuActions {
     openInNewWindow: (id) => detachTabToWindow(id),
     pin: (id, pinned) => tabManager?.setPinned(id, pinned),
     // two windows side by side, each on its own half of the screen the tab is on
-    splitBeside: (id) => {
-      if (!tabManager || !shellWindow) return
-      const record = tabManager.detachTab(id)
-      if (!record) return
-      const win = createDetachedEditorWindow({ ...record, applyMenuFor })
-      const area = screen.getDisplayMatching(shellWindow.getBounds()).workArea
-      const half = Math.floor(area.width / 2)
-      if (shellWindow.isMaximized()) shellWindow.unmaximize()
-      const tile = () => {
-        if (!shellWindow || shellWindow.isDestroyed()) return
-        shellWindow.setBounds({ x: area.x, y: area.y, width: half, height: area.height })
-      }
-      // leaving fullscreen is asynchronous (macOS animates it) and restores the
-      // pre-fullscreen bounds on completion, which would undo an immediate tile
-      if (shellWindow.isFullScreen()) {
-        shellWindow.once('leave-full-screen', tile)
-        shellWindow.setFullScreen(false)
-      } else {
-        tile()
-      }
-      win.setBounds({ x: area.x + half, y: area.y, width: area.width - half, height: area.height })
-      const activeTab = tabManager.getActiveTab()
-      const leftWc = activeTab ? tabManager.webContentsForTab(activeTab.id) : undefined
-      if (leftWc && !leftWc.isDestroyed()) syncScroll?.pair(leftWc, record.view.webContents)
-      if (!isSilentE2e()) win.focus()
-    },
+    splitBeside: (id) => splitTabBeside(id),
     rename: (id) => {
       if (shellWindow && !shellWindow.isDestroyed())
         shellWindow.webContents.send(TABS_CHANNELS.startRename, id)
@@ -6609,6 +7138,16 @@ function registerTabsIpc(): void {
   ipcMain.handle(TABS_CHANNELS.showAppMenu, (_event, x: unknown, y: unknown) => {
     if (!shellWindow) return
     Menu.getApplicationMenu()?.popup({
+      window: shellWindow,
+      ...(typeof x === 'number' && typeof y === 'number'
+        ? { x: Math.round(x), y: Math.round(y) }
+        : {}),
+    })
+  })
+  // interface-size button: native for the same reason as the app menu above
+  ipcMain.handle(TABS_CHANNELS.showScaleMenu, (_event, x: unknown, y: unknown) => {
+    if (!shellWindow) return
+    Menu.buildFromTemplate(uiScaleChoiceMenuItems()).popup({
       window: shellWindow,
       ...(typeof x === 'number' && typeof y === 'number'
         ? { x: Math.round(x), y: Math.round(y) }
@@ -6677,56 +7216,45 @@ function registerTabsIpc(): void {
         : {}),
     })
   })
-  // "+" new-file menu — native for the same reason as the tab list above
+  // "+" new-file menu — animated Layout-A folder grid floating over editor WebContentsViews
   ipcMain.handle(TABS_CHANNELS.showNewMenu, (_event, x: unknown, y: unknown) => {
     if (!tabManager || !shellWindow) return
-    const menu = Menu.buildFromTemplate([
-      // enabled:false so pre-Sonoma macOS / Windows (no 'header' support) degrade
-      // to an inert label instead of a clickable no-op item
-      { label: tm('menuSectionNew'), type: 'header', enabled: false },
-      {
-        label: tm('menuNewDoc'),
-        icon: menuIcons().docx,
-        click: () => newDocTab(),
+    const lang = currentLang()
+    const openShortcut = process.platform === 'darwin' ? '⌘O' : 'Ctrl+O'
+    showNewMenuPopup({
+      parent: shellWindow,
+      ...(typeof x === 'number' && Number.isFinite(x) ? { x: Math.round(x) } : {}),
+      ...(typeof y === 'number' && Number.isFinite(y) ? { y: Math.round(y) } : {}),
+      sourceKey: 'tabbar-new-tab',
+      title: tm('menuSectionNew'),
+      lang,
+      dir: isRtlLang(lang) ? 'rtl' : 'ltr',
+      theme: currentTheme(),
+      items: [
+        { id: 'docx', kind: 'docx', label: tm('menuNewDoc'), subtitle: '.docx' },
+        { id: 'xlsx', kind: 'xlsx', label: tm('menuNewSheet'), subtitle: '.xlsx' },
+        { id: 'pptx', kind: 'pptx', label: tm('menuNewSlide'), subtitle: '.pptx' },
+        { id: 'md', kind: 'md', label: tm('menuNewMarkdown'), subtitle: '.md' },
+        { id: 'html', kind: 'html', label: tm('menuNewHtml'), subtitle: '.html' },
+        {
+          id: 'whiteboard',
+          kind: 'whiteboard',
+          label: WHITEBOARD_NAME,
+          subtitle: '.whiteboard',
+        },
+        { id: 'pdf', kind: 'pdf', label: tm('menuNewPdf'), subtitle: '.pdf' },
+        { id: 'open', kind: 'open', label: tm('menuOpen'), subtitle: openShortcut },
+      ],
+      onSelect: (id) => {
+        if (id === 'docx') newDocTab()
+        else if (id === 'xlsx') void newSheetTab()
+        else if (id === 'pptx') newSlideTab()
+        else if (id === 'md') newMarkdownTab()
+        else if (id === 'html') newHtmlTab()
+        else if (id === 'whiteboard') newWhiteboardTab()
+        else if (id === 'pdf') void newPdfTab()
+        else if (id === 'open') void openFileViaDialog()
       },
-      {
-        label: tm('menuNewSheet'),
-        icon: menuIcons().xlsx,
-        click: () => void newSheetTab(),
-      },
-      {
-        label: tm('menuNewSlide'),
-        icon: menuIcons().pptx,
-        click: () => newSlideTab(),
-      },
-      {
-        label: tm('menuNewMarkdown'),
-        icon: menuIcons().md,
-        click: () => newMarkdownTab(),
-      },
-      {
-        label: tm('menuNewHtml'),
-        icon: menuIcons().html,
-        click: () => newHtmlTab(),
-      },
-      {
-        label: WHITEBOARD_NAME,
-        icon: menuIcons().whiteboard,
-        click: () => newWhiteboardTab(),
-      },
-      {
-        label: tm('menuNewPdf'),
-        icon: menuIcons().pdf,
-        click: () => void newPdfTab(),
-      },
-      { type: 'separator' },
-      { label: tm('menuOpen'), click: () => void openFileViaDialog() },
-    ])
-    menu.popup({
-      window: shellWindow,
-      ...(typeof x === 'number' && typeof y === 'number'
-        ? { x: Math.round(x), y: Math.round(y) }
-        : {}),
     })
   })
 }
@@ -6759,18 +7287,25 @@ function buildHomeMenu(whiteboard = false): void {
         { label: tm('menuSectionNew'), type: 'header', enabled: false },
         {
           label: tm('menuNewDoc'),
-          accelerator: 'CmdOrCtrl+N',
+          icon: menuIcons().docx,
+          ...(whiteboard ? {} : { accelerator: 'CmdOrCtrl+N' }),
           click: () => newDocTab(),
         },
         {
           label: tm('menuNewSheet'),
+          icon: menuIcons().xlsx,
           click: () => void newSheetTab(),
         },
-        { label: tm('menuNewSlide'), click: () => newSlideTab() },
-        { label: tm('menuNewMarkdown'), click: () => newMarkdownTab() },
-        { label: tm('menuNewHtml'), click: () => newHtmlTab() },
-        { label: WHITEBOARD_NAME, click: () => newWhiteboardTab() },
-        { label: tm('menuNewPdf'), click: () => void newPdfTab() },
+        { label: tm('menuNewSlide'), icon: menuIcons().pptx, click: () => newSlideTab() },
+        { label: tm('menuNewMarkdown'), icon: menuIcons().md, click: () => newMarkdownTab() },
+        { label: tm('menuNewHtml'), icon: menuIcons().html, click: () => newHtmlTab() },
+        {
+          label: WHITEBOARD_NAME,
+          icon: menuIcons().whiteboard,
+          ...(whiteboard ? { accelerator: 'CmdOrCtrl+N' } : {}),
+          click: () => newWhiteboardTab(),
+        },
+        { label: tm('menuNewPdf'), icon: menuIcons().pdf, click: () => void newPdfTab() },
         { type: 'separator' },
         {
           label: tm('menuOpen'),
@@ -6847,6 +7382,11 @@ function buildPdfMenu(): void {
     {
       label: tm('menuFile'),
       submenu: [
+        {
+          label: tm('menuNewPdf'),
+          accelerator: 'CmdOrCtrl+N',
+          click: () => void newPdfTab(),
+        },
         {
           label: tm('menuOpen'),
           accelerator: 'CmdOrCtrl+O',
@@ -6938,6 +7478,11 @@ function buildMarkdownMenu(): void {
     {
       label: tm('menuFile'),
       submenu: [
+        {
+          label: tm('menuNewMarkdown'),
+          accelerator: 'CmdOrCtrl+N',
+          click: () => newMarkdownTab(),
+        },
         {
           label: tm('menuOpen'),
           accelerator: 'CmdOrCtrl+O',
@@ -7045,6 +7590,11 @@ function buildHtmlMenu(): void {
     {
       label: tm('menuFile'),
       submenu: [
+        {
+          label: tm('menuNewHtml'),
+          accelerator: 'CmdOrCtrl+N',
+          click: () => newHtmlTab(),
+        },
         {
           label: tm('menuOpen'),
           accelerator: 'CmdOrCtrl+O',
@@ -7353,7 +7903,7 @@ async function exportDocxBytesHeadless(
   format: 'md' | 'html',
   sourceName: string,
 ): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), 'genoffice-pdf-convert-'))
+  const dir = await mkdtemp(join(tmpdir(), 'mifolio-pdf-convert-'))
   try {
     const docxPath = join(dir, sourceName.replace(/\.pdf$/i, '') + '.docx')
     await atomicWriteFile(docxPath, docx)
@@ -7644,15 +8194,19 @@ function installDockMenu(): void {
       { label: tm('menuHome'), click: () => tabManager?.openHomeTab() },
       {
         label: tm('menuNewDoc'),
+        icon: menuIcons().docx,
         click: () => newDocTab(),
       },
       {
         label: tm('menuNewSheet'),
+        icon: menuIcons().xlsx,
         click: () => void newSheetTab(),
       },
-      { label: tm('menuNewSlide'), click: () => newSlideTab() },
-      { label: tm('menuNewMarkdown'), click: () => newMarkdownTab() },
-      { label: tm('menuNewPdf'), click: () => void newPdfTab() },
+      { label: tm('menuNewSlide'), icon: menuIcons().pptx, click: () => newSlideTab() },
+      { label: tm('menuNewMarkdown'), icon: menuIcons().md, click: () => newMarkdownTab() },
+      { label: tm('menuNewHtml'), icon: menuIcons().html, click: () => newHtmlTab() },
+      { label: WHITEBOARD_NAME, icon: menuIcons().whiteboard, click: () => newWhiteboardTab() },
+      { label: tm('menuNewPdf'), icon: menuIcons().pdf, click: () => void newPdfTab() },
     ]),
   )
 }
@@ -7744,8 +8298,8 @@ registerIntegrationsIpc({
     ? join(process.resourcesPath, 'cli')
     : join(APPS_ROOT, '..', 'packages', 'cli', 'bin'),
   skillPath: app.isPackaged
-    ? join(process.resourcesPath, 'cli', 'skills', 'genoffice', 'SKILL.md')
-    : join(APPS_ROOT, '..', 'skills', 'genoffice', 'SKILL.md'),
+    ? join(process.resourcesPath, 'cli', 'skills', 'mifolio', 'SKILL.md')
+    : join(APPS_ROOT, '..', 'skills', 'mifolio', 'SKILL.md'),
   cliPackageJson: app.isPackaged
     ? join(process.resourcesPath, 'cli', 'package.json')
     : join(APPS_ROOT, '..', 'packages', 'cli', 'package.json'),
@@ -7769,7 +8323,7 @@ const headlessExporters: HeadlessExporters = {
 /**
  * The whole `--headless-export` run: no shell window, no menus, no updater,
  * no single-instance lock (a GUI instance may well be running). Prints
- * exactly one line and exits with the genoffice convention (0/1/2/3).
+ * exactly one line and exits with the mifolio convention (0/1/2/3).
  */
 async function runHeadlessExportEntry(
   parsed: Exclude<HeadlessArgvParse, { kind: 'none' }>,
@@ -7791,7 +8345,7 @@ async function runHeadlessExportEntry(
       resolve()
     })
   })
-  // app.quit() always exits 0; the genoffice envelope needs the real code, and
+  // app.quit() always exits 0; the mifolio envelope needs the real code, and
   // every teardown this run owns has already happened.
   app.exit(headlessExitCode(outcome))
 }
@@ -7804,7 +8358,7 @@ app.whenReady().then(async () => {
     theme: currentTheme,
     aiModelSettings: false,
     insertPicture: async (wc, target, picture) => {
-      if (!boardInsertHost) throw new Error('GenOffice is not ready')
+      if (!boardInsertHost) throw new Error('Mifolio is not ready')
       await insertIntoLatestTab(boardInsertHost, target, picture)
       if (detachedWindowForWebContents(wc.id)) revealShellWindow()
     },
@@ -7871,7 +8425,7 @@ app.whenReady().then(async () => {
     app.quit()
     return
   }
-  // a registry left by a crashed instance must not block genoffice writes
+  // a registry left by a crashed instance must not block mifolio writes
   ownsOpenDocumentsRegistry = true
   publishOpenDocuments(OPEN_DOCUMENTS_PATH(), [])
   if (!app.isPackaged) {
@@ -8021,7 +8575,7 @@ app.whenReady().then(async () => {
         discard: discardWhiteboardRecovery,
       },
     }),
-    // the headless create_*/read_* tools delegate to the bundled genoffice CLI
+    // the headless create_*/read_* tools delegate to the bundled mifolio CLI
     // (the same engines, no second implementation); it runs on the app's own
     // Node runtime via ELECTRON_RUN_AS_NODE
     cliRunner: bundledCliRunner(),
@@ -8165,12 +8719,12 @@ app.whenReady().then(async () => {
 /**
  * The last session's documents ahead of the launch paths. The restore is
  * armed while it runs and disarmed once the documents have finished loading
- * — or once a grace period has passed, whichever comes first (genoffice#2891, review
- * of genoffice#2905): one crashed launch no longer costs the whole list, but a
+ * — or once a grace period has passed, whichever comes first (mifolio#2891, review
+ * of mifolio#2905): one crashed launch no longer costs the whole list, but a
  * document that crashes the app at launch twice in a row still drops it —
  * the crash-loop guard. The writes straddle the open on purpose: a crash
  * between them is what the arm records. Excluded folders never reopen
- * (genoffice#2906).
+ * (mifolio#2906).
  */
 function openWithLastSession(launchPaths: readonly string[]): void {
   const settings = readAppSettings(APP_SETTINGS_PATH())
@@ -8200,7 +8754,7 @@ let pendingRestoreRelease: RestoreRelease | null = null
 /**
  * Disarm the restore only once the restored documents have actually finished
  * loading — or once the app has survived the grace period, whichever comes
- * first (review of genoffice#2905). `openLaunchPaths` merely creates the tabs; the
+ * first (review of mifolio#2905). `openLaunchPaths` merely creates the tabs; the
  * documents load asynchronously afterwards, so disarming in the same tick
  * would let a document that crashes the app mid-load be restored again on
  * every launch, forever. Each tab this launch created carries the
@@ -8251,7 +8805,7 @@ app.on('before-quit', () => {
   stopMcpSync()
   // a quit path that skips the window 'closed' event must not leave a
   // still-armed restore behind: it would count as a crashed attempt at the
-  // next launch (review of genoffice#2905). Idempotent with the closed-handler flush.
+  // next launch (review of mifolio#2905). Idempotent with the closed-handler flush.
   pendingRestoreRelease?.flush()
 })
 

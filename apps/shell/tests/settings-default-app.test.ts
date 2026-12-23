@@ -106,7 +106,7 @@ describe('Settings default-app row', () => {
 
     await click(button)
     expect(set).toHaveBeenCalledTimes(1)
-    expect(row()?.textContent).toContain('GenOffice is already the default.')
+    expect(row()?.textContent).toContain('Mifolio is already the default.')
     expect(row()!.querySelector<HTMLButtonElement>('button')!.disabled).toBe(true)
   })
 
@@ -115,7 +115,7 @@ describe('Settings default-app row', () => {
       getDefaultAppStatus: async () => ({ state: 'other', others: [], manualOnly: false }),
     })
     const field = row()!
-    expect(field.textContent).toContain('Open .docx, .xlsx and .pptx files in GenOffice')
+    expect(field.textContent).toContain('Double-click opens here')
     expect(field.querySelector<HTMLButtonElement>('button')!.disabled).toBe(false)
   })
 
@@ -123,7 +123,7 @@ describe('Settings default-app row', () => {
     const other: DefaultAppStatus = { state: 'other', others: ['WPS Office'], manualOnly: false }
     await openGeneral({ getDefaultAppStatus: async () => other, setDefaultApp: async () => other })
     await click(row()!.querySelector<HTMLButtonElement>('button')!)
-    expect(row()?.textContent).toContain('Could not change it.')
+    expect(row()?.textContent).toContain('Failed. Use system settings')
   })
 
   it('offers the system settings page on Windows', async () => {
@@ -138,6 +138,6 @@ describe('Settings default-app row', () => {
     expect(button.textContent).toBe('Open system settings')
     await click(button)
     expect(set).toHaveBeenCalledTimes(1)
-    expect(row()?.textContent).not.toContain('Could not change it.')
+    expect(row()?.textContent).not.toContain('Failed. Use system settings')
   })
 })
