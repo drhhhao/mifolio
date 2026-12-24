@@ -144,6 +144,17 @@ export {
   resolveExternalReloadLabel,
   type ExternalReloadToastProps,
 } from './ExternalReloadToast'
+export {
+  diffBlockSnapshots,
+  diffInlineText,
+  tokenizeForDiff,
+  type BlockChange,
+  type BlockDiffResult,
+  type InlineDeletion,
+  type InlineRange,
+  type RemovedBlockAnchor,
+  type TextBlockSnapshot,
+} from './external-change-diff'
 export { BUILTIN_AI_ENABLED } from './builtin-ai'
 export {
   MiniToolbar,

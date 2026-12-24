@@ -81,7 +81,13 @@ import {
   type MiniToolbarAction,
   type MiniToolbarAnchorRect,
   type QatCommand,
+  type TextBlockSnapshot,
 } from '@mifolio/ui'
+import {
+  applyDocsExternalChangeReview,
+  clearDocsExternalChangeReview,
+  extractDocsTextBlocks,
+} from './editor/external-change-review'
 import { commentAnchors, commentIdsAt, wordRangeAtCaret } from './editor/comments'
 import { isCommandLetter } from './command-letter'
 import {
@@ -1587,6 +1593,8 @@ export function App() {
   const [largeDocSpellOff, setLargeDocSpellOff] = useState(false)
   const spellcheckActive = spellcheck && !largeDocSpellOff
   const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
+  const externalReviewBaseRef = useRef<TextBlockSnapshot[] | null>(null)
+  const externalReviewEpochRef = useRef(0)
   const [ribbonTabRequest, setRibbonTabRequest] = useState<{
     tab: string
     nonce: number
@@ -3777,13 +3785,27 @@ export function App() {
     }
     return outcome
   }, [])
-  const resetFile = useCallback(() => newFileImpl(fileCtxRef.current), [])
+  const acknowledgeExternalReview = useCallback(() => {
+    externalReviewEpochRef.current += 1
+    externalReviewBaseRef.current = null
+    setExternalReloadedAt(null)
+    if (editor && !editor.isDestroyed) {
+      clearDocsExternalChangeReview(editor)
+    }
+    window.desktop.setExternalReviewActive?.(false)
+  }, [editor])
+
+  const resetFile = useCallback(() => {
+    acknowledgeExternalReview()
+    return newFileImpl(fileCtxRef.current)
+  }, [acknowledgeExternalReview])
   const commitOpenedFile = useCallback(
     async (result: OpenDocxResult) => {
       if (!result) return
+      acknowledgeExternalReview()
       await loadFile(result)
     },
-    [loadFile],
+    [acknowledgeExternalReview, loadFile],
   )
 
   // file renamed externally (renamed in the shell Home list) → sync the save path and title-bar file name (content unchanged)
@@ -3816,6 +3838,12 @@ export function App() {
           window.desktop.sendExternalReloadResult?.({ requestId: payload.requestId, ok: false })
           return
         }
+        // Capture the cumulative baseline before the first unacknowledged external reload.
+        if (!externalReviewBaseRef.current && !editor.isDestroyed) {
+          externalReviewBaseRef.current = extractDocsTextBlocks(editor.state.doc)
+        }
+        const baseline = externalReviewBaseRef.current
+        const reviewEpoch = ++externalReviewEpochRef.current
         const outcome = await loadFileImpl(fileCtxRef.current, payload.result, {
           preserveViewport: true,
           scrollContainer: scrollContainerRef.current,
@@ -3825,6 +3853,13 @@ export function App() {
           setActiveSubEditor(null)
           setShowPagePreview(false)
           setExternalReloadedAt(Date.now())
+          window.desktop.setExternalReviewActive?.(true)
+          if (baseline) {
+            void waitForFullContent().then(() => {
+              if (externalReviewEpochRef.current !== reviewEpoch || editor.isDestroyed) return
+              applyDocsExternalChangeReview(editor, baseline)
+            })
+          }
         }
         window.desktop.sendExternalReloadResult?.({ requestId: payload.requestId, ok })
       })()
@@ -12995,7 +13030,6 @@ export function App() {
       data-comment-popup={commentPopup ?? undefined}
     >
       <ToastHost />
-      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
       {docCss && <style data-doc-css="">{docCss}</style>}
       {doc && <style data-doc-css="">{mathDefaultsCss(mathPr)}</style>}
       {revisionAuthorStyle && <style data-rev-authors="">{revisionAuthorStyle}</style>}
@@ -13147,6 +13181,11 @@ export function App() {
       <div className="app-main">
         <div className="app-content">
           <div className={workspaceClass}>
+            <ExternalReloadToast
+              reloadedAt={externalReloadedAt}
+              lang={lang}
+              onAcknowledge={acknowledgeExternalReview}
+            />
             {doc && showFind && (
               <FindPanel
                 editor={editor}

@@ -1,7 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Annotation, Compartment, EditorState } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, StateEffect, StateField } from '@codemirror/state'
 import {
+  Decoration,
   EditorView,
+  WidgetType,
   keymap,
   lineNumbers,
   highlightActiveLine,
@@ -11,6 +13,7 @@ import {
   crosshairCursor,
   highlightSpecialChars,
   highlightActiveLineGutter,
+  type DecorationSet,
 } from '@codemirror/view'
 import {
   defaultKeymap,
@@ -31,16 +34,112 @@ import {
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { json } from '@codemirror/lang-json'
 import { tags } from '@lezer/highlight'
-import type { FindTarget } from '@mifolio/ui'
+import { diffBlockSnapshots, type FindTarget } from '@mifolio/ui'
 import type { TextMode } from '../../shared/text-mode'
 import { buildFindTarget, findHighlight } from './plain-find'
 
 /** Marks the load dispatch so replacing the buffer is not read back as a user edit */
 const Loaded = Annotation.define<boolean>()
 
+interface CmExternalReviewData {
+  ranges: Array<[number, number]>
+  deletions: Array<{ pos: number; text: string }>
+}
+
+const setExternalReviewEffect = StateEffect.define<CmExternalReviewData | null>()
+
+class DeletedTextWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super()
+  }
+  eq(other: DeletedTextWidget) {
+    return other.text === this.text
+  }
+  toDOM() {
+    const span = document.createElement('span')
+    span.className = 'ext-ai-del'
+    span.setAttribute('aria-hidden', 'true')
+    span.textContent = this.text
+    return span
+  }
+  ignoreEvent() {
+    return true
+  }
+}
+
+const extChangeMark = Decoration.mark({ class: 'ext-ai-change' })
+
+const externalReviewField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(set, tr) {
+    let next = set.map(tr.changes)
+    for (const effect of tr.effects) {
+      if (effect.is(setExternalReviewEffect)) {
+        if (!effect.value) return Decoration.none
+        const items = [
+          ...effect.value.ranges
+            .filter(([a, b]) => b > a)
+            .map(([a, b]) => extChangeMark.range(a, b)),
+          ...effect.value.deletions.map((d) =>
+            Decoration.widget({
+              widget: new DeletedTextWidget(d.text),
+              side: -1,
+            }).range(d.pos),
+          ),
+        ]
+        next = Decoration.set(items, true)
+      }
+    }
+    return next
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
+function computeCmExternalReview(
+  beforeText: string,
+  afterText: string,
+): CmExternalReviewData | null {
+  const beforeLines = beforeText.split('\n')
+  const afterLines = afterText.split('\n')
+  const diff = diffBlockSnapshots(
+    beforeLines.map((text) => ({ text })),
+    afterLines.map((text) => ({ text })),
+  )
+  if (!diff.hasChanges) return null
+  const lineStarts: number[] = []
+  let offset = 0
+  for (const line of afterLines) {
+    lineStarts.push(offset)
+    offset += line.length + 1
+  }
+  const ranges: Array<[number, number]> = []
+  const deletions: Array<{ pos: number; text: string }> = []
+  for (const change of diff.blockChanges) {
+    const start = lineStarts[change.afterIndex] ?? 0
+    for (const r of change.addedRanges) {
+      ranges.push([start + r.from, start + r.to])
+    }
+    for (const d of change.deletions) {
+      deletions.push({ pos: start + d.offset, text: d.text })
+    }
+  }
+  for (const removed of diff.removedBlocks) {
+    const pos =
+      removed.beforeAfterIndex < lineStarts.length
+        ? lineStarts[removed.beforeAfterIndex]!
+        : afterText.length
+    for (const text of removed.texts) {
+      deletions.push({ pos, text })
+    }
+  }
+  return ranges.length > 0 || deletions.length > 0 ? { ranges, deletions } : null
+}
+
 export interface PlainTextEditorHandle {
   /** replace the buffer without marking the document dirty (the initial file load) */
   setDoc(text: string): void
+  setExternalReview(baselineText: string): boolean
+  clearExternalReview(): void
   focus(): void
   undo(): boolean
   redo(): boolean
@@ -140,6 +239,7 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
         doc: initialText,
         extensions: [
           ...extensionsFor(mode),
+          externalReviewField,
           spellCompartment.of(EditorView.contentAttributes.of({ spellcheck: String(spellcheck) })),
           EditorView.updateListener.of((update) => {
             // the load dispatch must not read back as a user edit
@@ -193,6 +293,24 @@ export const PlainTextEditor = forwardRef<PlainTextEditorHandle, Props>(function
       })
       requestAnimationFrame(() => {
         if (viewRef.current) viewRef.current.scrollDOM.scrollTop = scrollTop
+      })
+    },
+    setExternalReview(baselineText) {
+      const view = viewRef.current
+      if (!view) return false
+      const payload = computeCmExternalReview(baselineText, view.state.doc.toString())
+      view.dispatch({
+        effects: setExternalReviewEffect.of(payload),
+        annotations: Loaded.of(true),
+      })
+      return payload !== null
+    },
+    clearExternalReview() {
+      const view = viewRef.current
+      if (!view) return
+      view.dispatch({
+        effects: setExternalReviewEffect.of(null),
+        annotations: Loaded.of(true),
       })
     },
     focus: () => viewRef.current?.focus(),

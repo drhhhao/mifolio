@@ -141,6 +141,8 @@ const api: DesktopApi = {
     return () => ipcRenderer.removeListener('docs:renamed', listener)
   },
   setDirty: (dirty: boolean) => ipcRenderer.send('docs:dirty-changed', dirty === true),
+  setExternalReviewActive: (active: boolean) =>
+    ipcRenderer.send('docs:external-review-changed', active === true),
   reloadFromDisk: () => ipcRenderer.invoke('docs:reload-from-disk'),
   onExternalReload: (handler) => {
     const listener = (_event: IpcRendererEvent, payload: Parameters<typeof handler>[0]) =>

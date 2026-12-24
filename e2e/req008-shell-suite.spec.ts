@@ -372,9 +372,9 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       const mdToast = mdView.locator('.external-reload-toast')
       await expect(mdToast).toBeVisible({ timeout: 10_000 })
       const mdToastText = (await mdToast.innerText()).trim()
-      expect(mdToastText).toContain('已自動更新')
-      expect(mdToastText).not.toContain('已自动更新')
-      expect(mdToastText).not.toContain('Auto-updated')
+      expect(mdToastText).toContain('AI 有過改動')
+      expect(mdToastText).not.toContain('AI 有过改动')
+      expect(mdToastText).not.toContain('AI made changes')
       await saveCompositeScreenshot(app, 'req008-2-zhtw-toast-md')
 
       // Also verify Docs (.docx) renders the exact Traditional Chinese label on reload.
@@ -389,9 +389,9 @@ test.describe('REQ-008 Shell & Suite-Wide Real Electron E2E', () => {
       const docsToast = docsView.locator('.external-reload-toast')
       await expect(docsToast).toBeVisible({ timeout: 5_000 })
       const docsToastText = (await docsToast.innerText()).trim()
-      expect(docsToastText).toContain('已自動更新')
-      expect(docsToastText).not.toContain('已自动更新')
-      expect(docsToastText).not.toContain('Auto-updated')
+      expect(docsToastText).toContain('AI 有過改動')
+      expect(docsToastText).not.toContain('AI 有过改动')
+      expect(docsToastText).not.toContain('AI made changes')
     } finally {
       await closeAndSaveVideo(launched, 'req008-zhtw-toast')
       await rm(dir, { recursive: true, force: true })

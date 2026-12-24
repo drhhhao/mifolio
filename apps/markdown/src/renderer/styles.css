@@ -1844,6 +1844,61 @@ html.markdown-graph-open .ribbon-tabs {
   transition: background 300ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* External AI change review (Scheme 2: emerald dashed light frame + soft inline deletion).
+ * Distinct from document native ==highlight== (<mark>) and built-in yellow .ai-changed. */
+.doc-editor .ext-ai-change,
+.source-editor .ext-ai-change {
+  background: var(--ext-ai-bg);
+  outline: 1px dashed var(--ext-ai-border);
+  outline-offset: 0;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* When overlapping a native ==highlight== mark, preserve the document's mark fill
+ * while keeping the emerald dashed outline visible around the AI-edited text. */
+.doc-editor mark .ext-ai-change,
+.doc-editor .ext-ai-change mark {
+  background: var(--md-mark-bg);
+}
+
+.doc-editor .ext-ai-del,
+.source-editor .ext-ai-del {
+  display: inline;
+  padding: 0 2px;
+  margin-inline-end: 2px;
+  border-radius: 2px;
+  background: var(--ext-ai-del-bg);
+  color: var(--ext-ai-del-ink);
+  text-decoration: line-through;
+  text-decoration-color: var(--ext-ai-del-line);
+  text-decoration-thickness: 1.2px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.doc-editor .ext-ai-del--block {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 6px;
+  padding: 1px 5px;
+}
+
+@media print {
+  .doc-editor .ext-ai-change,
+  .source-editor .ext-ai-change {
+    background: transparent !important;
+    outline: none !important;
+  }
+
+  .doc-editor .ext-ai-del,
+  .source-editor .ext-ai-del {
+    display: none !important;
+  }
+}
+
 .md-codeblock {
   position: relative;
   margin: 0.8em 0;

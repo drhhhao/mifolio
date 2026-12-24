@@ -280,12 +280,15 @@ export {
 } from './disk-watch'
 export {
   emitDocumentDirtyChanged,
+  emitExternalReviewChanged,
   emitExternalSyncEvent,
+  hasActiveExternalReview,
   hasExternalSyncHandlers,
   hasExternalSyncHost,
   invokeExternalSyncKeepMine,
   invokeExternalSyncReload,
   onDocumentDirtyChanged,
+  onExternalReviewChanged,
   onExternalSyncEvent,
   registerExternalSyncHandlers,
   type ExternalSyncEvent,

@@ -23,6 +23,8 @@ export interface ExternalSyncHostHandlers {
 const handlersByWc = new Map<number, ExternalSyncHostHandlers>()
 const syncListeners = new Set<(event: ExternalSyncEvent) => void>()
 const dirtyListeners = new Set<(wcId: number, dirty: boolean) => void>()
+const reviewListeners = new Set<(wcId: number, active: boolean) => void>()
+const activeReviewWcIds = new Set<number>()
 
 export function registerExternalSyncHandlers(
   wcId: number,
@@ -67,6 +69,31 @@ export function onDocumentDirtyChanged(
   dirtyListeners.add(listener)
   return () => {
     dirtyListeners.delete(listener)
+  }
+}
+
+export function emitExternalReviewChanged(wcId: number, active: boolean): void {
+  if (active) activeReviewWcIds.add(wcId)
+  else activeReviewWcIds.delete(wcId)
+  for (const listener of reviewListeners) {
+    try {
+      listener(wcId, active)
+    } catch {
+      // Isolate individual listener errors from the emitting editor.
+    }
+  }
+}
+
+export function hasActiveExternalReview(wcId: number): boolean {
+  return activeReviewWcIds.has(wcId)
+}
+
+export function onExternalReviewChanged(
+  listener: (wcId: number, active: boolean) => void,
+): () => void {
+  reviewListeners.add(listener)
+  return () => {
+    reviewListeners.delete(listener)
   }
 }
 

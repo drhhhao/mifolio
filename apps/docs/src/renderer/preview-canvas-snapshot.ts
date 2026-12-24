@@ -376,7 +376,11 @@ export function shouldPruneClones(clones: number, blocks: number, elements: numb
  * but the clone hides/drops them, so the grown spans would swallow real rows.
  */
 export function cloneBlockHtml(el: HTMLElement): string {
-  if (!el.querySelector('tr.page-gap, tr.page-repeat-header, [data-base-rowspan]')) {
+  if (
+    !el.querySelector(
+      'tr.page-gap, tr.page-repeat-header, [data-base-rowspan], .ext-ai-del, .ext-ai-change',
+    )
+  ) {
     return el.outerHTML
   }
   return cleanedClone(el).outerHTML
@@ -386,6 +390,15 @@ function cleanedClone(el: HTMLElement): HTMLElement {
   const tmp = el.cloneNode(true) as HTMLElement
   for (const tr of Array.from(tmp.querySelectorAll('tr.page-gap, tr.page-repeat-header'))) {
     tr.remove()
+  }
+  for (const del of Array.from(tmp.querySelectorAll('.ext-ai-del'))) {
+    del.remove()
+  }
+  for (const span of Array.from(tmp.querySelectorAll('.ext-ai-change'))) {
+    const parent = span.parentNode
+    if (!parent) continue
+    while (span.firstChild) parent.insertBefore(span.firstChild, span)
+    span.remove()
   }
   for (const td of Array.from(tmp.querySelectorAll('[data-base-rowspan]'))) {
     td.setAttribute('rowspan', td.getAttribute('data-base-rowspan')!)

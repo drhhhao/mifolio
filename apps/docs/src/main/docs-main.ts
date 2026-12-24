@@ -87,6 +87,7 @@ import {
 } from '@mifolio/electron-utils/disk-watch'
 import {
   emitDocumentDirtyChanged,
+  emitExternalReviewChanged,
   emitExternalSyncEvent,
   registerExternalSyncHandlers,
 } from '@mifolio/electron-utils/external-sync-bus'
@@ -7741,6 +7742,7 @@ function disposeDocsExternalSync(wcId: number): void {
   docsDiskWatcherByWc.get(wcId)?.dispose()
   docsDiskWatcherByWc.delete(wcId)
   setDocsDirtyFlag(wcId, false)
+  emitExternalReviewChanged(wcId, false)
   docsConflictByWc.delete(wcId)
   docsExternalReloadInFlight.delete(wcId)
   docsExternalReloadPending.delete(wcId)
@@ -11233,8 +11235,7 @@ function armAndPastePlain(): void {
 
 ipcMain.on('docs:close-check-result', (event, state: unknown) => {
   const s = state as
-    | { dirty?: unknown; autoSave?: unknown; filePath?: unknown; fileName?: unknown }
-    | boolean
+    { dirty?: unknown; autoSave?: unknown; filePath?: unknown; fileName?: unknown } | boolean
   closeState.answer(
     event.sender.id,
     typeof s === 'boolean'
@@ -11258,6 +11259,11 @@ ipcMain.on('docs:close-save-result', (event, ok: unknown) => {
 ipcMain.on('docs:dirty-changed', (event, dirty: unknown) => {
   if (tornDownWcIds.has(event.sender.id)) return
   setDocsDirtyFlag(event.sender.id, dirty === true)
+})
+
+ipcMain.on('docs:external-review-changed', (event, active: unknown) => {
+  if (tornDownWcIds.has(event.sender.id)) return
+  emitExternalReviewChanged(event.sender.id, active === true)
 })
 
 ipcMain.on('docs:external-reload-result', (event, payload: unknown) => {

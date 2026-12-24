@@ -37,6 +37,7 @@ export const MARKDOWN_CHANNELS = {
   readTextRequest: 'markdown:read-text-request',
   readTextResult: 'markdown:read-text-result',
   dirtyChanged: 'markdown:dirty-changed',
+  externalReviewChanged: 'markdown:external-review-changed',
   closeSaveRequest: 'markdown:close-save-request',
   closeSaveResult: 'markdown:close-save-result',
   fileRenamed: 'markdown:file-renamed',
@@ -436,6 +437,8 @@ export interface MarkdownApi {
   save(request: SaveMarkdownRequest): Promise<SaveMarkdownResult>
   /** Mirror unsaved-changes state to the main process; drives the save prompt before closing a tab/window */
   setDirty(dirty: boolean): void
+  /** Report whether transient external AI review highlights are active (protects tab from idle sleep) */
+  setExternalReviewActive?(active: boolean): void
   /** Shell menu Save / Save As → renderer serializes and calls save() with the given mode */
   onSaveRequest(handler: (mode: SaveMode) => void): () => void
   /** Resolves a menu-save waiter when doSave exits without ever invoking save() (busy/loading) */

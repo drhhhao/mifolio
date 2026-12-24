@@ -13,6 +13,7 @@ import { LinkFollow, type LinkFollowOptions } from './linkFollow'
 import { BlockDragHandle } from './blockDragHandle'
 import { BlockKeymap } from './blockKeymap'
 import { AiHighlight } from './aiHighlight'
+import { ExternalChangeReview } from './externalChangeReview'
 import { AiQueueAnchors } from './aiQueueAnchors'
 import { InactiveSelection } from './inactiveSelection'
 import { Highlight } from './highlight'
@@ -186,6 +187,7 @@ export function buildExtensions(options: BuildExtensionsOptions): AnyExtension[]
     BlockDragHandle,
     BlockKeymap,
     AiHighlight,
+    ExternalChangeReview,
     AiQueueAnchors,
     InactiveSelection,
     SearchHighlight,

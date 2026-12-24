@@ -55,7 +55,7 @@ import {
   setActiveSlidesWebContents,
   slidesIsDirty,
 } from '../../../slides/src/main/slides-main'
-import { rendererUrl, safeExternalUrl } from '@mifolio/electron-utils'
+import { hasActiveExternalReview, rendererUrl, safeExternalUrl } from '@mifolio/electron-utils'
 import type { DocumentTabKind, OpenDocumentTab, TabKind, TabSummary } from '../shared/tabs-api'
 import { isSettledRect } from '../shared/tab-drag-geometry'
 import { computeScaledContentBounds } from './ui-scale'
@@ -1200,6 +1200,7 @@ export class TabManager {
     // dirty tab left among the candidates would be picked (and refused) on
     // every sweep, starving the clean tabs behind it
     for (const t of live) {
+      if (!overBudget && t.view && hasActiveExternalReview(t.view.webContents.id)) continue
       if (this.canSleep(t) && !(await this.tabIsDirty(t)))
         candidates.push({ id: t.id, lastActiveAt: Math.max(t.lastActiveAt, t.lastReachedAt ?? 0) })
     }

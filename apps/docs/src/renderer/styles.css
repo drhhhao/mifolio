@@ -10801,6 +10801,68 @@ body.docs-crop-active
   box-shadow: -3px 0 0 var(--ai-highlight-border);
 }
 
+/* External AI change review (Scheme 2: emerald dashed light frame + soft inline deletion).
+ * Always stays on the light-paper channel unless .page-dark is active, so white paper
+ * under dark UI chrome retains full readability and contrast against native w:highlight. */
+.doc-page .ext-ai-change {
+  background: var(--ext-ai-paper-bg);
+  outline: 1px dashed var(--ext-ai-paper-border);
+  outline-offset: 0;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Preserve authored w:highlight / shading fill when overlaid with an external AI review frame. */
+.doc-page span[style*='background-color'] .ext-ai-change,
+.doc-page .ext-ai-change[style*='background-color'] {
+  background: transparent;
+}
+
+.doc-page .ext-ai-del {
+  display: inline;
+  padding: 0 2px;
+  margin-inline-end: 2px;
+  border-radius: 2px;
+  background: var(--ext-ai-paper-del-bg);
+  color: var(--ext-ai-paper-del-ink);
+  text-decoration: line-through;
+  text-decoration-color: var(--ext-ai-paper-del-line);
+  text-decoration-thickness: 1.2px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.doc-page .ext-ai-del--block {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 4px;
+  padding: 1px 5px;
+}
+
+.page-dark .doc-page .ext-ai-change {
+  background: var(--ext-ai-dark-paper-bg);
+  outline-color: var(--ext-ai-dark-paper-border);
+}
+
+.page-dark .doc-page .ext-ai-del {
+  background: var(--ext-ai-dark-paper-del-bg);
+  color: var(--ext-ai-dark-paper-del-ink);
+  text-decoration-color: var(--ext-ai-dark-paper-del-line);
+}
+
+@media print {
+  .doc-page .ext-ai-change {
+    background: transparent !important;
+    outline: none !important;
+  }
+
+  .doc-page .ext-ai-del {
+    display: none !important;
+  }
+}
+
 /* ================= start screen ================= */
 
 .start-screen {

@@ -33,6 +33,7 @@ import {
 } from '@mifolio/electron-utils'
 import {
   emitDocumentDirtyChanged,
+  emitExternalReviewChanged,
   emitExternalSyncEvent,
   hasExternalSyncHost,
   registerExternalSyncHandlers,
@@ -1495,6 +1496,10 @@ function registerMarkdownIpc(): void {
     if (next !== prev) emitDocumentDirtyChanged(e.sender.id, next)
   })
 
+  ipcMain.on(MARKDOWN_CHANNELS.externalReviewChanged, (e, active: unknown) => {
+    emitExternalReviewChanged(e.sender.id, active === true)
+  })
+
   ipcMain.on(MARKDOWN_CHANNELS.closeSaveResult, (e, ok: unknown) => {
     const waiter = closeSaveWaiters.get(e.sender.id)
     closeSaveWaiters.delete(e.sender.id)
@@ -1629,6 +1634,7 @@ function grantAndTrack(wc: WebContents, openPath?: string | null): void {
     allowedByWc.delete(wcId)
     savePathByWc.delete(wcId)
     if (dirtyByWc.delete(wcId)) emitDocumentDirtyChanged(wcId, false)
+    emitExternalReviewChanged(wcId, false)
     conflictByWc.delete(wcId)
     closeSaveWaiters.get(wcId)?.(false)
     closeSaveWaiters.delete(wcId)

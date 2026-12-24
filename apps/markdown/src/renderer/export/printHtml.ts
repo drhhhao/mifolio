@@ -69,11 +69,18 @@ export function buildPrintHtml(editorRoot: HTMLElement, title: string): string {
   for (const el of clone.querySelectorAll('[contenteditable]'))
     el.removeAttribute('contenteditable')
 
-  // editor-only code block chrome (language picker + copy button) must not print
+  // editor-only code block chrome (language picker + copy button) and transient
+  // external AI review markers must not print
   for (const bar of clone.querySelectorAll(
-    '.md-codeblock-bar, .md-diagram-error, .ProseMirror-separator',
+    '.md-codeblock-bar, .md-diagram-error, .ProseMirror-separator, .ext-ai-del',
   ))
     bar.remove()
+  for (const span of clone.querySelectorAll('.ext-ai-change')) {
+    const parent = span.parentNode
+    if (!parent) continue
+    while (span.firstChild) parent.insertBefore(span.firstChild, span)
+    span.remove()
+  }
   // an aliased wiki link prints as its alias, from the literal rather than the
   // view's hidden spans: a link under the caret has none, as it shows its syntax
   for (const link of clone.querySelectorAll('a.wiki-link')) {

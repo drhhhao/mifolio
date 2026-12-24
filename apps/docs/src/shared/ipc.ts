@@ -560,6 +560,8 @@ export interface DesktopApi {
   onRenamedDocx(handler: (paths: { oldPath: string; newPath: string }) => void): () => void
   /** Mirror composite dirty state to the main process so Shell open-documents stays accurate */
   setDirty?(dirty: boolean): void
+  /** Report whether transient external AI change highlights are active (protects tab from idle sleep) */
+  setExternalReviewActive?(active: boolean): void
   /** Reload the currently open document from disk using retry-on-transient-read-error */
   reloadFromDisk?(): Promise<OpenDocxResult>
   /** External hot-reload pushed by the main-process disk watcher or shell conflict bar */

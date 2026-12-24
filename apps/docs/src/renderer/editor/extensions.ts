@@ -346,6 +346,7 @@ import { LanguageDetectExtension } from './language-detect'
 import { autocorrectEnabled } from '../autocorrect-pref'
 import { InactiveSelectionExtension } from './inactive-selection'
 import { GrammarMarksExtension } from './grammar-marks'
+import { ExternalChangeReviewExtension } from './external-change-review'
 import { FieldCodesExtension } from './field-codes'
 import { GoBackExtension } from './word-keys'
 import { NumberRefsExtension } from './number-refs'
@@ -10153,6 +10154,7 @@ const declaredExtensions = [
   FloatTableSpacingExtension,
   InactiveSelectionExtension,
   GrammarMarksExtension,
+  ExternalChangeReviewExtension,
   AiQueueAnchorsExtension,
   CheckboxToggleExtension,
   DoubleClickWordExtension,

@@ -12,31 +12,52 @@ export interface ExternalReloadToastProps {
   label?: string
   /** Optional short recency label, e.g. "Just now". */
   meta?: string
-  /** Auto-hide duration in milliseconds (default 3000ms). */
+  /** Auto-hide duration in milliseconds for transient mode (default 3000ms). */
   durationMs?: number
+  /**
+   * When provided, switches the toast to top-center persistent review mode:
+   * it stays visible until the user clicks the right-hand "Got it" button.
+   */
+  onAcknowledge?: () => void
+  /** Optional override for the acknowledge button label (defaults to 23-locale `externalChangeAck`). */
+  ackLabel?: string
 }
 
-/**
- * Resolve the toast's primary label using the explicit override when provided,
- * falling back to the 23-locale `externalAutoUpdated` string for `lang` (or
- * `document.documentElement.lang`). Legacy binary hardcoded strings passed
- * without `lang` are automatically upgraded to the active document locale.
- */
-export function resolveExternalReloadLabel(lang?: Lang, label?: string): string {
+function resolveEffectiveLang(lang?: Lang): Lang {
   const docLang =
     typeof document !== 'undefined' && document.documentElement?.lang
       ? normalizeLang(document.documentElement.lang)
       : undefined
-  const effectiveLang: Lang = lang ?? docLang ?? 'en'
-  if (label && !(lang === undefined && docLang !== undefined && LEGACY_DEFAULT_LABELS.has(label))) {
-    return label
-  }
-  return getCommonStrings(effectiveLang).externalAutoUpdated
+  return lang ?? docLang ?? 'en'
 }
 
 /**
- * Lightweight zero-layout-shift floating pill displayed in the top-right corner
- * of an editor view after an automatic clean hot-reload from disk.
+ * Resolve the toast's primary label using the explicit override when provided,
+ * falling back to the 23-locale `externalAutoUpdated` (or `externalAiChanged`
+ * in persistent review mode) string for `lang` (or `document.documentElement.lang`).
+ */
+export function resolveExternalReloadLabel(
+  lang?: Lang,
+  label?: string,
+  persistent = false,
+): string {
+  const docLang =
+    typeof document !== 'undefined' && document.documentElement?.lang
+      ? normalizeLang(document.documentElement.lang)
+      : undefined
+  const effectiveLang = resolveEffectiveLang(lang)
+  if (label && !(lang === undefined && docLang !== undefined && LEGACY_DEFAULT_LABELS.has(label))) {
+    return label
+  }
+  const strings = getCommonStrings(effectiveLang)
+  return persistent ? strings.externalAiChanged : strings.externalAutoUpdated
+}
+
+/**
+ * Floating glass pill shown inside an editor viewport after an external file update.
+ * - Transient mode (default): bottom-right non-interactive pill that auto-hides after `durationMs`.
+ * - Persistent review mode (`onAcknowledge` provided): top-center interactive pill with a
+ *   right-hand "Got it" button that stays visible until explicitly dismissed.
  */
 export function ExternalReloadToast({
   reloadedAt,
@@ -44,7 +65,10 @@ export function ExternalReloadToast({
   label,
   meta,
   durationMs = 3000,
+  onAcknowledge,
+  ackLabel,
 }: ExternalReloadToastProps) {
+  const persistent = typeof onAcknowledge === 'function'
   const [visible, setVisible] = useState(false)
 
   useEffect(() => {
@@ -53,13 +77,39 @@ export function ExternalReloadToast({
       return
     }
     setVisible(true)
+    if (persistent) return
     const timer = window.setTimeout(() => setVisible(false), durationMs)
     return () => window.clearTimeout(timer)
-  }, [reloadedAt, durationMs])
+  }, [reloadedAt, durationMs, persistent])
 
   if (!visible) return null
 
-  const resolvedLabel = resolveExternalReloadLabel(lang, label)
+  const resolvedLabel = resolveExternalReloadLabel(lang, label, persistent)
+
+  if (persistent) {
+    const resolvedAck = ackLabel ?? getCommonStrings(resolveEffectiveLang(lang)).externalChangeAck
+    return (
+      <div
+        className="external-reload-toast external-reload-toast--persistent"
+        role="status"
+        aria-live="polite"
+      >
+        <span className="external-reload-toast-dot" aria-hidden="true" />
+        <span className="external-reload-toast-label">{resolvedLabel}</span>
+        {meta ? <span className="external-reload-toast-meta">{meta}</span> : null}
+        <button
+          type="button"
+          className="external-reload-toast-ack"
+          onClick={() => {
+            setVisible(false)
+            onAcknowledge()
+          }}
+        >
+          {resolvedAck}
+        </button>
+      </div>
+    )
+  }
 
   return (
     <div className="external-reload-toast" role="status" aria-live="polite">

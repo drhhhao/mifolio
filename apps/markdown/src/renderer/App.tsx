@@ -15,6 +15,7 @@ import {
   IS_MAC_PLATFORM,
   isCommandKey,
   publishViewState,
+  type TextBlockSnapshot,
 } from '@mifolio/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { EditorContent, useEditor } from '@tiptap/react'
@@ -39,6 +40,11 @@ import { renameAction } from '../shared/rename-mode'
 import { readSourceText, writeSourceText, type SourceTextFormat } from '../shared/source-text'
 import { PlainTextEditor, type PlainTextEditorHandle } from './source/PlainTextEditor'
 import { buildExtensions } from './editor/extensions'
+import {
+  applyExternalChangeReview,
+  clearExternalChangeReview,
+  extractPmTextBlocks,
+} from './editor/externalChangeReview'
 import { tiptapFindTarget } from './editor/findTarget'
 import { collectOutline, type OutlineItem } from './editor/outline'
 import { buildSlashItems } from './editor/slashCommand'
@@ -257,6 +263,20 @@ export default function App() {
   const diskNoticeRef = useRef<'changed' | 'conflict' | null>(null)
   const [hostedByShell, setHostedByShell] = useState(false)
   const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
+  /** Cumulative baseline captured before the first unacknowledged external reload. */
+  const externalReviewBaseRef = useRef<{
+    blocks?: TextBlockSnapshot[]
+    sourceText?: string
+  } | null>(null)
+  const acknowledgeExternalReview = useCallback(() => {
+    externalReviewBaseRef.current = null
+    setExternalReloadedAt(null)
+    if (editorRef.current && !editorRef.current.isDestroyed) {
+      clearExternalChangeReview(editorRef.current)
+    }
+    sourceRef.current?.clearExternalReview()
+    window.markdownApi.setExternalReviewActive?.(false)
+  }, [])
   const setDiskNotice = (next: 'changed' | 'conflict' | null) => {
     diskNoticeRef.current = next
     setDiskNoticeState(next)
@@ -534,6 +554,7 @@ export default function App() {
         if (cancelled) return
         statusRef.current = 'loading'
         try {
+          acknowledgeExternalReview()
           loadFromPath(path, raw)
         } finally {
           statusRef.current = 'ready'
@@ -598,7 +619,7 @@ export default function App() {
       cancelled = true
       offOpenPrepared?.()
     }
-  }, [editor, roundTripEnabled, loadFromPath, jumpToWikiFragment])
+  }, [editor, roundTripEnabled, loadFromPath, jumpToWikiFragment, acknowledgeExternalReview])
 
   const onFrontmatterChange = useCallback(
     (inner: string) => {
@@ -916,13 +937,21 @@ export default function App() {
       const caret = current?.state.selection.from ?? 1
       const scrollTop = scrollRef.current?.scrollTop ?? 0
       const wasSourceViewOpen = sourceViewOpenRef.current
+      const isSource = isSourceMode(textModeForPath(path))
+      if (!externalReviewBaseRef.current) {
+        if (isSource) {
+          externalReviewBaseRef.current = { sourceText: sourceTextRef.current }
+        } else if (current && !current.isDestroyed) {
+          externalReviewBaseRef.current = { blocks: extractPmTextBlocks(current.state.doc) }
+        }
+      }
       // loadFromPath replaces the content; with the status parked the resulting update is not an edit
       statusRef.current = 'loading'
       let applied: boolean
       try {
         applied = loadFromPath(path, raw)
         if (applied) {
-          if (isSourceMode(textModeForPath(path))) {
+          if (isSource) {
             sourceRef.current?.setDoc(readSourceText(raw).text)
           } else if (wasSourceViewOpen) {
             setSourceViewOpen(true)
@@ -933,7 +962,7 @@ export default function App() {
         statusRef.current = 'ready'
       }
       if (!applied) return false
-      if (current && !current.isDestroyed && !isSourceMode(textModeForPath(path))) {
+      if (current && !current.isDestroyed && !isSource) {
         try {
           current
             .chain()
@@ -945,6 +974,14 @@ export default function App() {
           /* ignore out-of-range caret on reshaped document */
         }
       }
+      const baseline = externalReviewBaseRef.current
+      if (baseline) {
+        if (isSource && typeof baseline.sourceText === 'string') {
+          sourceRef.current?.setExternalReview(baseline.sourceText)
+        } else if (!isSource && current && !current.isDestroyed && baseline.blocks) {
+          applyExternalChangeReview(current, baseline.blocks)
+        }
+      }
       requestAnimationFrame(() => {
         if (scrollRef.current) scrollRef.current.scrollTop = scrollTop
       })
@@ -952,7 +989,10 @@ export default function App() {
       setDirty(false)
       window.markdownApi.setDirty(false)
       setSaveState('idle')
-      if (opts?.showToast) setExternalReloadedAt(Date.now())
+      if (opts?.showToast) {
+        setExternalReloadedAt(Date.now())
+        window.markdownApi.setExternalReviewActive?.(true)
+      }
       return true
     },
     [loadFromPath],
@@ -1584,6 +1624,11 @@ export default function App() {
             )
           })()}
         <div className="app-content">
+          <ExternalReloadToast
+            reloadedAt={externalReloadedAt}
+            lang={lang}
+            onAcknowledge={acknowledgeExternalReview}
+          />
           {diskNotice && !hostedByShell && (
             <div className="disk-notice" role="status">
               <span>{t(diskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}</span>
@@ -1742,7 +1787,6 @@ export default function App() {
         />
       )}
       <ToastHost />
-      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
       {graphOpen && (
         <GraphView
           current={filePath}

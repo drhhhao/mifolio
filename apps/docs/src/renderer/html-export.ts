@@ -21,6 +21,7 @@ const SKIP_CLASSES = new Set([
   'doc-move-handle',
   'box-resize-handle',
   'box-rotate-handle',
+  'ext-ai-del',
 ])
 
 const UNWRAP_CLASSES = new Set([
@@ -31,6 +32,7 @@ const UNWRAP_CLASSES = new Set([
   'has-rpr-change',
   'doc-inactive-selection',
   'doc-comment-flash',
+  'ext-ai-change',
 ])
 
 const KEEP_WIDGET_CLASSES = ['page-float-host']

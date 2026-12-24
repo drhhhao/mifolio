@@ -77,4 +77,36 @@ describe('ExternalReloadToast i18n', () => {
     const toast = host.querySelector('.external-reload-toast')
     expect(toast?.textContent).toBe('Synced external edit')
   })
+
+  it('stays visible in persistent mode until the right-hand acknowledge button is clicked', () => {
+    vi.useFakeTimers()
+    const onAck = vi.fn()
+    act(() => {
+      root.render(
+        createElement(ExternalReloadToast, {
+          reloadedAt: 1000,
+          lang: 'zh',
+          onAcknowledge: onAck,
+        }),
+      )
+    })
+
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+
+    const toast = host.querySelector('.external-reload-toast--persistent')
+    expect(toast).not.toBeNull()
+    expect(toast?.querySelector('.external-reload-toast-label')?.textContent).toBe('AI 有过改动')
+    const btn = toast?.querySelector<HTMLButtonElement>('.external-reload-toast-ack')
+    expect(btn?.textContent).toBe('我知道了')
+
+    act(() => {
+      btn?.click()
+    })
+
+    expect(onAck).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('.external-reload-toast')).toBeNull()
+    vi.useRealTimers()
+  })
 })
