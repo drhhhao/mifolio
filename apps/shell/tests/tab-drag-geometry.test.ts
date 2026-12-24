@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  dockZoneAt,
   DOCK_BAND_SLACK,
   TAB_STRIP_HEIGHT,
   TEAR_OFF_SLACK,
@@ -53,6 +54,24 @@ describe('dockBand', () => {
   it('accepts a custom slack', () => {
     const band = dockBand({ x: 0, y: 0, width: 10, height: 10 }, 0)
     expect(band).toEqual({ x: 0, y: 0, width: 10, height: TAB_STRIP_HEIGHT })
+  })
+})
+
+describe('dockZoneAt', () => {
+  const strip = { left: 100, right: 1100, top: 200, bottom: 240 }
+  it('is on the strip within the slack, near around it, null beyond', () => {
+    expect(dockZoneAt(400, 220, strip)).toBe('on')
+    expect(dockZoneAt(400, 195, strip)).toBe('on')
+    expect(dockZoneAt(400, 247, strip)).toBe('on')
+    expect(dockZoneAt(400, 180, strip)).toBe('near')
+    expect(dockZoneAt(400, 280, strip)).toBe('near')
+    expect(dockZoneAt(90, 220, strip)).toBe('near')
+    expect(dockZoneAt(400, 170, strip)).toBeNull()
+    expect(dockZoneAt(400, 290, strip)).toBeNull()
+    expect(dockZoneAt(70, 220, strip)).toBeNull()
+  })
+  it('takes the vertical slack as given', () => {
+    expect(dockZoneAt(400, 245, strip, 0)).toBe('near')
   })
 })
 

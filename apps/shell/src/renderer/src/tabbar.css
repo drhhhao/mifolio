@@ -242,27 +242,179 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   z-index: 2;
 }
 
-/* ---- dock target (a detached window dragged over the strip): the strip
- * tints and a slim bar marks the slot the document will land in ---- */
+/* ---- dock feedback (a detached window dragged back toward the strip) ----
+ * Two steps. Approaching (`dock-near`): the strip's tab area lights up as a
+ * dashed tray and a narrow gap opens at the slot the document would take.
+ * On the strip (`dock-on`): the tray goes solid and the gap widens into the
+ * document's own tab, outlined, saying "release to dock" — the window itself
+ * all but fades out meanwhile (main process), so this tab is what the user
+ * sees being dragged. Everything derives from --accent / --tabbar-bg, so
+ * both themes and every app accent follow. */
+
+.tab-bar {
+  --dock-tray: color-mix(in srgb, var(--accent) 4%, var(--tabbar-bg));
+  --dock-tray-on: color-mix(in srgb, var(--accent) 9%, var(--tabbar-bg));
+  --dock-ring: color-mix(in srgb, var(--accent) 45%, transparent);
+  --dock-spring: cubic-bezier(0.3, 1.25, 0.5, 1);
+  --dock-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
 
 .tab-strip {
   position: relative;
 }
 
-.tab-strip.dock-target {
-  background: var(--hover);
+/* the tray: the whole tab area outlined (dashed when near, solid when on).
+ * Home's strip-colored cover ring takes the tray color with it. */
+.tab-strip::before {
+  content: '';
+  position: absolute;
+  inset: 3px 0;
+  border: 1px dashed transparent;
+  border-radius: 11px;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 240ms linear,
+    background 150ms linear;
 }
 
-.tab-dock-indicator {
+.tab-strip.dock-near {
+  --tabstrip-bg: var(--dock-tray);
+}
+
+.tab-strip.dock-on {
+  --tabstrip-bg: var(--dock-tray-on);
+}
+
+.tab-strip.dock-near::before {
+  opacity: 1;
+  background: var(--dock-tray);
+  border-color: var(--dock-ring);
+  transition-duration: 150ms;
+}
+
+.tab-strip.dock-on::before {
+  opacity: 1;
+  background: var(--dock-tray-on);
+  border-style: solid;
+  border-color: var(--dock-ring);
+  transition-duration: 150ms;
+}
+
+/* the slot: a gap that opens where the document would land */
+.dock-slot {
+  -webkit-app-region: no-drag;
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 var(--slot, 0px);
+  min-width: var(--slot-min, 0px);
+  height: 29px;
+  animation: dock-slot-open 220ms var(--dock-spring);
+  transition:
+    flex-basis 220ms var(--dock-spring),
+    min-width 220ms var(--dock-spring);
+}
+
+@keyframes dock-slot-open {
+  from {
+    flex-basis: 0;
+    min-width: 0;
+  }
+}
+
+.tab-strip.dock-near .dock-slot {
+  --slot: 10px;
+  --bar-op: 0.55;
+}
+
+.tab-strip.dock-on .dock-slot {
+  --slot: 240px;
+  --slot-min: 104px;
+  --ph-op: 1;
+  --ph-scale: 1;
+  flex-shrink: 1;
+}
+
+/* the slot the pointer just left closes instead of vanishing */
+.tab-strip .dock-slot.leaving {
+  --slot: 0px;
+  --slot-min: 0px;
+  margin-left: -3px;
+  animation: none;
+  transition-duration: 160ms;
+  transition-timing-function: var(--dock-out);
+}
+
+.tab-strip .dock-slot.leaving > * {
+  opacity: 0;
+}
+
+/* near: a slim bar marking the gap */
+.dock-bar {
   position: absolute;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  margin-left: -1px;
-  border-radius: 2px;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  border-radius: 3px;
   background: var(--accent);
+  opacity: var(--bar-op, 0);
+  transition: opacity 120ms linear;
+}
+
+.tab-strip.dock-on .dock-bar {
+  --bar-op: 0;
+}
+
+/* on: the document's tab, outlined, as if dragged in the strip itself */
+.dock-tab {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 8px;
+  overflow: hidden;
+  border-radius: var(--radius-8);
+  background: var(--tab-active-bg);
+  color: var(--tabstrip-text-active);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    var(--tab-drag-lift);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   pointer-events: none;
-  z-index: 3;
+  opacity: var(--ph-op, 0);
+  transform: scale(var(--ph-scale, 0.94));
+  transition:
+    opacity 120ms ease-out 50ms,
+    transform 220ms var(--dock-spring);
+}
+
+/* the file name gives way first; "release to dock" always stays whole */
+.dock-chip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* a detached window's own tab while a dock is in reach: the pointer is on it */
+.detached-strip .tab-item.dock-armed {
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    var(--tab-active-ring);
 }
 
 .tab-icon {
@@ -356,12 +508,14 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   margin: 0 2px;
 }
 
-.tab-overflow-btn {
+.tab-overflow-btn,
+.tab-dock-btn {
   margin: 0 8px 0 2px;
 }
 
 /* divider between the tab strip and the trailing buttons */
-.tab-scale-btn::before {
+.tab-scale-btn::before,
+.tab-dock-btn::before {
   content: '';
   position: absolute;
   left: -6px;
@@ -375,6 +529,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .tab-new-btn,
 .tab-scale-btn,
 .tab-overflow-btn,
+.tab-dock-btn,
 .tab-app-menu-btn,
 .tab-sidebar-toggle-btn {
   -webkit-app-region: no-drag;
@@ -396,6 +551,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .tab-new-btn:hover,
 .tab-scale-btn:hover,
 .tab-overflow-btn:hover,
+.tab-dock-btn:hover,
 .tab-app-menu-btn:hover,
 .tab-sidebar-toggle-btn:hover {
   background: var(--tab-btn-hover);
@@ -404,6 +560,13 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .app-frame-content {
   padding-top: 40px;
+}
+
+/* A detached window's strip (DetachedStrip): its one tab is the window's
+   grip — dragging it moves the window natively, and resting it over the
+   shell's strip docks it back. Its close button stays a button. */
+.detached-strip .tab-item {
+  -webkit-app-region: drag;
 }
 
 /* ── Dark mode logo visibility (mifolio-logo.svg is monochrome black) ── */

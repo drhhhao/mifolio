@@ -1,8 +1,14 @@
 import { FileBadge } from './file-badge'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
-import type { TabsApi, TabSummary } from '../../shared/tabs-api'
-import { TEAR_OFF_SLACK, insertionIndexForX, isBeyondBand } from '../../shared/tab-drag-geometry'
+import type { TabKind, TabsApi, TabSummary } from '../../shared/tabs-api'
+import {
+  TEAR_OFF_SLACK,
+  dockZoneAt,
+  insertionIndexForX,
+  isBeyondBand,
+  type DockZone,
+} from '../../shared/tab-drag-geometry'
 import { notifyFilesChanged } from './file-events'
 import { useI18n } from './locale'
 
@@ -56,7 +62,7 @@ function HomeIcon() {
   )
 }
 
-const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
+export const KIND_ICON: Record<TabSummary['kind'], ReactElement> = {
   home: <HomeIcon />,
   docs: <FileBadge ext="docx" size={20} />,
   sheets: <FileBadge ext="xlsx" size={20} />,
@@ -156,6 +162,13 @@ export function TabBar({
   // its neighbours slide aside live; the final order is committed on release.
   // Leaving the strip vertically tears the tab off into its own window, which
   // then follows the still-held pointer; coming back over the strip docks it.
+  /** where a document dragged back toward the strip would land */
+  interface DockSlot {
+    index: number
+    zone: DockZone
+    kind: TabKind
+    title: string
+  }
   interface DragInfo {
     pointerId: number
     id: string
@@ -173,6 +186,11 @@ export function TabBar({
     tearing: boolean
     /** the tab is a window now; moves steer it, release lets it go */
     torn: boolean
+    /** torn and over the strip: the slot it docks into if released here */
+    dockIndex: number | null
+    /** the dragged document, for the strip's dock tab once it is torn off */
+    kind: TabKind
+    title: string
   }
   const dragRef = useRef<DragInfo | null>(null)
   const [dragVisual, setDragVisual] = useState<{
@@ -182,9 +200,32 @@ export function TabBar({
     target: number
     width: number
   } | null>(null)
-  // a detached window is being dragged over the strip: insertion indicator x
-  // (strip-relative) — the main process asks, this strip answers with the slot
-  const [dockX, setDockX] = useState<number | null>(null)
+  // a detached window is being dragged near or onto the strip: the slot it
+  // would land in and how close it is — the main process asks (or the torn-off
+  // drag knows), this strip answers with the slot
+  const [dock, setDock] = useState<DockSlot | null>(null)
+  // the slot the pointer just moved away from, closing (same key, so the
+  // element that was open is the one that shrinks)
+  const [leavingSlot, setLeavingSlot] = useState<DockSlot | null>(null)
+  const dockRef = useRef<DockSlot | null>(null)
+  const showDock = (next: DockSlot | null): void => {
+    const prev = dockRef.current
+    if (
+      prev === next ||
+      (prev &&
+        next &&
+        prev.index === next.index &&
+        prev.zone === next.zone &&
+        prev.title === next.title)
+    )
+      return
+    dockRef.current = next
+    if (prev && next && prev.index !== next.index) {
+      setLeavingSlot(prev)
+      setTimeout(() => setLeavingSlot((current) => (current === prev ? null : current)), 170)
+    } else if (!next) setLeavingSlot(null)
+    setDock(next)
+  }
 
   const tabRects = () =>
     Array.from(stripRef.current?.querySelectorAll<HTMLElement>('.tab-item') ?? [], (el) => {
@@ -197,7 +238,14 @@ export function TabBar({
     if (!drag || pointerId !== drag.pointerId) return
     dragRef.current = null
     if (drag.torn) {
-      // release: the window under the pointer stays where it is and takes focus
+      showDock(null)
+      // released over the strip: the window folds back into a tab at that
+      // slot — only on release, never while the pointer is still held
+      if (commit && drag.dockIndex !== null) {
+        void window.aiOfficeTabs.dockTornWindow(drag.dockIndex)
+        return
+      }
+      // released elsewhere: the window stays where it is and takes focus
       void window.aiOfficeTabs.endTornDrag()
       return
     }
@@ -254,24 +302,61 @@ export function TabBar({
     }
   }, [tabs])
 
-  // A detached window dragged over this strip: place the insertion indicator
-  // at the slot under the pointer and tell main which slot that is.
+  /** the dock slot(s) that sit before tab `index` (tabs.length: after the last) */
+  const dockSlotsAt = (index: number): ReactElement[] => {
+    const slots: ReactElement[] = []
+    const slotEl = (slot: DockSlot, leaving: boolean): ReactElement => (
+      <div
+        key={`dock-slot-${slot.index}`}
+        className={`dock-slot${leaving ? ' leaving' : ''}`}
+        aria-hidden="true"
+      >
+        <i className="dock-bar" />
+        <div className="dock-tab">
+          <span className="tab-icon">{KIND_ICON[slot.kind]}</span>
+          <span className="tab-title">{slot.title}</span>
+          <span className="dock-chip">{t('dockRelease')}</span>
+        </div>
+      </div>
+    )
+    if (leavingSlot?.index === index && dock?.index !== index) slots.push(slotEl(leavingSlot, true))
+    if (dock?.index === index) slots.push(slotEl(dock, false))
+    return slots
+  }
+
+  /**
+   * The insertion slot under window-x `x`. Measured on the tabs as they
+   * would sit without the open dock slots, so opening the slot never moves
+   * the answer (no flip-flop between two slots under a resting pointer).
+   */
+  const dockSlotAt = (x: number): number | null => {
+    const strip = stripRef.current
+    if (!strip) return null
+    const rects: { left: number; width: number }[] = []
+    let shift = 0
+    for (const el of Array.from(strip.children)) {
+      const r = el.getBoundingClientRect()
+      if (el.classList.contains('dock-slot')) shift += r.width + 3
+      else if (el.classList.contains('tab-item'))
+        rects.push({ left: r.left - shift, width: r.width })
+    }
+    return insertionIndexForX(rects, x)
+  }
+
+  // A detached window dragged near or over this strip: open the slot under
+  // the pointer and tell main which slot that is.
   useEffect(() => {
     return window.aiOfficeTabs.onDockPreview?.((preview) => {
-      const strip = stripRef.current
-      if (!preview || !strip) {
-        setDockX(null)
+      const index = preview ? dockSlotAt(preview.x) : null
+      if (!preview || index === null) {
+        showDock(null)
         return
       }
-      const rects = tabRects()
-      const index = insertionIndexForX(rects, preview.x)
+      showDock({ index, zone: preview.zone, kind: preview.kind, title: preview.title })
       window.aiOfficeTabs.reportDockIndex(index)
-      const stripLeft = strip.getBoundingClientRect().left - strip.scrollLeft
-      const slot = rects[index]
-      const last = rects[rects.length - 1]
-      const edge = slot ? slot.left : last ? last.left + last.width : preview.x
-      setDockX(Math.round(edge - stripLeft))
     })
+    // dockSlotAt / showDock read only refs and state setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   /** pointer moves during a drag, delivered to the strip (it holds the capture) */
@@ -279,12 +364,18 @@ export function TabBar({
     const drag = dragRef.current
     if (!drag || event.pointerId !== drag.pointerId) return
     if (drag.torn) {
-      window.aiOfficeTabs.dragTornWindow(event.screenX, event.screenY)
-      // back over the strip: the window folds back into a tab at the pointer's slot
-      if (!isBeyondBand(event.clientY, drag.stripTop, drag.stripBottom, 0)) {
-        dragRef.current = null
-        void window.aiOfficeTabs.dockTornWindow(insertionIndexForX(tabRects(), event.clientX))
-      }
+      // near or back over the strip: show where it would go; it docks on
+      // release (finishDrag), so a pass over the strip while held never docks
+      const zone = dockZoneAt(
+        event.clientX,
+        event.clientY,
+        { left: 0, right: window.innerWidth, top: drag.stripTop, bottom: drag.stripBottom },
+        0,
+      )
+      window.aiOfficeTabs.dragTornWindow(event.screenX, event.screenY, zone)
+      const index = zone ? dockSlotAt(event.clientX) : null
+      showDock(zone && index !== null ? { index, zone, kind: drag.kind, title: drag.title } : null)
+      drag.dockIndex = zone === 'on' ? index : null
       return
     }
     if (drag.tearing) return
@@ -441,7 +532,7 @@ export function TabBar({
         </svg>
       </button>
       <div
-        className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dockX !== null ? 'dock-target' : ''}`}
+        className={`tab-strip ${dragVisual ? 'dragging' : ''} ${dock ? `dock-${dock.zone}` : ''}`}
         ref={stripRef}
         // the strip, not the grabbed tab, owns the pointer capture: a torn-off
         // tab's element unmounts mid-gesture, and the moves must keep coming
@@ -450,10 +541,7 @@ export function TabBar({
         onPointerCancel={(event) => finishDrag(event.pointerId, false)}
         onLostPointerCapture={(event) => finishDrag(event.pointerId, false)}
       >
-        {dockX !== null && (
-          <div className="tab-dock-indicator" style={{ left: dockX }} aria-hidden="true" />
-        )}
-        {tabs.map((tab, index) => {
+        {tabs.flatMap((tab, index) => {
           // live transforms: the grabbed tab tracks the pointer; tabs between
           // the origin and the current target slide aside by the grabbed width
           let dragStyle: CSSProperties | undefined
@@ -466,7 +554,8 @@ export function TabBar({
               dragStyle = { transform: `translateX(-${dragVisual.width}px)` }
             }
           }
-          return (
+          return [
+            ...dockSlotsAt(index),
             <div
               key={tab.id}
               data-docs-drop-tab-id={tab.kind === 'docs' ? tab.id : undefined}
@@ -537,6 +626,9 @@ export function TabBar({
                   started: false,
                   tearing: false,
                   torn: false,
+                  dockIndex: null,
+                  kind: tab.kind,
+                  title: tab.title,
                 }
                 strip.setPointerCapture(event.pointerId)
               }}
@@ -590,9 +682,10 @@ export function TabBar({
                   ×
                 </button>
               )}
-            </div>
-          )
+            </div>,
+          ]
         })}
+        {dockSlotsAt(tabs.length)}
         <button
           className="tab-new-btn"
           title={t('newTab')}

@@ -36,6 +36,38 @@ export const DOCK_BAND_SLACK = 8
 /** Hover dwell (ms) over the strip before a natively dragged window docks. */
 export const DOCK_DWELL_MS = 180
 
+/**
+ * The approach zone around the strip (px beyond it: above, below, either
+ * side): a window dragged in here gets the "almost there" feedback before
+ * the strip itself says "release to dock". Deeper below the strip than above
+ * it — a window comes back down from the screen top less often than up from
+ * the document.
+ */
+export const DOCK_NEAR_ABOVE = 24
+export const DOCK_NEAR_BELOW = 48
+export const DOCK_NEAR_SIDE = 24
+
+/** Where a dragged window's pointer is relative to the strip. */
+export type DockZone = 'near' | 'on'
+
+/**
+ * Which dock zone the point (x, y) is in, given the strip's band `[top,
+ * bottom]` across `[left, right]`: on the strip (within `slack` vertically),
+ * in the approach zone around it, or neither (null).
+ */
+export function dockZoneAt(
+  x: number,
+  y: number,
+  strip: { left: number; right: number; top: number; bottom: number },
+  slack: number = DOCK_BAND_SLACK,
+): DockZone | null {
+  if (x < strip.left - DOCK_NEAR_SIDE || x >= strip.right + DOCK_NEAR_SIDE) return null
+  if (x >= strip.left && x < strip.right && y >= strip.top - slack && y < strip.bottom + slack)
+    return 'on'
+  if (y >= strip.top - DOCK_NEAR_ABOVE && y < strip.bottom + DOCK_NEAR_BELOW) return 'near'
+  return null
+}
+
 export interface Rect {
   x: number
   y: number

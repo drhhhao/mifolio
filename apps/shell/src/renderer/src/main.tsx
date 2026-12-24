@@ -2,6 +2,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { htmlDir, htmlLang } from '@mifolio/i18n'
 import { AppFrame } from './AppFrame'
+import { DetachedStrip } from './DetachedStrip'
 import { LocaleProvider } from './locale'
 import '@mifolio/ui/tokens.css'
 import '@mifolio/ui/screentip.css'
@@ -15,9 +16,12 @@ installScreenTips()
 // macOS shell window is created with vibrancy; a transparent body lets the
 // editor views' translucent regions (e.g. slides thumbnail pane) show it
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
+// a detached editor window's own page is just its tab strip (DetachedStrip);
+// that window has no vibrancy, so its body stays opaque
+const IS_DETACHED = new URLSearchParams(location.search).get('mode') === 'detached'
 // the manual tab is the same bundle branched on ?mode=help (issue #1520)
 const IS_HELP = new URLSearchParams(location.search).get('mode') === 'help'
-if (IS_MAC) document.body.classList.add('vib')
+if (IS_MAC && !IS_DETACHED) document.body.classList.add('vib')
 // non-mac: the tab strip doubles as the title bar (caption buttons overlay it)
 document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
 
@@ -30,7 +34,7 @@ void Promise.all([
   window.aiOffice.getTheme().catch(() => 'system' as const),
   // the launch splash plays once per process, on the main window's own page;
   // its module is only fetched when it will play
-  IS_HELP
+  IS_DETACHED || IS_HELP
     ? null
     : window.aiOffice
         .claimSplash()
@@ -73,7 +77,9 @@ void Promise.all([
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
       <LocaleProvider initial={lang}>
-        {isHelp ? (
+        {IS_DETACHED ? (
+          <DetachedStrip />
+        ) : isHelp ? (
           <React.Suspense fallback={<div className="boot" />}>
             <HelpScreen />
           </React.Suspense>

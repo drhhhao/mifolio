@@ -41,6 +41,7 @@ import {
   changeUiScale,
   onUiScaleChanged,
   readUiScale,
+  scaledTabStripHeight,
   setUiScale,
 } from './ui-scale'
 import { uiScaleChoices, uiScalePercent } from '../shared/ui-scale'
@@ -479,6 +480,11 @@ import {
   setDetachedSyncBanner,
   setDockHost,
   takeTornTab,
+  closeDetachedFromStrip,
+  detachedStripInfo,
+  dockDetachedFromStrip,
+  refreshDetachedChrome,
+  setDetachedChrome,
 } from './detached-windows'
 import { applyUpdateChannel, checkForUpdatesNow, initAutoUpdater } from './updater'
 import { isUpdateChannel, type UpdateChannel } from '../shared/update-api'
@@ -5168,6 +5174,7 @@ function installUiScale(): void {
   onUiScaleChanged((scale) => {
     currentUiScale = scale
     tabManager?.layout()
+    // also re-lays out detached windows under their (taller or shorter) strip
     refreshTitleBarOverlay()
     // the Settings dropdown follows a change made by menu, button or shortcut
     if (shellWindow && !shellWindow.isDestroyed()) {
@@ -5177,8 +5184,51 @@ function installUiScale(): void {
 }
 
 function refreshTitleBarOverlay(): void {
+  refreshDetachedChrome()
   if (process.platform === 'darwin' || !shellWindow || shellWindow.isDestroyed()) return
   shellWindow.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors, currentUiScale))
+}
+
+/**
+ * A detached editor window wears the shell's chrome: the same tab strip page
+ * (renderer in ?mode=detached: one tab, the menu button, "back to the main
+ * window") with the caption buttons overlaid, as on the shell window.
+ */
+function installDetachedChrome(): void {
+  setDetachedChrome({
+    windowOptions: () => ({
+      ...(process.platform === 'darwin'
+        ? { titleBarStyle: 'hiddenInset' as const }
+        : {
+            titleBarStyle: 'hidden' as const,
+            titleBarOverlay: tabStripOverlay(nativeTheme.shouldUseDarkColors, currentUiScale),
+            autoHideMenuBar: true,
+            backgroundColor: shellWindowBackground(nativeTheme.shouldUseDarkColors),
+          }),
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    }),
+    load: (win) => {
+      if (process.env.ELECTRON_RENDERER_URL) {
+        const url = new URL(process.env.ELECTRON_RENDERER_URL)
+        url.searchParams.set('mode', 'detached')
+        void win.loadURL(url.toString())
+      } else {
+        void win.loadFile(join(__dirname, '../renderer/index.html'), {
+          query: { mode: 'detached' },
+        })
+      }
+    },
+    stripHeight: () => scaledTabStripHeight(currentUiScale),
+    refresh: (win) => {
+      if (process.platform === 'darwin') return
+      win.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors, currentUiScale))
+    },
+  })
 }
 
 /** True when E2E runs request invisible, non-focus-stealing windows. */
@@ -5396,9 +5446,8 @@ function createShellWindow(options?: { startHidden?: boolean }): void {
   // (lastDockIndex); the slot is consumed by the dock that follows.
   setDockHost({
     band: () => dockBandFor(win, currentUiScale),
-    preview: (x) => {
-      if (!win.isDestroyed())
-        win.webContents.send(TABS_CHANNELS.dockPreview, x === null ? null : { x })
+    preview: (preview) => {
+      if (!win.isDestroyed()) win.webContents.send(TABS_CHANNELS.dockPreview, preview)
     },
     dock: (tab) => {
       const index = lastDockIndex
@@ -7290,10 +7339,12 @@ function registerTabsIpc(): void {
   })
   // "all tabs" overflow menu — native popup because the editors' WebContentsView
   // would cover any DOM dropdown the shell renderer draws below the tab strip
-  ipcMain.handle(TABS_CHANNELS.showAppMenu, (_event, x: unknown, y: unknown) => {
-    if (!shellWindow) return
+  ipcMain.handle(TABS_CHANNELS.showAppMenu, (event, x: unknown, y: unknown) => {
+    // the strip that asked: the shell window's, or a detached window's own
+    const window = BrowserWindow.fromWebContents(event.sender) ?? shellWindow
+    if (!window) return
     Menu.getApplicationMenu()?.popup({
-      window: shellWindow,
+      window,
       ...(typeof x === 'number' && typeof y === 'number'
         ? { x: Math.round(x), y: Math.round(y) }
         : {}),
@@ -7337,9 +7388,9 @@ function registerTabsIpc(): void {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false
     return tearOffTabToWindow(id, x, y)
   })
-  ipcMain.on(TABS_CHANNELS.dragTornWindow, (_event, x: unknown, y: unknown) => {
+  ipcMain.on(TABS_CHANNELS.dragTornWindow, (_event, x: unknown, y: unknown, zone: unknown) => {
     if (typeof x === 'number' && typeof y === 'number' && Number.isFinite(x) && Number.isFinite(y))
-      dragTornWindow(x, y)
+      dragTornWindow(x, y, zone === 'near' || zone === 'on' ? zone : null)
   })
   ipcMain.handle(TABS_CHANNELS.dockTornWindow, (_event, index: unknown) => {
     const tab = takeTornTab()
@@ -7347,6 +7398,14 @@ function registerTabsIpc(): void {
     ensureTabManager().attachTab(tab, typeof index === 'number' ? index : undefined)
   })
   ipcMain.handle(TABS_CHANNELS.endTornDrag, () => endTornDrag())
+  // a detached window's own strip: its document, and its two buttons
+  ipcMain.handle(TABS_CHANNELS.detachedInfo, (event) => detachedStripInfo(event.sender))
+  ipcMain.handle(TABS_CHANNELS.dockDetached, (event) => {
+    dockDetachedFromStrip(event.sender)
+  })
+  ipcMain.handle(TABS_CHANNELS.closeDetached, (event) => {
+    closeDetachedFromStrip(event.sender)
+  })
   ipcMain.on(TABS_CHANNELS.dockIndex, (_event, index: unknown) => {
     lastDockIndex = typeof index === 'number' && Number.isInteger(index) ? index : undefined
   })
@@ -8845,6 +8904,7 @@ app.whenReady().then(async () => {
   })
   installGrantRelease()
   installUiScale()
+  installDetachedChrome()
   installTabKeys()
   syncScroll = installSyncScroll()
   crashRecovery = installCrashRecoveryRegistry({

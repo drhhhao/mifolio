@@ -15,6 +15,7 @@ class FakeWindow {
   shown: boolean
   autoHideMenuBar?: boolean
   position: [number, number]
+  size: [number, number]
   handlers = new Map<string, (...args: never[]) => void>()
   contentView = { addChildView: vi.fn(), removeChildView: vi.fn() }
   setMenuBarVisibility = vi.fn()
@@ -24,12 +25,15 @@ class FakeWindow {
     show?: boolean
     x?: number
     y?: number
+    width?: number
+    height?: number
     autoHideMenuBar?: boolean
   }) {
     this.title = opts.title ?? ''
     this.shown = opts.show !== false
     this.autoHideMenuBar = opts.autoHideMenuBar
     this.position = [opts.x ?? 0, opts.y ?? 0]
+    this.size = [opts.width ?? 800, opts.height ?? 600]
     instances.push(this)
   }
 
@@ -59,8 +63,20 @@ class FakeWindow {
     height: 100,
   })
   getPosition = (): [number, number] => this.position
+  // like Windows at a 150% display scale: every setPosition rounds the size up a pixel
   setPosition = vi.fn((x: number, y: number) => {
     this.position = [x, y]
+    this.size = [this.size[0] + 1, this.size[1] + 1]
+  })
+  getSize = (): [number, number] => this.size
+  opacity = 1
+  getOpacity = (): number => this.opacity
+  setOpacity = vi.fn((o: number) => {
+    this.opacity = o
+  })
+  setBounds = vi.fn((b: { x: number; y: number; width: number; height: number }) => {
+    this.position = [b.x, b.y]
+    this.size = [b.width, b.height]
   })
   setTitle = (title: string): void => {
     this.title = title
@@ -435,12 +451,18 @@ describe('tear-off', () => {
     expect(y0).toBeLessThan(300)
     expect(detached.isTearingOff()).toBe(true)
 
+    const [w0, h0] = win.size
     detached.dragTornWindow(560, 340)
-    expect(win.setPosition).toHaveBeenLastCalledWith(x0 + 60, y0 + 40)
+    expect(win.setBounds).toHaveBeenLastCalledWith({
+      x: x0 + 60,
+      y: y0 + 40,
+      width: w0,
+      height: h0,
+    })
 
     // steered to the screen edge: a (-0.5, 0) offset must not reach Electron as -0
     detached.dragTornWindow(500 - x0 - 0.25, 300 - y0 - 0.25)
-    const [ex, ey] = win.setPosition.mock.lastCall as [number, number]
+    const { x: ex, y: ey } = win.setBounds.mock.lastCall![0]
     expect(Object.is(ex, -0)).toBe(false)
     expect(Object.is(ey, -0)).toBe(false)
     expect([ex, ey]).toEqual([0, 0])
@@ -450,9 +472,53 @@ describe('tear-off', () => {
     expect(view.webContents.focus).toHaveBeenCalled()
     expect(detached.isTearingOff()).toBe(false)
     // an ordinary detached window now: steering is over
-    win.setPosition.mockClear()
+    win.setBounds.mockClear()
     detached.dragTornWindow(600, 400)
+    expect(win.setBounds).not.toHaveBeenCalled()
     expect(win.setPosition).not.toHaveBeenCalled()
+  })
+
+  it('keeps the torn-off size however long the pointer steers or rests', () => {
+    detached.createDetachedEditorWindow({
+      view: fakeView(13) as never,
+      kind: 'docs',
+      title: 'b.docx',
+      applyMenuFor: () => {},
+      tearOffAt: { x: 900, y: 600 },
+    })
+    const win = instances[0]!
+    const size = [...win.size]
+    // a hand held still jitters a pixel at a time
+    for (let i = 0; i < 200; i++) detached.dragTornWindow(900 + (i % 2), 600 + (i % 3))
+    expect(win.size).toEqual(size)
+    expect(win.setPosition).not.toHaveBeenCalled()
+    // a pointer that has not moved the window steers nothing: no synthetic-move loop
+    win.setBounds.mockClear()
+    detached.dragTornWindow(905, 605)
+    detached.dragTornWindow(905, 605)
+    expect(win.setBounds).toHaveBeenCalledTimes(1)
+  })
+
+  it('fades the torn-off window as the strip reports a dock zone and restores it on release', () => {
+    vi.useFakeTimers()
+    detached.createDetachedEditorWindow({
+      view: fakeView(24) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+      tearOffAt: { x: 500, y: 300 },
+    })
+    const win = instances[0]!
+    detached.dragTornWindow(520, 320, 'on')
+    vi.advanceTimersByTime(100)
+    expect(win.opacity).toBeCloseTo(0.12)
+    detached.dragTornWindow(520, 420, null)
+    expect(win.opacity).toBe(1)
+    detached.dragTornWindow(520, 330, 'near')
+    vi.advanceTimersByTime(100)
+    expect(win.opacity).toBeCloseTo(0.85)
+    detached.endTornDrag()
+    expect(win.opacity).toBe(1)
   })
 
   it('keeps the window on the pointer display', () => {
@@ -539,10 +605,152 @@ describe('releaseDetachedOf', () => {
 
 describe('docking a natively dragged window', () => {
   const band = { x: 100, y: 200 - 8, width: 1000, height: 56 }
+  const realPlatform = process.platform
+  const onPlatform = (platform: NodeJS.Platform) =>
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+  // macOS reports no release, so resting over the strip docks there; the
+  // Windows-only release path is covered by its own tests below
+  beforeEach(() => onPlatform('darwin'))
+  afterEach(() => onPlatform(realPlatform))
 
   function host() {
     return { band: vi.fn(() => band), preview: vi.fn(), dock: vi.fn() }
   }
+  const onStrip = (x: number) => expect.objectContaining({ x, zone: 'on' })
+
+  it('approaching the strip: a slot preview and a slight fade; on it: a ghost, back at once', () => {
+    onPlatform('win32')
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    detached.createDetachedEditorWindow({
+      view: fakeView(21) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    // 30px below the strip (200..240): the approach zone
+    cursor.x = 400
+    cursor.y = 270
+    win.emit('move')
+    expect(h.preview).toHaveBeenLastCalledWith({
+      x: 300,
+      zone: 'near',
+      kind: 'docs',
+      title: 'a.docx',
+    })
+    vi.advanceTimersByTime(100)
+    expect(win.opacity).toBeCloseTo(0.85)
+    // onto the strip: fades in steps down to a faint ghost
+    cursor.y = 220
+    win.emit('move')
+    expect(h.preview).toHaveBeenLastCalledWith(onStrip(300))
+    expect(win.opacity).toBeGreaterThan(0.12)
+    vi.advanceTimersByTime(100)
+    expect(win.opacity).toBeCloseTo(0.12)
+    // away again: fully back in one step
+    cursor.y = 700
+    win.emit('move')
+    expect(win.opacity).toBe(1)
+    expect(h.preview).toHaveBeenLastCalledWith(null)
+  })
+
+  it('on Windows, a release in the approach zone restores the window and does not dock', () => {
+    onPlatform('win32')
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    detached.createDetachedEditorWindow({
+      view: fakeView(22) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    cursor.x = 400
+    cursor.y = 270
+    win.emit('move')
+    win.emit('moved')
+    vi.advanceTimersByTime(100)
+    expect(h.dock).not.toHaveBeenCalled()
+    expect(h.preview).toHaveBeenLastCalledWith(null)
+    expect(win.opacity).toBe(1)
+  })
+
+  it('on macOS, approach feedback left without a move is taken as a release', () => {
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    detached.createDetachedEditorWindow({
+      view: fakeView(23) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    cursor.x = 400
+    cursor.y = 270
+    win.emit('move')
+    vi.advanceTimersByTime(2000)
+    expect(h.dock).not.toHaveBeenCalled()
+    expect(h.preview).toHaveBeenLastCalledWith(null)
+    expect(win.opacity).toBe(1)
+  })
+
+  it('on Windows, previews while held over the strip but docks only on release', () => {
+    onPlatform('win32')
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    const view = fakeView(18)
+    detached.createDetachedEditorWindow({
+      view: view as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    cursor.x = 400
+    cursor.y = 210
+    win.emit('move')
+    expect(h.preview).toHaveBeenLastCalledWith(onStrip(300))
+    // held over the strip as long as it likes: no dock
+    vi.advanceTimersByTime(5000)
+    expect(h.dock).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+    // released there: docks — after the end-of-move message, not inside it
+    win.emit('moved')
+    expect(h.dock).not.toHaveBeenCalled()
+    expect(win.destroyed).toBe(false)
+    vi.advanceTimersByTime(0)
+    expect(h.dock).toHaveBeenCalledTimes(1)
+    expect(h.dock.mock.calls[0][0].view).toBe(view)
+  })
+
+  it('on Windows, a release away from the strip does not dock', () => {
+    onPlatform('win32')
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    detached.createDetachedEditorWindow({
+      view: fakeView(19) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    cursor.x = 400
+    cursor.y = 210
+    win.emit('move')
+    // the pointer kept going and let go below the strip
+    cursor.y = 900
+    win.emit('moved')
+    vi.advanceTimersByTime(10)
+    expect(h.dock).not.toHaveBeenCalled()
+    expect(h.preview).toHaveBeenLastCalledWith(null)
+    expect(win.destroyed).toBe(false)
+  })
 
   it('previews the slot while the cursor is over the strip and docks after the dwell', () => {
     vi.useFakeTimers()
@@ -560,7 +768,7 @@ describe('docking a natively dragged window', () => {
     cursor.x = 400
     cursor.y = 210
     win.emit('move')
-    expect(h.preview).toHaveBeenLastCalledWith(300)
+    expect(h.preview).toHaveBeenLastCalledWith(onStrip(300))
     expect(h.dock).not.toHaveBeenCalled()
 
     vi.advanceTimersByTime(500)
@@ -590,7 +798,7 @@ describe('docking a natively dragged window', () => {
     cursor.x = 400
     cursor.y = 210
     win.emit('move')
-    expect(h.preview).toHaveBeenLastCalledWith(300)
+    expect(h.preview).toHaveBeenLastCalledWith(onStrip(300))
     cursor.y = 600
     win.emit('move')
     expect(h.preview).toHaveBeenLastCalledWith(null)
@@ -696,9 +904,7 @@ describe('detached window external-sync & menu-bar parity', () => {
     expect(detached.setDetachedSyncBanner(44, banner, 36)).toBe(true)
     expect(win.getTitle()).toBe('[文件已被外部修改] report.docx')
 
-    expect(
-      detached.setDetachedSyncBanner(44, { ...banner, status: 'deleted' }, 36),
-    ).toBe(true)
+    expect(detached.setDetachedSyncBanner(44, { ...banner, status: 'deleted' }, 36)).toBe(true)
     expect(win.getTitle()).toBe('[磁盘文件已删除] report.docx')
 
     // Clear banner -> original title restored

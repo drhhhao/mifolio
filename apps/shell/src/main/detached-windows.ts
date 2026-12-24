@@ -1,6 +1,11 @@
 import { basename } from 'node:path'
 import { BrowserWindow, screen } from 'electron'
-import type { Rectangle, WebContents, WebContentsView } from 'electron'
+import type {
+  BrowserWindowConstructorOptions,
+  Rectangle,
+  WebContents,
+  WebContentsView,
+} from 'electron'
 import { createI18n, getUiLang } from '@mifolio/i18n'
 
 import {
@@ -31,12 +36,20 @@ import { fileTitle } from './app-routing'
 import { canonicalPath } from './tab-manager'
 import type { DetachedTab } from './tab-manager'
 import { shellQuitTracker } from './window-close-guard'
-import type { OpenDocumentTab, TabKind } from '../shared/tabs-api'
+import {
+  TABS_CHANNELS,
+  type DetachedStripInfo,
+  type DockPreview,
+  type OpenDocumentTab,
+  type TabKind,
+} from '../shared/tabs-api'
 import { EXTERNAL_SYNC_CHANNELS, type ActiveExternalSyncBanner } from '../shared/external-sync-api'
 import {
   DOCK_BAND_SLACK,
   DOCK_DWELL_MS,
   dockBand,
+  dockZoneAt,
+  type DockZone,
   isSettledRect,
   pointInRect,
 } from '../shared/tab-drag-geometry'
@@ -67,10 +80,13 @@ interface DetachedRecord {
   closeWithoutPrompt: () => void
   /** the view left for the shell strip: the pending destroy must not touch it */
   released: boolean
-  /** cursor currently inside the shell strip's dock band during a native drag */
-  hovering: boolean
-  /** dwell timer: docks once the cursor has rested over the strip */
+  /** where the pointer is relative to the shell strip while the window is
+   *  dragged: on the strip (a release docks), approaching it, or neither */
+  dockZone: DockZone | null
+  /** dwell timer: docks once the cursor has rested over the strip (macOS/Linux) */
   dockTimer: ReturnType<typeof setTimeout> | null
+  /** steps the window's fade while a dock comes into reach */
+  fadeTimer: ReturnType<typeof setInterval> | null
   /** base title before any external-sync conflict prefix */
   baseTitle: string
   /** active external-sync conflict banner state for this detached window */
@@ -110,8 +126,9 @@ export function setDetachedClosedListener(
 export interface DockHost {
   /** screen rect the cursor must hover to dock; null when the shell is gone or hidden */
   band: () => Rectangle | null
-  /** show (window-CSS x) or clear (null) the strip's insertion indicator */
-  preview: (x: number | null) => void
+  /** show (pointer at window-CSS x, in which zone, for which document) or
+   *  clear (null) the strip's dock feedback */
+  preview: (preview: DockPreview | null) => void
   /** put the document back into the strip (at the slot the strip last reported) */
   dock: (tab: DetachedTab) => void
 }
@@ -120,8 +137,104 @@ export function setDockHost(host: DockHost | null): void {
   dockHost = host
 }
 
+/**
+ * The window chrome a detached window draws itself, registered by the shell:
+ * the same tab strip as the shell window (its renderer in detached mode) over
+ * the editor view, with the caption buttons overlaid as in the shell window.
+ * Unset (unit tests), the window keeps the native frame.
+ */
+export interface DetachedChrome {
+  /** frame options: hidden title bar + caption overlay (or hiddenInset), the strip's preload */
+  windowOptions: () => BrowserWindowConstructorOptions
+  /** load the strip page into the window's own webContents */
+  load: (win: BrowserWindow) => void
+  /** height of the strip in window DIPs (it follows the interface scale) */
+  stripHeight: () => number
+  /** re-apply the caption overlay after a theme or interface-scale change */
+  refresh: (win: BrowserWindow) => void
+}
+let chrome: DetachedChrome | null = null
+export function setDetachedChrome(next: DetachedChrome | null): void {
+  chrome = next
+}
+
+/** what the detached window's strip shows for its one document */
+function stripInfoOf(rec: DetachedRecord): DetachedStripInfo {
+  return {
+    kind: rec.kind,
+    title: rec.baseTitle || (rec.filePath ? basename(rec.filePath) : ''),
+    ...(rec.filePath ? { filePath: rec.filePath } : {}),
+    conflict: rec.syncBanner !== null,
+    dockArmed: rec.dockZone !== null,
+  }
+}
+
+/** tell the window's own strip what it shows */
+function sendStripInfo(rec: DetachedRecord): void {
+  if (!chrome || rec.window.isDestroyed()) return
+  const wc = rec.window.webContents
+  if (wc && !wc.isDestroyed()) wc.send(TABS_CHANNELS.detachedInfoChanged, stripInfoOf(rec))
+}
+
+/** set the window title and tell the strip (the strip draws the plain title) */
+function setRecordTitle(rec: DetachedRecord, title: string): void {
+  if (rec.window.isDestroyed()) return
+  rec.window.setTitle(title)
+  sendStripInfo(rec)
+}
+
+/** the detached record whose strip is this webContents (the window's own page) */
+function recordOfStrip(sender: WebContents): DetachedRecord | undefined {
+  for (const rec of detached.values())
+    if (!rec.released && !rec.window.isDestroyed() && rec.window.webContents === sender) return rec
+  return undefined
+}
+
+/** the strip asks what it shows; null when the sender is no detached window */
+export function detachedStripInfo(sender: WebContents): DetachedStripInfo | null {
+  const rec = recordOfStrip(sender)
+  return rec ? stripInfoOf(rec) : null
+}
+
+/** the strip's "back to the main window" button: dock without a drag */
+export function dockDetachedFromStrip(sender: WebContents): boolean {
+  const rec = recordOfStrip(sender)
+  if (!rec || !dockHost) return false
+  // the strip asking is this window's own page: let its IPC call return
+  // before the window (and the page) goes away
+  setTimeout(() => {
+    if (!rec.released && !rec.window.isDestroyed()) dockDetachedWindow(rec)
+  }, 0)
+  return true
+}
+
+/** the strip tab's close button: the window's own close path (unsaved-changes prompt) */
+export function closeDetachedFromStrip(sender: WebContents): boolean {
+  const rec = recordOfStrip(sender)
+  if (!rec) return false
+  rec.window.close()
+  return true
+}
+
+/** theme / interface scale changed: caption overlay colors and the strip's height */
+export function refreshDetachedChrome(): void {
+  if (!chrome) return
+  for (const rec of detached.values()) {
+    if (rec.released || rec.window.isDestroyed()) continue
+    chrome.refresh(rec.window)
+    rec.layoutView()
+  }
+}
+
 /** the one window mid tear-off: created under the held pointer, following it */
-let torn: { rec: DetachedRecord; grabDx: number; grabDy: number } | null = null
+let torn: {
+  rec: DetachedRecord
+  grabDx: number
+  grabDy: number
+  /** the size the window was torn off at, re-applied on every steer */
+  width: number
+  height: number
+} | null = null
 
 function recordById(id: string): DetachedRecord | undefined {
   if (!id.startsWith(ID_PREFIX)) return undefined
@@ -261,7 +374,7 @@ export function setDetachedSyncBanner(
   rec.syncBanner = banner
   rec.syncBannerHeightPx = banner ? Math.max(0, Math.round(heightPx)) : 0
   const prefix = detachedSyncTitlePrefix(banner?.status)
-  rec.window.setTitle(prefix ? `${prefix}${rec.baseTitle}` : rec.baseTitle)
+  setRecordTitle(rec, prefix ? `${prefix}${rec.baseTitle}` : rec.baseTitle)
   rec.layoutView()
   const wc = rec.view.webContents as WebContents & {
     send?: (ch: string, ...args: unknown[]) => void
@@ -479,7 +592,7 @@ export function detachedSetFileFor(webContentsId: number, filePath: string): voi
   if (!rec) return
   rec.filePath = filePath
   rec.baseTitle = basename(filePath)
-  if (!rec.window.isDestroyed()) rec.window.setTitle(rec.baseTitle)
+  setRecordTitle(rec, rec.baseTitle)
   onChanged()
 }
 
@@ -488,7 +601,7 @@ export function detachedSetTitleFor(webContentsId: number, title: string): void 
   const rec = detached.get(webContentsId)
   if (!rec || rec.filePath || rec.window.isDestroyed()) return
   rec.baseTitle = title
-  rec.window.setTitle(title)
+  setRecordTitle(rec, title)
 }
 
 /** a rename on disk (Home list) — follow it, same contract as renameTabFile */
@@ -501,7 +614,7 @@ export function detachedRenameFile(
     if (rec.filePath && canonicalPath(rec.filePath) === wanted) {
       rec.filePath = newPath
       rec.baseTitle = fileTitle(newPath)
-      if (!rec.window.isDestroyed()) rec.window.setTitle(rec.baseTitle)
+      setRecordTitle(rec, rec.baseTitle)
       onChanged()
       return { kind: rec.kind, webContents: rec.view.webContents }
     }
@@ -522,11 +635,54 @@ function clearDockTimer(rec: DetachedRecord): void {
   rec.dockTimer = null
 }
 
+/** how see-through a dragged window is in each dock zone: a hint on the
+ *  approach, a faint ghost over the strip — the strip shows its tab there,
+ *  and the window would otherwise cover exactly that */
+const DOCK_OPACITY: Record<DockZone, number> = { near: 0.85, on: 0.12 }
+/** the fade into a zone, in steps (out of one it is immediate) */
+const DOCK_FADE_STEPS = 3
+const DOCK_FADE_STEP_MS = 30
+/** macOS/Linux report no drag release: approach feedback left this long
+ *  without a move is taken as a release away from the strip */
+const DOCK_NEAR_IDLE_MS = 700
+
+/**
+ * Show the dock feedback for `zone` (null: none) on the dragged window: it
+ * fades — stepwise on the way down, at once on the way back so it is never
+ * lost — and its own strip outlines its tab while a dock is in reach.
+ */
+function applyDockLook(rec: DetachedRecord, zone: DockZone | null): void {
+  if (rec.dockZone === zone) return
+  const armedChanged = (rec.dockZone === null) !== (zone === null)
+  rec.dockZone = zone
+  if (rec.fadeTimer) clearInterval(rec.fadeTimer)
+  rec.fadeTimer = null
+  const win = rec.window
+  if (win.isDestroyed()) return
+  const target = zone ? DOCK_OPACITY[zone] : 1
+  const from = win.getOpacity()
+  if (target >= from) win.setOpacity(target)
+  else {
+    let step = 0
+    const tick = (): void => {
+      step += 1
+      if (win.isDestroyed() || step >= DOCK_FADE_STEPS) {
+        if (rec.fadeTimer) clearInterval(rec.fadeTimer)
+        rec.fadeTimer = null
+      }
+      if (!win.isDestroyed()) win.setOpacity(from + ((target - from) * step) / DOCK_FADE_STEPS)
+    }
+    tick()
+    if (step < DOCK_FADE_STEPS) rec.fadeTimer = setInterval(tick, DOCK_FADE_STEP_MS)
+  }
+  if (armedChanged) sendStripInfo(rec)
+}
+
 function clearDockHover(rec: DetachedRecord): void {
   clearDockTimer(rec)
-  if (!rec.hovering) return
-  rec.hovering = false
-  dockHost?.preview(null)
+  if (rec.dockZone === null) return
+  applyDockLook(rec, null)
+  if (torn?.rec !== rec) dockHost?.preview(null)
 }
 
 /**
@@ -559,28 +715,63 @@ function dockDetachedWindow(rec: DetachedRecord): void {
 
 /**
  * Native title-bar drag: sample the cursor against the shell strip's dock
- * band. Inside → indicator + dwell timer (the OS gives no release event on
- * every platform, so resting over the strip is the commit, Chrome-style);
- * outside → clear both.
+ * band. Near or on it → the strip's insertion slot and the window's fade;
+ * elsewhere → clear both.
+ *
+ * Docking itself waits for the release: on Windows the end of the native
+ * drag arrives as `moved`, and the window docks there if the cursor is over
+ * the strip — never while the button is still held (a pass over the strip,
+ * or a pause on it, must not swallow the window). macOS and Linux report no
+ * release (`moved` fires on every step there, or not at all), so resting
+ * over the strip remains the commit on those platforms, Chrome-style.
+ *
+ * TODO(macOS, Linux): not handled yet — to be developed. Only the Windows
+ * path has been built and checked on a real machine:
+ *   - release-only docking: macOS/Linux still dock on a dwell over the strip
+ *     (no release signal found yet), and fall back to an idle timeout
+ *     (DOCK_NEAR_IDLE_MS) to drop the approach feedback;
+ *   - the fade (setOpacity) is a no-op on Linux, so only the strip's own
+ *     feedback shows there;
+ *   - neither platform has been tried with the detached window's own strip.
  */
 function trackDockHover(rec: DetachedRecord): void {
   if (rec.released || !dockHost || Date.now() < dockingHeldUntil) return
   const band = dockHost.band()
   const cursor = screen.getCursorScreenPoint()
-  if (!band || !pointInRect(cursor.x, cursor.y, band)) {
+  const zone = band ? dockZoneAt(cursor.x, cursor.y, stripOfBand(band)) : null
+  if (!band || !zone) {
     clearDockHover(rec)
     return
   }
-  rec.hovering = true
-  dockHost.preview(cursor.x - band.x)
+  applyDockLook(rec, zone)
+  dockHost.preview({ x: cursor.x - band.x, zone, kind: rec.kind, title: stripInfoOf(rec).title })
   clearDockTimer(rec)
-  rec.dockTimer = setTimeout(() => {
-    rec.dockTimer = null
-    const nowBand = dockHost?.band()
-    const now = screen.getCursorScreenPoint()
-    if (nowBand && pointInRect(now.x, now.y, nowBand)) dockDetachedWindow(rec)
-    else clearDockHover(rec)
-  }, DOCK_DWELL_MS)
+  if (process.platform === 'win32') return
+  rec.dockTimer = setTimeout(
+    () => {
+      rec.dockTimer = null
+      const nowBand = dockHost?.band()
+      const now = screen.getCursorScreenPoint()
+      if (zone === 'on' && nowBand && pointInRect(now.x, now.y, nowBand)) dockDetachedWindow(rec)
+      else clearDockHover(rec)
+    },
+    zone === 'on' ? DOCK_DWELL_MS : DOCK_NEAR_IDLE_MS,
+  )
+}
+
+/** the strip itself inside a dock band (the band adds DOCK_BAND_SLACK above and below) */
+function stripOfBand(band: Rectangle): {
+  left: number
+  right: number
+  top: number
+  bottom: number
+} {
+  return {
+    left: band.x,
+    right: band.x + band.width,
+    top: band.y + DOCK_BAND_SLACK,
+    bottom: band.y + band.height - DOCK_BAND_SLACK,
+  }
 }
 
 /** screen rect of the shell's dock band for a given shell window (null when hidden).
@@ -625,7 +816,15 @@ export function createDetachedEditorWindow(options: {
   const silent = isSilentE2e()
   const size = DEFAULT_SIZE[kind] ?? { width: 1360, height: 900 }
   const origin = tearOffAt ? tearOffOrigin(tearOffAt, size) : {}
+  // The shell's chrome: the window's own page is the tab strip (one tab, the
+  // menu button, "back to the main window") and the caption buttons overlay
+  // it, as in the shell window; the editor view sits below. Without it (unit
+  // tests) the native frame and menu bar stay.
+  const frame: BrowserWindowConstructorOptions = chrome
+    ? chrome.windowOptions()
+    : { autoHideMenuBar: process.platform !== 'win32' }
   const win = new BrowserWindow({
+    ...frame,
     ...size,
     ...origin,
     minWidth: 720,
@@ -637,18 +836,11 @@ export function createDetachedEditorWindow(options: {
           skipTaskbar: true,
           focusable: false,
           paintWhenInitiallyHidden: true,
-          webPreferences: {
-            backgroundThrottling: false,
-          },
+          webPreferences: { ...frame.webPreferences, backgroundThrottling: false },
         }
       : {}),
-    // native frame: the editor view fills the window, so the OS title bar is
-    // the only drag surface / window-controls host. Keep the top menu bar
-    // visible on Windows so detached windows retain full File/Edit/View menu
-    // access without needing a shell tab-strip hamburger button.
-    autoHideMenuBar: process.platform !== 'win32',
   })
-  if (process.platform === 'win32' && typeof win.setMenuBarVisibility === 'function') {
+  if (!chrome && process.platform === 'win32' && typeof win.setMenuBarVisibility === 'function') {
     win.setMenuBarVisibility(true)
   }
   const wcId = view.webContents.id
@@ -674,7 +866,9 @@ export function createDetachedEditorWindow(options: {
     // applying it would blank the document view (the white screen after a
     // Windows taskbar restore). Keep the last good layout instead.
     if (!isSettledRect(bounds)) return
-    const top = Math.min(rec.syncBannerHeightPx, Math.max(0, bounds.height - 120))
+    // below the strip, and below a conflict banner when one is up
+    const inset = (chrome ? chrome.stripHeight() : 0) + rec.syncBannerHeightPx
+    const top = Math.min(inset, Math.max(0, bounds.height - 120))
     view.setBounds({
       x: 0,
       y: top,
@@ -689,8 +883,9 @@ export function createDetachedEditorWindow(options: {
     filePath,
     closeWithoutPrompt: tearDown,
     released: false,
-    hovering: false,
+    dockZone: null,
     dockTimer: null,
+    fadeTimer: null,
     baseTitle: title,
     syncBanner: null,
     syncBannerHeightPx: 0,
@@ -700,6 +895,7 @@ export function createDetachedEditorWindow(options: {
   onChanged()
 
   win.contentView.addChildView(view)
+  chrome?.load(win)
   // same Linux/X11 quirk as the shell window: `resize` fires before the WM
   // applies the new size, so a follow-up layout on the next tick is required
   win.on('resize', () => {
@@ -716,7 +912,8 @@ export function createDetachedEditorWindow(options: {
   view.setVisible(true)
   if (tearOffAt) {
     const pos = win.getPosition()
-    torn = { rec, grabDx: tearOffAt.x - pos[0], grabDy: tearOffAt.y - pos[1] }
+    const [width, height] = win.getSize()
+    torn = { rec, grabDx: tearOffAt.x - pos[0], grabDy: tearOffAt.y - pos[1], width, height }
     if (!silent) win.showInactive()
   } else if (!silent) {
     view.webContents.focus()
@@ -743,14 +940,28 @@ export function createDetachedEditorWindow(options: {
     if (torn?.rec === rec) return
     trackDockHover(rec)
   })
-  // Windows reports the end of a native drag as `moved`: commit right away
-  // instead of waiting out the dwell. (macOS fires `moved` on every step, so
-  // it is no release signal there.)
+  // Windows reports the end of a native drag as `moved`: the release. Dock
+  // only now, and only if the cursor is over the strip at that moment (read
+  // afresh: no `move` arrives while a window pinned at the screen edge stays
+  // put). macOS fires `moved` on every step, so it is no release signal there.
   if (process.platform === 'win32') {
     win.on('moved', () => {
-      if (torn?.rec === rec || !rec.hovering) return
+      if (torn?.rec === rec) return
       trackDockHover(rec)
-      if (rec.hovering) dockDetachedWindow(rec)
+      if (rec.dockZone === null) return
+      if (rec.dockZone !== 'on') {
+        clearDockHover(rec)
+        return
+      }
+      // Not inside the handler: `moved` is the window's own end-of-move
+      // message, and destroying the window while it is still being
+      // dispatched took the whole process down. Dock on the next turn.
+      setTimeout(() => {
+        if (rec.released || win.isDestroyed() || torn?.rec === rec) return
+        trackDockHover(rec)
+        if (rec.dockZone === 'on') dockDetachedWindow(rec)
+        else clearDockHover(rec)
+      }, 0)
     })
   }
 
@@ -806,17 +1017,32 @@ export function createDetachedEditorWindow(options: {
   return win
 }
 
-/** steer the torn-off window after the held pointer (screen coordinates) */
-export function dragTornWindow(x: number, y: number): void {
+/** steer the torn-off window after the held pointer (screen coordinates);
+ *  `zone` is where the strip sees the pointer, for the window's dock look */
+export function dragTornWindow(x: number, y: number, zone: DockZone | null = null): void {
   if (!torn || torn.rec.window.isDestroyed()) return
-  torn.rec.window.setPosition(toInt(x - torn.grabDx), toInt(y - torn.grabDy))
+  applyDockLook(torn.rec, zone)
+  const win = torn.rec.window
+  const nx = toInt(x - torn.grabDx)
+  const ny = toInt(y - torn.grabDy)
+  const [cx, cy] = win.getPosition()
+  // The pointer has not moved the window: nothing to do. Moving it anyway
+  // closed a loop — the window changes under the held pointer, Chromium sends
+  // the strip a synthetic move at the same spot, and that steered again.
+  if (nx === cx && ny === cy) return
+  // Position AND size, never setPosition: at a fractional display scale
+  // (150%) Windows rounds the size up on each move, so a window steered by
+  // setPosition grew a pixel per step and kept growing while held still.
+  win.setBounds({ x: nx, y: ny, width: torn.width, height: torn.height })
 }
 
 /** the pointer was released: the torn-off window is an ordinary detached window now */
 export function endTornDrag(): void {
   const rec = torn?.rec
   torn = null
-  if (!rec || rec.window.isDestroyed() || isSilentE2e()) return
+  if (!rec || rec.window.isDestroyed()) return
+  applyDockLook(rec, null)
+  if (isSilentE2e()) return
   rec.window.focus()
   rec.view.webContents.focus()
 }

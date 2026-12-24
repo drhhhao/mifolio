@@ -1,3 +1,5 @@
+import type { DockZone } from './tab-drag-geometry'
+
 export type TabKind =
   'home' | 'docs' | 'sheets' | 'slides' | 'pdf' | 'markdown' | 'html' | 'whiteboard' | 'help'
 
@@ -65,8 +67,9 @@ export interface TabsApi {
    * be torn off (Home, Present tabs, a tab mid close-prompt).
    */
   tearOff(id: string, screenX: number, screenY: number): Promise<boolean>
-  /** move the torn-off window to follow the still-held pointer */
-  dragTornWindow(screenX: number, screenY: number): void
+  /** move the torn-off window to follow the still-held pointer; `zone` is
+   *  where the strip sees the pointer (the window fades as a dock comes into reach) */
+  dragTornWindow(screenX: number, screenY: number, zone: DockZone | null): void
   /**
    * the held pointer came back over the strip: put the torn-off tab back at
    * `index` (Home stays pinned at 0) and end the tear-off
@@ -75,11 +78,11 @@ export interface TabsApi {
   /** the pointer was released: the torn-off window becomes a normal detached window */
   endTornDrag(): Promise<void>
   /**
-   * A detached window is being dragged natively over the strip (or left it:
-   * null). `x` is in window CSS coordinates; the strip draws an insertion
-   * indicator there and answers with reportDockIndex.
+   * A detached window is being dragged natively near or over the strip (or
+   * left it: null). `x` is in window CSS coordinates; the strip opens an
+   * insertion slot there and answers with reportDockIndex.
    */
-  onDockPreview(handler: (preview: { x: number } | null) => void): () => void
+  onDockPreview(handler: (preview: DockPreview | null) => void): () => void
   /** the insertion slot the strip computed for the last dock preview */
   reportDockIndex(index: number): void
   /**
@@ -106,6 +109,34 @@ export interface TabsApi {
   onChromePressed(handler: () => void): () => void
   /** subscribe to main process requesting inline rename of a tab */
   onStartRename?(handler: (id: string) => void): () => void
+  /** detached window strip: the one document this window holds (null elsewhere) */
+  detachedInfo(): Promise<DetachedStripInfo | null>
+  /** detached window strip: the document was renamed, saved as, or hit a conflict */
+  onDetachedInfo(handler: (info: DetachedStripInfo) => void): () => void
+  /** detached window strip: put the document back into the shell window as a tab */
+  dockDetached(): Promise<void>
+  /** detached window strip: close the window (asks about unsaved changes) */
+  closeDetached(): Promise<void>
+}
+
+/** What a detached window's strip shows for its document. */
+export interface DetachedStripInfo {
+  kind: TabKind
+  title: string
+  filePath?: string
+  /** an external-sync conflict is up for this document */
+  conflict: boolean
+  /** the window is being dragged near or onto the shell's strip */
+  dockArmed?: boolean
+}
+
+/** A detached window dragged near (approach zone) or onto the shell's strip. */
+export interface DockPreview {
+  /** the pointer's x in the shell window (CSS px) */
+  x: number
+  zone: DockZone
+  kind: TabKind
+  title: string
 }
 
 export const TABS_CHANNELS = {
@@ -128,4 +159,8 @@ export const TABS_CHANNELS = {
   changed: 'tabs:changed',
   chromePressed: 'tabs:chrome-pressed',
   startRename: 'tabs:start-rename',
+  detachedInfo: 'tabs:detached-info',
+  detachedInfoChanged: 'tabs:detached-info-changed',
+  dockDetached: 'tabs:dock-detached',
+  closeDetached: 'tabs:close-detached',
 } as const

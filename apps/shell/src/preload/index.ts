@@ -37,7 +37,7 @@ import type {
   SkillInstallState,
 } from '../shared/integrations-api'
 import type { FoundSkill, RecommendedSkill } from '../shared/found-skill'
-import type { TabsApi, TabSummary } from '../shared/tabs-api'
+import type { DetachedStripInfo, DockPreview, TabsApi, TabSummary } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
 import { SIDEBAR_CHANNELS, sanitizeSidebarState } from '../shared/sidebar-api'
 import type { SidebarApi, SidebarMenuAction, SidebarShortcutCommand } from '../shared/sidebar-api'
@@ -948,8 +948,8 @@ const tabsApi: TabsApi = {
     const result: unknown = await ipcRenderer.invoke(TABS_CHANNELS.tearOff, id, screenX, screenY)
     return result === true
   },
-  dragTornWindow(screenX, screenY) {
-    ipcRenderer.send(TABS_CHANNELS.dragTornWindow, screenX, screenY)
+  dragTornWindow(screenX, screenY, zone) {
+    ipcRenderer.send(TABS_CHANNELS.dragTornWindow, screenX, screenY, zone)
   },
   async dockTornWindow(index) {
     await ipcRenderer.invoke(TABS_CHANNELS.dockTornWindow, index)
@@ -958,11 +958,11 @@ const tabsApi: TabsApi = {
     await ipcRenderer.invoke(TABS_CHANNELS.endTornDrag)
   },
   onDockPreview(handler) {
-    const listener = (_event: IpcRendererEvent, preview: { x: number } | null) =>
+    const listener = (_event: IpcRendererEvent, preview: DockPreview | null) =>
       // main measures the pointer in window DIPs; the strip lays out in CSS px
       handler(
         preview && typeof preview.x === 'number'
-          ? { x: preview.x / webFrame.getZoomFactor() }
+          ? { ...preview, x: preview.x / webFrame.getZoomFactor() }
           : null,
       )
     ipcRenderer.on(TABS_CHANNELS.dockPreview, listener)
@@ -999,6 +999,21 @@ const tabsApi: TabsApi = {
     }
     ipcRenderer.on(TABS_CHANNELS.startRename, listener)
     return () => ipcRenderer.removeListener(TABS_CHANNELS.startRename, listener)
+  },
+  async detachedInfo() {
+    const info: unknown = await ipcRenderer.invoke(TABS_CHANNELS.detachedInfo)
+    return info && typeof info === 'object' ? (info as DetachedStripInfo) : null
+  },
+  onDetachedInfo(handler) {
+    const listener = (_event: IpcRendererEvent, info: DetachedStripInfo) => handler(info)
+    ipcRenderer.on(TABS_CHANNELS.detachedInfoChanged, listener)
+    return () => ipcRenderer.removeListener(TABS_CHANNELS.detachedInfoChanged, listener)
+  },
+  async dockDetached() {
+    await ipcRenderer.invoke(TABS_CHANNELS.dockDetached)
+  },
+  async closeDetached() {
+    await ipcRenderer.invoke(TABS_CHANNELS.closeDetached)
   },
 }
 
