@@ -19,7 +19,12 @@ import {
 } from '@mifolio/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { EditorContent, useEditor } from '@tiptap/react'
-import { FindPanel, type FindFocusRequest, type FindPanelStrings } from '@mifolio/ui'
+import {
+  FindPanel,
+  useStorageFollow,
+  type FindFocusRequest,
+  type FindPanelStrings,
+} from '@mifolio/ui'
 import type { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
 import { exportImages } from './export/imageExport'
@@ -438,8 +443,13 @@ export default function App() {
   editorRef.current = editor
   filePathRef.current = filePath
 
+  // a machine-wide toggle: written on the user's click only (an effect that
+  // wrote on every editor change put this tab's copy back over another tab's
+  // newer choice), and another Markdown tab's change is followed live
+  useStorageFollow('mdapp.spellcheck', () =>
+    setSpellcheck(localStorage.getItem('mdapp.spellcheck') !== '0'),
+  )
   useEffect(() => {
-    localStorage.setItem('mdapp.spellcheck', spellcheck ? '1' : '0')
     editor?.setOptions({
       editorProps: { attributes: { class: 'doc-editor', spellcheck: String(spellcheck) } },
     })
@@ -1549,7 +1559,11 @@ export default function App() {
         onOpenGraph={() => setGraphOpen(true)}
         onCopyBlockLink={() => editor?.commands.copyBlockLink()}
         spellcheck={spellcheck}
-        onToggleSpellcheck={() => setSpellcheck((v) => !v)}
+        onToggleSpellcheck={() => {
+          const next = !spellcheck
+          setSpellcheck(next)
+          localStorage.setItem('mdapp.spellcheck', next ? '1' : '0')
+        }}
         sourceMode={sourceMode}
         sourceHistory={sourceMode ? sourceHistory : undefined}
       />

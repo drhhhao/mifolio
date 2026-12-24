@@ -4,11 +4,11 @@
  * title, a merged duplicate) reach the citations and the bibliography. It is a
  * per-machine setting in the Zotero tab, on until turned off.
  */
-const KEY = 'mifolio.docs.zoteroAutoRefresh'
+export const ZOTERO_AUTO_REFRESH_KEY = 'mifolio.docs.zoteroAutoRefresh'
 
 export function loadZoteroAutoRefresh(): boolean {
   try {
-    return localStorage.getItem(KEY) !== 'off'
+    return localStorage.getItem(ZOTERO_AUTO_REFRESH_KEY) !== 'off'
   } catch {
     return true
   }
@@ -16,7 +16,7 @@ export function loadZoteroAutoRefresh(): boolean {
 
 export function saveZoteroAutoRefresh(on: boolean): void {
   try {
-    localStorage.setItem(KEY, on ? 'on' : 'off')
+    localStorage.setItem(ZOTERO_AUTO_REFRESH_KEY, on ? 'on' : 'off')
   } catch {
     // storage unavailable: the setting lasts for this window only
   }

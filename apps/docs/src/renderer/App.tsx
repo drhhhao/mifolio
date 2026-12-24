@@ -8,7 +8,7 @@ import {
   type A11yIssue,
 } from './editor/a11y-checker'
 import { storyEscLeavesView } from './editor/story-view'
-import { loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
+import { STORY_FACE_KEY, loadStoryFace, saveStoryFace, storyFaceRule } from './story-font'
 import { StoryFontPicker } from './components/StoryFontPicker'
 import { carryDocSeen } from './ai/tools'
 import {
@@ -78,6 +78,7 @@ import {
   useEscapeLayer,
   usePaneCycle,
   useQatPrefs,
+  useStorageFollow,
   type MiniToolbarAction,
   type MiniToolbarAnchorRect,
   type QatCommand,
@@ -208,6 +209,7 @@ import {
 import { ZoteroDocumentController } from './zotero/controller'
 import { citeFromZotero, hasZoteroFields } from './zotero/quick-cite'
 import {
+  ZOTERO_AUTO_REFRESH_KEY,
   loadZoteroAutoRefresh,
   saveZoteroAutoRefresh,
   shouldAutoRefresh,
@@ -486,7 +488,7 @@ import {
 } from './line-metrics'
 import { saveUntilPersisted } from './save-until-persisted'
 import { SPELLCHECK_KEY, spellcheckEnabled } from './spellcheck-pref'
-import { grammarHidden, setGrammarHiddenPref } from './grammar-pref'
+import { HIDE_GRAMMAR_KEY, grammarHidden, setGrammarHiddenPref } from './grammar-pref'
 import {
   grammarState,
   resetIgnoredGrammar,
@@ -929,7 +931,7 @@ import {
   revisionDisplayState,
 } from './editor/extensions'
 import { setPermRegionsEnabled } from './editor/perm-regions'
-import { resolveDarkPage, writeDarkPagePref } from './dark-page-pref'
+import { DARK_PAGE_KEY, resolveDarkPage, writeDarkPagePref } from './dark-page-pref'
 import { useDocThemeIsDark, useUiThemeIsDark } from './ui-theme'
 import { type InkAnnotation, type InkTool } from './editor/ink'
 import { loadInkPresets, saveInkPresets, type InkPreset } from './editor/ink-presets'
@@ -1021,6 +1023,7 @@ import { setInlineComments } from './editor/balloon-markers'
 import { NavPane, type NavTab } from './components/NavPane'
 import { loadLeftPane, saveLeftPane, type LeftPane } from './components/pane-width'
 import {
+  COMMENTS_MODE_KEY,
   commentsView,
   iconClickTarget,
   loadCommentsMode,
@@ -1589,7 +1592,8 @@ export function App() {
   } | null>(null)
   const [_recent, setRecent] = useState<string[]>([])
   const showAi = false
-  const [spellcheck, setSpellcheck] = useState(spellcheckEnabled)
+  // a machine-wide toggle: follows another Docs tab's change live (useStoredFlag)
+  const [spellcheck, setSpellcheck] = useStoredFlag(SPELLCHECK_KEY, true)
   const [largeDocSpellOff, setLargeDocSpellOff] = useState(false)
   const spellcheckActive = spellcheck && !largeDocSpellOff
   const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
@@ -1618,6 +1622,8 @@ export function App() {
   useEffect(() => {
     setDarkPage(resolveDarkPage(docThemeDark))
   }, [docThemeDark])
+  // the choice is machine-wide: another Docs window switching it applies here too
+  useStorageFollow(DARK_PAGE_KEY, () => setDarkPage(resolveDarkPage(docThemeDark)))
   // for toggle-by-one in the menu path, whose closure is not re-created per render
   const darkPageRef = useRef(darkPage)
   darkPageRef.current = darkPage
@@ -1687,6 +1693,14 @@ export function App() {
   const [showSpelling, setShowSpelling] = useState(false)
   const [hideGrammar, setHideGrammar] = useState(grammarHidden)
   const [hideGrammarDirty, setHideGrammarDirty] = useState(false)
+  // another window's Hide Grammar Errors: follow it as an open would, unless this
+  // document's own setting was changed here (then it is the document's, to save)
+  useStorageFollow(HIDE_GRAMMAR_KEY, () => {
+    if (!hideGrammarDirty)
+      setHideGrammar(
+        (fileCtxRef.current.doc?.parsed.hideGrammaticalErrors ?? false) || grammarHidden(),
+      )
+  })
   const manualHyphenationRef = useRef(false)
   const [defaultTabStopEdit, setDefaultTabStopEdit] = useState<number | null>(null)
   /** settings.xml w:gutterAtTop as set in this session; null when untouched */
@@ -1879,6 +1893,7 @@ export function App() {
   // the writing view's own face (the bar's font picker; a view preference,
   // the document's fonts stay untouched). '' = the view's default stack.
   const [storyFace, setStoryFace] = useState(loadStoryFace)
+  useStorageFollow(STORY_FACE_KEY, () => setStoryFace(loadStoryFace()))
   // Read mode is a print-layout reading, so a view pick and Read Mode are exclusive
   // Draft gives way to Print Layout while a header or footer is edited, and comes back after
   const draftAwaitsHfRef = useRef(false)
@@ -1953,6 +1968,7 @@ export function App() {
   // Show Comments (Word's top-right toggle): Contextual cards beside the page or the List panel
   const [showComments, setShowComments] = useState(true)
   const [commentsMode, setCommentsModeState] = useState<CommentsMode>(loadCommentsMode)
+  useStorageFollow(COMMENTS_MODE_KEY, () => setCommentsModeState(loadCommentsMode()))
   const setCommentsMode = useCallback((mode: CommentsMode) => {
     saveCommentsMode(mode)
     setCommentsModeState(mode)
@@ -2076,6 +2092,9 @@ export function App() {
   const [showZoteroQuickCite, setShowZoteroQuickCite] = useState(false)
   const [showZoteroLibrary, setShowZoteroLibrary] = useState(false)
   const [zoteroAutoRefresh, setZoteroAutoRefreshState] = useState(loadZoteroAutoRefresh)
+  useStorageFollow(ZOTERO_AUTO_REFRESH_KEY, () =>
+    setZoteroAutoRefreshState(loadZoteroAutoRefresh()),
+  )
   const zoteroAutoRefreshRef = useRef(zoteroAutoRefresh)
   zoteroAutoRefreshRef.current = zoteroAutoRefresh
   const toggleZoteroAutoRefresh = useCallback(() => {
@@ -2163,6 +2182,7 @@ export function App() {
   revisionFilterRef.current = revisionFilter
   /** Show Markup → Balloons; an application preference like Word's */
   const [balloonMode, setBalloonMode] = useState<BalloonMode>(loadBalloonMode)
+  useStorageFollow(BALLOON_MODE_KEY, () => setBalloonMode(loadBalloonMode()))
   useEffect(() => {
     localStorage.setItem(BALLOON_MODE_KEY, balloonMode)
   }, [balloonMode])
@@ -2171,6 +2191,9 @@ export function App() {
   const tcOptions = useMemo(() => ({ ...tcPrefs, trackMoves }), [tcPrefs, trackMoves])
   const setTcOptions = (next: TrackChangesOptions) => {
     setTcPrefs(next)
+    // saved on the user's change only: an effect that saved on every editor
+    // change wrote this tab's copy over a newer choice made in another tab
+    saveTrackChangesOptions(next)
     if (next.trackMoves !== trackMoves) setTrackMovesEdit(next.trackMoves)
   }
   const [showTcOptions, setShowTcOptions] = useState(false)
@@ -2384,6 +2407,9 @@ export function App() {
   const [tableDialog, setTableDialog] = useState<TableDialogKind | null>(null)
   const [tableGridlines, setTableGridlines] = useState(
     () => localStorage.getItem('aidocs.tableGridlines') === '1',
+  )
+  useStorageFollow('aidocs.tableGridlines', () =>
+    setTableGridlines(localStorage.getItem('aidocs.tableGridlines') === '1'),
   )
   const toggleTableGridlines = useCallback(
     () =>
@@ -2705,13 +2731,11 @@ export function App() {
     if (editor) setMathClipboardDocument(editor, fileBlocks)
   }, [editor, fileBlocks])
   useEffect(() => {
-    saveTrackChangesOptions(tcOptions)
     trackChangesOptionsState.current = tcOptions
     if (!editor) return
     editor.storage.trackChanges.trackMoves = tcOptions.trackMoves
     editor.storage.trackChanges.trackFormatting = tcOptions.trackFormatting
     editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tcOptions, editor])
 
   // every header/footer consumer (strips, gaps, heights, preview, AI, save) reads
@@ -3128,7 +3152,6 @@ export function App() {
   // the red lines are drawn by the page itself (spell-marks), not by the browser:
   // its markers only appear beside typing, so text that came with a file had none
   useEffect(() => {
-    localStorage.setItem(SPELLCHECK_KEY, spellcheck ? '1' : '0')
     setSpellMarksActive(editor, spellcheckActive)
     // a header or footer open for editing draws its own lines by the same switch
     const story = hfEditorRef.current?.editor
@@ -12632,6 +12655,7 @@ export function App() {
 
   // ---- Status bar customization & Language / Proofing indicators (P1-08) ----
   const [statusBarPrefs, setStatusBarPrefs] = useState<StatusBarPrefs>(() => readStatusBarPrefs())
+  useStorageFollow(STATUS_BAR_PREFS_KEY, () => setStatusBarPrefs(readStatusBarPrefs()))
   const [statusBarMenu, setStatusBarMenu] = useState<{ x: number; y: number } | null>(null)
   const statusBarMenuRef = useRef<HTMLDivElement>(null)
   const closeStatusBarMenu = useCallback(() => setStatusBarMenu(null), [])

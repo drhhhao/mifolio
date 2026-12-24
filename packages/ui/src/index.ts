@@ -126,6 +126,7 @@ export {
   type AutoSaveDefault,
   type AutoSaveDefaultApi,
 } from './auto-save-pref'
+export { useStorageFollow } from './storage-follow'
 export {
   NOTCH,
   clampZoom,

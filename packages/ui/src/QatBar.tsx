@@ -138,6 +138,17 @@ export function useQatPrefs(storageKey: string, defaultIds: readonly string[]): 
     writeQatPinnedIds(storageKey, next)
   }, [storageKey])
 
+  // Office applies a QAT change to every open window. Following another tab's
+  // write also keeps togglePinned from saving this tab's stale list over it.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === storageKey || e.key === null)
+        setPinnedState(readQatPinnedIds(storageKey, defaultIdsRef.current))
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [storageKey])
+
   const isPinned = useCallback((id: string) => pinnedIds.includes(id), [pinnedIds])
 
   return { pinnedIds, isPinned, togglePinned, setPinnedIds, reset }

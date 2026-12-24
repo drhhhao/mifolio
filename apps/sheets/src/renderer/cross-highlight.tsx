@@ -107,12 +107,12 @@ export function crossHighlightRects(
   return rects
 }
 
-const STORAGE_KEY = 'ai-sheets-cross-highlight'
+export const CROSS_HIGHLIGHT_STORAGE_KEY = 'ai-sheets-cross-highlight'
 
 /** The persisted View-tab toggle; defaults to off (also headless-safe). */
 export function loadCrossHighlightPreference(): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === '1'
+    return window.localStorage.getItem(CROSS_HIGHLIGHT_STORAGE_KEY) === '1'
   } catch {
     // No localStorage (tests, blocked storage): the safe default is off.
     return false
@@ -121,7 +121,7 @@ export function loadCrossHighlightPreference(): boolean {
 
 export function storeCrossHighlightPreference(enabled: boolean): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, enabled ? '1' : '0')
+    window.localStorage.setItem(CROSS_HIGHLIGHT_STORAGE_KEY, enabled ? '1' : '0')
   } catch {
     // Preference stays session-only when storage is unavailable.
   }

@@ -1,14 +1,14 @@
 /** Show Comments ▾: Word's Contextual (cards beside the page) or List (the Comments panel) */
 export type CommentsMode = 'contextual' | 'list'
 
-const KEY = 'aidocs.commentsMode'
+export const COMMENTS_MODE_KEY = 'aidocs.commentsMode'
 
 export function loadCommentsMode(): CommentsMode {
-  return localStorage.getItem(KEY) === 'list' ? 'list' : 'contextual'
+  return localStorage.getItem(COMMENTS_MODE_KEY) === 'list' ? 'list' : 'contextual'
 }
 
 export function saveCommentsMode(mode: CommentsMode): void {
-  localStorage.setItem(KEY, mode)
+  localStorage.setItem(COMMENTS_MODE_KEY, mode)
 }
 
 export interface CommentsView {

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DeckViewSettings, InheritedGuides, ViewGuide } from '../shared/ipc'
 
 export const NO_INHERITED_GUIDES: InheritedGuides = { layout: [], master: [] }
@@ -179,6 +179,16 @@ export function useGridGuides(onChanged: () => void): GridGuides {
     },
     [write],
   )
+
+  // the app's store is shared by every Slides tab: follow another tab's change,
+  // or updatePrefs would save this tab's stale copy of the other fields over it
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === APP_KEY || e.key === null) setPrefs(loadPrefs())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const updatePrefs = useCallback((patch: Partial<AppPrefs>) => {
     setPrefs((p) => {

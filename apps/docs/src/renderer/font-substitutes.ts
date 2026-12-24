@@ -143,16 +143,19 @@ export async function setFontSubstitute(name: string, substitute: string | null)
   return true
 }
 
-function restore(): void {
+function readStored(): StoredSubstitute[] | null {
   let stored: StoredSubstitute[]
   try {
     stored = JSON.parse(globalThis.localStorage?.getItem(STORE_KEY) ?? '[]') as StoredSubstitute[]
   } catch {
-    return
+    return null
   }
-  if (!Array.isArray(stored)) return
-  for (const entry of stored) {
-    if (!entry?.name || !entry.substitute || !Array.isArray(entry.faces)) continue
+  if (!Array.isArray(stored)) return null
+  return stored.filter((entry) => entry?.name && entry.substitute && Array.isArray(entry.faces))
+}
+
+function restore(): void {
+  for (const entry of readStored() ?? []) {
     chosen.set(keyOf(entry.name), entry)
     void register(entry).then((ok) => {
       if (ok) changed(entry.name)
@@ -161,4 +164,33 @@ function restore(): void {
   }
 }
 
+/**
+ * Another Docs tab picked or dropped a stand-in: apply it here too. Without
+ * this, open tabs kept drawing the old font, and their next pick (persist
+ * writes the whole map) erased the other tab's choice.
+ */
+function followOtherTab(): void {
+  const stored = readStored()
+  if (!stored) return
+  const next = new Map(stored.map((entry) => [keyOf(entry.name), entry]))
+  for (const [key, entry] of [...chosen]) {
+    if (next.has(key)) continue
+    chosen.delete(key)
+    unregister(key)
+    changed(entry.name)
+  }
+  for (const [key, entry] of next) {
+    if (chosen.get(key)?.substitute === entry.substitute) continue
+    chosen.set(key, entry)
+    void register(entry).then((ok) => {
+      if (ok) changed(entry.name)
+      else if (chosen.get(key) === entry) chosen.delete(key)
+    })
+  }
+}
+
 restore()
+if (typeof window !== 'undefined')
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORE_KEY || e.key === null) followOtherTab()
+  })

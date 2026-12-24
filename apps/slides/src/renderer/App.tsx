@@ -273,6 +273,7 @@ import {
   ColorPickerThemeContext,
   type ThemeColorPick,
   type ThemePaletteCell,
+  useStorageFollow,
 } from '@mifolio/ui'
 import type { ChartPresetDef, IconDef, SmartArtDef } from './insert-presets'
 import { ToastHost } from './components/toast'
@@ -2927,6 +2928,10 @@ export function App() {
   // Preview > AutoPreview: play an effect when it is applied (PowerPoint has it on)
   const [autoPreview, setAutoPreview] = useState(
     () => localStorage.getItem(AUTO_PREVIEW_KEY) !== '0',
+  )
+  // another Slides window's toggle applies here too
+  useStorageFollow(AUTO_PREVIEW_KEY, () =>
+    setAutoPreview(localStorage.getItem(AUTO_PREVIEW_KEY) !== '0'),
   )
 
   const applyAnimation = useCallback(

@@ -20,7 +20,19 @@ export function setStyleAreaTwips(twips: number): void {
   for (const listener of listeners) listener()
 }
 
+/** another Docs tab's write: re-render this one now, not at its next unrelated render */
+const onStorage = (e: StorageEvent): void => {
+  if (e.key !== STYLE_AREA_KEY && e.key !== null) return
+  for (const listener of listeners) listener()
+}
+
 export function subscribeStyleArea(listener: () => void): () => void {
+  if (listeners.size === 0 && typeof window !== 'undefined')
+    window.addEventListener('storage', onStorage)
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0 && typeof window !== 'undefined')
+      window.removeEventListener('storage', onStorage)
+  }
 }

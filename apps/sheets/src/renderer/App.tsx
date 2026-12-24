@@ -86,7 +86,13 @@ import { isNumericIdentifierText } from './cell-warning'
 import { consumePendingUndoCarry } from './undo-carry'
 import { createSaveGate, shouldRunSaveTick } from './save-scheduler'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ExternalReloadToast, publishViewState, useAutoSavePref, ImageViewer } from '@mifolio/ui'
+import {
+  ExternalReloadToast,
+  publishViewState,
+  useAutoSavePref,
+  useStorageFollow,
+  ImageViewer,
+} from '@mifolio/ui'
 
 import {
   CellValueType,
@@ -214,9 +220,10 @@ import {
 import { installBorderDragOps } from './border-drag-ops'
 import { exportWorkbookPdf } from './pdf-export'
 import { SpellingDialog } from './SpellingDialog'
-import { spellcheckEnabled, storeSpellcheckEnabled } from './spellcheck-pref'
+import { SPELLCHECK_KEY, spellcheckEnabled, storeSpellcheckEnabled } from './spellcheck-pref'
 import {
   installCrossHighlight,
+  CROSS_HIGHLIGHT_STORAGE_KEY,
   loadCrossHighlightPreference,
   storeCrossHighlightPreference,
   type CrossHighlightHandle,
@@ -454,6 +461,7 @@ import { installStatusBarFileStats } from './statusbar-file-stats'
 import { installStreamedColumnWidth } from './streamed-column-width'
 import {
   installStatusBarStatsFilter,
+  STATUS_BAR_STATS_STORAGE_KEY,
   readStatusBarFuncs,
   toggleStatusBarFunc,
   writeStatusBarFuncs,
@@ -780,11 +788,19 @@ export function App({
   /// Cross-highlight ("reading mode") of the active row/column, persisted in
   /// localStorage like the auto-save flag; off until the user opts in.
   const [crossHighlightVisible, setCrossHighlightVisible] = useState(loadCrossHighlightPreference)
+  // another Sheets window's toggle applies here too
+  useStorageFollow(CROSS_HIGHLIGHT_STORAGE_KEY, () =>
+    setCrossHighlightVisible(loadCrossHighlightPreference()),
+  )
   /// Spelling preference (Review ▸ Proofing / F7), docs' spellcheck-pref shape:
   /// localStorage-backed, default on. Session Ignore-All words ride along and
   /// live for the app session — docs scopes them to the open document, sheets
   /// keeps one renderer session, the white-list is harmless across files.
   const [spellcheckOn, setSpellcheckOn] = useState(spellcheckEnabled)
+  // another Sheets tab's toggle: follow it now. The threaded-comment composer
+  // reads the key on every render, so a stale copy here made the two disagree
+  // until the composer flipped mid-typing.
+  useStorageFollow(SPELLCHECK_KEY, () => setSpellcheckOn(spellcheckEnabled()))
   const [spellDialogOpen, setSpellDialogOpen] = useState(false)
   const spellSessionIgnoredRef = useRef<Set<string>>(new Set())
   const crossHighlightRef = useRef<CrossHighlightHandle | null>(null)
@@ -957,6 +973,14 @@ export function App({
     writeStatusBarFuncs(localStorage, next)
     statusBarStatsFilterRef.current?.refresh()
   }
+  // another Sheets tab's pick: follow it, so a toggle here never saves this
+  // tab's stale list over it
+  useStorageFollow(STATUS_BAR_STATS_STORAGE_KEY, () => {
+    const next = readStatusBarFuncs(localStorage)
+    statusBarFuncsRef.current = next
+    setStatusBarFuncs(next)
+    statusBarStatsFilterRef.current?.refresh()
+  })
   const [selectionFormat, setSelectionFormat] = useState<SelectionFormat | null>(null)
   const [formatPainterActive, setFormatPainterActive] = useState(false)
   /// A1 label of the active cell, echoed live by the Name Box. Updated from

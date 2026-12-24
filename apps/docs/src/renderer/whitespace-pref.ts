@@ -27,9 +27,27 @@ export function setWhitespaceHidden(hidden: boolean): void {
   for (const listener of listeners) listener()
 }
 
+/**
+ * Every docs tab (and the preloaded spare view) is its own document sharing
+ * this localStorage, and setWhitespaceHidden only notifies its own tab. The
+ * `storage` event carries another tab's write: without it a tab kept drawing
+ * the old state until some unrelated re-render (a window resize) re-read the
+ * key and the gaps between pages appeared or vanished out of nowhere.
+ */
+const onStorage = (e: StorageEvent): void => {
+  if (e.key !== HIDE_WHITESPACE_KEY && e.key !== null) return
+  for (const listener of listeners) listener()
+}
+
 export function subscribeWhitespacePref(listener: () => void): () => void {
+  if (listeners.size === 0 && typeof window !== 'undefined')
+    window.addEventListener('storage', onStorage)
   listeners.add(listener)
-  return () => listeners.delete(listener)
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0 && typeof window !== 'undefined')
+      window.removeEventListener('storage', onStorage)
+  }
 }
 
 export function useWhitespaceHidden(): boolean {

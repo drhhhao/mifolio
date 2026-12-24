@@ -6,7 +6,7 @@
  * overrides --story-face (App injects it like the authorship inks).
  */
 
-const KEY = 'docs.story.face'
+export const STORY_FACE_KEY = 'docs.story.face'
 
 export interface StoryFaceChoice {
   /** the CSS font-family value */
@@ -35,7 +35,7 @@ const FACE_FALLBACK_TAIL =
 /** the stored choice; '' = the view's own default stack */
 export function loadStoryFace(): string {
   try {
-    return localStorage.getItem(KEY) ?? ''
+    return localStorage.getItem(STORY_FACE_KEY) ?? ''
   } catch {
     return ''
   }
@@ -43,7 +43,7 @@ export function loadStoryFace(): string {
 
 export function saveStoryFace(family: string): void {
   try {
-    localStorage.setItem(KEY, family)
+    localStorage.setItem(STORY_FACE_KEY, family)
   } catch {
     // storage disabled: the choice lasts for the session
   }

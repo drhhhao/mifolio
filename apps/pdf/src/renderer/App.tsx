@@ -54,7 +54,12 @@ import {
 import type { NoteInput, NoteThreadItem, SavedNoteAnnot } from './note-threads'
 import { LivePreviewPatch } from './LivePreviewPatch'
 import type { PageRect } from './night-picture-regions'
-import { resolveNightMode, useUiThemeIsDark, writeNightModePref } from './night-mode-pref'
+import {
+  NIGHT_MODE_KEY,
+  resolveNightMode,
+  useUiThemeIsDark,
+  writeNightModePref,
+} from './night-mode-pref'
 import { drawingOutline, outlineHit, type SavedShapeAnnot } from './shape-hit'
 import { FormLayer } from './FormLayer'
 import {
@@ -221,6 +226,7 @@ import {
   useDismissablePopover,
   useRibbonCollapse,
   isCommandKey,
+  useStorageFollow,
 } from '@mifolio/ui'
 import { useI18n } from './i18n/locale'
 import type { StringKey } from './i18n/locale'
@@ -577,6 +583,8 @@ export default function App() {
   useEffect(() => {
     setNightMode(resolveNightMode(themeDark))
   }, [themeDark])
+  // another PDF window's toggle applies here too
+  useStorageFollow(NIGHT_MODE_KEY, () => setNightMode(resolveNightMode(themeDark)))
   const toggleNightMode = (): void => {
     if (themeDark) writeNightModePref(!nightMode)
     setNightMode(!nightMode)
