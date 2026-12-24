@@ -15,6 +15,8 @@ installScreenTips()
 // macOS shell window is created with vibrancy; a transparent body lets the
 // editor views' translucent regions (e.g. slides thumbnail pane) show it
 const IS_MAC = navigator.platform.toLowerCase().includes('mac')
+// the manual tab is the same bundle branched on ?mode=help (issue #1520)
+const IS_HELP = new URLSearchParams(location.search).get('mode') === 'help'
 if (IS_MAC) document.body.classList.add('vib')
 // non-mac: the tab strip doubles as the title bar (caption buttons overlay it)
 document.body.classList.add(IS_MAC ? 'mac' : 'overlay-title-bar')
@@ -26,7 +28,19 @@ void Promise.all([
   // if the flag is unreadable, skip onboarding rather than block the home screen
   window.aiOffice.onboardingSeen().catch(() => true),
   window.aiOffice.getTheme().catch(() => 'system' as const),
-]).then(([lang, onboardingSeen, theme]) => {
+  // the launch splash plays once per process, on the main window's own page;
+  // its module is only fetched when it will play
+  IS_HELP
+    ? null
+    : window.aiOffice
+        .claimSplash()
+        .then((play) => (play ? import('./splash/splash') : null))
+        .catch(() => {
+          // claimed but unusable: lift the cover main is holding over the documents
+          window.aiOffice.splashDone()
+          return null
+        }),
+]).then(([lang, onboardingSeen, theme, splashModule]) => {
   document.documentElement.lang = htmlLang(lang)
   document.documentElement.dir = htmlDir(lang)
   // apply theme attribute before first paint to avoid flash
@@ -44,7 +58,15 @@ void Promise.all([
   // is, and the screen plus its stylesheet are only ever wanted on the other
   // one. A static import meant Home's first paint paid for a manual nobody had
   // opened.
-  const isHelp = new URLSearchParams(location.search).get('mode') === 'help'
+  const isHelp = IS_HELP
+  // up before the app's first paint, so the home screen never flashes under it
+  let splash: { play(): Promise<void> } | undefined
+  try {
+    splash = splashModule?.mountSplash(() => window.aiOffice.splashDone())
+  } catch (err) {
+    console.warn('[splash] skipped:', err)
+    window.aiOffice.splashDone()
+  }
   const HelpScreen = React.lazy(() =>
     import('./i18n/help/HelpScreen').then((m) => ({ default: m.HelpScreen })),
   )
@@ -61,4 +83,5 @@ void Promise.all([
       </LocaleProvider>
     </React.StrictMode>,
   )
+  void splash?.play()
 })

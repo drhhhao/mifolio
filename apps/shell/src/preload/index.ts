@@ -419,6 +419,13 @@ const homeApi: HomeApi = {
     ipcRenderer.on('update:state-changed', listener)
     return () => ipcRenderer.removeListener('update:state-changed', listener)
   },
+  async claimSplash() {
+    const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.splashClaim)
+    return result === true
+  },
+  splashDone() {
+    ipcRenderer.send(HOME_CHANNELS.splashDone)
+  },
   async onboardingSeen() {
     const result: unknown = await ipcRenderer.invoke(HOME_CHANNELS.onboardingSeen)
     return result === true

@@ -1,0 +1,73 @@
+/* Launch splash (splash.ts): covers the whole shell page on a real launch only.
+   The page surface and ink follow the theme tokens; the glow is splash-scoped. */
+.mf-splash {
+  --splash-glow-core: rgba(255, 226, 168, 0.95);
+  --splash-glow-mid: rgba(242, 178, 92, 0.45);
+  --splash-halo: rgba(236, 170, 84, 0.3);
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg-home);
+  color: var(--text);
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+  /* clicks anywhere (the tab strip's drag band included) reach the skip handler */
+  -webkit-app-region: no-drag;
+  transition: opacity 280ms ease;
+}
+
+[data-theme='dark'] .mf-splash {
+  --splash-glow-core: rgba(255, 224, 160, 0.95);
+  --splash-glow-mid: rgba(240, 170, 80, 0.4);
+  --splash-halo: rgba(240, 176, 92, 0.2);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .mf-splash {
+    --splash-glow-core: rgba(255, 224, 160, 0.95);
+    --splash-glow-mid: rgba(240, 170, 80, 0.4);
+    --splash-halo: rgba(240, 176, 92, 0.2);
+  }
+}
+
+.mf-splash.is-leaving {
+  opacity: 0;
+}
+
+.mf-splash.is-skipping {
+  transition-duration: 180ms;
+}
+
+.mf-splash-stage {
+  position: relative;
+  flex: none;
+  width: 640px;
+  height: 300px;
+  transform: scale(var(--mf-splash-scale, 1));
+}
+
+.mf-splash-icon {
+  position: absolute;
+  /* icon on the left, wordmark on the right, the pair centered on the stage */
+  left: 49.9px;
+  top: 42px;
+  width: 212.4px;
+  height: 205.3px;
+  overflow: visible;
+}
+
+.mf-splash-wm {
+  position: absolute;
+  /* baseline a touch below the gap between the book and the stand's top */
+  left: 286.2px;
+  top: 71.7px;
+  width: 310.2px;
+  height: 157.6px;
+  overflow: visible;
+  color: var(--text);
+}

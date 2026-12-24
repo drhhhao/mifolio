@@ -423,6 +423,10 @@ export interface HomeApi {
   /** re-open the (minimized) update dialog; a not-yet-started download also starts */
   openUpdateDialog(): Promise<boolean>
   onUpdateStateChanged(handler: (state: UpdateUiState) => void): () => void
+  /** true once per process, for the launch that should play the splash (main/splash-gate.ts) */
+  claimSplash(): Promise<boolean>
+  /** the splash finished or was skipped: show the document views again */
+  splashDone(): void
   /** whether the first-run onboarding has been completed or skipped (persisted in userData/app-settings.json) */
   onboardingSeen(): Promise<boolean>
   /** mark onboarding done; analytics remains enabled unless separately opted out */
@@ -751,6 +755,8 @@ export const HOME_CHANNELS = {
   accountLoginOpenUrl: 'home:account-login-open-url',
   accountLogout: 'home:account-logout',
   getAppVersion: 'home:get-app-version',
+  splashClaim: 'home:splash-claim',
+  splashDone: 'home:splash-done',
   onboardingSeen: 'home:onboarding-seen',
   setOnboardingSeen: 'home:set-onboarding-seen',
   getUiScale: 'home:get-ui-scale',

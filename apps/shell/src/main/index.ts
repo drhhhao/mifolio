@@ -173,6 +173,7 @@ import {
 } from './star-prompt'
 import { handleDroppedFiles, unsupportedDropMessage } from './dropped-files'
 import { collectLaunchPaths } from './launch-paths'
+import { createSplashGate } from './splash-gate'
 
 import {
   buildDocsMenu,
@@ -5283,6 +5284,7 @@ function createShellWindow(options?: { startHidden?: boolean }): void {
     () => shellWindowBackground(nativeTheme.shouldUseDarkColors),
   )
   tabManager = manager
+  if (splashGate.covering()) manager.setCovered(true)
   workspaceSidebar?.dispose()
   externalSync?.dispose()
   workspaceSidebar = installWorkspaceSidebar({
@@ -6449,6 +6451,13 @@ function registerHomeIpc(): void {
     writeAppSetting(APP_SETTINGS_PATH(), 'silentInstallUpdate', on)
     cachedSilentInstallUpdate = on
   })
+
+  ipcMain.handle(HOME_CHANNELS.splashClaim, (event): boolean => {
+    // only the shell window's own page plays it (not a detached strip or a help tab)
+    if (!shellWindow || event.sender !== shellWindow.webContents) return false
+    return splashGate.claim()
+  })
+  ipcMain.on(HOME_CHANNELS.splashDone, () => splashGate.done())
 
   ipcMain.handle(
     HOME_CHANNELS.onboardingSeen,
@@ -8491,6 +8500,9 @@ async function installMainProcessProxy(): Promise<void> {
 // ---- lifecycle (the shell is the only owner) ----
 
 let pendingLaunchPaths = collectLaunchPaths(process.argv)
+// the launch splash: armed once at boot for a visible launch, then spent for the
+// life of the process (reloads, re-created windows and tray reveals never replay it)
+const splashGate = createSplashGate({ onRelease: () => tabManager?.setCovered(false) })
 let controlServer: ControlServer | null = null
 
 // show() does not un-minimize, and on macOS ⌘W destroys the shell window while the
@@ -8847,6 +8859,9 @@ app.whenReady().then(async () => {
       pendingLaunchPaths.length,
       readAppSettings(APP_SETTINGS_PATH()),
     )
+  // only a launch the user sees gets the splash: a hidden start into the tray
+  // (OS login) and every E2E run open straight on the app
+  if (!startHidden && process.env.MIFOLIO_E2E !== '1') splashGate.arm()
   createShellWindow({ startHidden })
   // deferred to ready: labels need currentLang(), which reads app.getLocale()
   installBackToHomeItems()

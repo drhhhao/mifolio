@@ -641,6 +641,19 @@ describe('spare sheets view', () => {
   })
 })
 
+describe('launch splash cover', () => {
+  it('keeps document views hidden while covered and brings the active one back after', () => {
+    manager.setCovered(true)
+    const docsId = manager.openDocsTab()
+    const docsView = lastCreatedView(createDocsView)
+    manager.activateTab(docsId)
+    expect(docsView.setVisible).toHaveBeenLastCalledWith(false)
+
+    manager.setCovered(false)
+    expect(docsView.setVisible).toHaveBeenLastCalledWith(true)
+  })
+})
+
 describe('activation', () => {
   it('shows only the activated tab view and lays it out below the tab strip', () => {
     const docsId = manager.openDocsTab()

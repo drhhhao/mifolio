@@ -154,6 +154,8 @@ export class TabManager {
   private topBannerPx: () => number = () => 0
   private sidebarSide: () => 'left' | 'right' = () => 'left'
   private inputFocusLocked = false
+  /** the launch splash is playing over the shell page: document views stay hidden */
+  private covered = false
 
   constructor(
     private readonly shellWindow: BrowserWindow,
@@ -327,6 +329,22 @@ export class TabManager {
   setSidebarSide(side: 'left' | 'right' | (() => 'left' | 'right')): void {
     this.sidebarSide = typeof side === 'function' ? side : () => side
     this.layout()
+  }
+
+  /**
+   * Hide every document view while the launch splash plays over the shell page
+   * (main/splash-gate.ts), then bring the active one back. Tabs opened in the
+   * meantime (session restore, a launch path) stay hidden until the cover lifts.
+   */
+  setCovered(covered: boolean): void {
+    if (this.covered === covered) return
+    this.covered = covered
+    if (this.shellWindow.isDestroyed()) return
+    for (const t of this.tabs) t.view?.setVisible(!covered && t.id === this.activeId)
+    if (!covered) {
+      this.layout()
+      this.focusActiveView()
+    }
   }
 
   setInputFocusLocked(locked: boolean): void {
@@ -834,7 +852,7 @@ export class TabManager {
     const previous = this.tabs.find((t) => t.id === this.activeId)
     if (previous) previous.lastActiveAt = now
     target.lastActiveAt = now
-    for (const t of this.tabs) t.view?.setVisible(t.id === id)
+    for (const t of this.tabs) t.view?.setVisible(!this.covered && t.id === id)
     const bounds = this.contentBounds()
     // a bring-forward while the window is minimized or mid-restore must not
     // zero-size the view being activated (same guard as layout())
@@ -868,7 +886,8 @@ export class TabManager {
     if (this.shellWindow.isDestroyed() || !this.shellWindow.isFocused()) return
     const target = this.tabs.find((t) => t.id === this.activeId)
     if (!target) return
-    if (target.view) target.view.webContents.focus()
+    // under the launch splash the keyboard belongs to the shell page (any key skips it)
+    if (target.view && !this.covered) target.view.webContents.focus()
     else this.shellWindow.webContents.focus()
   }
 
