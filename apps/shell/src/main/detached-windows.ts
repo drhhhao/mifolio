@@ -87,6 +87,9 @@ interface DetachedRecord {
   dockTimer: ReturnType<typeof setTimeout> | null
   /** steps the window's fade while a dock comes into reach */
   fadeTimer: ReturnType<typeof setInterval> | null
+  /** Windows: where the user's drag of this window started; null while the
+   *  window is not being dragged by hand */
+  dragFrom: [number, number] | null
   /** base title before any external-sync conflict prefix */
   baseTitle: string
   /** active external-sync conflict banner state for this detached window */
@@ -886,6 +889,7 @@ export function createDetachedEditorWindow(options: {
     dockZone: null,
     dockTimer: null,
     fadeTimer: null,
+    dragFrom: null,
     baseTitle: title,
     syncBanner: null,
     syncBannerHeightPx: 0,
@@ -938,6 +942,9 @@ export function createDetachedEditorWindow(options: {
   // instead, and that path decides about docking itself.
   win.on('move', () => {
     if (torn?.rec === rec) return
+    // Windows: only a drag by hand. A move made by the app reports no end
+    // (`moved`), and would leave the window faded with nothing to restore it.
+    if (process.platform === 'win32' && !rec.dragFrom) return
     trackDockHover(rec)
   })
   // Windows reports the end of a native drag as `moved`: the release. Dock
@@ -945,8 +952,28 @@ export function createDetachedEditorWindow(options: {
   // afresh: no `move` arrives while a window pinned at the screen edge stays
   // put). macOS fires `moved` on every step, so it is no release signal there.
   if (process.platform === 'win32') {
+    // `will-move` comes before each step of a drag by hand, never for a move
+    // the app makes: the first one marks where the drag started.
+    win.on('will-move', () => {
+      if (torn?.rec === rec || rec.dragFrom) return
+      const [x, y] = win.getPosition()
+      rec.dragFrom = [x, y]
+    })
     win.on('moved', () => {
       if (torn?.rec === rec) return
+      const from = rec.dragFrom
+      rec.dragFrom = null
+      if (!from) {
+        clearDockHover(rec)
+        return
+      }
+      // Esc cancels a drag by putting the window back where it started; the
+      // pointer may still be over the strip, but nothing was released there
+      const [x, y] = win.getPosition()
+      if (x === from[0] && y === from[1]) {
+        clearDockHover(rec)
+        return
+      }
       trackDockHover(rec)
       if (rec.dockZone === null) return
       if (rec.dockZone !== 'on') {

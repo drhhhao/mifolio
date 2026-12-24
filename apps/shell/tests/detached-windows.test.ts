@@ -617,6 +617,59 @@ describe('docking a natively dragged window', () => {
     return { band: vi.fn(() => band), preview: vi.fn(), dock: vi.fn() }
   }
   const onStrip = (x: number) => expect.objectContaining({ x, zone: 'on' })
+  /** Windows: the user grabs the window and moves it off its start */
+  const dragByHand = (win: FakeWindow) => {
+    win.emit('will-move')
+    win.position = [win.position[0] + 300, win.position[1] - 200]
+  }
+
+  it('on Windows, Esc puts the window back and does not dock over the strip', () => {
+    onPlatform('win32')
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    detached.createDetachedEditorWindow({
+      view: fakeView(25) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    const start = [...win.position] as [number, number]
+    cursor.x = 400
+    cursor.y = 210
+    dragByHand(win)
+    win.emit('move')
+    expect(h.preview).toHaveBeenLastCalledWith(onStrip(300))
+    // Esc: Windows moves the window back to where the drag started
+    win.position = start
+    win.emit('moved')
+    vi.advanceTimersByTime(100)
+    expect(h.dock).not.toHaveBeenCalled()
+    expect(h.preview).toHaveBeenLastCalledWith(null)
+    expect(win.opacity).toBe(1)
+  })
+
+  it('on Windows, a move the app makes gives no dock feedback', () => {
+    onPlatform('win32')
+    vi.useFakeTimers()
+    const h = host()
+    detached.setDockHost(h)
+    detached.createDetachedEditorWindow({
+      view: fakeView(26) as never,
+      kind: 'docs',
+      title: 'a.docx',
+      applyMenuFor: () => {},
+    })
+    const win = instances[0]!
+    cursor.x = 400
+    cursor.y = 270
+    // no will-move: not a drag by hand, and no `moved` will follow
+    win.emit('move')
+    vi.advanceTimersByTime(100)
+    expect(h.preview).not.toHaveBeenCalled()
+    expect(win.opacity).toBe(1)
+  })
 
   it('approaching the strip: a slot preview and a slight fade; on it: a ghost, back at once', () => {
     onPlatform('win32')
@@ -633,6 +686,7 @@ describe('docking a natively dragged window', () => {
     // 30px below the strip (200..240): the approach zone
     cursor.x = 400
     cursor.y = 270
+    dragByHand(win)
     win.emit('move')
     expect(h.preview).toHaveBeenLastCalledWith({
       x: 300,
@@ -670,6 +724,7 @@ describe('docking a natively dragged window', () => {
     const win = instances[0]!
     cursor.x = 400
     cursor.y = 270
+    dragByHand(win)
     win.emit('move')
     win.emit('moved')
     vi.advanceTimersByTime(100)
@@ -713,6 +768,7 @@ describe('docking a natively dragged window', () => {
     const win = instances[0]!
     cursor.x = 400
     cursor.y = 210
+    dragByHand(win)
     win.emit('move')
     expect(h.preview).toHaveBeenLastCalledWith(onStrip(300))
     // held over the strip as long as it likes: no dock
@@ -742,6 +798,7 @@ describe('docking a natively dragged window', () => {
     const win = instances[0]!
     cursor.x = 400
     cursor.y = 210
+    dragByHand(win)
     win.emit('move')
     // the pointer kept going and let go below the strip
     cursor.y = 900
