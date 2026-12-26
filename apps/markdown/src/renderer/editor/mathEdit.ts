@@ -15,11 +15,19 @@ interface OpenMathOptions {
   anchor: AnchorRect
 }
 
-let activePop: { el: HTMLElement; dispose: () => void } | null = null
+let activePop: { el: HTMLElement; dispose: (immediate?: boolean) => void } | null = null
 
-function closeActive(): void {
-  activePop?.dispose()
+function closeActive(immediate = false): void {
+  activePop?.dispose(immediate)
   activePop = null
+}
+
+function isReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
 }
 
 /**
@@ -28,7 +36,7 @@ function closeActive(): void {
  * click. Applying an empty input deletes the node.
  */
 export function openMathEditor(editor: Editor, options: OpenMathOptions): void {
-  closeActive()
+  closeActive(true)
   const { pos, anchor } = options
   const node = pos === null ? null : editor.state.doc.nodeAt(pos)
   const isBlock = node ? node.type.name === 'blockMath' : true
@@ -136,11 +144,32 @@ export function openMathEditor(editor: Editor, options: OpenMathOptions): void {
   }
   editor.on('transaction', onTransaction)
 
-  const close = (): void => {
+  let closed = false
+  let removeTimer: number | null = null
+
+  const close = (immediate = false): void => {
+    if (closed) {
+      if (immediate && removeTimer !== null) {
+        window.clearTimeout(removeTimer)
+        removeTimer = null
+        pop.remove()
+      }
+      return
+    }
+    closed = true
     document.removeEventListener('pointerdown', onPointerDown, true)
     editor.off('transaction', onTransaction)
-    pop.remove()
     if (activePop?.el === pop) activePop = null
+    if (immediate || isReducedMotion()) {
+      pop.remove()
+      return
+    }
+    pop.dataset.state = 'closing'
+    pop.style.pointerEvents = 'none'
+    removeTimer = window.setTimeout(() => {
+      removeTimer = null
+      pop.remove()
+    }, 140)
   }
 
   pop.append(input, preview, row)
@@ -155,11 +184,15 @@ export function openMathEditor(editor: Editor, options: OpenMathOptions): void {
   const margin = 8
   const left = Math.max(margin, Math.min(anchor.left, window.innerWidth - width - margin))
   let top = anchor.bottom + 6
+  let flippedAbove = false
   if (top + height > window.innerHeight - margin) {
     top = Math.max(margin, anchor.top - height - 6)
+    flippedAbove = true
   }
   pop.style.left = `${left}px`
   pop.style.top = `${top}px`
+  pop.dataset.placement = flippedAbove ? 'top' : 'bottom'
+  pop.dataset.state = 'open'
 
   input.focus()
   input.setSelectionRange(input.value.length, input.value.length)

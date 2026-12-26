@@ -86,6 +86,37 @@
   background: var(--surface);
   color: var(--text-primary);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  transform-origin: top center;
+  animation: gs-cmd-search-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.gs-cmd-search-popover[data-state='closing'] {
+  animation: gs-cmd-search-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes gs-cmd-search-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-cmd-search-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
 }
 
 .gs-cmd-search-item {
@@ -161,4 +192,16 @@
   font-size: 12px;
   color: var(--text-secondary);
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-cmd-search-popover,
+  .gs-cmd-search-popover[data-state='closing'] {
+    animation: none;
+  }
+
+  .gs-cmd-search-field,
+  .gs-cmd-search-item {
+    transition: none;
+  }
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { SYMBOL_FONTS, fontSymbolChars, fontSymbolDisplay } from '../editor/font-symbol'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
@@ -123,10 +124,19 @@ export function SymbolDialog({
         }}
       >
         <h2>{t('ribbonBulletSymbol')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           <button
             type="button"
             role="tab"
+            data-spring-key="symbols"
             aria-selected={tab === 'symbols'}
             className={tab === 'symbols' ? 'active' : ''}
             onClick={() => setTab('symbols')}
@@ -136,13 +146,14 @@ export function SymbolDialog({
           <button
             type="button"
             role="tab"
+            data-spring-key="special"
             aria-selected={tab === 'special'}
             className={tab === 'special' ? 'active' : ''}
             onClick={() => setTab('special')}
           >
             {t('ribbonSymTabSpecial')}
           </button>
-        </div>
+        </SpringTrack>
         {tab === 'special' && (
           <div className="symbol-special-list" role="listbox" aria-label={t('ribbonSymTabSpecial')}>
             {SPECIAL_CHARS.map(([name, char]) => (

@@ -5,6 +5,7 @@
  * inputs via key.
  */
 import type { FormatSection } from '../action-context'
+import { SpringTrack } from './SpringTrack'
 import { ARTISTIC_PRESETS, DEFAULT_REFLECTION } from '../picture-presets'
 import type { ArtisticName } from '../picture-effects'
 import type { mergeEffects } from '../picture-format-actions'
@@ -41,7 +42,7 @@ import type {
   SetEffectsPatch,
   TextEffectsPatch,
 } from '../../shared/ipc'
-import { Dropdown, useDismissablePopover, type ThemeColorPick } from '@mifolio/ui'
+import { Dropdown, useDismissablePopover, usePresence, type ThemeColorPick } from '@mifolio/ui'
 import {
   DECIMALS,
   EMU_PER,
@@ -56,6 +57,40 @@ import { unitSuffixes as localUnitSuffixes, useMeasurementUnit } from '../measur
 import { pathGradientCanvas } from '../konva-adapter'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
+import { CollapseChevron, useClampFixedPopover, usePresenceValue } from './PresenceSlot'
+
+function FormatAccordion({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  readonly label: string
+  readonly open: boolean
+  readonly onToggle: () => void
+  readonly children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="fp-acc-group">
+      <button type="button" className="fp-sec" aria-expanded={open} onClick={onToggle}>
+        <span className="fp-sec-caret" aria-hidden="true">
+          <CollapseChevron size={11} />
+        </span>
+        <span>{label}</span>
+      </button>
+      <div
+        className="fp-sec-collapse ui-motion-collapse"
+        data-open={open ? 'true' : 'false'}
+        aria-hidden={!open || undefined}
+        inert={!open ? true : undefined}
+      >
+        <div className="ui-motion-collapse-inner">
+          <div className="fp-sec-content">{children}</div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 /** PPT "Offset: Bottom Right" style defaults for a freshly enabled shadow (60% transparency, 4pt blur, 3pt dist). */
 const DEFAULT_SHADOW = { color: '#00000066', blurRad: 50800, dist: 38100, dirDeg: 45 }
@@ -137,7 +172,10 @@ function ShadowPresetPicker({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const popPresence = usePresence(open)
   const wrapRef = useRef<HTMLSpanElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  useClampFixedPopover(popRef, open)
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
   const dirLabel = (dir: string) =>
     dir === 'center'
@@ -202,8 +240,15 @@ function ShadowPresetPicker({
           </svg>
         </span>
       </button>
-      {open && (
-        <div className="fp-shadowgal-pop" role="listbox" aria-label={t('paneEffPreset')}>
+      {popPresence.present && (
+        <div
+          ref={popRef}
+          className="fp-shadowgal-pop"
+          role="listbox"
+          aria-label={t('paneEffPreset')}
+          data-state={popPresence.dataState}
+          aria-hidden={popPresence.closing || undefined}
+        >
           <div className="fp-shadowgal-group">{t('paneEffNoShadow')}</div>
           {tile('none')}
           <div className="fp-shadowgal-group">{t('paneEffOuter')}</div>
@@ -228,7 +273,10 @@ function ReflectionPresetPicker({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const popPresence = usePresence(open)
   const wrapRef = useRef<HTMLSpanElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  useClampFixedPopover(popRef, open)
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
   const label = (key: string) => {
     if (key === 'none') return t('paneEffNoReflection')
@@ -296,8 +344,15 @@ function ReflectionPresetPicker({
           </svg>
         </span>
       </button>
-      {open && (
-        <div className="fp-shadowgal-pop" role="listbox" aria-label={t('paneEffPreset')}>
+      {popPresence.present && (
+        <div
+          ref={popRef}
+          className="fp-shadowgal-pop"
+          role="listbox"
+          aria-label={t('paneEffPreset')}
+          data-state={popPresence.dataState}
+          aria-hidden={popPresence.closing || undefined}
+        >
           <div className="fp-shadowgal-group">{t('paneEffNoReflection')}</div>
           {tile('none')}
           <div className="fp-shadowgal-group">{t('paneEffPreset')}</div>
@@ -1041,6 +1096,7 @@ export function FormatPane({
   // Angle dial: the indicator ring follows the pointer imperatively (per-frame, no React
   // round-trip); model commits are throttled during the drag and finalized on release
   const dialTimer = useRef<number | null>(null)
+  const [dialDragging, setDialDragging] = useState(false)
   const onDialDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (curPath !== 'linear') return
     const el = e.currentTarget
@@ -1049,6 +1105,7 @@ export function FormatPane({
     const cxp = r.left + r.width / 2
     const cyp = r.top + r.height / 2
     el.setPointerCapture(e.pointerId)
+    setDialDragging(true)
     let lastCommit = 0
     let pendingAngle = curAngle
     const move = (ev: PointerEvent) => {
@@ -1066,6 +1123,7 @@ export function FormatPane({
     }
     const up = () => {
       if (dialTimer.current) window.clearTimeout(dialTimer.current)
+      setDialDragging(false)
       applyGradient({ angleDeg: pendingAngle })
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', up)
@@ -1228,12 +1286,20 @@ export function FormatPane({
     })
   }
 
-  /** PPT-style collapsible section header (chevron + label over a divider) */
-  const secHeader = (label: string, open: boolean, toggle: () => void) => (
-    <button type="button" className="fp-sec" aria-expanded={open} onClick={toggle}>
-      <span className="fp-sec-caret">{open ? '▾' : '▸'}</span>
-      {label}
-    </button>
+  const dirPopPresence = usePresenceValue(dirOpenFor)
+  const dirPopRef = useRef<HTMLDivElement>(null)
+  useClampFixedPopover(dirPopRef, dirOpenFor !== null)
+
+  /** PPT-style collapsible section (smooth Grid 0fr ↔ 1fr + SVG chevron 90° rotation) */
+  const secAccordion = (
+    label: string,
+    open: boolean,
+    toggle: () => void,
+    content: React.ReactNode,
+  ) => (
+    <FormatAccordion label={label} open={open} onToggle={toggle}>
+      {content}
+    </FormatAccordion>
   )
 
   /** one effects gallery as a row: the picks of a ribbon category, under their names */
@@ -1571,9 +1637,17 @@ export function FormatPane({
       </div>
 
       {node && hasTextTab && !effectsOnly && (
-        <div className="fp-tabs">
+        <SpringTrack
+          className="fp-tabs"
+          activeKey={effTab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector=".fp-tab"
+          skipSelector=".active"
+        >
           <button
             type="button"
+            data-spring-key="shape"
             className={`fp-tab ${effTab === 'shape' ? 'active' : ''}`}
             onClick={() => setPaneTab('shape')}
           >
@@ -1581,16 +1655,25 @@ export function FormatPane({
           </button>
           <button
             type="button"
+            data-spring-key="text"
             className={`fp-tab ${effTab === 'text' ? 'active' : ''}`}
             onClick={() => setPaneTab('text')}
           >
             {t('paneFormatTabText')}
           </button>
-        </div>
+        </SpringTrack>
       )}
 
       {node && !effectsOnly && (
-        <div className="fp-subtabs">
+        <SpringTrack
+          key={effTab}
+          className="fp-subtabs"
+          activeKey={sub}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector=".fp-subtab"
+          skipSelector=".active"
+        >
           {(effTab === 'shape'
             ? ([
                 ['fill', t('paneSubFillLine')],
@@ -1606,6 +1689,7 @@ export function FormatPane({
             <button
               key={k}
               type="button"
+              data-spring-key={k}
               className={`fp-subtab ${sub === k ? 'active' : ''}`}
               onClick={() =>
                 effTab === 'shape'
@@ -1616,7 +1700,7 @@ export function FormatPane({
               {label}
             </button>
           ))}
-        </div>
+        </SpringTrack>
       )}
 
       {!node ? (
@@ -1631,10 +1715,10 @@ export function FormatPane({
             ) &&
             onChartSeriesShape && (
               <>
-                {secHeader(t('paneSeriesOptions'), seriesOptOpen, () =>
-                  setSeriesOptOpen((v) => !v),
-                )}
-                {seriesOptOpen &&
+                {secAccordion(
+                  t('paneSeriesOptions'),
+                  seriesOptOpen,
+                  () => setSeriesOptOpen((v) => !v),
                   chartData.seriesShapes.map((shape, si) =>
                     shape == null || (chartPick && chartPick.row !== si) ? null : (
                       <React.Fragment key={si}>
@@ -1659,14 +1743,17 @@ export function FormatPane({
                         </div>
                       </React.Fragment>
                     ),
-                  )}
+                  ),
+                )}
               </>
             )}
 
           {effTab === 'shape' && shapeSub === 'size' && canTransform && box && (
             <>
-              {secHeader(t('paneSizeSection'), sizeOpen, () => setSizeOpen((v) => !v))}
-              {sizeOpen && (
+              {secAccordion(
+                t('paneSizeSection'),
+                sizeOpen,
+                () => setSizeOpen((v) => !v),
                 <>
                   {spinRow(
                     t('paneSizeHeight'),
@@ -1727,11 +1814,13 @@ export function FormatPane({
                     />
                     <span>{t('paneSizeRelOriginal')}</span>
                   </label>
-                </>
+                </>,
               )}
 
-              {secHeader(t('panePosSection'), posOpen, () => setPosOpen((v) => !v))}
-              {posOpen && (
+              {secAccordion(
+                t('panePosSection'),
+                posOpen,
+                () => setPosOpen((v) => !v),
                 <>
                   {spinRow(
                     t('panePosH'),
@@ -1801,125 +1890,133 @@ export function FormatPane({
                       onPick={setPosFromV}
                     />
                   </div>
-                </>
+                </>,
               )}
             </>
           )}
 
           {effTab === 'shape' && shapeSub === 'size' && node.type === 'picture' && (
             <>
-              {secHeader(t('paneFormatPicture'), picOpen, () => setPicOpen((v) => !v))}
-              {picOpen && pictureAdjust && pic && (
+              {secAccordion(
+                t('paneFormatPicture'),
+                picOpen,
+                () => setPicOpen((v) => !v),
                 <>
-                  <div className="fp-prow">
-                    <span className="fp-plabel">{t('panePicTransparency')}</span>
-                    <SliderControl
-                      value={Math.round((1 - (pic.opacity ?? 1)) * 100)}
-                      min={0}
-                      max={100}
-                      unit="%"
-                      onChange={(v) => pictureAdjust.onOpacity(1 - v / 100)}
-                    />
-                  </div>
-                  <div className="fp-prow">
-                    <span className="fp-plabel">{t('panePicSaturation')}</span>
-                    <SliderControl
-                      value={Math.round((pic.imgEffects?.saturation ?? 1) * 100)}
-                      min={0}
-                      max={400}
-                      unit="%"
-                      onChange={(v) => pictureAdjust.onEffects({ saturation: v / 100 })}
-                    />
-                  </div>
-                  <div className="fp-prow">
-                    <span className="fp-plabel">{t('panePicTemperature')}</span>
-                    <SliderControl
-                      value={pic.imgEffects?.colorTemp ?? 6500}
-                      min={1500}
-                      max={11500}
-                      unit=" K"
-                      onChange={(v) => pictureAdjust.onEffects({ colorTemp: Math.round(v) })}
-                    />
-                  </div>
-                  <div className="fp-prow">
-                    <span className="fp-plabel">{t('panePicArtistic')}</span>
-                    <select
-                      className="fp-select"
-                      aria-label={t('panePicArtistic')}
-                      value={pic.imgEffects?.artistic?.name ?? ''}
-                      onChange={(e) =>
-                        pictureAdjust.onEffects({
-                          artistic: e.target.value
-                            ? { name: e.target.value as ArtisticName }
-                            : null,
-                        })
-                      }
-                    >
-                      {ARTISTIC_PRESETS.map((p) => (
-                        <option key={p.label} value={p.name ?? ''}>
-                          {t(p.label)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {pic.imgEffects?.artistic && (
-                    <div className="fp-prow">
-                      <span className="fp-plabel">{t('panePicTransparencyLabel')}</span>
-                      <SliderControl
-                        value={Math.round((pic.imgEffects.artistic.trans ?? 0) * 100)}
-                        min={0}
-                        max={100}
-                        unit="%"
-                        onChange={(v) =>
-                          pictureAdjust.onEffects({
-                            artistic: {
-                              name: pic.imgEffects!.artistic!.name as ArtisticName,
-                              ...(v > 0 ? { trans: v / 100 } : {}),
-                            },
-                          })
-                        }
-                      />
-                    </div>
+                  {pictureAdjust && pic && (
+                    <>
+                      <div className="fp-prow">
+                        <span className="fp-plabel">{t('panePicTransparency')}</span>
+                        <SliderControl
+                          value={Math.round((1 - (pic.opacity ?? 1)) * 100)}
+                          min={0}
+                          max={100}
+                          unit="%"
+                          onChange={(v) => pictureAdjust.onOpacity(1 - v / 100)}
+                        />
+                      </div>
+                      <div className="fp-prow">
+                        <span className="fp-plabel">{t('panePicSaturation')}</span>
+                        <SliderControl
+                          value={Math.round((pic.imgEffects?.saturation ?? 1) * 100)}
+                          min={0}
+                          max={400}
+                          unit="%"
+                          onChange={(v) => pictureAdjust.onEffects({ saturation: v / 100 })}
+                        />
+                      </div>
+                      <div className="fp-prow">
+                        <span className="fp-plabel">{t('panePicTemperature')}</span>
+                        <SliderControl
+                          value={pic.imgEffects?.colorTemp ?? 6500}
+                          min={1500}
+                          max={11500}
+                          unit=" K"
+                          onChange={(v) => pictureAdjust.onEffects({ colorTemp: Math.round(v) })}
+                        />
+                      </div>
+                      <div className="fp-prow">
+                        <span className="fp-plabel">{t('panePicArtistic')}</span>
+                        <select
+                          className="fp-select"
+                          aria-label={t('panePicArtistic')}
+                          value={pic.imgEffects?.artistic?.name ?? ''}
+                          onChange={(e) =>
+                            pictureAdjust.onEffects({
+                              artistic: e.target.value
+                                ? { name: e.target.value as ArtisticName }
+                                : null,
+                            })
+                          }
+                        >
+                          {ARTISTIC_PRESETS.map((p) => (
+                            <option key={p.label} value={p.name ?? ''}>
+                              {t(p.label)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {pic.imgEffects?.artistic && (
+                        <div className="fp-prow">
+                          <span className="fp-plabel">{t('panePicTransparencyLabel')}</span>
+                          <SliderControl
+                            value={Math.round((pic.imgEffects.artistic.trans ?? 0) * 100)}
+                            min={0}
+                            max={100}
+                            unit="%"
+                            onChange={(v) =>
+                              pictureAdjust.onEffects({
+                                artistic: {
+                                  name: pic.imgEffects!.artistic!.name as ArtisticName,
+                                  ...(v > 0 ? { trans: v / 100 } : {}),
+                                },
+                              })
+                            }
+                          />
+                        </div>
+                      )}
+                      <div className="fp-prow fp-prow-end">
+                        <button
+                          className="fp-btn"
+                          disabled={!pic.imgEffects}
+                          onClick={() =>
+                            pictureAdjust.onEffects({
+                              saturation: 1,
+                              colorTemp: 6500,
+                              artistic: null,
+                            })
+                          }
+                        >
+                          {t('panePicReset')}
+                        </button>
+                      </div>
+                    </>
                   )}
                   <div className="fp-prow fp-prow-end">
+                    <button className="fp-btn" onClick={() => onPictureCrop?.()}>
+                      {t('paneFormatCrop')}
+                    </button>
                     <button
                       className="fp-btn"
-                      disabled={!pic.imgEffects}
-                      onClick={() =>
-                        pictureAdjust.onEffects({
-                          saturation: 1,
-                          colorTemp: 6500,
-                          artistic: null,
-                        })
+                      disabled={!pictureCanCutout}
+                      data-tip={
+                        pictureCanCutout ? t('paneFormatCutoutTip') : t('paneFormatCutoutNA')
                       }
+                      onClick={() => onPictureCutout?.()}
                     >
-                      {t('panePicReset')}
+                      {t('paneCutoutTitle')}
                     </button>
                   </div>
-                </>
-              )}
-              {picOpen && (
-                <div className="fp-prow fp-prow-end">
-                  <button className="fp-btn" onClick={() => onPictureCrop?.()}>
-                    {t('paneFormatCrop')}
-                  </button>
-                  <button
-                    className="fp-btn"
-                    disabled={!pictureCanCutout}
-                    data-tip={pictureCanCutout ? t('paneFormatCutoutTip') : t('paneFormatCutoutNA')}
-                    onClick={() => onPictureCutout?.()}
-                  >
-                    {t('paneCutoutTitle')}
-                  </button>
-                </div>
+                </>,
               )}
             </>
           )}
 
           {effTab === 'shape' && shapeSub === 'fill' && shape && (
             <>
-              {secHeader(t('paneFormatFill'), fillOpen, () => setFillOpen((v) => !v))}
-              {fillOpen && (
+              {secAccordion(
+                t('paneFormatFill'),
+                fillOpen,
+                () => setFillOpen((v) => !v),
                 <>
                   <div className="fp-radios">
                     {radioRow(
@@ -2017,8 +2114,13 @@ export function FormatPane({
                               />
                             ))}
                           </div>
-                          {dirOpenFor && (
-                            <div className="fp-dir-pop">
+                          {dirPopPresence.present && dirPopPresence.value && (
+                            <div
+                              ref={dirPopRef}
+                              className="fp-dir-pop"
+                              data-state={dirPopPresence.dataState}
+                              aria-hidden={dirPopPresence.closing || undefined}
+                            >
                               {FOCUS_POINTS.map(([glyph, x, y]) => (
                                 <button
                                   key={glyph}
@@ -2029,7 +2131,7 @@ export function FormatPane({
                                     background: `radial-gradient(circle at ${x * 100}% ${y * 100}%, ${gradPrevFrom}, ${gradPrevTo})`,
                                   }}
                                   onPointerDown={() => {
-                                    applyGradient({ path: dirOpenFor, center: { x, y } })
+                                    applyGradient({ path: dirPopPresence.value!, center: { x, y } })
                                     setDirOpenFor(null)
                                   }}
                                 />
@@ -2044,7 +2146,7 @@ export function FormatPane({
                           <div className={`fp-angle ${curPath !== 'linear' ? 'off' : ''}`}>
                             <button
                               type="button"
-                              className="fp-dial"
+                              className={`fp-dial${dialDragging ? ' dragging' : ''}`}
                               disabled={curPath !== 'linear'}
                               aria-label={t('paneGradientAngle')}
                               onPointerDown={onDialDown}
@@ -2192,7 +2294,7 @@ export function FormatPane({
                       </button>
                     </div>
                   )}
-                </>
+                </>,
               )}
             </>
           )}
@@ -2200,7 +2302,16 @@ export function FormatPane({
           {effTab === 'text' && textSub === 'textbox' && shape?.text && onTextAnchor && (
             <>
               <div className="fp-section">{t('paneFormatTextAnchor')}</div>
-              <div className="fp-row">
+              <SpringTrack
+                className="fp-row fp-seg-row"
+                activeKey={shape.text?.anchor ?? 'top'}
+                preset="segmented"
+                hoverPreset="tabHover"
+                itemSelector=".fp-btn"
+                skipSelector=".active"
+                indicatorClassName="spring-active-pill spring-active-fp"
+                hoverClassName="spring-hover-pill spring-hover-fp"
+              >
                 {(
                   [
                     ['top', t('paneFormatAnchorTop')],
@@ -2210,20 +2321,23 @@ export function FormatPane({
                 ).map(([k, label]) => (
                   <button
                     key={k}
+                    data-spring-key={k}
                     className={`fp-btn ${(shape.text?.anchor ?? 'top') === k ? 'active' : ''}`}
                     onClick={() => onTextAnchor(node.sourceId, k)}
                   >
                     {label}
                   </button>
                 ))}
-              </div>
+              </SpringTrack>
             </>
           )}
 
           {effTab === 'shape' && shapeSub === 'fill' && (shape || pic) && (
             <>
-              {secHeader(t('paneLineSection'), lineOpen, () => setLineOpen((v) => !v))}
-              {lineOpen && (
+              {secAccordion(
+                t('paneLineSection'),
+                lineOpen,
+                () => setLineOpen((v) => !v),
                 <>
                   <div className="fp-radios">
                     {radioRow(`line-${node.sourceId}`, !stroke, t('paneLineNone'), () =>
@@ -2488,7 +2602,7 @@ export function FormatPane({
                       </div>
                     </>
                   )}
-                </>
+                </>,
               )}
             </>
           )}
@@ -2536,8 +2650,10 @@ export function FormatPane({
 
           {effTab === 'shape' && shapeSub === 'size' && shape?.text && onTextBodyProps && (
             <>
-              {secHeader(t('paneFormatTextBox'), txtOpen, () => setTxtOpen((v) => !v))}
-              {txtOpen && (
+              {secAccordion(
+                t('paneFormatTextBox'),
+                txtOpen,
+                () => setTxtOpen((v) => !v),
                 <>
                   <div className="fp-prow">
                     <span>{t('paneTextboxVAlign')}</span>
@@ -2637,7 +2753,7 @@ export function FormatPane({
                     />
                     <span>{t('paneTextWrap')}</span>
                   </label>
-                </>
+                </>,
               )}
             </>
           )}
@@ -2645,8 +2761,10 @@ export function FormatPane({
           {/* PPT-style Effects tab: shadow / glow / soft edge (reflection & 3-D are not rendered yet) */}
           {effTab === 'shape' && shapeSub === 'effects' && effTarget && onEffects && node && (
             <>
-              {secHeader(t('paneEffShadow'), effShadowOpen, () => setEffShadowOpen((v) => !v))}
-              {effShadowOpen && (
+              {secAccordion(
+                t('paneEffShadow'),
+                effShadowOpen,
+                () => setEffShadowOpen((v) => !v),
                 <>
                   <div className="fp-prow">
                     <span>{t('paneEffPreset')}</span>
@@ -2758,11 +2876,13 @@ export function FormatPane({
                       onChange={(v) => commitShadow({ dirDeg: ((v % 360) + 360) % 360 })}
                     />
                   </label>
-                </>
+                </>,
               )}
 
-              {secHeader(t('paneEffReflection'), effReflOpen, () => setEffReflOpen((v) => !v))}
-              {effReflOpen && (
+              {secAccordion(
+                t('paneEffReflection'),
+                effReflOpen,
+                () => setEffReflOpen((v) => !v),
                 <>
                   <div className="fp-prow">
                     <span>{t('paneEffPreset')}</span>
@@ -2820,11 +2940,13 @@ export function FormatPane({
                       onChange={(v) => commitReflection({ dist: ptToEmu(v) })}
                     />
                   </label>
-                </>
+                </>,
               )}
 
-              {secHeader(t('paneEffGlow'), effGlowOpen, () => setEffGlowOpen((v) => !v))}
-              {effGlowOpen && (
+              {secAccordion(
+                t('paneEffGlow'),
+                effGlowOpen,
+                () => setEffGlowOpen((v) => !v),
                 <>
                   <div className="fp-prow">
                     <span>{t('paneEffPreset')}</span>
@@ -2892,26 +3014,26 @@ export function FormatPane({
                     (dir) =>
                       commitGlow({ radius: Math.max(0, (glowVals?.radius ?? 0) + dir * 12700) }),
                   )}
-                </>
+                </>,
               )}
 
               {shape && (
                 <>
-                  {secHeader(t('paneEff3dFormat'), eff3dOpen, () => setEff3dOpen((v) => !v))}
-                  {eff3dOpen &&
-                    fxRow(t('paneEffTopBevel'), BEVEL_ITEMS, bevelKey(shape.scene3d), (e) =>
-                      onEffects(node.sourceId, e),
-                    )}
-                  {eff3dOpen &&
-                    fxRow(
-                      t('paneEffBottomBevel'),
-                      BEVEL_ITEMS,
-                      bottomBevelKey(shape.scene3d),
-                      // the same presets, laid on the back of the shape
-                      (e) => onEffects(node.sourceId, { bevelBottom: e.bevel ?? null }),
-                    )}
-                  {eff3dOpen && (
+                  {secAccordion(
+                    t('paneEff3dFormat'),
+                    eff3dOpen,
+                    () => setEff3dOpen((v) => !v),
                     <>
+                      {fxRow(t('paneEffTopBevel'), BEVEL_ITEMS, bevelKey(shape.scene3d), (e) =>
+                        onEffects(node.sourceId, e),
+                      )}
+                      {fxRow(
+                        t('paneEffBottomBevel'),
+                        BEVEL_ITEMS,
+                        bottomBevelKey(shape.scene3d),
+                        // the same presets, laid on the back of the shape
+                        (e) => onEffects(node.sourceId, { bevelBottom: e.bevel ?? null }),
+                      )}
                       <div className="fp-prow">
                         <span>{t('paneEffContour')}</span>
                         <ColorWell
@@ -2931,20 +3053,25 @@ export function FormatPane({
                         },
                         (dir) => commitContour({ w: Math.max(0, curContour().w + dir * 12700) }),
                       )}
-                    </>
+                    </>,
                   )}
-                  {secHeader(t('ribbonFx3dRotation'), effRotOpen, () => setEffRotOpen((v) => !v))}
-                  {effRotOpen &&
+                  {secAccordion(
+                    t('ribbonFx3dRotation'),
+                    effRotOpen,
+                    () => setEffRotOpen((v) => !v),
                     fxRow(t('paneEffPreset'), ROTATION_ITEMS, cameraKey(shape.scene3d), (e) =>
                       onEffects(node.sourceId, e),
-                    )}
+                    ),
+                  )}
                 </>
               )}
 
               {effTarget && (
                 <>
-                  {secHeader(t('paneEffSoftEdge'), effSoftOpen, () => setEffSoftOpen((v) => !v))}
-                  {effSoftOpen && (
+                  {secAccordion(
+                    t('paneEffSoftEdge'),
+                    effSoftOpen,
+                    () => setEffSoftOpen((v) => !v),
                     <div className="fp-prow">
                       <span>{t('paneEffPreset')}</span>
                       <Dropdown
@@ -2973,7 +3100,7 @@ export function FormatPane({
                           })
                         }
                       />
-                    </div>
+                    </div>,
                   )}
                 </>
               )}
@@ -3041,8 +3168,10 @@ export function FormatPane({
 
               return (
                 <>
-                  {secHeader(t('paneFormatFill'), textFillOpen, () => setTextFillOpen((v) => !v))}
-                  {textFillOpen && (
+                  {secAccordion(
+                    t('paneFormatFill'),
+                    textFillOpen,
+                    () => setTextFillOpen((v) => !v),
                     <>
                       <div className="fp-radios">
                         {radioRow(
@@ -3079,13 +3208,13 @@ export function FormatPane({
                           </label>
                         </>
                       )}
-                    </>
+                    </>,
                   )}
 
-                  {secHeader(t('paneFormatOutline'), textOutlineOpen, () =>
-                    setTextOutlineOpen((v) => !v),
-                  )}
-                  {textOutlineOpen && (
+                  {secAccordion(
+                    t('paneFormatOutline'),
+                    textOutlineOpen,
+                    () => setTextOutlineOpen((v) => !v),
                     <>
                       <div className="fp-radios">
                         {radioRow(
@@ -3134,7 +3263,7 @@ export function FormatPane({
                           )}
                         </>
                       )}
-                    </>
+                    </>,
                   )}
                 </>
               )
@@ -3142,36 +3271,51 @@ export function FormatPane({
 
           {effTab === 'text' && textSub === 'effects' && textFx && (
             <>
-              {secHeader(t('paneEffShadow'), effShadowOpen, () => setEffShadowOpen((v) => !v))}
-              {effShadowOpen &&
+              {secAccordion(
+                t('paneEffShadow'),
+                effShadowOpen,
+                () => setEffShadowOpen((v) => !v),
                 fxRow(
                   t('paneEffPreset'),
                   SHADOW_ITEMS,
                   textRun?.shadow ? '' : 'shadow-none',
                   textFx,
-                )}
-              {secHeader(t('paneEffReflection'), effReflOpen, () => setEffReflOpen((v) => !v))}
-              {effReflOpen &&
+                ),
+              )}
+              {secAccordion(
+                t('paneEffReflection'),
+                effReflOpen,
+                () => setEffReflOpen((v) => !v),
                 fxRow(
                   t('paneEffPreset'),
                   TEXT_REFLECTION_ITEMS,
                   textRun?.reflection ? '' : 'refl-none',
                   textFx,
-                )}
-              {secHeader(t('paneEffGlow'), effGlowOpen, () => setEffGlowOpen((v) => !v))}
-              {effGlowOpen &&
-                fxRow(t('paneEffPreset'), glowItems, textRun?.glow ? '' : 'glow-none', textFx)}
-              {secHeader(t('paneEff3dFormat'), eff3dOpen, () => setEff3dOpen((v) => !v))}
-              {eff3dOpen &&
+                ),
+              )}
+              {secAccordion(
+                t('paneEffGlow'),
+                effGlowOpen,
+                () => setEffGlowOpen((v) => !v),
+                fxRow(t('paneEffPreset'), glowItems, textRun?.glow ? '' : 'glow-none', textFx),
+              )}
+              {secAccordion(
+                t('paneEff3dFormat'),
+                eff3dOpen,
+                () => setEff3dOpen((v) => !v),
                 fxRow(
                   t('paneEffTopBevel'),
                   TEXT_BEVEL_ITEMS,
                   bevelKey(shape?.text?.scene3d),
                   textFx,
-                )}
-              {secHeader(t('ribbonFx3dRotation'), effRotOpen, () => setEffRotOpen((v) => !v))}
-              {effRotOpen &&
-                fxRow(t('paneEffPreset'), ROTATION_ITEMS, cameraKey(shape?.text?.scene3d), textFx)}
+                ),
+              )}
+              {secAccordion(
+                t('ribbonFx3dRotation'),
+                effRotOpen,
+                () => setEffRotOpen((v) => !v),
+                fxRow(t('paneEffPreset'), ROTATION_ITEMS, cameraKey(shape?.text?.scene3d), textFx),
+              )}
             </>
           )}
 

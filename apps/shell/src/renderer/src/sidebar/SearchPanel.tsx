@@ -272,8 +272,12 @@ export function SearchPanel({
                   <span className="ws-count-pill">{matchCount}</span>
                 </div>
 
-                {!isCollapsed && (
-                  <>
+                <div
+                  className={`ws-tree-accordion${!isCollapsed ? ' is-open' : ''}`}
+                  aria-hidden={isCollapsed}
+                  inert={isCollapsed}
+                >
+                  <div className="ws-tree-accordion-inner">
                     {relPath && <div className="ws-search-file-path">{relPath}</div>}
                     {!fileNameOnly && hit.snippet && hit.snippet.length > 0 && (
                       <div className="ws-search-snippet" onClick={() => onOpenFile(hit.path)}>
@@ -295,8 +299,8 @@ export function SearchPanel({
                             )}
                       </div>
                     )}
-                  </>
-                )}
+                  </div>
+                </div>
               </div>
             )
           })

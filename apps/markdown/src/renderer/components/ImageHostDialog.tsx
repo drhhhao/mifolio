@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useSpringActiveGlide } from '@mifolio/ui'
 import type { ImageHostConfig, ImageHostKind } from '../../shared/ipc'
 import { t, type StringKey } from '../i18n/locale'
 import { setImageHostConfigCache } from '../imageHostCache'
@@ -12,15 +13,37 @@ import { setImageHostConfigCache } from '../imageHostCache'
 export function ImageHostDialog({
   onClose,
   onSaved,
+  dataState = 'open',
 }: {
   onClose: () => void
   onSaved: (config: ImageHostConfig | null) => void
+  dataState?: 'open' | 'closing'
 }): React.JSX.Element {
   const [loaded, setLoaded] = useState(false)
   const [kind, setKind] = useState<ImageHostKind>('s3')
   const [fields, setFields] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const segTrackRef = useRef<HTMLDivElement>(null)
+  const segIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findSegItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.md-seg-item[data-seg-key]')
+    for (const el of items) {
+      if (el.dataset.segKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: segTrackRef,
+    indicatorRef: segIndicatorRef,
+    activeKey: loaded ? kind : null,
+    findElement: findSegItem,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
 
   useEffect(() => {
     let alive = true
@@ -109,17 +132,25 @@ export function ImageHostDialog({
   )
 
   useEffect(() => {
+    if (dataState === 'closing') return
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, dataState])
 
   return (
-    <div className="image-host-backdrop" onClick={onClose}>
+    <div
+      className="image-host-backdrop ui-motion-backdrop"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
+      onClick={() => {
+        if (dataState !== 'closing') onClose()
+      }}
+    >
       <div
-        className="image-host-dialog"
+        className="image-host-dialog ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('imageHostTitle')}
@@ -144,7 +175,13 @@ export function ImageHostDialog({
             <div className="image-host-body">
               <div className="image-host-row image-host-kind-row">
                 <span className="image-host-label">{t('imageHostKind')}</span>
-                <div className="md-seg-track" role="radiogroup" aria-label={t('imageHostKind')}>
+                <div
+                  className="md-seg-track"
+                  role="radiogroup"
+                  aria-label={t('imageHostKind')}
+                  ref={segTrackRef}
+                >
+                  <span className="md-seg-indicator" ref={segIndicatorRef} aria-hidden="true" />
                   {(
                     [
                       { id: 's3', label: 'S3' },
@@ -156,6 +193,7 @@ export function ImageHostDialog({
                       key={opt.id}
                       type="button"
                       role="radio"
+                      data-seg-key={opt.id}
                       aria-checked={kind === opt.id}
                       className={`md-seg-item${kind === opt.id ? ' active' : ''}`}
                       onClick={() => setKind(opt.id)}
@@ -165,28 +203,30 @@ export function ImageHostDialog({
                   ))}
                 </div>
               </div>
-              {kind === 's3' && (
-                <>
-                  {textRow('endpoint', 'imageHostEndpoint')}
-                  {textRow('region', 'imageHostRegion', { placeholder: 'auto' })}
-                  {textRow('bucket', 'imageHostBucket')}
-                  {textRow('accessKeyId', 'imageHostAccessKeyId')}
-                  {textRow('secretAccessKey', 'imageHostSecretKey')}
-                  {textRow('prefix', 'imageHostPrefix', { placeholder: 'notes/' })}
-                  {textRow('publicBase', 'imageHostPublicBase')}
-                </>
-              )}
-              {kind === 'smms' && textRow('token', 'imageHostToken')}
-              {kind === 'github' && (
-                <>
-                  {textRow('token', 'imageHostToken')}
-                  {textRow('owner', 'imageHostOwner')}
-                  {textRow('repo', 'imageHostRepo')}
-                  {textRow('branch', 'imageHostBranch', { placeholder: 'main' })}
-                  {textRow('dir', 'imageHostDir', { placeholder: 'images/' })}
-                  {textRow('urlPrefix', 'imageHostUrlPrefix')}
-                </>
-              )}
+              <div className="image-host-fields" key={kind}>
+                {kind === 's3' && (
+                  <>
+                    {textRow('endpoint', 'imageHostEndpoint')}
+                    {textRow('region', 'imageHostRegion', { placeholder: 'auto' })}
+                    {textRow('bucket', 'imageHostBucket')}
+                    {textRow('accessKeyId', 'imageHostAccessKeyId')}
+                    {textRow('secretAccessKey', 'imageHostSecretKey')}
+                    {textRow('prefix', 'imageHostPrefix', { placeholder: 'notes/' })}
+                    {textRow('publicBase', 'imageHostPublicBase')}
+                  </>
+                )}
+                {kind === 'smms' && textRow('token', 'imageHostToken')}
+                {kind === 'github' && (
+                  <>
+                    {textRow('token', 'imageHostToken')}
+                    {textRow('owner', 'imageHostOwner')}
+                    {textRow('repo', 'imageHostRepo')}
+                    {textRow('branch', 'imageHostBranch', { placeholder: 'main' })}
+                    {textRow('dir', 'imageHostDir', { placeholder: 'images/' })}
+                    {textRow('urlPrefix', 'imageHostUrlPrefix')}
+                  </>
+                )}
+              </div>
               {error && <div className="image-host-error">{error}</div>}
             </div>
             <div className="image-host-actions">

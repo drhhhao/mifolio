@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useSpringActiveGlide, useSpringHoverTrack } from '@mifolio/ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_PULSE_DURATION_MS } from '../../../shared/external-sync-api'
 import type { ExternalFilePulse } from '../../../shared/external-sync-api'
 import type { FolderRoot, RecentEntry } from '../../../shared/home-api'
@@ -29,6 +30,10 @@ export function BookmarksPanel({
   onOpenVaultMenu,
 }: BookmarksPanelProps) {
   const { t } = useI18n()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeAccentRef = useRef<HTMLSpanElement>(null)
   const [entries, setEntries] = useState<RecentEntry[]>([])
   const [groups, setGroups] = useState<string[]>([])
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set())
@@ -107,6 +112,36 @@ export function BookmarksPanel({
   }, [visibleEntries, groups])
 
   const activeFileKey = activeFilePath ? normalizePathKey(activeFilePath) : ''
+
+  const findBookmarkRow = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const rows = container.querySelectorAll<HTMLElement>('.ws-tree-row[data-ws-path]')
+    for (const row of rows) {
+      if (row.dataset.wsPath === key) return row
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: scrollRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.ws-tree-row',
+    skipSelector: '.is-active',
+    axis: 'y',
+    preset: 'treeHover',
+    activeClass: 'has-hover-indicator',
+  })
+
+  useSpringActiveGlide({
+    containerRef: scrollRef,
+    indicatorRef: activeIndicatorRef,
+    accentRef: activeAccentRef,
+    accentInsetPx: 5,
+    activeKey: activeFileKey || null,
+    findElement: findBookmarkRow,
+    axis: 'y',
+    preset: 'treeActive',
+    glidingClass: 'is-active-gliding',
+  })
   const activeIsStarred = useMemo(
     () => activeFileKey !== '' && entries.some((e) => normalizePathKey(e.path) === activeFileKey),
     [entries, activeFileKey],
@@ -180,92 +215,108 @@ export function BookmarksPanel({
         </div>
       </div>
 
-      <div className="ws-scroll">
-        {sections.length === 0 ? (
-          <div className="ws-empty">{t('wsBookmarksEmpty')}</div>
-        ) : (
-          sections.map((section) => {
-            const isCollapsed = collapsedGroups.has(section.key)
-            const sectionLabel = section.name ?? t('wsBookmarksDefaultGroup')
-            return (
-              <div key={section.key}>
-                <button
-                  type="button"
-                  className="ws-section-head"
-                  onClick={() => toggleGroup(section.key)}
-                >
-                  <span
-                    className={`ws-chevron${!isCollapsed ? ' is-open' : ''}`}
-                    aria-hidden="true"
+      <div className="ws-scroll" ref={scrollRef}>
+        <span className="ws-hover-indicator" ref={hoverIndicatorRef} aria-hidden="true" />
+        <span className="ws-active-indicator" ref={activeIndicatorRef} aria-hidden="true" />
+        <span className="ws-active-accent" ref={activeAccentRef} aria-hidden="true" />
+        <div className="ws-tree-content">
+          {sections.length === 0 ? (
+            <div className="ws-empty">{t('wsBookmarksEmpty')}</div>
+          ) : (
+            sections.map((section) => {
+              const isCollapsed = collapsedGroups.has(section.key)
+              const sectionLabel = section.name ?? t('wsBookmarksDefaultGroup')
+              return (
+                <div key={section.key}>
+                  <button
+                    type="button"
+                    className="ws-section-head"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => toggleGroup(section.key)}
                   >
-                    <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-                      <path
-                        d="M4.2 2.5 8 6 4.2 9.5"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </span>
-                  <span className="ws-section-label">{sectionLabel}</span>
-                  <span className="ws-section-count">{section.items.length}</span>
-                </button>
+                    <span
+                      className={`ws-chevron${!isCollapsed ? ' is-open' : ''}`}
+                      aria-hidden="true"
+                    >
+                      <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                        <path
+                          d="M4.2 2.5 8 6 4.2 9.5"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                    <span className="ws-section-label">{sectionLabel}</span>
+                    <span className="ws-section-count">{section.items.length}</span>
+                  </button>
 
-                {!isCollapsed &&
-                  section.items.map((entry) => {
-                    const entryKey = normalizePathKey(entry.path)
-                    const isActive = activeFileKey !== '' && entryKey === activeFileKey
-                    const pulse = pulseMap.get(entryKey)
-                    const isConflict = pulse?.state === 'conflict'
-                    const isRecentAi =
-                      pulse !== undefined &&
-                      !isConflict &&
-                      now - pulse.updatedAt < AI_PULSE_DURATION_MS
-                    const isQuietAi = pulse !== undefined && !isConflict && !isRecentAi
-                    const parentName = getParentFolderName(entry.path)
+                  <div
+                    className={`ws-tree-accordion${!isCollapsed ? ' is-open' : ''}`}
+                    aria-hidden={isCollapsed}
+                    inert={isCollapsed}
+                  >
+                    <div className="ws-tree-accordion-inner">
+                      {section.items.map((entry) => {
+                        const entryKey = normalizePathKey(entry.path)
+                        const isActive = activeFileKey !== '' && entryKey === activeFileKey
+                        const pulse = pulseMap.get(entryKey)
+                        const isConflict = pulse?.state === 'conflict'
+                        const isRecentAi =
+                          pulse !== undefined &&
+                          !isConflict &&
+                          now - pulse.updatedAt < AI_PULSE_DURATION_MS
+                        const isQuietAi = pulse !== undefined && !isConflict && !isRecentAi
+                        const parentName = getParentFolderName(entry.path)
 
-                    return (
-                      <div
-                        key={entry.path}
-                        className={`ws-tree-row${isActive ? ' is-active' : ''}${isRecentAi && !isActive ? ' is-ai-pulse' : ''}`}
-                        style={{ paddingLeft: '14px' }}
-                        title={entry.path}
-                        onClick={() => onOpenFile(entry.path)}
-                        onContextMenu={(event) => {
-                          event.preventDefault()
-                          void window.aiOfficeSidebar?.showBookmarkMenu({
-                            path: entry.path,
-                            groups,
-                            currentGroup: entry.group,
-                            x: Math.round(event.clientX),
-                            y: Math.round(event.clientY),
-                          })
-                        }}
-                      >
-                        <span className="ws-file-icon">
-                          <FileBadge ext={entry.ext} size={20} />
-                        </span>
-                        <span className="ws-row-label">{entry.name}</span>
-                        {isConflict ? (
-                          <span className="ws-badge ws-badge-conflict">{t('wsConflictBadge')}</span>
-                        ) : isRecentAi ? (
-                          <span className="ws-badge ws-badge-ai">
-                            <span className="ws-pulse-dot" aria-hidden="true" />
-                            {t('wsAiUpdated')}
-                          </span>
-                        ) : isQuietAi ? (
-                          <span className="ws-quiet-dot" aria-hidden="true" />
-                        ) : (
-                          parentName && <span className="ws-row-sub">{parentName}</span>
-                        )}
-                      </div>
-                    )
-                  })}
-              </div>
-            )
-          })
-        )}
+                        return (
+                          <div
+                            key={entry.path}
+                            data-ws-path={entryKey}
+                            className={`ws-tree-row${isActive ? ' is-active' : ''}${isRecentAi && !isActive ? ' is-ai-pulse' : ''}`}
+                            style={{ paddingLeft: '14px' }}
+                            title={entry.path}
+                            onClick={() => onOpenFile(entry.path)}
+                            onContextMenu={(event) => {
+                              event.preventDefault()
+                              void window.aiOfficeSidebar?.showBookmarkMenu({
+                                path: entry.path,
+                                groups,
+                                currentGroup: entry.group,
+                                x: Math.round(event.clientX),
+                                y: Math.round(event.clientY),
+                              })
+                            }}
+                          >
+                            <span className="ws-file-icon">
+                              <FileBadge ext={entry.ext} size={20} />
+                            </span>
+                            <span className="ws-row-label">{entry.name}</span>
+                            {isConflict ? (
+                              <span className="ws-badge ws-badge-conflict">
+                                {t('wsConflictBadge')}
+                              </span>
+                            ) : isRecentAi ? (
+                              <span className="ws-badge ws-badge-ai">
+                                <span className="ws-pulse-dot" aria-hidden="true" />
+                                {t('wsAiUpdated')}
+                              </span>
+                            ) : isQuietAi ? (
+                              <span className="ws-quiet-dot" aria-hidden="true" />
+                            ) : (
+                              parentName && <span className="ws-row-sub">{parentName}</span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
       </div>
 
       <div className="ws-footer">

@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import type { MergeDataSource } from '../../shared/ipc'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
@@ -228,12 +229,21 @@ export function FilterRecipientsDialog({
         }}
       >
         <h2>{t('ribbonFilterRecipients')}</h2>
-        <div className="bs-tabs" role="tablist">
+        <SpringTrack
+          className="bs-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {QUERY_TABS.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               role="tab"
+              data-spring-key={id}
               aria-selected={tab === id}
               className={tab === id ? 'active' : ''}
               onClick={() => setTab(id)}
@@ -241,7 +251,7 @@ export function FilterRecipientsDialog({
               {t(label)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         {tab === 'filter' ? (
           <div className="filter-grid" role="tabpanel">
             <span />

@@ -39,6 +39,8 @@ import {
   useSlideActions,
 } from '../show-object-actions'
 import { ActionFlash, type ActionFlashState } from './ActionFlash'
+import { usePresence } from '@mifolio/ui'
+import { usePresenceValue } from './PresenceSlot'
 import { useTransitionSound } from './use-transition-sound'
 import {
   ShowMediaLayer,
@@ -989,10 +991,65 @@ export function SlideShowView({
     next()
   }
 
+  const rehearse = rehearseRef.current
+  const canUsePresenter =
+    !!onUsePresenterView && showOffersPresenterView({ windowed, kiosk, recordMode, rehearseMode })
+  const menuItems =
+    slide && menu
+      ? buildShowMenu(
+          t,
+          {
+            pos,
+            count: order.length,
+            ended,
+            pending: player.pending,
+            hasLastViewed: visitedRef.current.length > 0 || sequence.linked,
+            screen: blank,
+            pointer,
+            hasInk: ink.strokes.length > 0,
+            penColor: ink.colors[pointer === 'highlighter' ? 'highlighter' : 'pen'],
+            laserColor,
+            titles: order.map(
+              (idx) =>
+                `${idx + 1} ${slideTitleText(slides[idx]!) || t('paneCsdSlideN', { n: idx + 1 })}`,
+            ),
+            customShows: customShows ?? [],
+            screenOff: !!recordMode,
+          },
+          {
+            next,
+            prev,
+            lastViewed,
+            goTo: (p) => {
+              setEnded(false)
+              goTo(p, false)
+            },
+            playCustomShow: (id) => followLink({ kind: 'customshow', id: Number(id) }),
+            setScreen: (sc) => {
+              if (!ended && !recordMode) setKeys(toggleScreen(showKeysRef.current, sc))
+            },
+            setPointer,
+            // the colour belongs to the drawing tool in hand
+            setPenColor: (color) => {
+              const tool = pointer === 'highlighter' ? 'highlighter' : 'pen'
+              ink.setColor(tool, color ?? DEFAULT_INK_COLOR[tool])
+            },
+            setLaserColor: (color) => setLaserColor(color ?? DEFAULT_LASER_COLOR),
+            eraseInk: ink.eraseAll,
+            end: () => exitRef.current(),
+            ...(canUsePresenter ? { usePresenterView: () => usePresenterRef.current() } : {}),
+          },
+        )
+      : null
+
+  const recordPresence = usePresence(!!recordMode)
+  const rehearsePresence = usePresence(Boolean(rehearseMode && rehearse))
+  const gridPresence = usePresence(showGrid)
+  const menuPresence = usePresenceValue(menu && menuItems ? { menu, items: menuItems } : null)
+
   if (!slide) return null
   const fitW = Math.round(Math.min(size.w, (size.h * slide.widthPx) / slide.heightPx))
   // Rehearsal timer bar values: current page dwell (including earlier revisit accumulation) + total elapsed
-  const rehearse = rehearseRef.current
   const sinceEntered = rehearse && !rehearse.entering ? Date.now() - rehearse.enteredAt : 0
   const rehearseCurMs = rehearse
     ? (rehearse.perPageMs[rehearse.currentIndex] ?? 0) + sinceEntered
@@ -1000,55 +1057,6 @@ export function SlideShowView({
   const rehearseTotalMs = rehearse
     ? rehearse.perPageMs.reduce((a, b) => a + b, 0) + sinceEntered
     : 0
-
-  const canUsePresenter =
-    !!onUsePresenterView && showOffersPresenterView({ windowed, kiosk, recordMode, rehearseMode })
-  const menuItems = menu
-    ? buildShowMenu(
-        t,
-        {
-          pos,
-          count: order.length,
-          ended,
-          pending: player.pending,
-          hasLastViewed: visitedRef.current.length > 0 || sequence.linked,
-          screen: blank,
-          pointer,
-          hasInk: ink.strokes.length > 0,
-          penColor: ink.colors[pointer === 'highlighter' ? 'highlighter' : 'pen'],
-          laserColor,
-          titles: order.map(
-            (idx) =>
-              `${idx + 1} ${slideTitleText(slides[idx]!) || t('paneCsdSlideN', { n: idx + 1 })}`,
-          ),
-          customShows: customShows ?? [],
-          screenOff: !!recordMode,
-        },
-        {
-          next,
-          prev,
-          lastViewed,
-          goTo: (p) => {
-            setEnded(false)
-            goTo(p, false)
-          },
-          playCustomShow: (id) => followLink({ kind: 'customshow', id: Number(id) }),
-          setScreen: (sc) => {
-            if (!ended && !recordMode) setKeys(toggleScreen(showKeysRef.current, sc))
-          },
-          setPointer,
-          // the colour belongs to the drawing tool in hand
-          setPenColor: (color) => {
-            const tool = pointer === 'highlighter' ? 'highlighter' : 'pen'
-            ink.setColor(tool, color ?? DEFAULT_INK_COLOR[tool])
-          },
-          setLaserColor: (color) => setLaserColor(color ?? DEFAULT_LASER_COLOR),
-          eraseInk: ink.eraseAll,
-          end: () => exitRef.current(),
-          ...(canUsePresenter ? { usePresenterView: () => usePresenterRef.current() } : {}),
-        },
-      )
-    : null
 
   return (
     <>
@@ -1271,16 +1279,21 @@ export function SlideShowView({
                 </div>
               </div>
             )}
-            {recordMode && (
+            {recordPresence.present && (
               <RecordingBar
                 phase={recording.phase}
                 slideElapsedMs={recording.slideElapsedMs}
                 elapsedMs={recording.elapsedMs}
                 onTogglePause={recording.togglePause}
+                dataState={recordPresence.dataState}
               />
             )}
-            {rehearseMode && rehearse && (
-              <div className="ss-rehearse" data-tip={t('paneShowRehearseTip')}>
+            {rehearsePresence.present && (
+              <div
+                className="ss-rehearse"
+                data-state={rehearsePresence.dataState}
+                data-tip={t('paneShowRehearseTip')}
+              >
                 <span className="ss-rehearse-cur">⏱ {formatClock(rehearseCurMs)}</span>
                 <span className="ss-rehearse-total">
                   {t('paneShowRehearseTotal', { time: formatClock(rehearseTotalMs) })}
@@ -1318,9 +1331,11 @@ export function SlideShowView({
               </div>
             )}
             {blank !== 'none' && <div className={blank === 'black' ? 'ss-black' : 'ss-white'} />}
-            {showGrid && (
+            {gridPresence.present && (
               <div
                 className="ss-grid-overlay"
+                data-state={gridPresence.dataState}
+                aria-hidden={gridPresence.closing || undefined}
                 role="dialog"
                 aria-modal="true"
                 aria-label="See All Slides"
@@ -1388,8 +1403,14 @@ export function SlideShowView({
             }}
           />
         )}
-        {menu && menuItems && (
-          <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />
+        {menuPresence.present && menuPresence.value && (
+          <ContextMenu
+            x={menuPresence.value.menu.x}
+            y={menuPresence.value.menu.y}
+            items={menuPresence.value.items}
+            dataState={menuPresence.dataState}
+            onClose={() => setMenu(null)}
+          />
         )}
       </div>
       {linkedShow.show && (

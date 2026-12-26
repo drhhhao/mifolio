@@ -153,6 +153,8 @@ export interface LayoutOptionsPopoverProps {
   activeWrap: LayoutWrapMode
   /** True when the selected object is an image (shows quick On-Canvas Crop action) */
   canCrop?: boolean
+  /** Motion lifecycle state for smooth damped enter/exit. */
+  dataState?: 'open' | 'closing'
   onSelectWrap: (mode: LayoutWrapMode) => void
   onStartCrop?: () => void
   onClose: () => void
@@ -162,6 +164,7 @@ export function LayoutOptionsPopover({
   anchorRect,
   activeWrap,
   canCrop = false,
+  dataState = 'open',
   onSelectWrap,
   onStartCrop,
   onClose,
@@ -197,7 +200,8 @@ export function LayoutOptionsPopover({
   return (
     <div
       ref={ref}
-      className="doc-layout-popover"
+      className="doc-layout-popover ui-motion-pop ui-motion-pop--right"
+      data-state={dataState}
       role="dialog"
       aria-label="Layout Options"
       style={{ left: `${left}px`, top: `${top}px` }}

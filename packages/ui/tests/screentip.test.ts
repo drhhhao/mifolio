@@ -91,4 +91,35 @@ it('flips the tip above the control when below would clip', () => {
   hoverAt(button, 112, 782)
   vi.advanceTimersByTime(500)
   expect(tipEl().style.top).toBe(`${770 - 24 - 6}px`)
+  expect(tipEl().dataset.place).toBe('above')
+  expect(tipEl().dataset.state).toBe('open')
+})
+
+it('marks warm transitions when moving quickly between controls', () => {
+  const button2 = document.createElement('button')
+  button2.setAttribute('data-tip', 'Italic')
+  button2.getBoundingClientRect = () => rect(140, 10, 24, 24)
+  document.body.appendChild(button2)
+  try {
+    hoverAt(button, 112, 22)
+    vi.advanceTimersByTime(500)
+    expect(tipEl().dataset.state).toBe('open')
+    expect(tipEl().dataset.warm).toBeUndefined()
+
+    hoverAt(button2, 152, 22)
+    expect(tipEl().dataset.state).toBe('closing')
+    vi.advanceTimersByTime(100)
+    expect(tipEl().dataset.state).toBe('open')
+    expect(tipEl().dataset.warm).toBe('true')
+  } finally {
+    button2.remove()
+  }
+})
+
+it('clamps flipped-above tip top to viewport padding when the viewport is very short', () => {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 36 })
+  button.getBoundingClientRect = () => rect(100, 12, 24, 20)
+  hoverAt(button, 112, 22)
+  vi.advanceTimersByTime(500)
+  expect(parseInt(tipEl().style.top, 10)).toBeGreaterThanOrEqual(4)
 })

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSpringActiveGlide } from '@mifolio/ui'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FileEntry, FolderListing, FolderRoot } from '../../../shared/home-api'
 import type { TabSummary } from '../../../shared/tabs-api'
 import { FileBadge } from '../file-badge'
@@ -58,6 +59,7 @@ export function QuickSwitcherPanel({
   const { t } = useI18n()
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [searchResults, setSearchResults] = useState<FileEntry[]>([])
@@ -78,7 +80,10 @@ export function QuickSwitcherPanel({
     const seq = ++seqRef.current
     const timer = window.setTimeout(() => {
       void window.aiOffice.searchFiles({ q: trimmed, limit: 30 }).then((res) => {
-        if (seq === seqRef.current) setSearchResults(res.hits)
+        if (seq === seqRef.current) {
+          setSearchResults(res.hits)
+          setSelectedIndex(0)
+        }
       })
     }, 140)
     return () => window.clearTimeout(timer)
@@ -156,14 +161,40 @@ export function QuickSwitcherPanel({
     return [...tabItems, ...fileItems.slice(0, 40)]
   }, [query, tabs, searchResults, cachedFiles, activeRootPath, roots])
 
-  useEffect(() => {
-    setSelectedIndex(0)
-  }, [query, items.length])
+  const safeSelectedIndex = items.length > 0 ? Math.min(selectedIndex, items.length - 1) : 0
+  const selectedKey = items[safeSelectedIndex]?.key ?? null
+  // Snap cleanly when the result list changes (typing/filtering/new results) and
+  // glide only on keyboard arrow or pointer hover selection changes.
+  const prevItemsRef = useRef(items)
+  const itemsChanged = prevItemsRef.current !== items
+
+  const findQuickItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const rows = container.querySelectorAll<HTMLElement>('.ws-quick-item[data-quick-key]')
+    for (const row of rows) {
+      if (row.dataset.quickKey === key) return row
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: listRef,
+    indicatorRef: activeIndicatorRef,
+    activeKey: selectedKey,
+    findElement: findQuickItem,
+    axis: 'y',
+    preset: 'treeHover',
+    disabled: itemsChanged,
+    glidingClass: 'is-quick-gliding',
+  })
+
+  useLayoutEffect(() => {
+    prevItemsRef.current = items
+  }, [items])
 
   useEffect(() => {
     const el = listRef.current?.querySelector<HTMLElement>('.ws-quick-item.is-selected')
     el?.scrollIntoView({ block: 'nearest' })
-  }, [selectedIndex])
+  }, [safeSelectedIndex])
 
   const openItem = (item: QuickItem) => {
     if (item.tabId && !item.path) {
@@ -209,7 +240,10 @@ export function QuickSwitcherPanel({
             spellCheck={false}
             onFocus={() => window.aiOfficeSidebar?.setInputFocusLock(true)}
             onBlur={() => window.aiOfficeSidebar?.setInputFocusLock(false)}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setSelectedIndex(0)
+            }}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return
               if (event.key === 'ArrowDown') {
@@ -224,7 +258,7 @@ export function QuickSwitcherPanel({
                 }
               } else if (event.key === 'Enter') {
                 event.preventDefault()
-                const picked = items[selectedIndex]
+                const picked = items[safeSelectedIndex]
                 if (picked) openItem(picked)
               } else if (event.key === 'Escape') {
                 event.preventDefault()
@@ -240,6 +274,7 @@ export function QuickSwitcherPanel({
               aria-label={t('cancel')}
               onClick={() => {
                 setQuery('')
+                setSelectedIndex(0)
                 inputRef.current?.focus()
               }}
             >
@@ -250,60 +285,65 @@ export function QuickSwitcherPanel({
       </div>
 
       <div className="ws-scroll" ref={listRef}>
-        {items.length === 0 ? (
-          <div className="ws-empty">{t('wsQuickEmpty')}</div>
-        ) : (
-          <>
-            {tabItems.length > 0 && (
-              <>
-                <div className="ws-quick-section-title">{t('wsQuickOpenTabs')}</div>
-                {tabItems.map((item, idx) => (
-                  <div
-                    key={item.key}
-                    className={`ws-quick-item${idx === selectedIndex ? ' is-selected' : ''}`}
-                    title={item.path ?? item.name}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    onClick={() => openItem(item)}
-                  >
-                    <span className="ws-file-icon">
-                      <FileBadge ext={item.ext} size={20} />
-                    </span>
-                    <div className="ws-quick-meta">
-                      <span className="ws-quick-name">{item.name}</span>
-                      {item.subtitle && <span className="ws-quick-path">{item.subtitle}</span>}
-                    </div>
-                  </div>
-                ))}
-              </>
-            )}
-
-            {fileItems.length > 0 && (
-              <>
-                <div className="ws-quick-section-title">{t('wsQuickFiles')}</div>
-                {fileItems.map((item, idx) => {
-                  const globalIdx = tabItems.length + idx
-                  return (
+        <span className="ws-quick-active-indicator" ref={activeIndicatorRef} aria-hidden="true" />
+        <div className="ws-tree-content">
+          {items.length === 0 ? (
+            <div className="ws-empty">{t('wsQuickEmpty')}</div>
+          ) : (
+            <>
+              {tabItems.length > 0 && (
+                <>
+                  <div className="ws-quick-section-title">{t('wsQuickOpenTabs')}</div>
+                  {tabItems.map((item, idx) => (
                     <div
                       key={item.key}
-                      className={`ws-quick-item${globalIdx === selectedIndex ? ' is-selected' : ''}`}
+                      data-quick-key={item.key}
+                      className={`ws-quick-item${idx === safeSelectedIndex ? ' is-selected' : ''}`}
                       title={item.path ?? item.name}
-                      onMouseEnter={() => setSelectedIndex(globalIdx)}
+                      onMouseEnter={() => setSelectedIndex(idx)}
                       onClick={() => openItem(item)}
                     >
                       <span className="ws-file-icon">
-                        <FileBadge ext={item.ext} size={15} />
+                        <FileBadge ext={item.ext} size={20} />
                       </span>
                       <div className="ws-quick-meta">
                         <span className="ws-quick-name">{item.name}</span>
                         {item.subtitle && <span className="ws-quick-path">{item.subtitle}</span>}
                       </div>
                     </div>
-                  )
-                })}
-              </>
-            )}
-          </>
-        )}
+                  ))}
+                </>
+              )}
+
+              {fileItems.length > 0 && (
+                <>
+                  <div className="ws-quick-section-title">{t('wsQuickFiles')}</div>
+                  {fileItems.map((item, idx) => {
+                    const globalIdx = tabItems.length + idx
+                    return (
+                      <div
+                        key={item.key}
+                        data-quick-key={item.key}
+                        className={`ws-quick-item${globalIdx === safeSelectedIndex ? ' is-selected' : ''}`}
+                        title={item.path ?? item.name}
+                        onMouseEnter={() => setSelectedIndex(globalIdx)}
+                        onClick={() => openItem(item)}
+                      >
+                        <span className="ws-file-icon">
+                          <FileBadge ext={item.ext} size={15} />
+                        </span>
+                        <div className="ws-quick-meta">
+                          <span className="ws-quick-name">{item.name}</span>
+                          {item.subtitle && <span className="ws-quick-path">{item.subtitle}</span>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
 
       <div className="ws-footer">

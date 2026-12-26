@@ -1,42 +1,12 @@
-/* Settings motion (settings-fx.tsx): a sliding highlight under the active
-   nav item and segmented tab, a springy switch, and short entrance fades.
-   Theme tokens only; all motion is skipped under prefers-reduced-motion. */
-
-.fx-indicator {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-  border-radius: 999px;
-  opacity: 0;
-  pointer-events: none;
-}
-.fx-indicator[data-ready] {
-  transition:
-    transform 0.3s cubic-bezier(0.3, 0.75, 0.2, 1),
-    width 0.3s cubic-bezier(0.3, 0.75, 0.2, 1),
-    height 0.3s cubic-bezier(0.3, 0.75, 0.2, 1),
-    opacity 0.15s ease;
-}
-.set-dialog .set-intg-sections {
-  position: relative;
-  isolation: isolate;
-}
-.set-dialog .set-intg-sections > .fx-indicator {
-  background: var(--st-seg-on);
-}
-.set-dialog .set-intg-sections > .set-intg-seg {
-  position: relative;
-  z-index: 1;
-}
-.set-dialog .set-intg-sections > .set-intg-seg.active {
-  background: none;
-}
+/* Settings motion: springy switch knob, tactile press transitions, damped
+   modal overlay & card enter/exit, and short pane entrance fades. Section
+   navigation uses Plan A spring-indicator physics in settings-skin.css. All
+   motion is skipped under prefers-reduced-motion. */
 
 .set-dialog .set-switch::after {
   transition:
-    left 0.3s cubic-bezier(0.34, 1.56, 0.64, 1),
-    width 0.2s ease;
+    left 260ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
 }
 .set-dialog .set-switch:active::after {
   width: 22px;
@@ -47,31 +17,112 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .set-dialog {
-    animation: fx-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  .set-overlay {
+    animation: set-overlay-in var(--dur-modal, 230ms) ease-out backwards;
   }
+  .set-overlay[data-state='closing'] {
+    pointer-events: none;
+    animation: set-overlay-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  }
+  .set-dialog {
+    animation: fx-pop var(--dur-modal, 230ms) var(--ease-damped) backwards;
+  }
+  .set-overlay[data-state='closing'] .set-dialog {
+    animation: fx-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  }
+  /* Use `backwards` (never `both`) on .set-pane: it has overflow-y: auto and
+   * hosts position: fixed <Dropdown> popovers; retaining transform: translate3d
+   * after entrance would create a containing block that clips every dropdown. */
   .set-dialog .set-pane {
-    animation: fx-fade 0.25s ease-out both;
+    animation: fx-fade 220ms var(--ease-damped) backwards;
+  }
+  .set-dialog .set-intg-confirm {
+    animation: fx-rise var(--dur-pop, 200ms) var(--ease-damped) backwards;
   }
   .set-skill-card {
-    animation: fx-rise 0.32s cubic-bezier(0.2, 0.75, 0.2, 1) both;
+    animation: fx-rise 300ms var(--ease-damped) backwards;
     animation-delay: calc(min(var(--i, 0), 12) * 25ms);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set-overlay,
+  .set-overlay[data-state='closing'],
+  .set-dialog,
+  .set-overlay[data-state='closing'] .set-dialog,
+  .set-dialog .set-pane,
+  .set-dialog .set-intg-confirm,
+  .set-skill-card {
+    animation: none;
+  }
+  .set-dialog .set-switch,
+  .set-dialog .set-switch::after,
+  .set-dialog .set-nav > .set-nav-item,
+  .set-dialog .set-nav-hover-indicator,
+  .set-dialog .set-btn,
+  .set-dialog .set-close,
+  .set-dialog .set-update-btn,
+  .set-dialog .set-intg-details,
+  .set-dialog .set-intg-chevron,
+  .set-dialog .set-intg-accordion,
+  .set-dialog .set-intg-accordion-inner {
+    transition: none;
+  }
+}
+
+@keyframes set-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes set-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 @keyframes fx-pop {
   from {
     opacity: 0;
-    transform: translateY(6px) scale(0.99);
+    transform: translate3d(0, 8px, 0) scale(var(--modal-scale-from, 0.96));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes fx-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(var(--modal-scale-from, 0.96));
   }
 }
 @keyframes fx-fade {
   from {
     opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 @keyframes fx-rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }

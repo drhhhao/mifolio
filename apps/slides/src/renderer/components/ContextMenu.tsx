@@ -7,6 +7,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
 import { platformShortcuts } from '@mifolio/i18n'
+import { usePresence } from '@mifolio/ui'
+import { CollapseChevron } from './PresenceSlot'
 
 export interface CtxItem {
   label: string
@@ -31,18 +33,49 @@ interface Props {
   onClose: () => void
   /** Menu over a live text edit: presses must not move focus (the overlay commits on blur) */
   keepEdit?: boolean
+  /** Optional presence lifecycle state when controlled by outer usePresence */
+  dataState?: 'open' | 'closing'
 }
 
-export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
-  useEscOverlay(true)
+type OriginQuadrant = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
+export function ContextMenu({ x, y, items, onClose, keepEdit, dataState = 'open' }: Props) {
+  useEscOverlay(dataState !== 'closing')
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
+  const [origin, setOrigin] = useState<OriginQuadrant>(() => {
+    const horiz = x > window.innerWidth * 0.65 ? 'right' : 'left'
+    const vert = y > window.innerHeight * 0.65 ? 'bottom' : 'top'
+    return `${vert}-${horiz}`
+  })
   const [openSub, setOpenSub] = useState<number | null>(null)
+  const lastSubRef = useRef<number | null>(null)
+  if (openSub != null) lastSubRef.current = openSub
+  const subPresence = usePresence(openSub != null)
+  const shownSub = openSub ?? (subPresence.present ? lastSubRef.current : null)
   const subRef = useRef<HTMLDivElement>(null)
   const subAnchor = useRef<DOMRect | null>(null)
+  const subCloseTimer = useRef<number | null>(null)
   const [subStyle, setSubStyle] = useState<React.CSSProperties>()
+  const [subPlacement, setSubPlacement] = useState<'left' | 'right'>('right')
+
+  const cancelSubClose = () => {
+    if (subCloseTimer.current != null) {
+      window.clearTimeout(subCloseTimer.current)
+      subCloseTimer.current = null
+    }
+  }
+  const scheduleSubClose = () => {
+    cancelSubClose()
+    subCloseTimer.current = window.setTimeout(() => {
+      subCloseTimer.current = null
+      setOpenSub(null)
+    }, 110)
+  }
+  useEffect(() => cancelSubClose, [])
 
   const openSubAt = (i: number, host: Element) => {
+    cancelSubClose()
     subAnchor.current = host.getBoundingClientRect()
     setOpenSub(i)
   }
@@ -55,11 +88,12 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
     const anchor = subAnchor.current
     if (openSub == null || !el || !anchor) return
     const r = el.getBoundingClientRect()
-    const left =
-      anchor.right + 2 + r.width > window.innerWidth
-        ? Math.max(0, anchor.left - r.width - 2)
-        : anchor.right + 2
+    const flipLeft = anchor.right + 2 + r.width > window.innerWidth - 4
+    const left = flipLeft
+      ? Math.max(4, Math.min(anchor.left - r.width - 2, window.innerWidth - r.width - 4))
+      : Math.max(4, Math.min(anchor.right + 2, window.innerWidth - r.width - 4))
     const top = Math.max(4, Math.min(anchor.top - 5, window.innerHeight - r.height - 4))
+    setSubPlacement(flipLeft ? 'left' : 'right')
     setSubStyle({ position: 'fixed', left, top, margin: 0 })
   }, [openSub])
 
@@ -68,13 +102,16 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
     if (!el) return
     const { innerWidth, innerHeight } = window
     const r = el.getBoundingClientRect()
-    setPos({
-      x: Math.min(x, Math.max(0, innerWidth - r.width - 4)),
-      y: Math.min(y, Math.max(0, innerHeight - r.height - 4)),
-    })
+    const nextX = Math.max(4, Math.min(x, innerWidth - r.width - 4))
+    const nextY = Math.max(4, Math.min(y, innerHeight - r.height - 4))
+    setPos({ x: nextX, y: nextY })
+    const horiz = nextX < x - 8 ? 'right' : 'left'
+    const vert = nextY < y - 8 ? 'bottom' : 'top'
+    setOrigin(`${vert}-${horiz}`)
   }, [x, y])
 
   useEffect(() => {
+    if (dataState === 'closing') return
     // Capture: Escape only closes the menu, it must not reach the text editor (commit) or the canvas (deselect)
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -99,7 +136,7 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
       window.removeEventListener('wheel', onWheel)
       window.removeEventListener('blur', onClose)
     }
-  }, [onClose])
+  }, [onClose, dataState])
 
   const swatchRow = (swatches: string[], onSwatch?: (color: string) => void) => (
     <div className="ctx-swatches-row">
@@ -140,6 +177,8 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
     <div
       ref={ref}
       className="ctx-menu"
+      data-origin={origin}
+      data-state={dataState}
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
       onScroll={() => setOpenSub(null)}
@@ -158,18 +197,29 @@ export function ContextMenu({ x, y, items, onClose, keepEdit }: Props) {
             key={i}
             className="ctx-sub-host"
             onMouseEnter={(e) => !item.disabled && openSubAt(i, e.currentTarget)}
-            onMouseLeave={() => setOpenSub(null)}
+            onMouseLeave={scheduleSubClose}
           >
             <button
               className={`ctx-item${openSub === i ? ' ctx-sub-open' : ''}`}
               disabled={item.disabled}
+              aria-expanded={openSub === i}
               onClick={(e) => openSubAt(i, e.currentTarget)}
             >
               <span>{item.label}</span>
-              <span className="ctx-hint">▸</span>
+              <span className="ctx-hint ctx-sub-caret" aria-hidden="true">
+                <CollapseChevron size={10} />
+              </span>
             </button>
-            {openSub === i && (
-              <div ref={subRef} className="ctx-menu ctx-submenu" style={subStyle}>
+            {shownSub === i && subPresence.present && (
+              <div
+                ref={subRef}
+                className="ctx-menu ctx-submenu"
+                data-placement={subPlacement}
+                data-state={openSub === i ? subPresence.dataState : 'closing'}
+                style={subStyle}
+                onMouseEnter={cancelSubClose}
+                onMouseLeave={scheduleSubClose}
+              >
                 {item.sub.map((it, j) =>
                   it === null ? (
                     <div key={j} className="ctx-sep" />
@@ -203,39 +253,76 @@ function NestedSub({
   plain: (item: CtxItem, key: number) => React.ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const host = useRef<HTMLDivElement>(null)
   const fly = useRef<HTMLDivElement>(null)
+  const closeTimer = useRef<number | null>(null)
   const [style, setStyle] = useState<React.CSSProperties>()
+  const [placement, setPlacement] = useState<'left' | 'right'>('right')
+
+  const cancelClose = () => {
+    if (closeTimer.current != null) {
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = null
+    }
+  }
+  const scheduleClose = () => {
+    cancelClose()
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null
+      setOpen(false)
+    }, 110)
+  }
+  useEffect(() => cancelClose, [])
+
   // fixed from the row's rect, as the first flyout is: its parent may scroll
   useLayoutEffect(() => {
     const el = fly.current
     const anchor = host.current?.getBoundingClientRect()
     if (!open || !el || !anchor) return
     const r = el.getBoundingClientRect()
-    const left =
-      anchor.right + 2 + r.width > window.innerWidth
-        ? Math.max(0, anchor.left - r.width - 2)
-        : anchor.right + 2
+    const flipLeft = anchor.right + 2 + r.width > window.innerWidth - 4
+    const left = flipLeft
+      ? Math.max(4, Math.min(anchor.left - r.width - 2, window.innerWidth - r.width - 4))
+      : Math.max(4, Math.min(anchor.right + 2, window.innerWidth - r.width - 4))
     const top = Math.max(4, Math.min(anchor.top - 5, window.innerHeight - r.height - 4))
+    setPlacement(flipLeft ? 'left' : 'right')
     setStyle({ position: 'fixed', left, top, margin: 0 })
   }, [open])
   return (
     <div
       ref={host}
       className="ctx-sub-host"
-      onMouseEnter={() => !item.disabled && setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onMouseEnter={() => {
+        cancelClose()
+        if (!item.disabled) setOpen(true)
+      }}
+      onMouseLeave={scheduleClose}
     >
       <button
         className={`ctx-item${open ? ' ctx-sub-open' : ''}`}
         disabled={item.disabled}
-        onClick={() => setOpen(true)}
+        aria-expanded={open}
+        onClick={() => {
+          cancelClose()
+          setOpen(true)
+        }}
       >
         <span>{item.label}</span>
-        <span className="ctx-hint">▸</span>
+        <span className="ctx-hint ctx-sub-caret" aria-hidden="true">
+          <CollapseChevron size={10} />
+        </span>
       </button>
-      {open && (
-        <div ref={fly} className="ctx-menu ctx-submenu" style={style}>
+      {presence.present && (
+        <div
+          ref={fly}
+          className="ctx-menu ctx-submenu"
+          data-placement={placement}
+          data-state={presence.dataState}
+          style={style}
+          onMouseEnter={cancelClose}
+          onMouseLeave={scheduleClose}
+        >
           {(item.sub ?? []).map((it, j) =>
             it === null ? <div key={j} className="ctx-sep" /> : plain(it, j),
           )}

@@ -29,12 +29,17 @@
   cursor: pointer;
   transition:
     border-color var(--transition-fast),
-    background var(--transition-fast);
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .gs-dd-btn:hover:not(:disabled) {
   background: var(--hover);
   border-color: var(--border-hover);
+}
+
+.gs-dd-btn:active:not(:disabled) {
+  transform: scale(0.975);
 }
 
 .gs-dd-btn:focus-visible {
@@ -61,6 +66,11 @@
   flex-shrink: 0;
   display: flex;
   color: var(--text-secondary);
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.gs-dd-btn[aria-expanded='true'] .gs-dd-caret {
+  transform: rotate(180deg);
 }
 
 /* Fixed + anchored so scroll-container overflow never clips the popover or
@@ -92,6 +102,41 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  transform-origin: top left;
+  animation: gs-dd-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .gs-dd-pop {
+  transform-origin: top right;
+}
+
+.gs-dd-pop[data-state='closing'] {
+  animation: gs-dd-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes gs-dd-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-dd-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
 }
 
 /* With a filter box the popover stops scrolling itself: the box stays put
@@ -149,7 +194,13 @@
   font-size: 12px;
   text-align: start;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    transform 100ms var(--ease-damped);
+}
+
+.gs-dd-item:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .gs-dd-item.active {
@@ -165,4 +216,17 @@
 .gs-dd-item.selected {
   background: var(--accent-soft);
   font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-dd-pop,
+  .gs-dd-pop[data-state='closing'] {
+    animation: none;
+  }
+
+  .gs-dd-btn,
+  .gs-dd-caret,
+  .gs-dd-item {
+    transition: none;
+  }
 }

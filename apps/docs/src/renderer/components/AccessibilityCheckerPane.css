@@ -52,6 +52,33 @@
   justify-content: center;
   cursor: pointer;
   font-size: 13px;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.a11y-icon-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.a11y-refresh-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.a11y-refresh-btn.is-spinning .a11y-refresh-glyph {
+  animation: a11y-refresh-spin 360ms var(--ease-damped);
+}
+
+@keyframes a11y-refresh-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .a11y-icon-btn:hover {
@@ -138,6 +165,18 @@
   gap: 6px;
 }
 
+.a11y-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.a11y-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .a11y-group-toggle {
   display: flex;
   align-items: center;
@@ -152,6 +191,27 @@
   font-weight: 600;
   cursor: pointer;
   text-align: left;
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.a11y-group-toggle:active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a11y-icon-btn,
+  .a11y-group-toggle {
+    transition: none;
+  }
+  .a11y-icon-btn:active,
+  .a11y-group-toggle:active {
+    transform: none;
+  }
+  .a11y-refresh-btn.is-spinning .a11y-refresh-glyph {
+    animation: none;
+  }
 }
 
 .a11y-group-toggle:hover {

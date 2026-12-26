@@ -1,7 +1,8 @@
 /* Windows Office Alt KeyTip badges (KeyTips.tsx).
- * v3 Chrome tokens only — no raw hex or rgb() values. */
+ * v3 Chrome & motion tokens only — no raw hex or rgb() values. */
 
 .gs-keytip-badge {
+  --kt-tx: 0px;
   position: absolute;
   z-index: 150;
   display: inline-flex;
@@ -25,12 +26,21 @@
   pointer-events: none;
   user-select: none;
   white-space: nowrap;
+  transform: translate3d(var(--kt-tx), 0, 0);
+  transition:
+    opacity var(--dur-micro, 110ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+  animation: gs-keytip-in var(--dur-fast, 150ms) var(--ease-spring-pop) backwards;
+}
+
+.gs-keytip-badge[data-state='closing'] {
+  animation: gs-keytip-out var(--dur-micro, 110ms) var(--ease-exit) both;
 }
 
 .gs-keytip-badge--bottom {
+  --kt-tx: -50%;
   left: 50%;
   bottom: -6px;
-  transform: translateX(-50%);
 }
 
 .gs-keytip-badge--bottom-right {
@@ -54,4 +64,39 @@
 
 .gs-keytip-matched {
   opacity: 0.6;
+  transition: opacity var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+@keyframes gs-keytip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--kt-tx), -3px, 0) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--kt-tx), 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-keytip-out {
+  from {
+    opacity: 1;
+    transform: translate3d(var(--kt-tx), 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--kt-tx), -2px, 0) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-keytip-badge,
+  .gs-keytip-badge[data-state='closing'] {
+    animation: none;
+    transition: none;
+  }
+
+  .gs-keytip-matched {
+    transition: none;
+  }
 }

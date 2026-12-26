@@ -11,12 +11,14 @@ import type { TFunc } from './i18n/locale'
 export function MeasureScaleDialog({
   t,
   drawnPts,
+  dataState,
   onApply,
   onClose,
 }: {
   t: TFunc
   /** the reference line's PDF length: the ruler the real length is measured against */
   drawnPts: number
+  dataState?: 'open' | 'closing'
   onApply: (unitsPerPt: number, unit: string) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -34,9 +36,9 @@ export function MeasureScaleDialog({
   }
 
   return (
-    <div className="pdf-modal-mask" onClick={onClose}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onClose}>
       <div
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('measureScaleTitle')}

@@ -71,7 +71,7 @@ export function installFormulaBarAutosize(runtime: UniverRuntime): { dispose(): 
     const bar = document.querySelector<HTMLElement>('[data-u-comp="formula-bar"]')
     if (!bar) return
     watch(bar)
-    if (bar.offsetParent === null) return // View > Formula Bar off
+    if (bar.offsetParent === null || bar.closest('.formula-bar-hidden') !== null) return // View > Formula Bar off
     // Growing the bar mid-edit reflows the grid under the cell editor
     // overlay; freeze until the session ends (the arrow still works).
     if (bridge.isVisible().visible) return

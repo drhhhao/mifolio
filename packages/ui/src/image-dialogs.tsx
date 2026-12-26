@@ -112,6 +112,7 @@ export function CutoutDialog({
   image,
   onApply,
   onCancel,
+  dataState = 'open',
 }: {
   labels: ImageDialogLabels
   /** source picture as a data URL */
@@ -119,6 +120,8 @@ export function CutoutDialog({
   /** background-removed PNG (base64, no data: prefix) */
   onApply: (png: string) => void
   onCancel: () => void
+  /** Lifecycle animation state when driven by `usePresence` (`'open' | 'closing'`). */
+  dataState?: 'open' | 'closing'
 }): ReactElement {
   const [tolerance, setTolerance] = useState(DEFAULT_CUTOUT_TOLERANCE)
   const [loaded, setLoaded] = useState(false)
@@ -232,6 +235,8 @@ export function CutoutDialog({
   return (
     <div
       className="gs-imgdlg-mask"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
       ref={modalKeys.ref}
       onKeyDown={modalKeys.onKeyDown}
       onClick={onCancel}
@@ -379,6 +384,7 @@ export function CropDialog({
   onCancel,
   extraFooter,
   lang = 'en',
+  dataState = 'open',
 }: {
   labels: ImageDialogLabels
   /** source picture as a data URL */
@@ -390,6 +396,8 @@ export function CropDialog({
   extraFooter?: ReactNode
   /** language of the edge handle names */
   lang?: Lang
+  /** Lifecycle animation state when driven by `usePresence` (`'open' | 'closing'`). */
+  dataState?: 'open' | 'closing'
 }): ReactElement {
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<ErrorKey | null>(null)
@@ -533,6 +541,8 @@ export function CropDialog({
   return (
     <div
       className="gs-imgdlg-mask"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
       ref={modalKeys.ref}
       onKeyDown={modalKeys.onKeyDown}
       onClick={onCancel}

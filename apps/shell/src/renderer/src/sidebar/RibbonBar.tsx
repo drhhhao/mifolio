@@ -1,3 +1,5 @@
+import { useSpringActiveGlide } from '@mifolio/ui'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ExternalSyncApi } from '../../../shared/external-sync-api'
 import type { FolderRoot } from '../../../shared/home-api'
 import type { SidebarApi, SidebarPanel } from '../../../shared/sidebar-api'
@@ -86,12 +88,20 @@ interface VaultHeaderProps {
 
 export function VaultHeader({ roots, activeRootPath, onOpenVaultMenu }: VaultHeaderProps) {
   const { t } = useI18n()
+  const [menuOpen, setMenuOpen] = useState(false)
   const activeRoot = activeRootPath
     ? roots.find((r) => normalizePathKey(r.path) === normalizePathKey(activeRootPath))
     : roots.length === 1
       ? roots[0]
       : null
   const label = activeRoot ? activeRoot.name : t('wsAllWorkspaces')
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = () => setMenuOpen(false)
+    window.addEventListener('focus', close)
+    return () => window.removeEventListener('focus', close)
+  }, [menuOpen])
 
   return (
     <div className="ws-vault-row">
@@ -100,8 +110,11 @@ export function VaultHeader({ roots, activeRootPath, onOpenVaultMenu }: VaultHea
         className="ws-vault-btn"
         title={activeRoot?.path ?? t('wsVaultMenu')}
         aria-label={t('wsVaultMenu')}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect()
+          setMenuOpen((prev) => !prev)
           onOpenVaultMenu(Math.round(rect.left), Math.round(rect.bottom + 2))
         }}
         onContextMenu={(event) => {
@@ -197,14 +210,40 @@ export function RibbonBar({
   onOpenSettings,
 }: RibbonBarProps) {
   const { t } = useI18n()
+  const topGroupRef = useRef<HTMLDivElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeAccentRef = useRef<HTMLSpanElement>(null)
 
   const isActive = (panel: SidebarPanel): boolean => open && activePanel === panel
 
+  const findRibbonBtn = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const btns = container.querySelectorAll<HTMLElement>('.ws-ribbon-btn[data-ribbon-panel]')
+    for (const btn of btns) {
+      if (btn.dataset.ribbonPanel === key) return btn
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: topGroupRef,
+    indicatorRef: activeIndicatorRef,
+    accentRef: activeAccentRef,
+    accentInsetPx: 7,
+    activeKey: open ? activePanel : null,
+    findElement: findRibbonBtn,
+    axis: 'y',
+    preset: 'ribbon',
+    glidingClass: 'is-ribbon-gliding',
+  })
+
   return (
     <nav className="ws-ribbon" aria-label={t('wsFiles')}>
-      <div className="ws-ribbon-group">
+      <div className="ws-ribbon-group" ref={topGroupRef}>
+        <span className="ws-ribbon-active-indicator" ref={activeIndicatorRef} aria-hidden="true" />
+        <span className="ws-ribbon-accent-bar" ref={activeAccentRef} aria-hidden="true" />
         <button
           type="button"
+          data-ribbon-panel="files"
           className={`ws-ribbon-btn${isActive('files') ? ' is-active' : ''}`}
           title={t('wsFiles')}
           aria-label={t('wsFiles')}
@@ -224,6 +263,7 @@ export function RibbonBar({
 
         <button
           type="button"
+          data-ribbon-panel="search"
           className={`ws-ribbon-btn${isActive('search') ? ' is-active' : ''}`}
           title={t('wsSearch')}
           aria-label={t('wsSearch')}
@@ -243,6 +283,7 @@ export function RibbonBar({
 
         <button
           type="button"
+          data-ribbon-panel="bookmarks"
           className={`ws-ribbon-btn${isActive('bookmarks') ? ' is-active' : ''}`}
           title={t('wsBookmarks')}
           aria-label={t('wsBookmarks')}
@@ -263,6 +304,7 @@ export function RibbonBar({
 
         <button
           type="button"
+          data-ribbon-panel="quick"
           className={`ws-ribbon-btn${isActive('quick') ? ' is-active' : ''}`}
           title={t('wsQuickSwitcher')}
           aria-label={t('wsQuickSwitcher')}

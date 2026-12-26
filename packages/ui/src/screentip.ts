@@ -53,6 +53,7 @@ let described: Element | null = null
 let suppressed: Element | null = null
 let warmUntil = 0
 let pointer: { x: number; y: number } | null = null
+let lastPos: { left: number; top: number } | null = null
 
 function ensureTip(doc: Document): TipState {
   if (tip && tip.el.isConnected) return tip
@@ -124,6 +125,7 @@ function hide(): void {
     autoHideTimer = null
   }
   if (tip && tip.el.style.visibility === 'visible') {
+    tip.el.dataset.state = 'closing'
     tip.el.style.visibility = 'hidden'
     warmUntil = Date.now() + WARM_WINDOW_MS
   }
@@ -136,6 +138,9 @@ function show(el: Element, doc: Document): void {
   const text = el.getAttribute('data-tip')
   if (!text) return
   const t = ensureTip(doc)
+  const wasVisible = t.el.style.visibility === 'visible'
+  const isWarm = (wasVisible || Date.now() < warmUntil) && lastPos !== null
+
   t.name.textContent = text
   const kbd = el.getAttribute('data-tip-kbd')
   t.kbd.textContent = kbd ?? ''
@@ -144,9 +149,11 @@ function show(el: Element, doc: Document): void {
   t.detail.textContent = detail ?? ''
   t.detail.style.display = detail ? '' : 'none'
 
-  // measure hidden, then place below what the control shows (above when it would clip);
-  // data-tip-anchor re-anchors to a descendant, data-tip-place='right' puts
-  // the tip beside the anchor instead of under it
+  // measure hidden without triggering position transitions, then place below
+  // what the control shows (above when it would clip); data-tip-anchor
+  // re-anchors to a descendant, data-tip-place='right' puts the tip beside the
+  // anchor instead of under it
+  t.el.dataset.measuring = 'true'
   t.el.style.visibility = 'hidden'
   t.el.style.left = '0px'
   t.el.style.top = '0px'
@@ -157,7 +164,9 @@ function show(el: Element, doc: Document): void {
   const maxLeft = window.innerWidth - tipRect.width - EDGE_PAD_PX
   let left: number
   let top: number
+  let place: 'above' | 'below' | 'right' = 'below'
   if (el.getAttribute('data-tip-place') === 'right') {
+    place = 'right'
     left = rect.right + OFFSET_PX
     if (left > maxLeft) left = Math.max(EDGE_PAD_PX, rect.left - tipRect.width - OFFSET_PX)
     top = Math.max(
@@ -178,12 +187,38 @@ function show(el: Element, doc: Document): void {
       pointer.y <= rect.bottom
     )
       top = Math.max(top, pointer.y + CURSOR_CLEARANCE_PX)
-    if (top + tipRect.height > window.innerHeight - EDGE_PAD_PX)
+    if (top + tipRect.height > window.innerHeight - EDGE_PAD_PX) {
       top = rect.top - tipRect.height - OFFSET_PX
+      place = 'above'
+    }
+    top = Math.max(
+      EDGE_PAD_PX,
+      Math.min(top, Math.max(EDGE_PAD_PX, window.innerHeight - tipRect.height - EDGE_PAD_PX)),
+    )
   }
-  t.el.style.left = `${Math.round(left)}px`
-  t.el.style.top = `${Math.round(top)}px`
+  const roundedLeft = Math.round(left)
+  const roundedTop = Math.round(top)
+  t.el.dataset.place = place
+
+  if (isWarm && lastPos) {
+    t.el.style.left = `${lastPos.left}px`
+    t.el.style.top = `${lastPos.top}px`
+    void t.el.offsetWidth
+    delete t.el.dataset.measuring
+    t.el.dataset.warm = 'true'
+  } else {
+    delete t.el.dataset.warm
+    t.el.style.left = `${roundedLeft}px`
+    t.el.style.top = `${roundedTop}px`
+    void t.el.offsetWidth
+    delete t.el.dataset.measuring
+  }
+
+  t.el.style.left = `${roundedLeft}px`
+  t.el.style.top = `${roundedTop}px`
+  t.el.dataset.state = 'open'
   t.el.style.visibility = 'visible'
+  lastPos = { left: roundedLeft, top: roundedTop }
   el.setAttribute('aria-describedby', t.el.id)
   described = el
 
@@ -261,5 +296,7 @@ export function installScreenTips(doc: Document = document): () => void {
     tip?.el.remove()
     tip = null
     pointer = null
+    lastPos = null
+    warmUntil = 0
   }
 }

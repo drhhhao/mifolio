@@ -33,6 +33,7 @@ interface Props {
   /** names the diagram's queue of edits: the same for every pane of the same diagram */
   queueKey: string
   onClose: () => void
+  dataState?: 'open' | 'closing'
 }
 
 /**
@@ -49,6 +50,7 @@ export function SmartArtTextPane({
   onFocusHandled,
   queueKey,
   onClose,
+  dataState = 'open',
 }: Props) {
   const { t } = useI18n()
   const lines = outlineLines(node.smartArt.items, node.smartArt.ids)
@@ -187,6 +189,7 @@ export function SmartArtTextPane({
       className="smartart-pane"
       role="group"
       aria-label={t('appSmartArtTextTitle')}
+      data-state={dataState}
       style={{ left: pos?.left ?? 8, top: pos?.top ?? 8, width: PANE_WIDTH }}
       onMouseDown={(e) => e.stopPropagation()}
     >

@@ -10,6 +10,7 @@ import {
   type LibraryIcon,
 } from '../icon-library'
 import { useModalKeys } from './modal-keys'
+import { SpringTrack } from './SpringTrack'
 
 /** Word's Insert > Icons: pick any number of icons by category or by search, Insert places them */
 export function IconsDialog({
@@ -91,7 +92,22 @@ export function IconsDialog({
           onChange={(e) => setQuery(e.target.value)}
         />
         <div className="icons-dialog-body">
-          <div className="icons-dialog-categories" role="tablist" aria-orientation="vertical">
+          <SpringTrack
+            className="icons-dialog-categories"
+            role="tablist"
+            aria-orientation="vertical"
+            activeKey={searching ? null : category}
+            axis="y"
+            preset="treeActive"
+            hoverPreset="treeHover"
+            keyAttr="data-category"
+            itemSelector="button[role='tab']"
+            skipSelector=".active"
+            indicatorClassName="spring-active-cat"
+            hoverClassName="spring-hover-cat"
+            accentClassName="spring-accent-bar spring-accent-cat"
+            accentInsetPx={5}
+          >
             {ICON_CATEGORIES.map((id) => (
               <button
                 key={id}
@@ -108,7 +124,7 @@ export function IconsDialog({
                 {t(ICON_CATEGORY_LABEL[id])}
               </button>
             ))}
-          </div>
+          </SpringTrack>
           <div
             className="icons-dialog-grid"
             role="listbox"

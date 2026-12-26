@@ -59,7 +59,13 @@ body,
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: tray-card-in 105ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: bottom right;
+  animation: tray-card-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.tray-menu-card[data-state='closing'] {
+  pointer-events: none;
+  animation: tray-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .tray-menu-sub-card {
@@ -75,7 +81,13 @@ body,
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: tray-sub-in-left 100ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: top right;
+  animation: tray-sub-in-left var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.tray-menu-sub-card[data-state='closing'] {
+  pointer-events: none;
+  animation: tray-sub-out-left var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .tray-menu-sub-card.is-workspace {
@@ -83,39 +95,78 @@ body,
 }
 
 .tray-menu-shell.is-expand-right .tray-menu-sub-card {
+  transform-origin: top left;
   animation-name: tray-sub-in-right;
+}
+
+.tray-menu-shell.is-expand-right .tray-menu-sub-card[data-state='closing'] {
+  animation-name: tray-sub-out-right;
 }
 
 @keyframes tray-card-in {
   from {
     opacity: 0;
-    transform: translateY(3px) scale(0.985);
+    transform: translate3d(0, var(--pop-offset-y, 6px), 0) scale(var(--pop-scale-from, 0.95));
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tray-card-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.96);
   }
 }
 
 @keyframes tray-sub-in-left {
   from {
     opacity: 0;
-    transform: translateX(4px) scale(0.985);
+    transform: translate3d(var(--pop-offset-x, 6px), 0, 0) scale(var(--pop-scale-from, 0.95));
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tray-sub-out-left {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--pop-offset-x, 6px), 0, 0) scale(0.96);
   }
 }
 
 @keyframes tray-sub-in-right {
   from {
     opacity: 0;
-    transform: translateX(-4px) scale(0.985);
+    transform: translate3d(calc(-1 * var(--pop-offset-x, 6px)), 0, 0)
+      scale(var(--pop-scale-from, 0.95));
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes tray-sub-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(calc(-1 * var(--pop-offset-x, 6px)), 0, 0) scale(0.96);
   }
 }
 
@@ -233,10 +284,18 @@ body,
   justify-content: center;
   flex-shrink: 0;
   color: var(--text-tertiary);
+  transition:
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    color var(--dur-fast, 150ms) ease;
 }
 
 .tray-menu-row.is-expanded .tray-menu-chevron {
   color: var(--text-primary);
+  transform: translateX(-2px);
+}
+
+.tray-menu-shell.is-expand-right .tray-menu-row.is-expanded .tray-menu-chevron {
+  transform: translateX(2px);
 }
 
 /* Compact mini switch (22x12px), matching SettingsModal .set-switch */
@@ -260,7 +319,17 @@ body,
   border-radius: var(--radius-pill);
   background: var(--surface);
   box-shadow: var(--shadow-pill);
-  transition: left var(--transition-fast);
+  transition:
+    left 260ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.tray-menu-row:active .tray-mini-switch::after {
+  width: 11px;
+}
+
+.tray-menu-row:active .tray-mini-switch.is-on::after {
+  left: 9.5px;
 }
 
 .tray-mini-switch.is-on {
@@ -339,9 +408,12 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .tray-menu-card,
-  .tray-menu-sub-card {
+  .tray-menu-card[data-state='closing'],
+  .tray-menu-sub-card,
+  .tray-menu-sub-card[data-state='closing'] {
     animation: none;
   }
+  .tray-menu-chevron,
   .tray-mini-switch,
   .tray-mini-switch::after {
     transition: none;

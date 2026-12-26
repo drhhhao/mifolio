@@ -39,6 +39,7 @@ export function PropertiesDialog({
   pending,
   readOnly,
   t,
+  dataState,
   onCancel,
   onApply,
 }: {
@@ -50,6 +51,7 @@ export function PropertiesDialog({
   pending: MetadataInput | null
   readOnly: boolean
   t: TFunc
+  dataState?: 'open' | 'closing'
   onCancel: () => void
   onApply: (meta: MetadataInput) => void
 }): ReactElement {
@@ -95,10 +97,10 @@ export function PropertiesDialog({
   )
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onCancel}>
       <div
         ref={dialogRef}
-        className="pdf-modal pdf-modal-wide"
+        className="pdf-modal pdf-modal-wide ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('propsTitle')}

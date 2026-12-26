@@ -33,6 +33,7 @@ import { collectRevisions } from './revisions'
 import { absoluteDate, authorInitials, authorInk } from './comment-card'
 import { balloonRevKinds, currentBalloonMode } from './revision-view'
 import { trackChangesOptionsState } from './track-changes-options'
+import { docsExitMs } from '../components/motion-helpers'
 
 export const MARKUP_AREA_W = 200
 /** Word's comment column: a separate strip right of the markup area (or of the page) */
@@ -218,9 +219,11 @@ function makeCardActions(
     const more = iconButton('comment-more', t('appMoreActions'), '⋯', () => toggle())
     more.setAttribute('aria-haspopup', 'menu')
     const menu = document.createElement('div')
-    menu.className = 'comment-menu'
+    menu.className = 'comment-menu ui-motion-pop'
+    menu.dataset.origin = 'top-right'
     menu.setAttribute('role', 'menu')
     menu.hidden = true
+    let closeTimer: number | null = null
     if (h.onCommentEdit)
       menu.appendChild(
         menuItem('comment-card-edit', t(root ? 'appEditComment' : 'appEditReply'), () => {
@@ -240,12 +243,30 @@ function makeCardActions(
       if (!actions.contains(e.target as Node)) close()
     }
     const close = () => {
-      menu.hidden = true
+      if (menu.hidden || menu.dataset.state === 'closing') return
       more.setAttribute('aria-expanded', 'false')
       document.removeEventListener('pointerdown', onDocDown, true)
+      const ms = docsExitMs()
+      if (ms <= 0) {
+        menu.hidden = true
+        delete menu.dataset.state
+        return
+      }
+      menu.dataset.state = 'closing'
+      if (closeTimer !== null) window.clearTimeout(closeTimer)
+      closeTimer = window.setTimeout(() => {
+        closeTimer = null
+        menu.hidden = true
+        delete menu.dataset.state
+      }, ms)
     }
     const toggle = () => {
-      if (!menu.hidden) return close()
+      if (!menu.hidden && menu.dataset.state !== 'closing') return close()
+      if (closeTimer !== null) {
+        window.clearTimeout(closeTimer)
+        closeTimer = null
+      }
+      menu.dataset.state = 'open'
       menu.hidden = false
       more.setAttribute('aria-expanded', 'true')
       document.addEventListener('pointerdown', onDocDown, true)

@@ -175,6 +175,10 @@ describe('NotePictureHoverCard', () => {
         new MouseEvent('pointerout', { bubbles: true, relatedTarget: document.body }),
       )
     })
+    expect(document.querySelector('.note-hover-card')?.getAttribute('data-state')).toBe('closing')
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180))
+    })
     expect(document.querySelector('.note-hover-card')).toBeNull()
   })
 })

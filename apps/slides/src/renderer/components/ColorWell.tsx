@@ -10,7 +10,8 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useEscOverlay } from '../esc-overlay'
-import { ColorPicker, type ThemeColorPick } from '@mifolio/ui'
+import { ColorPicker, usePresence, type ThemeColorPick } from '@mifolio/ui'
+import { useClampFixedPopover } from './PresenceSlot'
 import { useI18n } from '../i18n/locale'
 import { armColorInput } from '../color-input'
 import { pickColorWithEyedropper } from '../eyedropper'
@@ -32,8 +33,11 @@ export function ColorWell({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const popPresence = usePresence(open)
   useEscOverlay(open)
   const wrapRef = useRef<HTMLSpanElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
+  useClampFixedPopover(popRef, open)
   useEffect(() => {
     if (!open) return
     const onDown = (event: MouseEvent): void => {
@@ -80,8 +84,13 @@ export function ColorWell({
           </svg>
         </span>
       </button>
-      {open && (
-        <div className="fp-color-pop fp-color-pop-shell">
+      {popPresence.present && (
+        <div
+          ref={popRef}
+          className="fp-color-pop fp-color-pop-shell"
+          data-state={popPresence.dataState}
+          aria-hidden={popPresence.closing || undefined}
+        >
           <ColorPicker
             className="fp-color-pop-inner"
             value={value}

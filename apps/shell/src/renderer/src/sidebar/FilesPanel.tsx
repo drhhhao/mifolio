@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { prefersReducedMotion, useSpringActiveGlide, useSpringHoverTrack } from '@mifolio/ui'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DragEvent as ReactDragEvent, ReactElement } from 'react'
 import { AI_PULSE_DURATION_MS } from '../../../shared/external-sync-api'
 import type { ExternalFilePulse } from '../../../shared/external-sync-api'
@@ -134,6 +135,88 @@ function renderIndentGuides(depth: number): ReactElement[] {
   return guides
 }
 
+/**
+ * Bidirectional damped accordion for folder subtrees.
+ * - Lazy-mounts on first open so closed folders carry zero DOM cost.
+ * - Waits for `ready` (directory listing loaded) before transitioning 0fr -> 1fr
+ *   so even a first-time async folder click unfolds smoothly.
+ * - Keeps children mounted during the swift 1fr -> 0fr collapse transition,
+ *   cancelling cleanly if re-opened mid-collapse, then unmounts on settle.
+ */
+function FolderAccordion({
+  open,
+  ready,
+  renderContent,
+}: {
+  open: boolean
+  ready: boolean
+  renderContent: () => ReactElement | null
+}) {
+  const shouldBeOpen = open && ready
+  const [mounted, setMounted] = useState(() => shouldBeOpen)
+  const [expanded, setExpanded] = useState(() => shouldBeOpen)
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (shouldBeOpen) {
+      if (!mounted) {
+        setMounted(true)
+        if (prefersReducedMotion()) setExpanded(true)
+        return
+      }
+      if (!expanded) {
+        if (prefersReducedMotion()) {
+          setExpanded(true)
+          return
+        }
+        // Double-rAF guarantees one painted 0fr frame before transitioning to 1fr
+        let raf2 = 0
+        const raf1 = requestAnimationFrame(() => {
+          raf2 = requestAnimationFrame(() => setExpanded(true))
+        })
+        return () => {
+          cancelAnimationFrame(raf1)
+          cancelAnimationFrame(raf2)
+        }
+      }
+      return
+    }
+
+    if (mounted) {
+      setExpanded(false)
+      if (prefersReducedMotion()) {
+        setMounted(false)
+        return
+      }
+      const timer = window.setTimeout(() => setMounted(false), 240)
+      return () => window.clearTimeout(timer)
+    }
+    return
+  }, [shouldBeOpen, mounted, expanded])
+
+  if (!mounted) return null
+  const content = renderContent()
+  if (!content) return null
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`ws-tree-accordion${expanded ? ' is-open' : ''}`}
+      onTransitionEnd={(event) => {
+        if (
+          event.target === wrapRef.current &&
+          event.propertyName === 'grid-template-rows' &&
+          !shouldBeOpen
+        ) {
+          setMounted(false)
+        }
+      }}
+    >
+      <div className="ws-tree-accordion-inner">{content}</div>
+    </div>
+  )
+}
+
 export function FilesPanel({
   roots,
   activeRootPath,
@@ -157,6 +240,9 @@ export function FilesPanel({
 }: FilesPanelProps) {
   const { t } = useI18n()
   const scrollRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeAccentRef = useRef<HTMLSpanElement>(null)
   const [selectedDir, setSelectedDir] = useState<string | null>(null)
   const [dropTargetDir, setDropTargetDir] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -241,6 +327,36 @@ export function FilesPanel({
   }, [selectedDir, activeRoot, activeFilePath, roots])
 
   const activeFileKey = activeFilePath ? normalizePathKey(activeFilePath) : ''
+
+  const findTreeRow = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const rows = container.querySelectorAll<HTMLElement>('.ws-tree-row[data-ws-path]')
+    for (const row of rows) {
+      if (row.dataset.wsPath === key) return row
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: scrollRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.ws-tree-row',
+    skipSelector: '.is-active, .is-drop-target',
+    axis: 'y',
+    preset: 'treeHover',
+    activeClass: 'has-hover-indicator',
+  })
+
+  useSpringActiveGlide({
+    containerRef: scrollRef,
+    indicatorRef: activeIndicatorRef,
+    accentRef: activeAccentRef,
+    accentInsetPx: 5,
+    activeKey: activeFileKey || null,
+    findElement: findTreeRow,
+    axis: 'y',
+    preset: 'treeActive',
+    glidingClass: 'is-active-gliding',
+  })
 
   const commitRename = () => {
     const cur = renamingRef.current
@@ -367,7 +483,28 @@ export function FilesPanel({
     return false
   }
 
-  let visibleCount = 0
+  const visibleCount = useMemo(() => {
+    const countDir = (dir: string): number => {
+      const listing = listings[normalizePathKey(dir)]
+      if (!listing) return 0
+      let total = listing.folders.length + listing.files.length
+      for (const folder of listing.folders) {
+        if (expandedDirs.has(normalizePathKey(folder.path))) {
+          total += countDir(folder.path)
+        }
+      }
+      return total
+    }
+    if (roots.length === 0) return 0
+    if (activeRoot) return countDir(activeRoot.path)
+    let total = roots.length
+    for (const root of roots) {
+      if (expandedDirs.has(normalizePathKey(root.path))) {
+        total += countDir(root.path)
+      }
+    }
+    return total
+  }, [roots, activeRoot, listings, expandedDirs])
 
   const renderNewFolderRow = (dir: string, depth: number): ReactElement | null => {
     if (!creatingFolder || normalizePathKey(creatingFolder.dir) !== normalizePathKey(dir)) {
@@ -422,7 +559,6 @@ export function FilesPanel({
     const files = sortFiles(listing.files, sortMode)
 
     for (const folder of folders) {
-      visibleCount++
       const fKey = normalizePathKey(folder.path)
       const isOpen = expandedDirs.has(fKey)
       const isRenamingThis =
@@ -506,26 +642,34 @@ export function FilesPanel({
         </div>,
       )
 
-      if (isOpen) {
-        const children = renderDirChildren(folder.path, depth + 1)
-        if (children.length > 0) {
-          nodes.push(...children)
-        } else if (listings[fKey]) {
-          nodes.push(
-            <div
-              key={`empty:${folder.path}`}
-              className="ws-folder-empty-row"
-              style={{ paddingLeft: `${26 + (depth + 1) * 14}px` }}
-            >
-              {t('wsFolderEmpty')}
-            </div>,
-          )
-        }
-      }
+      const hasFolderListing = Boolean(listings[fKey])
+      const hasNewFolderInside =
+        creatingFolder !== null && normalizePathKey(creatingFolder.dir) === fKey
+      nodes.push(
+        <FolderAccordion
+          key={`children:${folder.path}`}
+          open={isOpen}
+          ready={hasFolderListing || hasNewFolderInside}
+          renderContent={() => {
+            const children = renderDirChildren(folder.path, depth + 1)
+            if (children.length > 0) return <>{children}</>
+            if (hasFolderListing) {
+              return (
+                <div
+                  className="ws-folder-empty-row"
+                  style={{ paddingLeft: `${26 + (depth + 1) * 14}px` }}
+                >
+                  {t('wsFolderEmpty')}
+                </div>
+              )
+            }
+            return null
+          }}
+        />,
+      )
     }
 
     for (const file of files) {
-      visibleCount++
       const fileKey = normalizePathKey(file.path)
       const isActive = activeFileKey !== '' && fileKey === activeFileKey
       const isRenamingThis =
@@ -652,7 +796,6 @@ export function FilesPanel({
     // Multiple roots in "All workspaces" view: render each root as a collapsible depth-0 folder
     const rootNodes: ReactElement[] = []
     for (const root of roots) {
-      visibleCount++
       const rKey = normalizePathKey(root.path)
       const isOpen = expandedDirs.has(rKey)
       const isDrop = dropTargetDir !== null && normalizePathKey(dropTargetDir) === rKey
@@ -730,9 +873,28 @@ export function FilesPanel({
           </button>
         </div>,
       )
-      if (isOpen) {
-        rootNodes.push(...renderDirChildren(root.path, 1))
-      }
+      const hasRootListing = Boolean(listings[rKey])
+      const hasNewFolderInRoot =
+        creatingFolder !== null && normalizePathKey(creatingFolder.dir) === rKey
+      rootNodes.push(
+        <FolderAccordion
+          key={`root-children:${root.path}`}
+          open={isOpen}
+          ready={hasRootListing || hasNewFolderInRoot}
+          renderContent={() => {
+            const rootChildren = renderDirChildren(root.path, 1)
+            if (rootChildren.length > 0) return <>{rootChildren}</>
+            if (hasRootListing) {
+              return (
+                <div className="ws-folder-empty-row" style={{ paddingLeft: `${26 + 1 * 14}px` }}>
+                  {t('wsFolderEmpty')}
+                </div>
+              )
+            }
+            return null
+          }}
+        />,
+      )
     }
     return <>{rootNodes}</>
   }
@@ -885,7 +1047,10 @@ export function FilesPanel({
           if (target) handleDropIntoDir(event, target)
         }}
       >
-        {treeContent}
+        <span className="ws-hover-indicator" ref={hoverIndicatorRef} aria-hidden="true" />
+        <span className="ws-active-indicator" ref={activeIndicatorRef} aria-hidden="true" />
+        <span className="ws-active-accent" ref={activeAccentRef} aria-hidden="true" />
+        <div className="ws-tree-content">{treeContent}</div>
       </div>
 
       <div className="ws-footer">

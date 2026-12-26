@@ -20,6 +20,41 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  transform-origin: top right;
+  animation: find-panel-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .find-panel {
+  transform-origin: top left;
+}
+
+.find-panel[data-state='closing'] {
+  animation: find-panel-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes find-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes find-panel-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
 }
 
 .find-row {
@@ -65,7 +100,12 @@
   transition:
     background var(--transition-fast),
     border-color var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.find-opt:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .find-opt:hover:not(.on) {
@@ -101,7 +141,12 @@
   color: var(--text-secondary);
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.find-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .find-btn:hover:not(:disabled) {
@@ -119,6 +164,20 @@
   font-size: 12px;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .find-panel,
+  .find-panel[data-state='closing'] {
+    animation: none;
+  }
+
+  .find-input,
+  .find-opt,
+  .find-btn,
+  .find-action {
+    transition: none;
+  }
+}
+
 .find-action {
   height: 26px;
   padding-block: 0;
@@ -130,11 +189,17 @@
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .find-action:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.find-action:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .find-action:disabled {

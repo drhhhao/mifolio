@@ -3,11 +3,12 @@
  * dark, and system themes remain consistent without hardcoded color values. */
 
 .ws-sidebar {
-  --ws-sidebar-duration: 140ms;
-  --ws-sidebar-fade-in: 140ms;
-  --ws-sidebar-fade-out: 135ms;
-  --ws-sidebar-ease: cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  --ws-sidebar-fade-in-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ws-sidebar-expand-duration: 240ms;
+  --ws-sidebar-collapse-duration: 200ms;
+  --ws-sidebar-fade-in: 240ms;
+  --ws-sidebar-fade-out: 200ms;
+  --ws-sidebar-ease: var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1));
+  --ws-sidebar-fade-in-ease: var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1));
   position: fixed;
   top: 40px;
   left: 0;
@@ -37,11 +38,45 @@
 }
 
 .ws-ribbon-group {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
   width: 100%;
+}
+
+.ws-ribbon-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9px;
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, height, box-shadow;
+  contain: layout style;
+}
+
+.ws-ribbon-active-indicator.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
+/* Secondary lagged vertical accent bar along the left edge of the ribbon rail */
+.ws-ribbon-accent-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  will-change: transform, height;
+  contain: layout style;
 }
 
 .ws-ribbon-bottom {
@@ -57,6 +92,7 @@
 
 .ws-ribbon-btn {
   position: relative;
+  z-index: 2;
   width: 32px;
   height: 32px;
   padding: 0;
@@ -71,7 +107,6 @@
   transition:
     background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast),
     transform 120ms var(--ws-sidebar-ease);
 }
 
@@ -105,11 +140,24 @@
   background: var(--tab-active);
   color: var(--text-primary);
   box-shadow: var(--shadow-tab);
+  transition:
+    color var(--transition-fast),
+    transform 120ms var(--ws-sidebar-ease);
 }
 
 .ws-ribbon-btn.is-active::before {
   opacity: 1;
   transform: scaleY(1);
+  transition: none;
+}
+
+.ws-ribbon-group.is-ribbon-gliding .ws-ribbon-btn.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ws-ribbon-group.is-ribbon-gliding .ws-ribbon-btn.is-active::before {
+  opacity: 0;
 }
 
 .ws-ribbon-dot {
@@ -123,7 +171,7 @@
   border: 1.5px solid var(--rail-bg);
 }
 
-/* ---- Collapsible panel container (GPU transform-only overlay glide) ---- */
+/* ---- Collapsible panel container (synchronized smooth-damped squeeze) ---- */
 
 .ws-panel-clip {
   position: relative;
@@ -140,46 +188,72 @@
   overflow: hidden;
 }
 
+/* Home mode: `.ws-panel-clip` smoothly animates width 0 <-> panelWidth in
+ * lockstep with `.app-frame-content` margin-inline-start (same 240ms/200ms
+ * duration and `--ease-damped`), while the inner `.ws-panel` stays fixed-width
+ * inside the clip so tree rows never wrap or jitter. */
+.ws-sidebar.is-home-mode .ws-panel-clip.is-closed {
+  width: 0;
+}
+
+.ws-sidebar.is-home-mode .ws-panel-clip.is-sliding {
+  will-change: width;
+  transition: width var(--ws-sidebar-expand-duration) var(--ws-sidebar-ease);
+}
+
+.ws-sidebar.is-home-mode .ws-panel-clip.is-closed.is-sliding {
+  transition: width var(--ws-sidebar-collapse-duration) var(--ws-sidebar-ease);
+}
+
 .ws-panel {
   position: relative;
   display: flex;
   flex-direction: column;
   width: var(--ws-panel-width, 260px);
+  flex-shrink: 0;
   min-width: 0;
   height: 100%;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   pointer-events: auto;
-  will-change: opacity, transform;
+  will-change: auto;
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: none;
   visibility: visible;
   transition:
-    opacity var(--ws-sidebar-fade-in) var(--ws-sidebar-ease),
-    transform var(--ws-sidebar-fade-in) var(--ws-sidebar-ease),
+    opacity 200ms var(--ws-sidebar-ease),
+    transform var(--ws-sidebar-expand-duration) var(--ws-sidebar-ease),
     visibility 0ms linear 0ms;
+}
+
+.ws-panel.is-sliding {
+  will-change: opacity, transform;
 }
 
 .ws-panel.is-closed {
   opacity: 0;
-  transform: translate3d(-8px, 0, 0);
+  transform: translate3d(-14px, 0, 0);
   visibility: hidden;
   pointer-events: none;
   box-shadow: none;
   transition:
-    opacity var(--ws-sidebar-fade-out) ease-out,
-    transform var(--ws-sidebar-fade-out) var(--ws-sidebar-ease),
-    visibility 0ms linear var(--ws-sidebar-fade-out);
+    opacity 160ms var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1)),
+    transform var(--ws-sidebar-collapse-duration) var(--ws-sidebar-ease),
+    visibility 0ms linear var(--ws-sidebar-collapse-duration);
+}
+
+.ws-sidebar.is-home-mode .ws-panel:not(.is-sliding) {
+  transition: none;
+  will-change: auto;
 }
 
 /* Document tabs glide the native WebContentsView directly over the live shell
  * panel. Keep `.ws-panel` opaque (`--sidebar-bg`) so shell background never
- * bleeds through, while `.ws-panel-stage` fades cleanly 0 <-> 1 (fast initial
- * ease-out on expand so content is visible on Frame 1 with zero empty sidebar
- * frames, and full fade-out to 0 on collapse). */
+ * bleeds through, while `.ws-panel-stage` fades/drifts on the exact same
+ * smooth-damped clock (240ms expand / 200ms collapse, `--ease-damped`). */
 .ws-sidebar.is-doc-mode .ws-panel {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: none;
   box-shadow: none;
   will-change: auto;
   transition: visibility 0ms linear 0ms;
@@ -187,29 +261,30 @@
 
 .ws-sidebar.is-doc-mode .ws-panel.is-closed {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: none;
   visibility: hidden;
   pointer-events: none;
-  transition: visibility 0ms linear var(--ws-sidebar-fade-out);
+  transition: visibility 0ms linear var(--ws-sidebar-collapse-duration);
 }
 
 .ws-sidebar.is-doc-mode .ws-panel-stage {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
-  will-change: opacity, transform;
+  transform: none;
+  will-change: auto;
   transition:
-    opacity var(--ws-sidebar-fade-in) var(--ws-sidebar-fade-in-ease),
-    transform var(--ws-sidebar-fade-in) var(--ws-sidebar-ease);
+    opacity var(--ws-sidebar-expand-duration) var(--ws-sidebar-fade-in-ease),
+    transform var(--ws-sidebar-expand-duration) var(--ws-sidebar-ease);
 }
 
 .ws-sidebar.is-doc-mode .ws-panel.is-closed .ws-panel-stage {
   opacity: 0;
-  transform: translate3d(-8px, 0, 0);
+  transform: translate3d(-10px, 0, 0);
   transition:
-    opacity var(--ws-sidebar-fade-out) ease-out,
-    transform var(--ws-sidebar-fade-out) var(--ws-sidebar-ease);
+    opacity 160ms var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1)),
+    transform var(--ws-sidebar-collapse-duration) var(--ws-sidebar-ease);
 }
 
+.ws-sidebar.is-resizing .ws-panel-clip,
 .ws-sidebar.is-resizing .ws-panel,
 .ws-sidebar.is-resizing .ws-panel-stage {
   transition: none;
@@ -227,13 +302,13 @@
 }
 
 .ws-panel-stage-inner.is-switching {
-  animation: ws-panel-fade-in 120ms var(--ws-sidebar-ease);
+  animation: ws-panel-fade-in 190ms var(--ease-damped);
 }
 
 @keyframes ws-panel-fade-in {
   from {
-    opacity: 0.72;
-    transform: translate3d(0, 3px, 0);
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
@@ -360,6 +435,18 @@
   color: var(--text-tertiary);
   display: flex;
   align-items: center;
+  transition:
+    transform var(--dur-pop, 200ms) var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1)),
+    color var(--transition-fast);
+}
+
+.ws-vault-btn:hover .ws-vault-chevron {
+  color: var(--text-secondary);
+}
+
+.ws-vault-btn[aria-expanded='true'] .ws-vault-chevron {
+  transform: rotate(180deg);
+  color: var(--text-primary);
 }
 
 .ws-panel-header {
@@ -402,12 +489,17 @@
   cursor: pointer;
   transition:
     background 120ms ease,
-    color 120ms ease;
+    color 120ms ease,
+    transform 110ms var(--ease-damped);
 }
 
 .ws-icon-btn:hover:not(:disabled) {
   background: var(--bg-hover-subtle);
   color: var(--text-primary);
+}
+
+.ws-icon-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .ws-icon-btn:disabled {
@@ -418,11 +510,67 @@
 /* ---- Scrollable body ---- */
 
 .ws-scroll {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   padding: 4px 0 10px;
+}
+
+/* Spring-damped pointer hover pill & active selection card inside the file tree.
+ * Both indicators live BELOW .ws-tree-content (z-index: 2) so nested folder
+ * accordions (whose transform creates stacking contexts) can never be occluded. */
+.ws-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--hover);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 110ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, height, opacity;
+  contain: layout style;
+}
+
+.ws-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, height, box-shadow;
+  contain: layout style;
+}
+
+.ws-active-indicator.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
+/* Independent secondary-motion accent bar trailing the active file-tree card */
+.ws-active-accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  will-change: transform, height;
+  contain: layout style;
+}
+
+.ws-tree-content {
+  position: relative;
+  z-index: 2;
 }
 
 .ws-scroll::-webkit-scrollbar {
@@ -454,13 +602,27 @@
   min-width: 0;
   transition:
     background 100ms ease,
-    color 100ms ease,
-    box-shadow 100ms ease;
+    color 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ws-tree-row:not(.is-active):active {
+  transform: scale(0.988);
+}
+
+.ws-tree-row > :not(.ws-indent-guide) {
+  position: relative;
+  z-index: 2;
 }
 
 .ws-tree-row:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.ws-scroll.has-hover-indicator
+  .ws-tree-row:not(.is-active):not(.is-ai-pulse):not(.is-drop-target):hover {
+  background: transparent;
 }
 
 .ws-tree-row.is-ai-pulse {
@@ -473,6 +635,17 @@
   color: var(--text-primary);
   font-weight: 500;
   box-shadow: var(--shadow-tab);
+  /* Instant background/shadow handoff with .ws-active-indicator on settle */
+  transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ws-scroll.is-active-gliding .ws-tree-row.is-active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.ws-scroll.is-active-gliding .ws-tree-row.is-active::before {
+  opacity: 0;
 }
 
 .ws-tree-row.is-active::before {
@@ -484,6 +657,38 @@
   width: 2px;
   border-radius: 0 2px 2px 0;
   background: var(--accent);
+}
+
+/* Bidirectional damped accordion for folder expand (260ms) and collapse (200ms) */
+.ws-tree-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 150ms ease-out;
+}
+
+.ws-tree-accordion.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ws-tree-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+  transform: translate3d(0, -4px, 0);
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.ws-tree-accordion.is-open > .ws-tree-accordion-inner {
+  transform: none;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ws-tree-row.is-drop-target {
@@ -513,7 +718,7 @@
   align-items: center;
   justify-content: center;
   color: var(--text-tertiary);
-  transition: transform 120ms ease;
+  transition: transform 240ms cubic-bezier(0.22, 1.24, 0.36, 1);
 }
 
 .ws-chevron.is-open {
@@ -691,11 +896,19 @@
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .ws-clear-btn:hover {
   background: var(--bg-hover-subtle);
   color: var(--text-primary);
+}
+
+.ws-clear-btn:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .ws-filter-row {
@@ -723,12 +936,17 @@
   transition:
     background 120ms ease,
     border-color 120ms ease,
-    color 120ms ease;
+    color 120ms ease,
+    transform 110ms var(--ease-damped);
 }
 
 .ws-filter-chip:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.ws-filter-chip:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .ws-filter-chip.is-active {
@@ -882,7 +1100,27 @@
   letter-spacing: 0.03em;
 }
 
+.ws-quick-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, height, box-shadow;
+  contain: layout style;
+}
+
+.ws-quick-active-indicator.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
 .ws-quick-item {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -892,17 +1130,26 @@
   cursor: pointer;
   min-width: 0;
   transition:
-    background 100ms ease,
-    box-shadow 100ms ease;
+    color 130ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
-.ws-quick-item:hover {
+.ws-quick-item:not(.is-selected):hover {
   background: var(--hover);
+}
+
+.ws-quick-item:active {
+  transform: scale(0.988);
 }
 
 .ws-quick-item.is-selected {
   background: var(--tab-active);
   box-shadow: var(--shadow-tab);
+}
+
+.ws-scroll.is-quick-gliding .ws-quick-item.is-selected {
+  background: transparent;
+  box-shadow: none;
 }
 
 .ws-quick-meta {
@@ -1038,6 +1285,41 @@
   color: var(--conflict-fg);
   font-size: 12.5px;
   user-select: none;
+  transition:
+    left var(--ws-sidebar-duration, 240ms) var(--ws-sidebar-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    right var(--ws-sidebar-duration, 240ms) var(--ws-sidebar-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  animation: ext-sync-banner-in var(--dur-expand, 240ms) var(--ease-damped) backwards;
+}
+
+.app-frame.is-resizing .ext-sync-banner {
+  transition: none;
+}
+
+.ext-sync-banner[data-state='closing'] {
+  pointer-events: none;
+  animation: ext-sync-banner-out var(--dur-exit, 140ms) var(--ease-exit) both;
+}
+
+@keyframes ext-sync-banner-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ext-sync-banner-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
 }
 
 .ext-sync-banner-left {
@@ -1080,7 +1362,13 @@
   white-space: nowrap;
   transition:
     background var(--transition-fast),
-    border-color var(--transition-fast);
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.ext-sync-btn-secondary:active:not(:disabled),
+.ext-sync-btn-primary:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .ext-sync-btn-secondary {
@@ -1109,7 +1397,39 @@
   cursor: default;
 }
 
-/* ---- Startup crash recovery banner (token-only CSS) ---- */
+/* ---- Startup crash recovery banner (token-only CSS, bidirectional fold) ---- */
+
+.crash-recovery-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  animation: crash-recovery-in var(--dur-expand, 240ms) var(--ease-damped) backwards;
+  transition:
+    grid-template-rows 200ms var(--ease-exit),
+    opacity 150ms var(--ease-exit);
+}
+
+.crash-recovery-wrap[data-state='closing'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.crash-recovery-wrap-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+@keyframes crash-recovery-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
 
 .crash-recovery-banner {
   margin: 12px 36px 0;
@@ -1164,10 +1484,18 @@
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .crash-recovery-discard-all:hover:not(:disabled) {
   background: var(--conflict-secondary-hover);
+}
+
+.crash-recovery-discard-all:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .crash-recovery-discard-all:disabled {
@@ -1248,10 +1576,17 @@
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .crash-recovery-restore-btn:hover:not(:disabled) {
   background: var(--conflict-primary-hover);
+}
+
+.crash-recovery-restore-btn:active:not(:disabled) {
+  transform: scale(0.95);
 }
 
 .crash-recovery-restore-btn:disabled {
@@ -1277,6 +1612,12 @@
   border-radius: 2px 0 0 2px;
 }
 
+[dir='rtl'] .ws-ribbon-accent-bar {
+  left: auto;
+  right: 0;
+  border-radius: 2px 0 0 2px;
+}
+
 [dir='rtl'] .ws-ribbon-dot {
   right: auto;
   left: 5px;
@@ -1289,22 +1630,24 @@
 
 [dir='rtl'] .ws-panel.is-closed {
   opacity: 0;
-  transform: translate3d(8px, 0, 0);
+  transform: translate3d(14px, 0, 0);
 }
 
 [dir='rtl'] .ws-sidebar.is-doc-mode .ws-panel.is-closed {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: none;
   visibility: hidden;
   pointer-events: none;
 }
 
 [dir='rtl'] .ws-sidebar.is-doc-mode .ws-panel.is-closed .ws-panel-stage {
   opacity: 0;
-  transform: translate3d(8px, 0, 0);
+  transform: translate3d(10px, 0, 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ws-panel-clip,
+  .ws-sidebar.is-home-mode .ws-panel-clip.is-sliding,
   .ws-panel,
   .ws-panel.is-closed,
   .ws-sidebar.is-doc-mode .ws-panel,
@@ -1312,11 +1655,25 @@
   .ws-sidebar.is-doc-mode .ws-panel-stage,
   .ws-sidebar.is-doc-mode .ws-panel.is-closed .ws-panel-stage,
   .ws-ribbon-btn,
-  .ws-ribbon-btn::before {
+  .ws-ribbon-btn::before,
+  .ws-tree-accordion,
+  .ws-tree-accordion-inner,
+  .ws-chevron,
+  .ws-vault-chevron,
+  .ws-clear-btn,
+  .ws-filter-chip,
+  .ws-quick-item,
+  .ext-sync-banner,
+  .crash-recovery-wrap,
+  .crash-recovery-discard-all,
+  .crash-recovery-restore-btn {
     transition: none;
   }
 
-  .ws-panel-stage-inner.is-switching {
+  .ws-panel-stage-inner.is-switching,
+  .ext-sync-banner,
+  .ext-sync-banner[data-state='closing'],
+  .crash-recovery-wrap {
     animation: none;
   }
 }
@@ -1334,6 +1691,12 @@
 [dir='rtl'] .ws-tree-row.is-active::before {
   left: auto;
   right: -8px;
+  border-radius: 2px 0 0 2px;
+}
+
+[dir='rtl'] .ws-active-accent {
+  left: auto;
+  right: 0;
   border-radius: 2px 0 0 2px;
 }
 

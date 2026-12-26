@@ -30,7 +30,7 @@ export function PresentView({ title }: { title: string }) {
   return (
     <div className="present-view">
       <div className="present-hud" aria-label={t('modePresent')}>
-        <span className="present-hud-dot" aria-hidden="true" />
+        <span className="present-hud-dot ui-motion-pulse-dot" aria-hidden="true" />
         <span className="present-hud-title">{title || t('untitled')}</span>
         <span className="present-hud-sep" aria-hidden="true" />
         <span className="present-hud-mode">{t('modePresent')}</span>

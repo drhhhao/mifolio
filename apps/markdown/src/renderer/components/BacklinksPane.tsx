@@ -17,6 +17,7 @@ export function BacklinksPane({
   width,
   onResize,
   switcher,
+  embedded = false,
 }: {
   /** absolute path of the open document; null while untitled */
   path: string | null
@@ -24,13 +25,35 @@ export function BacklinksPane({
   width?: number
   onResize?: (width: number) => void
   switcher?: ReactNode
+  embedded?: boolean
 }): ReactElement {
   const { t } = useI18n()
   const [links, setLinks] = useState<WikiBacklink[] | null>(null)
   const [reload, setReload] = useState(0)
+  const [spinning, setSpinning] = useState(false)
+  const spinTimerRef = useRef<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const drag = useRef<{ x: number; width: number } | null>(null)
   const current = clampOutlineWidth(width ?? 220)
+
+  useEffect(() => {
+    return () => {
+      if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current)
+    }
+  }, [])
+
+  const triggerRefresh = () => {
+    setReload((n) => n + 1)
+    setSpinning(false)
+    if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current)
+    requestAnimationFrame(() => {
+      setSpinning(true)
+      spinTimerRef.current = window.setTimeout(() => {
+        spinTimerRef.current = null
+        setSpinning(false)
+      }, 420)
+    })
+  }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (!onResize || e.button !== 0) return
@@ -75,6 +98,51 @@ export function BacklinksPane({
     return dot > 0 ? file.slice(0, dot) : file
   }
 
+  const body = (
+    <>
+      <div className="md-backlinks-head">
+        <span className="md-backlinks-title">{t('backlinks')}</span>
+        <div className="md-backlinks-head-right">
+          {links !== null && <span className="md-count-chip">{links.length}</span>}
+          <button
+            type="button"
+            className="md-backlinks-refresh"
+            aria-label={t('backlinksRefresh')}
+            title={t('backlinksRefresh')}
+            onClick={triggerRefresh}
+          >
+            <span
+              className={`md-backlinks-refresh-glyph${spinning ? ' is-spinning' : ''}`}
+              aria-hidden="true"
+            >
+              ⟳
+            </span>
+          </button>
+        </div>
+      </div>
+      {links === null ? null : links.length === 0 ? (
+        <div className="md-backlinks-empty">{t('backlinksEmpty')}</div>
+      ) : (
+        <nav className="md-backlinks-list">
+          {links.map((link, index) => (
+            <button
+              key={`${link.source}-${link.target}-${index}`}
+              type="button"
+              className="md-backlinks-item"
+              title={link.source}
+              onClick={() => onOpen(link.source)}
+            >
+              <span className="md-backlinks-name">{name(link.source)}</span>
+              <span className="md-backlinks-target">{link.target}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+    </>
+  )
+
+  if (embedded) return body
+
   return (
     <>
       <aside
@@ -83,39 +151,7 @@ export function BacklinksPane({
         style={onResize ? { width: current } : undefined}
       >
         {switcher}
-        <div className="md-backlinks-head">
-          <span className="md-backlinks-title">{t('backlinks')}</span>
-          <div className="md-backlinks-head-right">
-            {links !== null && <span className="md-count-chip">{links.length}</span>}
-            <button
-              type="button"
-              className="md-backlinks-refresh"
-              aria-label={t('backlinksRefresh')}
-              title={t('backlinksRefresh')}
-              onClick={() => setReload((n) => n + 1)}
-            >
-              ⟳
-            </button>
-          </div>
-        </div>
-        {links === null ? null : links.length === 0 ? (
-          <div className="md-backlinks-empty">{t('backlinksEmpty')}</div>
-        ) : (
-          <nav className="md-backlinks-list">
-            {links.map((link, index) => (
-              <button
-                key={`${link.source}-${link.target}-${index}`}
-                type="button"
-                className="md-backlinks-item"
-                title={link.source}
-                onClick={() => onOpen(link.source)}
-              >
-                <span className="md-backlinks-name">{name(link.source)}</span>
-                <span className="md-backlinks-target">{link.target}</span>
-              </button>
-            ))}
-          </nav>
-        )}
+        {body}
       </aside>
       {onResize && (
         <div

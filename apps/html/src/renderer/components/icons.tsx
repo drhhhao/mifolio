@@ -37,6 +37,7 @@ export {
 
 interface IconProps {
   size?: number
+  className?: string
 }
 
 function pinnedStroke(size: number): number {
@@ -44,7 +45,7 @@ function pinnedStroke(size: number): number {
   return (painted * 16) / size
 }
 
-function Svg({ size = 20, children }: IconProps & { children: ReactNode }) {
+function Svg({ size = 20, className, children }: IconProps & { children: ReactNode }) {
   return (
     <svg
       width={size}
@@ -55,6 +56,7 @@ function Svg({ size = 20, children }: IconProps & { children: ReactNode }) {
       strokeWidth={pinnedStroke(size)}
       strokeLinecap="round"
       strokeLinejoin="round"
+      className={className}
       aria-hidden
     >
       {children}

@@ -10,6 +10,7 @@ import type { AnimTrigger, AnimationItem } from '../../shared/ipc'
 import type { AnimSequence } from '../animation-actions'
 import { useI18n } from '../i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SpringTrack } from './SpringTrack'
 import './AnimationEffectOptionsDialog.css'
 
 export interface AnimationEffectOptionsPatch {
@@ -177,10 +178,19 @@ export function AnimationEffectOptionsDialog({
       >
         <h2 id={titleId}>{effectLabel}</h2>
 
-        <div className="anim-opts-tabs" role="tablist">
+        <SpringTrack
+          className="anim-opts-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector=".anim-opts-tab"
+          skipSelector=".active"
+        >
           <button
             type="button"
             role="tab"
+            data-spring-key="effect"
             data-testid="anim-tab-effect"
             aria-selected={tab === 'effect'}
             className={`anim-opts-tab${tab === 'effect' ? ' active' : ''}`}
@@ -191,6 +201,7 @@ export function AnimationEffectOptionsDialog({
           <button
             type="button"
             role="tab"
+            data-spring-key="timing"
             data-testid="anim-tab-timing"
             aria-selected={tab === 'timing'}
             className={`anim-opts-tab${tab === 'timing' ? ' active' : ''}`}
@@ -201,6 +212,7 @@ export function AnimationEffectOptionsDialog({
           <button
             type="button"
             role="tab"
+            data-spring-key="text"
             data-testid="anim-tab-text"
             aria-selected={tab === 'text'}
             className={`anim-opts-tab${tab === 'text' ? ' active' : ''}`}
@@ -208,7 +220,7 @@ export function AnimationEffectOptionsDialog({
           >
             Text Animation
           </button>
-        </div>
+        </SpringTrack>
 
         {tab === 'effect' && (
           <div className="anim-opts-panel" role="tabpanel">

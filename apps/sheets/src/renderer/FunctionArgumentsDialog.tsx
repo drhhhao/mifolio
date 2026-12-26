@@ -15,6 +15,7 @@ import {
 import type { FunctionSpec } from './function-catalog'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SheetsCollapse } from './SheetsMotion'
 
 /// Excel's Function Arguments: one input per parameter, each previewing its
 /// value, the whole call's result underneath. The card floats without a
@@ -167,7 +168,7 @@ export function FunctionArgumentsDialog({
   return (
     <div className="dialog-floating">
       <div
-        className={`format-cells-dialog function-args-dialog${collapsed ? ' collapsed' : ''}`}
+        className={`format-cells-dialog function-args-dialog ui-motion-modal${collapsed ? ' collapsed' : ''}`}
         role="dialog"
         {...modal}
         aria-label={t('dlgFnArgsTitle')}
@@ -225,7 +226,7 @@ export function FunctionArgumentsDialog({
             ),
           )}
         </div>
-        {!collapsed && pickTargets.length > 0 && (
+        <SheetsCollapse open={!collapsed && pickTargets.length > 0}>
           <div className="fn-args-external">
             <p className="dialog-note">{t('dlgFnArgsLinked')}</p>
             {pickTargets.map((pickTarget) => (
@@ -285,10 +286,9 @@ export function FunctionArgumentsDialog({
               </div>
             ))}
           </div>
-        )}
-        {collapsed ? (
-          <p className="dialog-note">{t('dlgFnArgsPickHint')}</p>
-        ) : (
+        </SheetsCollapse>
+        {collapsed && <p className="dialog-note">{t('dlgFnArgsPickHint')}</p>}
+        <SheetsCollapse open={!collapsed}>
           <>
             <p className="fn-args-call-result">{result && `= ${result}`}</p>
             <p className="dialog-note">{spec.description}</p>
@@ -314,7 +314,7 @@ export function FunctionArgumentsDialog({
               </button>
             </div>
           </>
-        )}
+        </SheetsCollapse>
       </div>
     </div>
   )

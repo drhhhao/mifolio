@@ -21,6 +21,8 @@ import React, {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
+import { SpringTrack } from './SpringTrack'
+import { PresenceWrap, usePresenceValue } from './PresenceSlot'
 import type {
   GradientFillSpec,
   PictureFormatPatch,
@@ -896,18 +898,22 @@ function RbCheck({
     >
       {keyTipBadge}
       <span className="rb-check-box">
-        {on && (
-          <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="M5 12.4 10 17.4l9-10.8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
+        <svg
+          className="rb-check-mark"
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+        >
+          <path
+            d="M5 12.4 10 17.4l9-10.8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </span>
       <span>{label}</span>
     </button>
@@ -1063,7 +1069,9 @@ function ShapeFillMenu({
     kind: 'gradient' | 'texture'
     x: number
     y: number
+    placement: 'left' | 'right'
   } | null>(null)
+  const flyoutPresence = usePresenceValue(flyout)
   const flyoutTimer = useRef<number | null>(null)
   const cancelFlyoutClose = () => {
     if (flyoutTimer.current) window.clearTimeout(flyoutTimer.current)
@@ -1076,10 +1084,15 @@ function ShapeFillMenu({
   const openFlyout = (kind: 'gradient' | 'texture', e: React.MouseEvent<HTMLElement>) => {
     cancelFlyoutClose()
     const r = e.currentTarget.getBoundingClientRect()
+    const flipLeft = r.right + 4 > window.innerWidth - 270
     setFlyout({
       kind,
-      x: Math.min(r.right + 4, window.innerWidth - 270),
-      y: Math.min(r.top - 8, window.innerHeight - (kind === 'texture' ? 160 : 190)),
+      x: flipLeft ? Math.max(8, r.left - 266) : Math.min(r.right + 4, window.innerWidth - 270),
+      y: Math.max(
+        8,
+        Math.min(r.top - 8, window.innerHeight - (kind === 'texture' ? 160 : 190) - 8),
+      ),
+      placement: flipLeft ? 'left' : 'right',
     })
   }
   useEffect(() => cancelFlyoutClose, [])
@@ -1189,7 +1202,8 @@ function ShapeFillMenu({
         )}
         <button
           type="button"
-          className="rbf-row rbf-row-sub"
+          className={`rbf-row rbf-row-sub${flyout?.kind === 'gradient' ? ' rbf-row-sub-open' : ''}`}
+          aria-expanded={flyout?.kind === 'gradient'}
           onMouseEnter={(e) => openFlyout('gradient', e)}
           onMouseLeave={scheduleFlyoutClose}
           onClick={(e) => openFlyout('gradient', e)}
@@ -1200,7 +1214,8 @@ function ShapeFillMenu({
         {onPickImage && (
           <button
             type="button"
-            className="rbf-row rbf-row-sub"
+            className={`rbf-row rbf-row-sub${flyout?.kind === 'texture' ? ' rbf-row-sub-open' : ''}`}
+            aria-expanded={flyout?.kind === 'texture'}
             onMouseEnter={(e) => openFlyout('texture', e)}
             onMouseLeave={scheduleFlyoutClose}
             onClick={(e) => openFlyout('texture', e)}
@@ -1210,14 +1225,17 @@ function ShapeFillMenu({
           </button>
         )}
       </div>
-      {flyout && (
+      {flyoutPresence.present && flyoutPresence.value && (
         <div
           className="rbf-flyout"
-          style={{ left: flyout.x, top: flyout.y }}
+          data-placement={flyoutPresence.value.placement}
+          data-state={flyoutPresence.dataState}
+          aria-hidden={flyoutPresence.closing || undefined}
+          style={{ left: flyoutPresence.value.x, top: flyoutPresence.value.y }}
           onMouseEnter={cancelFlyoutClose}
           onMouseLeave={scheduleFlyoutClose}
         >
-          {flyout.kind === 'gradient' ? (
+          {flyoutPresence.value.kind === 'gradient' ? (
             <>
               <div className="rbf-actions rbf-actions-top">
                 <button
@@ -2031,7 +2049,7 @@ export function Ribbon({
       tip: 'L',
       scope: 'home',
       targetScope: 'home-layout',
-      disabled: !hasDoc || locked || !(layouts?.length),
+      disabled: !hasDoc || locked || !layouts?.length,
       onSelect: () => {
         closePanels(['layoutPick'])
         setLayoutPickOpen(true)
@@ -2444,11 +2462,7 @@ export function Ribbon({
     },
   })
 
-  const renderKeyTip: RibbonTabCtx['renderKeyTip'] = (
-    scope,
-    tip,
-    position = 'bottom-right',
-  ) => (
+  const renderKeyTip: RibbonTabCtx['renderKeyTip'] = (scope, tip, position = 'bottom-right') => (
     <KeyTipBadge
       tip={tip}
       visible={keyTips.isTipVisible(scope, tip)}
@@ -2823,11 +2837,11 @@ export function Ribbon({
         <span>{label}</span>
         {keyTip && renderKeyTip(keyTip.scope, keyTip.tip)}
       </button>
-      {insertDrop === key && (
+      <PresenceWrap open={insertDrop === key}>
         <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
           {content}
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
   // Apply a typed font size: any positive value, 0.5pt steps, clamped to 1-999.
@@ -3031,11 +3045,11 @@ export function Ribbon({
         label,
         tip: label,
       })}
-      {insertDrop === key && (
+      <PresenceWrap open={insertDrop === key}>
         <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
           {content}
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
   const pickPicture = (patch: PictureFormatPatch) => {
@@ -3064,7 +3078,7 @@ export function Ribbon({
         label,
         tip: label,
       })}
-      {insertDrop === key && (
+      <PresenceWrap open={insertDrop === key}>
         <div
           className={palette ? 'rb-color-pop' : 'rb-drop'}
           data-keep-edit=""
@@ -3072,7 +3086,7 @@ export function Ribbon({
         >
           {content}
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
   const shapeTextTarget = editing || contextElementType === 'textShape'
@@ -3120,7 +3134,7 @@ export function Ribbon({
         label,
         tip: t('ribbonShapeStyleTip'),
       })}
-      {shapeStyleOpen && (
+      <PresenceWrap open={shapeStyleOpen}>
         <div className="rb-drop rb-menu ctx-style-grid" onMouseDown={(e) => e.stopPropagation()}>
           {RIBBON_SHAPE_STYLES.map((s, si) => (
             <button
@@ -3141,7 +3155,7 @@ export function Ribbon({
             />
           ))}
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
   const shapeFillControl = (small: boolean, enabled: boolean, label: string) => (
@@ -3156,7 +3170,7 @@ export function Ribbon({
         label,
         tip: label,
       })}
-      {shapeFillOpen && (
+      <PresenceWrap open={shapeFillOpen}>
         <ShapeFillMenu
           currentFill={contextShapeFill ?? null}
           onPickFill={(fill) => onShapeFill?.(fill)}
@@ -3166,7 +3180,7 @@ export function Ribbon({
           }}
           onClose={() => setShapeFillOpen(false)}
         />
-      )}
+      </PresenceWrap>
     </div>
   )
   const shapeOutlineControl = (small: boolean, enabled: boolean, label: string) => (
@@ -3184,7 +3198,7 @@ export function Ribbon({
         label,
         tip: label,
       })}
-      {pictureBorderOpen && (
+      <PresenceWrap open={pictureBorderOpen}>
         <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
           <label className="rb-menu-input">
             {t('paneFormatOutlineColor')}
@@ -3260,7 +3274,7 @@ export function Ribbon({
             {t('paneFormatNoOutline')}
           </button>
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
   const shapeSelected = contextElementType === 'shape' || contextElementType === 'textShape'
@@ -3426,7 +3440,7 @@ export function Ribbon({
                 prefix={keyTips.prefix}
               />
             </button>
-            {fileOpen && (
+            <PresenceWrap open={fileOpen}>
               <div className="file-menu">
                 <button
                   onClick={() => {
@@ -3511,7 +3525,7 @@ export function Ribbon({
                   {t('ribbonFileExportVideo')}
                 </button>
               </div>
-            )}
+            </PresenceWrap>
           </div>
         )}
         <QatBar
@@ -3557,10 +3571,24 @@ export function Ribbon({
         </label>
         <span className="qa-sep" aria-hidden="true" />
         <div className="ribbon-tab-scroller" ref={tabScrollRef}>
-          <div className="ribbon-seg-track">
+          <SpringTrack
+            className="ribbon-seg-track"
+            activeKey={
+              (!collapse.collapsed || collapse.peeking) &&
+              (TABS as readonly string[]).includes(tab) &&
+              tab !== 'file'
+                ? tab
+                : null
+            }
+            preset="tab"
+            hoverPreset="tabHover"
+            itemSelector=".ribbon-tab"
+            skipSelector=".active"
+          >
             {TABS.filter((tb) => tb !== 'file').map((tb) => (
               <button
                 key={tb}
+                data-spring-key={tb}
                 className={`ribbon-tab ${collapse.tabClass(tab === tb)}`}
                 data-tip={collapse.tabTip(tab === tb)}
                 // a tab never takes focus: the text or cell being edited stays open
@@ -3578,12 +3606,25 @@ export function Ribbon({
                 />
               </button>
             ))}
-          </div>
+          </SpringTrack>
           {contextTabs.length > 0 && (
-            <div className="ribbon-ctx-track">
+            <SpringTrack
+              className="ribbon-ctx-track"
+              activeKey={
+                (!collapse.collapsed || collapse.peeking) &&
+                (contextTabs as readonly string[]).includes(tab)
+                  ? tab
+                  : null
+              }
+              preset="tab"
+              hoverPreset="tabHover"
+              itemSelector=".ribbon-tab-context"
+              skipSelector=".active"
+            >
               {contextTabs.map((ctxTab) => (
                 <button
                   key={ctxTab}
+                  data-spring-key={ctxTab}
                   className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(tab === ctxTab)}`}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
@@ -3595,7 +3636,7 @@ export function Ribbon({
                   {tabDisplayLabel(ctxTab, t)}
                 </button>
               ))}
-            </div>
+            </SpringTrack>
           )}
         </div>
         <span className="ribbon-tabs-spacer" />
@@ -3744,7 +3785,7 @@ export function Ribbon({
                   <span>{t('ribbonSlideSize')}</span>
                   {renderKeyTip('design', 'S')}
                 </button>
-                {slideSizeOpen && (
+                <PresenceWrap open={slideSizeOpen}>
                   <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                     {(
                       [
@@ -3815,7 +3856,7 @@ export function Ribbon({
                       {t('ribbonSlideSizeUseForNew')}
                     </button>
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             </Group>
             <div className="ribbon-sep" />
@@ -3866,7 +3907,7 @@ export function Ribbon({
                 >
                   <RbCaret />
                 </button>
-                {insertDrop === 'transMore' && (
+                <PresenceWrap open={insertDrop === 'transMore'}>
                   <div
                     className="rb-drop rb-trans-gallery"
                     onMouseDown={(e) => e.stopPropagation()}
@@ -3884,7 +3925,7 @@ export function Ribbon({
                       </React.Fragment>
                     ))}
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             </Group>
             <Group label={t('ribbonEffectOptions')}>
@@ -4063,7 +4104,7 @@ export function Ribbon({
                   <span>{t('ribbonPreview')}</span>
                   {renderKeyTip('animations', 'P')}
                 </button>
-                {insertDrop === 'animPreview' && (
+                <PresenceWrap open={insertDrop === 'animPreview'}>
                   <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                     <div className="rb-menu" role="menu">
                       <button
@@ -4089,7 +4130,7 @@ export function Ribbon({
                       </button>
                     </div>
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             </Group>
             <div className="ribbon-sep" />
@@ -4125,7 +4166,7 @@ export function Ribbon({
                       >
                         <RbCaret />
                       </button>
-                      {insertDrop === `animMore-${cls}` && (
+                      <PresenceWrap open={insertDrop === `animMore-${cls}`}>
                         <div
                           className="rb-drop rb-trans-gallery rb-anim-gallery"
                           data-anim-gallery={cls}
@@ -4142,7 +4183,7 @@ export function Ribbon({
                             </React.Fragment>
                           ))}
                         </div>
-                      )}
+                      </PresenceWrap>
                     </div>
                   )}
                 </Group>
@@ -4170,7 +4211,7 @@ export function Ribbon({
                   </span>
                   <span>{t('ribbonPathAnimation')}</span>
                 </button>
-                {insertDrop === 'animMore-path' && (
+                <PresenceWrap open={insertDrop === 'animMore-path'}>
                   <div
                     className="rb-drop rb-trans-gallery rb-anim-gallery"
                     data-anim-gallery="path"
@@ -4204,7 +4245,7 @@ export function Ribbon({
                       </React.Fragment>
                     ))}
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             </Group>
             <div className="ribbon-sep" />
@@ -4587,7 +4628,7 @@ export function Ribbon({
                   </span>
                   <span>{t('ribbonRecord')}</span>
                 </button>
-                {recordOpen && (
+                <PresenceWrap open={recordOpen}>
                   <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                     <button
                       onClick={() => {
@@ -4629,7 +4670,7 @@ export function Ribbon({
                       {t('ribbonClearNarrationAll')}
                     </button>
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             </Group>
           </>
@@ -5199,7 +5240,7 @@ export function Ribbon({
                   </span>
                   <span>{t('appCtxDelete')}</span>
                 </button>
-                {insertDrop === 'tableDelete' && (
+                <PresenceWrap open={insertDrop === 'tableDelete'}>
                   <div
                     className="rb-drop rb-menu"
                     onMouseDown={(e) => {
@@ -5235,7 +5276,7 @@ export function Ribbon({
                       {t('ribbonTblDeleteTable')}
                     </button>
                   </div>
-                )}
+                </PresenceWrap>
               </div>
               <button
                 className="rb-big"
@@ -5514,7 +5555,7 @@ export function Ribbon({
                   </span>
                   <span>{t('ribbonAddChartElement')}</span>
                 </button>
-                {chartDrop === 'elements' && (
+                <PresenceWrap open={chartDrop === 'elements'}>
                   <div
                     className="rb-drop rb-chart-elem-drop"
                     onMouseDown={(e) => e.stopPropagation()}
@@ -5570,7 +5611,16 @@ export function Ribbon({
                       </button>
                     </div>
                     <div className="rb-drop-title">{t('ribbonLegend')}</div>
-                    <div className="rb-row">
+                    <SpringTrack
+                      className="rb-row rb-align-track rb-legend-track"
+                      activeKey={contextChartStyle?.legendPos ?? 'b'}
+                      preset="segmented"
+                      hoverPreset="tabHover"
+                      itemSelector=".rb-icon"
+                      skipSelector=".active"
+                      indicatorClassName="spring-active-pill spring-active-align"
+                      hoverClassName="spring-hover-pill spring-hover-align"
+                    >
                       {(
                         [
                           ['none', t('ribbonNone')],
@@ -5582,6 +5632,7 @@ export function Ribbon({
                       ).map(([pos, label]) => (
                         <button
                           key={pos}
+                          data-spring-key={pos}
                           className={`rb-icon ${(contextChartStyle?.legendPos ?? 'b') === pos ? 'active' : ''}`}
                           disabled={chartEx}
                           onClick={() => onEditChart?.({ legendPos: pos })}
@@ -5589,7 +5640,7 @@ export function Ribbon({
                           {label}
                         </button>
                       ))}
-                    </div>
+                    </SpringTrack>
                     <div className="rb-drop-title">{t('ribbonElementToggles')}</div>
                     <div className="rb-row">
                       <button
@@ -5610,7 +5661,7 @@ export function Ribbon({
                       </button>
                     </div>
                   </div>
-                )}
+                </PresenceWrap>
               </div>
               <div className="rb-drop-wrap">
                 <button
@@ -5629,7 +5680,7 @@ export function Ribbon({
                   </span>
                   <span>{t('ribbonQuickLayout')}</span>
                 </button>
-                {chartDrop === 'layouts' && (
+                <PresenceWrap open={chartDrop === 'layouts'}>
                   <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                     {quickLayoutsFor(contextChartStyle ?? null).map((layout) => (
                       <button
@@ -5651,7 +5702,7 @@ export function Ribbon({
                       </button>
                     ))}
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             </Group>
             <div className="ribbon-sep" />
@@ -5673,7 +5724,7 @@ export function Ribbon({
                   </span>
                   <span>{t('ribbonChangeColors')}</span>
                 </button>
-                {chartDrop === 'colors' && (
+                <PresenceWrap open={chartDrop === 'colors'}>
                   <div
                     className="rb-drop rb-chart-colors-drop"
                     onMouseDown={(e) => e.stopPropagation()}
@@ -5704,7 +5755,7 @@ export function Ribbon({
                       </button>
                     ))}
                   </div>
-                )}
+                </PresenceWrap>
               </div>
               <div className="rb-chart-style-row">
                 {CHART_STYLE_PRESETS.map((p) => (
@@ -5870,7 +5921,7 @@ export function Ribbon({
                   </span>
                   <span>{t('ribbonTransparency')}</span>
                 </button>
-                {transparencyOpen && (
+                <PresenceWrap open={transparencyOpen}>
                   <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                     <TransparencyMenu
                       url={contextPicture?.url}
@@ -5885,7 +5936,7 @@ export function Ribbon({
                       }}
                     />
                   </div>
-                )}
+                </PresenceWrap>
               </div>
               <div className="rb-col rb-stack3">
                 {keyDrop(
@@ -5963,7 +6014,7 @@ export function Ribbon({
                     label: t('ribbonPicBorder'),
                     tip: t('ribbonPicBorder'),
                   })}
-                  {pictureBorderOpen && (
+                  <PresenceWrap open={pictureBorderOpen}>
                     <div
                       className="rb-drop rb-menu rb-pic-border"
                       onMouseDown={(e) => e.stopPropagation()}
@@ -6044,7 +6095,7 @@ export function Ribbon({
                         </button>
                       ))}
                     </div>
-                  )}
+                  </PresenceWrap>
                 </div>
                 {keyDrop(
                   'picEffects',
@@ -6238,7 +6289,7 @@ export function Ribbon({
                     label: t('ribbonEditShape'),
                     tip: t('ribbonEditShape'),
                   })}
-                  {insertDrop === 'shpEdit' && (
+                  <PresenceWrap open={insertDrop === 'shpEdit'}>
                     <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                       <button
                         disabled={!onChangeShape}
@@ -6271,8 +6322,8 @@ export function Ribbon({
                         {t('ribbonRerouteConnectors')}
                       </button>
                     </div>
-                  )}
-                  {changeShapeOpen && (
+                  </PresenceWrap>
+                  <PresenceWrap open={changeShapeOpen}>
                     <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                       <ShapeGalleryContent
                         onPick={(prst) => {
@@ -6281,7 +6332,7 @@ export function Ribbon({
                         }}
                       />
                     </div>
-                  )}
+                  </PresenceWrap>
                 </div>
                 {keyDrop(
                   'mergeShapes',

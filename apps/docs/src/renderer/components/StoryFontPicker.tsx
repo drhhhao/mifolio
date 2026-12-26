@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import { t } from '../i18n/locale'
 import { STORY_FACE_CHOICES, sanitizeFaceName } from '../story-font'
 import { useSystemFontFamilies } from '../system-fonts'
+import { useDocsPresence, useLastValue } from './motion-helpers'
 
 export function StoryFontPicker({
   value,
@@ -30,6 +31,8 @@ export function StoryFontPicker({
   const inputRef = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState('')
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null)
+  const presence = useDocsPresence(open)
+  const shownPos = useLastValue(pos)
   const { families, load } = useSystemFontFamilies()
 
   useEffect(() => {
@@ -84,15 +87,20 @@ export function StoryFontPicker({
       >
         {value === '' ? t('storyBarFont') : `Aa ${current}`}
       </button>
-      {open &&
+      {presence.present &&
         createPortal(
           <>
-            <div className="story-font-backdrop" onMouseDown={() => onOpenChange(false)} />
+            <div
+              className="story-font-backdrop ui-motion-backdrop"
+              data-state={presence.dataState}
+              onMouseDown={() => onOpenChange(false)}
+            />
             <div
               ref={popRef}
-              className="story-font-pop"
+              className="story-font-pop ui-motion-pop ui-motion-pop--up"
+              data-state={presence.dataState}
               role="menu"
-              style={pos ? { left: pos.left, bottom: pos.bottom } : undefined}
+              style={shownPos ? { left: shownPos.left, bottom: shownPos.bottom } : undefined}
             >
               <button
                 type="button"

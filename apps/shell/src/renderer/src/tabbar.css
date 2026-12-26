@@ -100,8 +100,8 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   transform-origin: left center;
   transform: scaleX(0.3);
   transition:
-    opacity 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
-    transform 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    opacity var(--ws-sidebar-duration, 240ms) var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--ws-sidebar-duration, 240ms) var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .tab-sidebar-toggle-btn.is-open .tab-sidebar-toggle-fill {
@@ -171,7 +171,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   flex: 0 1 240px;
   min-width: 104px;
   border-radius: var(--radius-8);
-  background: var(--tab-tint);
+  background: transparent;
   cursor: pointer;
   color: var(--tabstrip-text);
   font-size: 12.5px;
@@ -181,22 +181,112 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   font-weight: 400;
   user-select: none;
   transition:
-    background var(--transition-fast),
-    box-shadow var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Idle and settled-active plate lives on ::before at z-index: 0 so the sliding
+ * active card (z-index: 2) glides cleanly over intermediate tabs with zero occlusion. */
+.tab-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-8);
+  background: var(--tab-tint);
+  z-index: 0;
+  pointer-events: none;
+  transition: background var(--transition-fast);
+}
+
+.tab-item:not(.active):not(.drag-source):active > .tab-icon,
+.tab-item:not(.active):not(.drag-source):active > .tab-title {
+  transform: scale(0.975);
+}
+
+.tab-item > .tab-icon,
+.tab-item > .tab-title,
+.tab-item > .tab-sync-dot,
+.tab-item > .tab-rename-input {
+  position: relative;
+  z-index: 3;
+  transition: transform 110ms var(--ease-damped);
+}
+
+.tab-item > .tab-close {
+  z-index: 3;
+}
+
+.tab-item.active > .tab-close {
+  position: relative;
 }
 
 .tab-item:not(.active):hover {
-  background: var(--tab-tint-hover);
   color: var(--tabstrip-text-active);
 }
 
+.tab-strip:not(.has-tab-hover) .tab-item:not(.active):hover::before {
+  background: var(--tab-tint-hover);
+}
+
 .tab-item.active {
-  background: var(--tab-active-bg);
   color: var(--tabstrip-text-active);
   font-weight: 500;
+  /* Instant background/shadow handoff with .tab-active-indicator on settle */
+  transition: color 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-item.active::before {
+  background: var(--tab-active-bg);
   box-shadow: var(--tab-active-ring);
+  transition: none;
+}
+
+/* Subtle magnetic hover pill tracking inactive tabs */
+.tab-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--tab-tint-hover);
+  pointer-events: none;
   z-index: 1;
+  opacity: 0;
+  transition: opacity 110ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width, opacity;
+  contain: layout style;
+}
+
+/* Plan A spring-damped sliding active card behind tab icons & titles */
+.tab-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--tab-active-bg);
+  box-shadow: var(--tab-active-ring);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.tab-active-indicator.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
+.tab-strip.is-tab-gliding .tab-item.active::before {
+  background: var(--tab-tint);
+  box-shadow: none;
+}
+
+.tab-strip.is-tab-gliding:not(.is-scrolled) .tab-item.tab-home {
+  z-index: auto;
+}
+
+.tab-strip.is-tab-gliding:not(.is-scrolled) .tab-item.tab-home::before {
+  background: var(--tab-tint);
+  box-shadow: none;
 }
 
 /* Home carries the product name and is never closable, so it hugs its own
@@ -219,18 +309,25 @@ body.overlay-title-bar .tab-bar-drag-spacer {
    * 8px here parked Home 8px over the first document tab. */
   position: sticky;
   inset-inline-start: 0;
-  z-index: 2;
+  z-index: auto;
+}
+
+.tab-strip.is-scrolled .tab-item.tab-home {
+  z-index: 4;
+}
+
+.tab-strip.is-scrolled .tab-item.tab-home::before {
   background: linear-gradient(var(--tab-tint), var(--tab-tint)), var(--tabstrip-bg);
   box-shadow:
     0 0 0 3px var(--tabstrip-bg),
     -8px 0 0 3px var(--tabstrip-bg);
 }
 
-.tab-item.tab-home:not(.active):hover {
+.tab-strip.is-scrolled:not(.has-tab-hover) .tab-item.tab-home:not(.active):hover::before {
   background: linear-gradient(var(--tab-tint-hover), var(--tab-tint-hover)), var(--tabstrip-bg);
 }
 
-.tab-item.tab-home.active {
+.tab-strip.is-scrolled .tab-item.tab-home.active::before {
   background: var(--tab-active-bg);
   box-shadow:
     var(--tab-active-ring),
@@ -238,13 +335,13 @@ body.overlay-title-bar .tab-bar-drag-spacer {
     -8px 0 0 3px var(--tabstrip-bg);
 }
 
-.tab-bar:dir(rtl) .tab-item.tab-home {
+.tab-bar:dir(rtl) .tab-strip.is-scrolled .tab-item.tab-home::before {
   box-shadow:
     0 0 0 3px var(--tabstrip-bg),
     8px 0 0 3px var(--tabstrip-bg);
 }
 
-.tab-bar:dir(rtl) .tab-item.tab-home.active {
+.tab-bar:dir(rtl) .tab-strip.is-scrolled .tab-item.tab-home.active::before {
   box-shadow:
     var(--tab-active-ring),
     0 0 0 3px var(--tabstrip-bg),
@@ -257,7 +354,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 }
 
 /* mid drag-to-reorder: the dragged tab rides above its neighbours */
-.tab-item.drag-source {
+.tab-item.drag-source::before {
   box-shadow: var(--tab-active-ring), var(--tab-drag-lift);
 }
 
@@ -269,7 +366,7 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 
 .tab-strip.dragging .tab-item.drag-source {
   transition: none;
-  z-index: 2;
+  z-index: 3;
 }
 
 /* ---- dock feedback (a detached window dragged back toward the strip) ----
@@ -485,10 +582,15 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   /* hidden by opacity, not visibility: a visibility-hidden button drops out
      of the Tab order, so keyboard users could not reach a background tab's × */
   opacity: 0;
+  transform: scale(0.84);
   font-size: 15px;
   line-height: 1;
   padding: 0;
   cursor: pointer;
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--dur-fast, 150ms) var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1)),
+    background var(--transition-fast);
 }
 
 /* Background tabs, macOS-style: the hidden × gives its slot back, so the
@@ -514,8 +616,10 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 }
 
 .tab-item:hover .tab-close,
+.tab-item:focus-within .tab-close,
 .tab-item.active .tab-close {
   opacity: 0.58;
+  transform: scale(1);
 }
 
 /* same specificity as the rule above and later, so it wins on hover */
@@ -523,10 +627,11 @@ body.overlay-title-bar .tab-bar-drag-spacer {
 .tab-item .tab-close:focus-visible {
   background: var(--tab-close-hover);
   opacity: 1;
+  transform: scale(1);
 }
 
 .tab-close:active {
-  transform: scale(0.92);
+  transform: scale(0.88);
 }
 
 /* "+" new tab button: lives inside the strip so it hugs the last tab */
@@ -576,6 +681,10 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   background: transparent;
   color: var(--tabstrip-text);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .tab-new-btn:hover,
@@ -588,6 +697,14 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   color: var(--tabstrip-text-active);
 }
 
+.tab-new-btn:active,
+.tab-scale-btn:active,
+.tab-overflow-btn:active,
+.tab-dock-btn:active,
+.tab-app-menu-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .app-frame {
   overflow-x: hidden;
   background: var(--bg-home);
@@ -598,9 +715,14 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   padding-top: 40px;
 }
 
-.app-frame-content.is-gliding {
-  z-index: 9;
-  will-change: transform;
+.app-frame-content.is-home-squeezing {
+  transition: margin-inline-start var(--ws-sidebar-duration, 240ms)
+    var(--ws-sidebar-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.app-frame.is-resizing .app-frame-content,
+.app-frame.is-doc-mode .app-frame-content {
+  transition: none;
 }
 
 /* A detached window's strip (DetachedStrip): its one tab is the window's
@@ -693,13 +815,13 @@ body.overlay-title-bar .tab-bar-drag-spacer {
   right: -6px;
 }
 
-[dir='rtl'] .tab-item.tab-home {
+[dir='rtl'] .tab-item.tab-home::before {
   box-shadow:
     0 0 0 3px var(--tabstrip-bg),
     8px 0 0 3px var(--tabstrip-bg);
 }
 
-[dir='rtl'] .tab-item.tab-home.active {
+[dir='rtl'] .tab-item.tab-home.active::before {
   box-shadow:
     var(--tab-active-ring),
     0 0 0 3px var(--tabstrip-bg),

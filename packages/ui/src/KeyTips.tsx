@@ -9,6 +9,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { IS_MAC_PLATFORM } from './command-key'
+import { usePresence } from './use-presence'
 import './key-tips.css'
 
 export type KeyTipLevel = null | number
@@ -290,7 +291,8 @@ export function KeyTipBadge({
   position = 'bottom',
   className,
 }: KeyTipBadgeProps): React.JSX.Element | null {
-  if (!visible) return null
+  const presence = usePresence(visible, 110)
+  if (!presence.present) return null
 
   const normalizedTip = tip.toUpperCase()
   const normalizedPrefix = prefix.toUpperCase()
@@ -301,6 +303,7 @@ export function KeyTipBadge({
     <span
       aria-hidden="true"
       data-keytip={normalizedTip}
+      data-state={presence.dataState}
       className={`gs-keytip-badge gs-keytip-badge--${position}${!matchesPrefix ? ' gs-keytip-badge--dimmed' : ''}${className ? ` ${className}` : ''}`}
     >
       {hasPrefix && matchesPrefix ? (

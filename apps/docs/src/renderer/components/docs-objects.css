@@ -67,6 +67,16 @@
   z-index: 8;
   user-select: none;
   box-shadow: var(--shadow-btn-hover);
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.doc-layout-options-trigger:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .doc-layout-options-trigger:hover {
@@ -140,6 +150,29 @@
   font-size: 11px;
   line-height: 1.15;
   text-align: center;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.doc-layout-popover-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-layout-options-trigger {
+    animation: none;
+    transition: none;
+  }
+  .doc-layout-options-trigger:active,
+  .doc-layout-popover-btn:active {
+    transform: none;
+  }
+  .doc-layout-popover-btn {
+    transition: none;
+  }
 }
 
 .doc-layout-popover-btn:hover {

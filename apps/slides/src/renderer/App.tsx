@@ -9,6 +9,7 @@ import type {
   TableRenderNode,
 } from '@mifolio/pptx-render'
 import { handleSlidesControl, type ControlRequest } from './control'
+import { SpringTrack } from './components/SpringTrack'
 import type {
   AnimEffectKind,
   AnimationItem,
@@ -172,6 +173,7 @@ import { formatClock, fromStoredShows, type CustomShow, type ShowSeqState } from
 import { ContextMenu } from './components/ContextMenu'
 import { ShapeGalleryPopover } from './components/ShapeGalleryPopover'
 import { PasteOptionsFloater } from './components/PasteOptionsFloater'
+import { CollapseChevron, PresenceWrap, usePresenceValue } from './components/PresenceSlot'
 import { FormatBackgroundPane, type BgPaneOp } from './components/FormatBackgroundPane'
 import { FormatPane } from './components/FormatPane'
 import { CommentsPane } from './components/CommentsPane'
@@ -266,6 +268,7 @@ import {
   registerSidebarMotionTarget,
   useAutoSavePref,
   usePaneCycle,
+  usePresence,
   type MiniToolbarAction,
   type MiniToolbarAnchorRect,
   type PaneCycleZone,
@@ -832,7 +835,24 @@ export function EditableOutlineView({
   }
 
   return (
-    <div className="outline-pane" role="listbox" aria-label="Outline View" tabIndex={0}>
+    <SpringTrack
+      className="outline-pane"
+      role="listbox"
+      aria-label="Outline View"
+      tabIndex={0}
+      activeKey={String(current)}
+      axis="y"
+      preset="treeActive"
+      hoverPreset="treeHover"
+      keyAttr="data-outline-slide"
+      itemSelector=".outline-item"
+      skipSelector=".active"
+      indicatorClassName="spring-active-row"
+      hoverClassName="spring-hover-row"
+      accentClassName="spring-accent-bar"
+      accentInsetPx={6}
+      disabled={dragIdx !== null}
+    >
       {slides.map((s, si) => {
         const { title, bodies } = extractOutlineBlocks(s)
         const isDragging = dragIdx === si
@@ -940,7 +960,7 @@ export function EditableOutlineView({
           </div>
         )
       })}
-    </div>
+    </SpringTrack>
   )
 }
 
@@ -1073,6 +1093,7 @@ export function App() {
   const [showThumbs, setShowThumbs] = useState(true)
   // ── Thumbnail sidebar width (drag the divider to resize; persisted) ─────────
   const [thumbsW, setThumbsW] = useState(loadThumbsW)
+  const [resizingThumbs, setResizingThumbs] = useState(false)
   const thumbsListRef = useRef<HTMLDivElement | null>(null)
   // Re-clamp when the window shrinks (max is 40% of the window), like the AI panel
   useEffect(() => {
@@ -1087,6 +1108,7 @@ export function App() {
     const list = thumbsListRef.current
     if (!list) return
     const left = list.getBoundingClientRect().left
+    setResizingThumbs(true)
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     let w = thumbsW
@@ -1103,6 +1125,7 @@ export function App() {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       if (raf) cancelAnimationFrame(raf)
+      setResizingThumbs(false)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setThumbsW(w)
@@ -1261,12 +1284,14 @@ export function App() {
   const notesLoadedRef = useRef<LoadedNotes | null>(null)
   /** Notes pane height (px): default shows ~4 lines (PowerPoint-like), drag-resizable */
   const [notesHeight, setNotesHeight] = useState(100)
+  const [resizingNotes, setResizingNotes] = useState(false)
   const notesDragRef = useRef<{ startY: number; startH: number } | null>(null)
   /** Splitter drag shared by the pane's top handle (startH = current height) and
    * the invisible pull-zone when hidden (startH = 0): below 20px = hidden
    * (restoring the pre-drag height for the Notes button), else live-resize. */
   const startNotesDrag = useCallback((e: React.MouseEvent, startH: number) => {
     e.preventDefault()
+    setResizingNotes(true)
     notesDragRef.current = { startY: e.clientY, startH }
     const onMove = (ev: MouseEvent) => {
       const d = notesDragRef.current
@@ -1282,6 +1307,7 @@ export function App() {
     }
     const onUp = () => {
       notesDragRef.current = null
+      setResizingNotes(false)
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
@@ -5787,6 +5813,236 @@ export function App() {
         }
       })
 
+  const pasteFloaterPresence = usePresenceValue(pasteFloater)
+  const guideBubblePresence = usePresenceValue(guideBubble)
+  const smartArtPresence = usePresenceValue(
+    smartArtPaneOpen && smartArtNode && !slideShow && !presenter && !masterItems
+      ? smartArtNode
+      : null,
+  )
+  const findPresence = usePresence(findOpen)
+  const spellingPresence = usePresence(spellingOpen)
+  const ctxPresence = usePresenceValue(ctxMenu)
+  const shapeGalleryPresence = usePresenceValue(shapeGalleryAt)
+
+  const leftPaneOpen = viewMode === 'outline' || showThumbs
+  const leftPaneWidth = viewMode === 'outline' ? 280 : thumbsW
+
+  type RightPaneKind = 'reuse' | 'thesaurus' | 'bg' | 'format' | 'anim' | 'comments' | 'selection'
+  const activeRightPaneKind: RightPaneKind | null = reuseSource
+    ? 'reuse'
+    : thesaurus
+      ? 'thesaurus'
+      : showBgFormat
+        ? 'bg'
+        : showFormat
+          ? 'format'
+          : showAnimPane
+            ? 'anim'
+            : showComments
+              ? 'comments'
+              : showSelPane
+                ? 'selection'
+                : null
+  const activeRightPaneWidth =
+    activeRightPaneKind === 'format' || activeRightPaneKind === 'bg' ? 260 : 300
+  const rightPanePresence = usePresence(activeRightPaneKind !== null, 200)
+  const lastRightPaneRef = useRef<{
+    kind: RightPaneKind
+    width: number
+    node: React.ReactNode
+  } | null>(null)
+  const activeRightPaneNode: React.ReactNode = reuseSource ? (
+    <ReuseSlidesPane
+      key={reuseSource.path}
+      path={reuseSource.path}
+      slides={reuseSource.slides}
+      onInsert={async (indexes, keepSource) => {
+        await flushActiveEdit(ctxRef.current)
+        await editCommitted(ctxRef.current)
+        await reuseSlides.insertReusedSlides(ctxRef.current, indexes, keepSource)
+      }}
+      onClose={closeReusePane}
+    />
+  ) : thesaurus ? (
+    thesaurusPane
+  ) : showBgFormat ? (
+    <FormatBackgroundPane
+      key={current}
+      slide={slide}
+      onApply={(op, all) => void onBackground(op, all)}
+      onCollapse={() => setShowBgFormat(false)}
+    />
+  ) : showFormat ? (
+    <FormatPane
+      node={selectedNode ?? effectsStandIn}
+      effectsOnly={!selectedNode && !!effectsStandIn}
+      effectsNode={effectsStandIn}
+      viewScale={slide?.scale}
+      slideSizePx={slide ? { w: slide.widthPx, h: slide.heightPx } : undefined}
+      onTransform={onTransform}
+      onAspectLock={(id, locked) => void setAspectLocked(id, locked)}
+      sectionRequest={formatSection}
+      onSectionRequestDone={() => setFormatSection(null)}
+      accents={accentColors(themeScheme)}
+      onTextEffects={afterActiveEdit(getActionCtx, (id, effects) =>
+        // read after the open text edit has been committed
+        effectsActions.applyTextEffects(
+          ctxRef.current,
+          effects,
+          effectsActions.textEffectTargets({
+            selectedIds: [id],
+            findNodeCtx: ctxRef.current.findNodeCtx,
+          }),
+        ),
+      )}
+      onTextFillOutline={(id, patch) => {
+        const groupId = groupIdOf(id)
+        void window.slidesApi
+          .setElementFont({
+            slideIndex: current,
+            sourceIds: groupId ? [] : [id],
+            ...(groupId ? { members: [{ sourceId: id, groupId }] } : {}),
+            ...patch,
+          })
+          .then((r) => r && applySlide(current, r))
+      }}
+      onFill={(id, fill) => void onFill(id, fill)}
+      onImageFill={(id) =>
+        void window.slidesApi
+          .editImageFill({
+            slideIndex: current,
+            targets: [{ sourceId: id }],
+            mode: 'stretch',
+          })
+          .then((r) => r && applySlide(current, r))
+      }
+      onTextAnchor={(id, anchor) => {
+        const groupId = groupIdOf(id)
+        void window.slidesApi
+          .setTextAnchor({
+            slideIndex: current,
+            sourceId: id,
+            ...(groupId ? { sourceIds: [], members: [{ sourceId: id, groupId }] } : {}),
+            anchor,
+          })
+          .then((r) => r && applySlide(current, r))
+      }}
+      onTextBodyProps={(id, props) =>
+        void window.slidesApi
+          .setTextBodyProps({ slideIndex: current, sourceId: id, props })
+          .then((r) => r && applySlide(current, r))
+      }
+      onEffects={(id, effects) =>
+        void sendEffects(
+          current,
+          selectionTargets(
+            { selectedIds: selectedIds.length > 1 ? selectedIds : [id], findNodeCtx },
+            takesEffects,
+          ),
+          effects,
+        )
+      }
+      onStroke={(id, stroke) => void onStroke(id, stroke)}
+      onCollapse={() => setShowFormat(false)}
+      onPictureCrop={startCrop}
+      pictureAdjust={{
+        onOpacity: (opacity) => void setPictureOpacity(opacity),
+        onEffects: pictureEffectHost.onPick,
+      }}
+      onPictureCutout={startCutout}
+      pictureCanCutout={contextPictureCanCutout}
+      chartData={selectedChartData}
+      chartPick={chartPick}
+      onChartPointColor={(si, pi, color) =>
+        void (chartPick
+          ? recolorChartPick(chartPick, color)
+          : onEditChart({ pointColors: { [si]: { [pi]: color } } }))
+      }
+      onChartSeriesShape={(si, shape) =>
+        void onEditChart({ seriesShapes: { [si]: shape } }).then((sourceId) => {
+          if (sourceId && chartPick) setChartPick({ ...chartPick, sourceId })
+        })
+      }
+    />
+  ) : showAnimPane ? (
+    <AnimationPane
+      // each slide of each file starts with its effects closed
+      key={`${openedDeck}/${current}`}
+      slideIndex={current}
+      items={animations}
+      selected={selAnims}
+      onSelect={selectAnimRows}
+      onMove={moveAnimation}
+      onDelete={deleteAnimation}
+      onReorder={(from, to) => void reorderAnimation(from, to)}
+      onTimingChange={(idx, patch) => void changeAnimationTiming(idx, patch)}
+      onEffectOptions={(idx, patch) => void saveAnimationEffectOptions(idx, patch)}
+      onPreview={() => setAnimPreview((n) => n + 1)}
+      onCollapse={() => setShowAnimPane(false)}
+    />
+  ) : showComments ? (
+    <CommentsPane
+      slideIndex={current}
+      comments={comments}
+      focusNonce={commentsFocusNonce}
+      onAdd={(text) => void addComment(text)}
+      onDelete={(c) => void deleteComment(c)}
+      onCollapse={() => setShowComments(false)}
+    />
+  ) : showSelPane ? (
+    <SelectionPane
+      rows={objectRows}
+      selectedIds={selectedIds}
+      enteredGroupId={enteredGroupId}
+      onSelectMember={(groupId, memberId) => {
+        const top = slide?.nodes.find((n) => n.sourceId === groupId)
+        // a member inside a hidden group has nothing on the slide to select
+        if (top?.type !== 'group' || !findMember(top, memberId)) return
+        setEditing(null)
+        setEditingCell(null)
+        setEnteredGroupId(groupId)
+        setSelectedIds([memberId])
+      }}
+      onSetLocked={(sourceIds, locked) => void setObjectsLocked(sourceIds, locked)}
+      onMove={(sourceId, toIndex) => void moveObject(sourceId, toIndex)}
+      onEditMember={(groupId, nvId, edit) => void editGroupMember(groupId, nvId, edit)}
+      onSelect={(ids) => {
+        setEditing(null)
+        setEditingCell(null)
+        setEnteredGroupId(null)
+        setSelectedIds(ids)
+      }}
+      onSetHidden={(sourceIds, hidden) => void setObjectsHidden(sourceIds, hidden)}
+      onRename={(sourceId, name) => void renameObject(sourceId, name)}
+      onReorder={(dir) =>
+        runRibbonCommand(
+          dir === 'forward' ? 'bring-forward' : 'send-backward',
+          ctxRef.current,
+          commandHostRef.current,
+        )
+      }
+      onCollapse={() => setShowSelPane(false)}
+    />
+  ) : null
+  if (activeRightPaneKind) {
+    lastRightPaneRef.current = {
+      kind: activeRightPaneKind,
+      width: activeRightPaneWidth,
+      node: activeRightPaneNode,
+    }
+  }
+  const shownRightPane = activeRightPaneKind
+    ? { kind: activeRightPaneKind, width: activeRightPaneWidth, node: activeRightPaneNode }
+    : rightPanePresence.present
+      ? lastRightPaneRef.current
+      : null
+
+  const sorterThesaurusOpen = Boolean(thesaurus && (viewMode === 'sorter' || viewMode === 'notes'))
+  const sorterThesaurusPresence = usePresence(sorterThesaurusOpen, 200)
+  const lastSorterThesaurusRef = useRef<React.ReactNode>(null)
+  if (sorterThesaurusOpen) lastSorterThesaurusRef.current = thesaurusPane
+
   const ui = (
     <div className="app">
       <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
@@ -6385,9 +6641,10 @@ export function App() {
                       <div className="thumb-placeholder" style={thumbBox(s, 208)} />
                     )}
                     <span className="sorter-num">{i + 1}</span>
-                    {pasteFloater?.index === i && (
+                    {pasteFloaterPresence.present && pasteFloaterPresence.value?.index === i && (
                       <PasteOptionsFloater
-                        mode={pasteFloater.mode}
+                        mode={pasteFloaterPresence.value.mode}
+                        dataState={pasteFloaterPresence.dataState}
                         onSelect={repasteSlideAs}
                         onDismiss={() => setPasteFloater(null)}
                       />
@@ -6397,155 +6654,185 @@ export function App() {
               </div>
             ) : (
               <>
-                {viewMode === 'outline' ? (
-                  <EditableOutlineView
-                    slides={slides}
-                    current={current}
-                    readOnly={readOnly}
-                    noTextLabel={t('appOutlineNoText')}
-                    onSelectSlide={(si) => selectThumb(si)}
-                    onCommitText={async (slideIndex, sourceId, paragraphs, groupId) => {
-                      const updated = await window.slidesApi.editText({
-                        slideIndex,
-                        sourceId,
-                        paragraphs,
-                        ...(groupId ? { groupId } : {}),
-                      })
-                      if (updated) applySlide(slideIndex, updated)
-                    }}
-                    onAddSlideAfter={async (slideIndex) => {
-                      const res = await window.slidesApi.addBlankSlide({
-                        sourceIndex: slideIndex,
-                        fitWidthPx: FIT_WIDTH,
-                      })
-                      if (res) {
-                        setSlides((cur) => mergeSlideUpdate(cur, res))
-                        setCurrent(res.index)
-                        setSelectedSlides([res.index])
-                        setDirty(true)
-                      }
-                    }}
-                    onMoveSlide={async (fromIndex, toIndex) => {
-                      const res = await window.slidesApi.moveSlide({ fromIndex, toIndex })
-                      if (res) {
-                        setSlides((cur) => mergeSlideUpdate(cur, res))
-                        setSections(res.sections)
-                        setCurrent(toIndex)
-                        setSelectedSlides([toIndex])
-                        setDirty(true)
-                      }
-                    }}
-                  />
-                ) : (
-                  showThumbs && (
-                    <>
-                      <div
-                        className="slide-list"
-                        role="listbox"
-                        tabIndex={0}
-                        ref={thumbsListRef}
-                        style={{ width: thumbsW }}
-                        onContextMenu={(e) => onGapContextMenu(e)}
-                      >
-                        {(() => {
-                          // width = sidebar minus horizontal padding (20) and .thumb border (4)
-                          const thumbW = Math.max(60, thumbsW - 24)
-                          const thumbItem = (s: RenderSlide, i: number) => (
-                            <div
-                              key={i}
-                              data-index={i}
-                              role="option"
-                              aria-selected={selectedSlides.includes(i)}
-                              className={`thumb ${i === current ? 'active' : selectedSlides.includes(i) ? 'selected' : ''} ${s.hidden ? 'thumb-hidden' : ''}${thumbDragCls(i)}`}
-                              data-tip={s.hidden ? t('appThumbHiddenTitle') : undefined}
-                              {...thumbDragProps(i)}
-                              onClick={(e) => selectThumb(i, e)}
-                              onContextMenu={(e) => openThumbMenu(i, e)}
-                            >
-                              {visibleThumbs.has(i) ? (
-                                <SlideThumb
-                                  slide={shownSlides[i] ?? s}
-                                  images={images}
-                                  width={thumbW}
-                                />
-                              ) : (
-                                <div className="thumb-placeholder" style={thumbBox(s, thumbW)} />
-                              )}
-                              <span className="thumb-num">{i + 1}</span>
-                              {pasteFloater?.index === i && (
-                                <PasteOptionsFloater
-                                  mode={pasteFloater.mode}
-                                  onSelect={repasteSlideAs}
-                                  onDismiss={() => setPasteFloater(null)}
-                                />
-                              )}
-                            </div>
-                          )
-                          if (!sectionGroups) return slides.map((s, i) => thumbItem(s, i))
-                          return sectionGroups.map((g, gi) => {
-                            const collapsed = g.id != null && collapsedSecs.has(g.id)
-                            return (
-                              <div key={g.id ?? `lead-${gi}`} className="section-group">
-                                <div
-                                  className={`section-header${g.id == null ? ' section-header-none' : ''}`}
-                                  onClick={g.id != null ? () => toggleSection(g.id!) : undefined}
-                                  onContextMenu={(e) => {
-                                    e.preventDefault()
-                                    setCtxMenu({
-                                      kind: 'section',
-                                      x: e.clientX,
-                                      y: e.clientY,
-                                      sectionId: g.id,
-                                    })
-                                  }}
-                                  title={g.id != null ? t('appSectionHeaderTitle') : undefined}
-                                >
-                                  {g.id != null && (
-                                    <span className={`section-arrow${collapsed ? '' : ' open'}`}>
-                                      ▸
-                                    </span>
-                                  )}
-                                  {renamingSec && g.id != null && renamingSec.id === g.id ? (
-                                    <input
-                                      className="section-rename-input"
-                                      autoFocus
-                                      value={renamingSec.value}
-                                      onClick={(e) => e.stopPropagation()}
-                                      onChange={(e) =>
-                                        setRenamingSec({ id: g.id!, value: e.target.value })
-                                      }
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') commitRenameSection()
-                                        else if (e.key === 'Escape') setRenamingSec(null)
-                                      }}
-                                      onBlur={commitRenameSection}
+                <div
+                  className="slides-left-drawer ui-motion-drawer ui-motion-drawer--left"
+                  data-open={leftPaneOpen ? 'true' : 'false'}
+                  data-resizing={resizingThumbs ? 'true' : undefined}
+                  aria-hidden={!leftPaneOpen || undefined}
+                  inert={!leftPaneOpen ? true : undefined}
+                  style={{ '--ui-drawer-width': `${leftPaneWidth}px` } as React.CSSProperties}
+                >
+                  <div className="ui-motion-drawer-inner slides-left-drawer-inner">
+                    {viewMode === 'outline' ? (
+                      <div key="outline" className="slides-pane-fade slides-pane-fill">
+                        <EditableOutlineView
+                          slides={slides}
+                          current={current}
+                          readOnly={readOnly}
+                          noTextLabel={t('appOutlineNoText')}
+                          onSelectSlide={(si) => selectThumb(si)}
+                          onCommitText={async (slideIndex, sourceId, paragraphs, groupId) => {
+                            const updated = await window.slidesApi.editText({
+                              slideIndex,
+                              sourceId,
+                              paragraphs,
+                              ...(groupId ? { groupId } : {}),
+                            })
+                            if (updated) applySlide(slideIndex, updated)
+                          }}
+                          onAddSlideAfter={async (slideIndex) => {
+                            const res = await window.slidesApi.addBlankSlide({
+                              sourceIndex: slideIndex,
+                              fitWidthPx: FIT_WIDTH,
+                            })
+                            if (res) {
+                              setSlides((cur) => mergeSlideUpdate(cur, res))
+                              setCurrent(res.index)
+                              setSelectedSlides([res.index])
+                              setDirty(true)
+                            }
+                          }}
+                          onMoveSlide={async (fromIndex, toIndex) => {
+                            const res = await window.slidesApi.moveSlide({ fromIndex, toIndex })
+                            if (res) {
+                              setSlides((cur) => mergeSlideUpdate(cur, res))
+                              setSections(res.sections)
+                              setCurrent(toIndex)
+                              setSelectedSlides([toIndex])
+                              setDirty(true)
+                            }
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <div key="thumbs" className="slides-pane-fade slides-pane-fill">
+                        <div
+                          className="slide-list"
+                          role="listbox"
+                          tabIndex={0}
+                          ref={thumbsListRef}
+                          style={{ width: '100%' }}
+                          onContextMenu={(e) => onGapContextMenu(e)}
+                        >
+                          {(() => {
+                            // width = sidebar minus horizontal padding (20) and .thumb border (4)
+                            const thumbW = Math.max(60, thumbsW - 24)
+                            const thumbItem = (s: RenderSlide, i: number) => (
+                              <div
+                                key={i}
+                                data-index={i}
+                                role="option"
+                                aria-selected={selectedSlides.includes(i)}
+                                className={`thumb ${i === current ? 'active' : selectedSlides.includes(i) ? 'selected' : ''} ${s.hidden ? 'thumb-hidden' : ''}${thumbDragCls(i)}`}
+                                data-tip={s.hidden ? t('appThumbHiddenTitle') : undefined}
+                                {...thumbDragProps(i)}
+                                onClick={(e) => selectThumb(i, e)}
+                                onContextMenu={(e) => openThumbMenu(i, e)}
+                              >
+                                {visibleThumbs.has(i) ? (
+                                  <SlideThumb
+                                    slide={shownSlides[i] ?? s}
+                                    images={images}
+                                    width={thumbW}
+                                  />
+                                ) : (
+                                  <div className="thumb-placeholder" style={thumbBox(s, thumbW)} />
+                                )}
+                                <span className="thumb-num">{i + 1}</span>
+                                {pasteFloaterPresence.present &&
+                                  pasteFloaterPresence.value?.index === i && (
+                                    <PasteOptionsFloater
+                                      mode={pasteFloaterPresence.value.mode}
+                                      dataState={pasteFloaterPresence.dataState}
+                                      onSelect={repasteSlideAs}
+                                      onDismiss={() => setPasteFloater(null)}
                                     />
-                                  ) : (
-                                    <span
-                                      className="section-name"
-                                      onDoubleClick={
-                                        g.id != null
-                                          ? () => setRenamingSec({ id: g.id!, value: g.name })
-                                          : undefined
-                                      }
-                                    >
-                                      {g.id == null ? t('appSectionDefault') : g.name}
-                                    </span>
                                   )}
-                                  <span className="section-count">{g.end - g.start}</span>
-                                </div>
-                                {!collapsed &&
-                                  slides
-                                    .slice(g.start, g.end)
-                                    .map((s, k) => thumbItem(s, g.start + k))}
                               </div>
                             )
-                          })
-                        })()}
+                            if (!sectionGroups) return slides.map((s, i) => thumbItem(s, i))
+                            return sectionGroups.map((g, gi) => {
+                              const collapsed = g.id != null && collapsedSecs.has(g.id)
+                              return (
+                                <div key={g.id ?? `lead-${gi}`} className="section-group">
+                                  <div
+                                    className={`section-header${g.id == null ? ' section-header-none' : ''}`}
+                                    aria-expanded={g.id != null ? !collapsed : undefined}
+                                    onClick={g.id != null ? () => toggleSection(g.id!) : undefined}
+                                    onContextMenu={(e) => {
+                                      e.preventDefault()
+                                      setCtxMenu({
+                                        kind: 'section',
+                                        x: e.clientX,
+                                        y: e.clientY,
+                                        sectionId: g.id,
+                                      })
+                                    }}
+                                    title={g.id != null ? t('appSectionHeaderTitle') : undefined}
+                                  >
+                                    {g.id != null && (
+                                      <span
+                                        className={`section-arrow${collapsed ? '' : ' open'}`}
+                                        aria-hidden="true"
+                                      >
+                                        <CollapseChevron size={10} />
+                                      </span>
+                                    )}
+                                    {renamingSec && g.id != null && renamingSec.id === g.id ? (
+                                      <input
+                                        className="section-rename-input"
+                                        autoFocus
+                                        value={renamingSec.value}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onChange={(e) =>
+                                          setRenamingSec({ id: g.id!, value: e.target.value })
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') commitRenameSection()
+                                          else if (e.key === 'Escape') setRenamingSec(null)
+                                        }}
+                                        onBlur={commitRenameSection}
+                                      />
+                                    ) : (
+                                      <span
+                                        className="section-name"
+                                        onDoubleClick={
+                                          g.id != null
+                                            ? () => setRenamingSec({ id: g.id!, value: g.name })
+                                            : undefined
+                                        }
+                                      >
+                                        {g.id == null ? t('appSectionDefault') : g.name}
+                                      </span>
+                                    )}
+                                    <span className="section-count">{g.end - g.start}</span>
+                                  </div>
+                                  <div
+                                    className="section-body ui-motion-collapse"
+                                    data-open={!collapsed ? 'true' : 'false'}
+                                    aria-hidden={collapsed || undefined}
+                                    inert={collapsed ? true : undefined}
+                                  >
+                                    <div className="ui-motion-collapse-inner">
+                                      {slides
+                                        .slice(g.start, g.end)
+                                        .map((s, k) => thumbItem(s, g.start + k))}
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            })
+                          })()}
+                        </div>
                       </div>
-                      <div className="thumb-resizer" onPointerDown={startThumbsResize} />
-                    </>
-                  )
+                    )}
+                  </div>
+                </div>
+                {viewMode !== 'outline' && showThumbs && (
+                  <div
+                    className={`thumb-resizer${resizingThumbs ? ' dragging' : ''}`}
+                    onPointerDown={startThumbsResize}
+                  />
                 )}
                 <div className="stage-col">
                   {showRuler && (
@@ -7068,12 +7355,16 @@ export function App() {
                       </div>
                     </div>
                   </div>
-                  {guideBubble && (
+                  {guideBubblePresence.present && guideBubblePresence.value && (
                     <div
                       className="ruler-bubble"
-                      style={{ left: guideBubble.x + 14, top: guideBubble.y + 16 }}
+                      data-state={guideBubblePresence.dataState}
+                      style={{
+                        left: guideBubblePresence.value.x + 14,
+                        top: guideBubblePresence.value.y + 16,
+                      }}
                     >
-                      {guideBubble.text}
+                      {guideBubblePresence.value.text}
                     </div>
                   )}
                   {/* Notes pane, PowerPoint-style: shown by default at a few
@@ -7089,210 +7380,77 @@ export function App() {
                       onMouseDown={(e) => startNotesDrag(e, 0)}
                     />
                   )}
-                  {showNotes && (
-                    <div
-                      className={`notes-pane${notesHeight < 60 ? ' notes-thin' : ''}`}
-                      style={{ height: notesHeight }}
-                      inert={readOnly}
-                    >
+                  <div
+                    className="notes-drawer ui-motion-drawer-y"
+                    data-open={showNotes ? 'true' : 'false'}
+                    data-resizing={resizingNotes ? 'true' : undefined}
+                    aria-hidden={!showNotes || undefined}
+                    inert={!showNotes ? true : undefined}
+                    style={{ '--ui-drawer-height': `${notesHeight}px` } as React.CSSProperties}
+                  >
+                    <div className="ui-motion-drawer-y-inner">
                       <div
-                        className="notes-resize-handle"
-                        onMouseDown={(e) => startNotesDrag(e, notesHeight)}
-                      />
-                      <NotesText
-                        text={notesText}
-                        maths={notesMaths}
-                        placeholder={
-                          notesHeight < 60 ? t('appNotesClickToAdd') : t('appNotesPlaceholder')
-                        }
-                        label={t('appNotesLabel')}
-                        readOnly={readOnly}
-                        onChange={onNotesChange}
-                        onBlur={() => void flushNotes()}
-                      />
+                        className={`notes-pane${notesHeight < 60 ? ' notes-thin' : ''}`}
+                        style={{ height: '100%' }}
+                        inert={readOnly}
+                      >
+                        <div
+                          className={`notes-resize-handle${resizingNotes ? ' dragging' : ''}`}
+                          onMouseDown={(e) => startNotesDrag(e, notesHeight)}
+                        />
+                        <NotesText
+                          text={notesText}
+                          maths={notesMaths}
+                          placeholder={
+                            notesHeight < 60 ? t('appNotesClickToAdd') : t('appNotesPlaceholder')
+                          }
+                          label={t('appNotesLabel')}
+                          readOnly={readOnly}
+                          onChange={onNotesChange}
+                          onBlur={() => void flushNotes()}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  className="slides-right-drawer ui-motion-drawer"
+                  data-open={activeRightPaneKind !== null ? 'true' : 'false'}
+                  aria-hidden={activeRightPaneKind === null || undefined}
+                  inert={activeRightPaneKind === null ? true : undefined}
+                  style={
+                    {
+                      '--ui-drawer-width': `${shownRightPane?.width ?? activeRightPaneWidth}px`,
+                    } as React.CSSProperties
+                  }
+                >
+                  <div className="ui-motion-drawer-inner slides-right-drawer-inner">
+                    {shownRightPane && (
+                      <div key={shownRightPane.kind} className="slides-pane-fade slides-pane-fill">
+                        {shownRightPane.node}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+            {(viewMode === 'sorter' || viewMode === 'notes') && (
+              <div
+                className="slides-right-drawer ui-motion-drawer"
+                data-open={sorterThesaurusOpen ? 'true' : 'false'}
+                aria-hidden={!sorterThesaurusOpen || undefined}
+                inert={!sorterThesaurusOpen ? true : undefined}
+                style={{ '--ui-drawer-width': '300px' } as React.CSSProperties}
+              >
+                <div className="ui-motion-drawer-inner slides-right-drawer-inner">
+                  {sorterThesaurusPresence.present && (
+                    <div className="slides-pane-fade slides-pane-fill">
+                      {sorterThesaurusOpen ? thesaurusPane : lastSorterThesaurusRef.current}
                     </div>
                   )}
                 </div>
-                {reuseSource ? (
-                  <ReuseSlidesPane
-                    key={reuseSource.path}
-                    path={reuseSource.path}
-                    slides={reuseSource.slides}
-                    onInsert={async (indexes, keepSource) => {
-                      await flushActiveEdit(ctxRef.current)
-                      await editCommitted(ctxRef.current)
-                      await reuseSlides.insertReusedSlides(ctxRef.current, indexes, keepSource)
-                    }}
-                    onClose={closeReusePane}
-                  />
-                ) : thesaurus ? (
-                  thesaurusPane
-                ) : showBgFormat ? (
-                  <FormatBackgroundPane
-                    key={current}
-                    slide={slide}
-                    onApply={(op, all) => void onBackground(op, all)}
-                    onCollapse={() => setShowBgFormat(false)}
-                  />
-                ) : showFormat ? (
-                  <FormatPane
-                    node={selectedNode ?? effectsStandIn}
-                    effectsOnly={!selectedNode && !!effectsStandIn}
-                    effectsNode={effectsStandIn}
-                    viewScale={slide?.scale}
-                    slideSizePx={slide ? { w: slide.widthPx, h: slide.heightPx } : undefined}
-                    onTransform={onTransform}
-                    onAspectLock={(id, locked) => void setAspectLocked(id, locked)}
-                    sectionRequest={formatSection}
-                    onSectionRequestDone={() => setFormatSection(null)}
-                    accents={accentColors(themeScheme)}
-                    onTextEffects={afterActiveEdit(getActionCtx, (id, effects) =>
-                      // read after the open text edit has been committed
-                      effectsActions.applyTextEffects(
-                        ctxRef.current,
-                        effects,
-                        effectsActions.textEffectTargets({
-                          selectedIds: [id],
-                          findNodeCtx: ctxRef.current.findNodeCtx,
-                        }),
-                      ),
-                    )}
-                    onTextFillOutline={(id, patch) => {
-                      const groupId = groupIdOf(id)
-                      void window.slidesApi
-                        .setElementFont({
-                          slideIndex: current,
-                          sourceIds: groupId ? [] : [id],
-                          ...(groupId ? { members: [{ sourceId: id, groupId }] } : {}),
-                          ...patch,
-                        })
-                        .then((r) => r && applySlide(current, r))
-                    }}
-                    onFill={(id, fill) => void onFill(id, fill)}
-                    onImageFill={(id) =>
-                      void window.slidesApi
-                        .editImageFill({
-                          slideIndex: current,
-                          targets: [{ sourceId: id }],
-                          mode: 'stretch',
-                        })
-                        .then((r) => r && applySlide(current, r))
-                    }
-                    onTextAnchor={(id, anchor) => {
-                      const groupId = groupIdOf(id)
-                      void window.slidesApi
-                        .setTextAnchor({
-                          slideIndex: current,
-                          sourceId: id,
-                          ...(groupId
-                            ? { sourceIds: [], members: [{ sourceId: id, groupId }] }
-                            : {}),
-                          anchor,
-                        })
-                        .then((r) => r && applySlide(current, r))
-                    }}
-                    onTextBodyProps={(id, props) =>
-                      void window.slidesApi
-                        .setTextBodyProps({ slideIndex: current, sourceId: id, props })
-                        .then((r) => r && applySlide(current, r))
-                    }
-                    onEffects={(id, effects) =>
-                      void sendEffects(
-                        current,
-                        selectionTargets(
-                          { selectedIds: selectedIds.length > 1 ? selectedIds : [id], findNodeCtx },
-                          takesEffects,
-                        ),
-                        effects,
-                      )
-                    }
-                    onStroke={(id, stroke) => void onStroke(id, stroke)}
-                    onCollapse={() => setShowFormat(false)}
-                    onPictureCrop={startCrop}
-                    pictureAdjust={{
-                      onOpacity: (opacity) => void setPictureOpacity(opacity),
-                      onEffects: pictureEffectHost.onPick,
-                    }}
-                    onPictureCutout={startCutout}
-                    pictureCanCutout={contextPictureCanCutout}
-                    chartData={selectedChartData}
-                    chartPick={chartPick}
-                    onChartPointColor={(si, pi, color) =>
-                      void (chartPick
-                        ? recolorChartPick(chartPick, color)
-                        : onEditChart({ pointColors: { [si]: { [pi]: color } } }))
-                    }
-                    onChartSeriesShape={(si, shape) =>
-                      void onEditChart({ seriesShapes: { [si]: shape } }).then((sourceId) => {
-                        if (sourceId && chartPick) setChartPick({ ...chartPick, sourceId })
-                      })
-                    }
-                  />
-                ) : showAnimPane ? (
-                  <AnimationPane
-                    // each slide of each file starts with its effects closed
-                    key={`${openedDeck}/${current}`}
-                    slideIndex={current}
-                    items={animations}
-                    selected={selAnims}
-                    onSelect={selectAnimRows}
-                    onMove={moveAnimation}
-                    onDelete={deleteAnimation}
-                    onReorder={(from, to) => void reorderAnimation(from, to)}
-                    onTimingChange={(idx, patch) => void changeAnimationTiming(idx, patch)}
-                    onEffectOptions={(idx, patch) => void saveAnimationEffectOptions(idx, patch)}
-                    onPreview={() => setAnimPreview((n) => n + 1)}
-                    onCollapse={() => setShowAnimPane(false)}
-                  />
-                ) : showComments ? (
-                  <CommentsPane
-                    slideIndex={current}
-                    comments={comments}
-                    focusNonce={commentsFocusNonce}
-                    onAdd={(text) => void addComment(text)}
-                    onDelete={(c) => void deleteComment(c)}
-                    onCollapse={() => setShowComments(false)}
-                  />
-                ) : showSelPane ? (
-                  <SelectionPane
-                    rows={objectRows}
-                    selectedIds={selectedIds}
-                    enteredGroupId={enteredGroupId}
-                    onSelectMember={(groupId, memberId) => {
-                      const top = slide?.nodes.find((n) => n.sourceId === groupId)
-                      // a member inside a hidden group has nothing on the slide to select
-                      if (top?.type !== 'group' || !findMember(top, memberId)) return
-                      setEditing(null)
-                      setEditingCell(null)
-                      setEnteredGroupId(groupId)
-                      setSelectedIds([memberId])
-                    }}
-                    onSetLocked={(sourceIds, locked) => void setObjectsLocked(sourceIds, locked)}
-                    onMove={(sourceId, toIndex) => void moveObject(sourceId, toIndex)}
-                    onEditMember={(groupId, nvId, edit) =>
-                      void editGroupMember(groupId, nvId, edit)
-                    }
-                    onSelect={(ids) => {
-                      setEditing(null)
-                      setEditingCell(null)
-                      setEnteredGroupId(null)
-                      setSelectedIds(ids)
-                    }}
-                    onSetHidden={(sourceIds, hidden) => void setObjectsHidden(sourceIds, hidden)}
-                    onRename={(sourceId, name) => void renameObject(sourceId, name)}
-                    onReorder={(dir) =>
-                      runRibbonCommand(
-                        dir === 'forward' ? 'bring-forward' : 'send-backward',
-                        ctxRef.current,
-                        commandHostRef.current,
-                      )
-                    }
-                    onCollapse={() => setShowSelPane(false)}
-                  />
-                ) : null}
-              </>
+              </div>
             )}
-            {thesaurus && (viewMode === 'sorter' || viewMode === 'notes') && thesaurusPane}
           </div>
 
           <footer className="status-bar">
@@ -7319,33 +7477,49 @@ export function App() {
               )}
               {hasDoc && (
                 <div className="status-view-switcher" role="group" aria-label={t('ribbonTabView')}>
-                  <button
-                    className={`status-view-btn${viewMode === 'normal' ? ' on' : ''}`}
-                    data-tip={t('ribbonViewNormal')}
-                    aria-label={t('ribbonViewNormal')}
-                    aria-pressed={viewMode === 'normal'}
-                    onClick={() => setViewMode('normal')}
+                  <SpringTrack
+                    className="status-view-pill-track"
+                    activeKey={
+                      viewMode === 'normal' || viewMode === 'sorter' || viewMode === 'reading'
+                        ? viewMode
+                        : null
+                    }
+                    preset="segmented"
+                    hoverPreset="tabHover"
+                    itemSelector=".status-view-btn"
+                    skipSelector=".on"
                   >
-                    <IconPrintLayout size={16} />
-                  </button>
-                  <button
-                    className={`status-view-btn${viewMode === 'sorter' ? ' on' : ''}`}
-                    data-tip={t('ribbonViewSorter')}
-                    aria-label={t('ribbonViewSorter')}
-                    aria-pressed={viewMode === 'sorter'}
-                    onClick={() => setViewMode('sorter')}
-                  >
-                    <IconArrangeAll size={16} />
-                  </button>
-                  <button
-                    className={`status-view-btn${viewMode === 'reading' ? ' on' : ''}`}
-                    data-tip={t('ribbonViewReading')}
-                    aria-label={t('ribbonViewReading')}
-                    aria-pressed={viewMode === 'reading'}
-                    onClick={() => setViewMode('reading')}
-                  >
-                    <IconReadMode size={16} />
-                  </button>
+                    <button
+                      className={`status-view-btn${viewMode === 'normal' ? ' on' : ''}`}
+                      data-spring-key="normal"
+                      data-tip={t('ribbonViewNormal')}
+                      aria-label={t('ribbonViewNormal')}
+                      aria-pressed={viewMode === 'normal'}
+                      onClick={() => setViewMode('normal')}
+                    >
+                      <IconPrintLayout size={16} />
+                    </button>
+                    <button
+                      className={`status-view-btn${viewMode === 'sorter' ? ' on' : ''}`}
+                      data-spring-key="sorter"
+                      data-tip={t('ribbonViewSorter')}
+                      aria-label={t('ribbonViewSorter')}
+                      aria-pressed={viewMode === 'sorter'}
+                      onClick={() => setViewMode('sorter')}
+                    >
+                      <IconArrangeAll size={16} />
+                    </button>
+                    <button
+                      className={`status-view-btn${viewMode === 'reading' ? ' on' : ''}`}
+                      data-spring-key="reading"
+                      data-tip={t('ribbonViewReading')}
+                      aria-label={t('ribbonViewReading')}
+                      aria-pressed={viewMode === 'reading'}
+                      onClick={() => setViewMode('reading')}
+                    >
+                      <IconReadMode size={16} />
+                    </button>
+                  </SpringTrack>
                   <button
                     className="status-play-btn status-view-btn"
                     data-tip={t('ribbonFromCurrentTip')}
@@ -7450,41 +7624,50 @@ export function App() {
         />
       )}
 
-      {chartDataDialogOpen && chartDataDialogInit && (
-        <ChartDataDialog
-          init={chartDataDialogInit}
-          fixedSeries={readsColumnsByPosition(contextChartStyle?.presetKind)}
-          onClose={() => setChartDataDialogOpen(false)}
-          onConfirm={(categories, series) => {
-            setChartDataDialogOpen(false)
-            void onEditChart({ categories, series })
-          }}
-        />
-      )}
+      <PresenceWrap
+        open={Boolean(chartDataDialogOpen && chartDataDialogInit)}
+        className="slides-modal-presence"
+      >
+        {chartDataDialogInit && (
+          <ChartDataDialog
+            init={chartDataDialogInit}
+            fixedSeries={readsColumnsByPosition(contextChartStyle?.presetKind)}
+            onClose={() => setChartDataDialogOpen(false)}
+            onConfirm={(categories, series) => {
+              setChartDataDialogOpen(false)
+              void onEditChart({ categories, series })
+            }}
+          />
+        )}
+      </PresenceWrap>
 
-      {linkDialog && (
-        <LinkDialog
-          initial={linkDialog.initial}
-          slideCount={slides.length}
-          currentSlide={current}
-          onApply={(target) => void applyLink(target)}
-          onClose={() => setLinkDialog(null)}
-        />
-      )}
-      {hfDialog && (
-        <HeaderFooterDialog
-          initial={hfDialog}
-          onApply={(opts) => void applyHf(opts)}
-          onApplyPages={(settings) =>
-            // the notes page's header and footer are not in RenderSlide: read them again
-            void insertActions
-              .applyPageHf(ctxRef.current, settings)
-              .then(() => setAnnotationsNonce((n) => n + 1))
-          }
-          onClose={() => setHfDialog(null)}
-        />
-      )}
-      {tableDialogOpen && (
+      <PresenceWrap open={!!linkDialog} className="slides-modal-presence">
+        {linkDialog && (
+          <LinkDialog
+            initial={linkDialog.initial}
+            slideCount={slides.length}
+            currentSlide={current}
+            onApply={(target) => void applyLink(target)}
+            onClose={() => setLinkDialog(null)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!hfDialog} className="slides-modal-presence">
+        {hfDialog && (
+          <HeaderFooterDialog
+            initial={hfDialog}
+            onApply={(opts) => void applyHf(opts)}
+            onApplyPages={(settings) =>
+              // the notes page's header and footer are not in RenderSlide: read them again
+              void insertActions
+                .applyPageHf(ctxRef.current, settings)
+                .then(() => setAnnotationsNonce((n) => n + 1))
+            }
+            onClose={() => setHfDialog(null)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={tableDialogOpen} className="slides-modal-presence">
         <TableInsertDialog
           onInsert={(rows, cols) => {
             setTableDialogOpen(false)
@@ -7492,25 +7675,27 @@ export function App() {
           }}
           onClose={() => setTableDialogOpen(false)}
         />
-      )}
-      {actionDialog && (
-        <ActionSettingsDialog
-          initial={actionDialog.initial}
-          slideCount={slides.length}
-          customShows={customShows}
-          currentSlide={current}
-          onApply={(op) =>
-            void insertActions.applyActions(
-              ctxRef.current,
-              actionDialog.sourceId,
-              op,
-              actionDialog.groupId,
-            )
-          }
-          onClose={() => setActionDialog(null)}
-        />
-      )}
-      {insertObjectOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={!!actionDialog} className="slides-modal-presence">
+        {actionDialog && (
+          <ActionSettingsDialog
+            initial={actionDialog.initial}
+            slideCount={slides.length}
+            customShows={customShows}
+            currentSlide={current}
+            onApply={(op) =>
+              void insertActions.applyActions(
+                ctxRef.current,
+                actionDialog.sourceId,
+                op,
+                actionDialog.groupId,
+              )
+            }
+            onClose={() => setActionDialog(null)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={insertObjectOpen} className="slides-modal-presence">
         <InsertObjectDialog
           onCreate={(type, displayAsIcon) => {
             setInsertObjectOpen(false)
@@ -7522,8 +7707,8 @@ export function App() {
           }}
           onClose={() => setInsertObjectOpen(false)}
         />
-      )}
-      {recordAudioOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={recordAudioOpen} className="slides-modal-presence">
         <RecordAudioDialog
           onInsert={(name, wav) => {
             setRecordAudioOpen(false)
@@ -7531,36 +7716,40 @@ export function App() {
           }}
           onClose={() => setRecordAudioOpen(false)}
         />
-      )}
-      {screenshotOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={screenshotOpen} className="slides-modal-presence">
         <ScreenshotDialog
           onInsert={(shot) => void insertActions.insertScreenshot(ctxRef.current, shot)}
           onClose={() => setScreenshotOpen(false)}
         />
-      )}
-      {eqDialog && (
-        <EquationDialog
-          {...(eqDialog.latex != null ? { initial: eqDialog.latex } : {})}
-          onInsert={(latex) => void insertEquation(latex, eqDialog.target)}
-          onClose={() => setEqDialog(null)}
-        />
-      )}
-      {showSetupDialog && (
-        <SetUpShowDialog
-          initial={showSetupDialog}
-          slideCount={slides.length}
-          customShows={customShows}
-          onClose={() => setShowSetupDialog(null)}
-          onApply={(setup) => {
-            setShowSetupDialog(null)
-            // held at once: a show started right after OK already follows it
-            setShowSetup(setup)
-            void window.slidesApi.setShowSetup(setup).then((ok) => ok && setDirty(true))
-          }}
-        />
-      )}
+      </PresenceWrap>
+      <PresenceWrap open={!!eqDialog} className="slides-modal-presence">
+        {eqDialog && (
+          <EquationDialog
+            {...(eqDialog.latex != null ? { initial: eqDialog.latex } : {})}
+            onInsert={(latex) => void insertEquation(latex, eqDialog.target)}
+            onClose={() => setEqDialog(null)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!showSetupDialog} className="slides-modal-presence">
+        {showSetupDialog && (
+          <SetUpShowDialog
+            initial={showSetupDialog}
+            slideCount={slides.length}
+            customShows={customShows}
+            onClose={() => setShowSetupDialog(null)}
+            onApply={(setup) => {
+              setShowSetupDialog(null)
+              // held at once: a show started right after OK already follows it
+              setShowSetup(setup)
+              void window.slidesApi.setShowSetup(setup).then((ok) => ok && setDirty(true))
+            }}
+          />
+        )}
+      </PresenceWrap>
 
-      {gridDlgOpen && (
+      <PresenceWrap open={gridDlgOpen} className="slides-modal-presence">
         <GridOptionsDialog
           options={{
             snapToGrid: grid.snapToGrid,
@@ -7575,22 +7764,27 @@ export function App() {
           }}
           onClose={() => setGridDlgOpen(false)}
         />
-      )}
-      {reorderView && slide && reorderLayers.length >= 2 && (
-        <ReorderObjectsView
-          slide={slide}
-          images={images}
-          layers={reorderLayers}
-          names={new Map(objectRows.map((row) => [row.sourceId, row.name]))}
-          focusId={selectedIds[0]}
-          onClose={() => setReorderView(null)}
-          onApply={(order) => {
-            setReorderView(null)
-            void applyLayerOrder(order)
-          }}
-        />
-      )}
-      {viewZoomOpen && (
+      </PresenceWrap>
+      <PresenceWrap
+        open={Boolean(reorderView && slide && reorderLayers.length >= 2)}
+        className="slides-modal-presence"
+      >
+        {reorderView && slide && reorderLayers.length >= 2 && (
+          <ReorderObjectsView
+            slide={slide}
+            images={images}
+            layers={reorderLayers}
+            names={new Map(objectRows.map((row) => [row.sourceId, row.name]))}
+            focusId={selectedIds[0]}
+            onClose={() => setReorderView(null)}
+            onApply={(order) => {
+              setReorderView(null)
+              void applyLayerOrder(order)
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={viewZoomOpen} className="slides-modal-presence">
         <ViewZoomDialog
           zoom={zoom}
           fitted={lastFitRef.current != null && Math.abs(zoom - lastFitRef.current) <= 0.001}
@@ -7601,23 +7795,31 @@ export function App() {
           }}
           onClose={() => setViewZoomOpen(false)}
         />
-      )}
-      {symbolOpen && (editing || editingCell) && (
+      </PresenceWrap>
+      <PresenceWrap
+        open={Boolean(symbolOpen && (editing || editingCell))}
+        className="slides-modal-presence"
+      >
         <SymbolDialog onInsert={insertAtEditSelection} onClose={() => setSymbolOpen(false)} />
-      )}
+      </PresenceWrap>
 
-      {themeColorsOpen && themeScheme && (
-        <ThemeColorsDialog
-          current={themeScheme}
-          schemes={variantsFor(themeScheme)}
-          onApply={(scheme) => {
-            setThemeColorsOpen(false)
-            void applyThemeVariant(scheme)
-          }}
-          onClose={() => setThemeColorsOpen(false)}
-        />
-      )}
-      {themeFontsOpen && (
+      <PresenceWrap
+        open={Boolean(themeColorsOpen && themeScheme)}
+        className="slides-modal-presence"
+      >
+        {themeScheme && (
+          <ThemeColorsDialog
+            current={themeScheme}
+            schemes={variantsFor(themeScheme)}
+            onApply={(scheme) => {
+              setThemeColorsOpen(false)
+              void applyThemeVariant(scheme)
+            }}
+            onClose={() => setThemeColorsOpen(false)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={themeFontsOpen} className="slides-modal-presence">
         <ThemeFontsDialog
           current={themeFonts ?? OFFICE_THEME_FONT_PAIRS[0]!}
           onApply={(fonts) => {
@@ -7626,8 +7828,8 @@ export function App() {
           }}
           onClose={() => setThemeFontsOpen(false)}
         />
-      )}
-      {iconsDialogOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={iconsDialogOpen} className="slides-modal-presence">
         <IconsDialog
           onInsert={async (icons) => {
             await insertSvgIcons(icons)
@@ -7635,59 +7837,67 @@ export function App() {
           }}
           onClose={() => setIconsDialogOpen(false)}
         />
-      )}
-      {replaceFontsOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={replaceFontsOpen} className="slides-modal-presence">
         <ReplaceFontsDialog
           onReplace={(from, to) => styleActions.replaceFont(ctxRef.current, from, to)}
           onClose={() => setReplaceFontsOpen(false)}
         />
-      )}
-      {zoomDialog && (
-        <ZoomDialog
-          mode={zoomDialog}
-          slides={slides}
-          images={images}
-          sections={sections}
-          currentSlide={current}
-          onInsert={(keys) => void insertZooms(zoomDialog, keys)}
-          onClose={() => setZoomDialog(null)}
-        />
-      )}
+      </PresenceWrap>
+      <PresenceWrap open={!!zoomDialog} className="slides-modal-presence">
+        {zoomDialog && (
+          <ZoomDialog
+            mode={zoomDialog}
+            slides={slides}
+            images={images}
+            sections={sections}
+            currentSlide={current}
+            onInsert={(keys) => void insertZooms(zoomDialog, keys)}
+            onClose={() => setZoomDialog(null)}
+          />
+        )}
+      </PresenceWrap>
 
-      {pasteSpecial && (
-        <PasteSpecialDialog
-          formats={pasteSpecial}
-          onPaste={(format) => {
-            setPasteSpecial(null)
-            void clipboardActions.pasteAs(ctxRef.current, format)
-          }}
-          onClose={() => {
-            setPasteSpecial(null)
-            restoreEditSelection()
-          }}
-        />
-      )}
-      {renameOpen && path && (
-        <RenameDialog
-          name={baseName(path).replace(/\.[^.]+$/, '')}
-          onRename={(name) => fileActions.afterSaves(() => window.slidesApi.renameFile(name))}
-          onClose={() => setRenameOpen(false)}
-        />
-      )}
-      {propsDialog && (
-        <PropertiesDialog
-          props={propsDialog}
-          fileName={path ? baseName(path) : t('appStatusNewBlank')}
-          slideCount={slides.length}
-          onClose={() => setPropsDialog(null)}
-          onApply={(changes) => {
-            setPropsDialog(null)
-            if (!Object.keys(changes).length) return
-            void window.slidesApi.setProperties(changes).then((ok) => ok && setDirty(true))
-          }}
-        />
-      )}
-      {templateGalleryOpen && (
+      <PresenceWrap open={!!pasteSpecial} className="slides-modal-presence">
+        {pasteSpecial && (
+          <PasteSpecialDialog
+            formats={pasteSpecial}
+            onPaste={(format) => {
+              setPasteSpecial(null)
+              void clipboardActions.pasteAs(ctxRef.current, format)
+            }}
+            onClose={() => {
+              setPasteSpecial(null)
+              restoreEditSelection()
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={Boolean(renameOpen && path)} className="slides-modal-presence">
+        {path && (
+          <RenameDialog
+            name={baseName(path).replace(/\.[^.]+$/, '')}
+            onRename={(name) => fileActions.afterSaves(() => window.slidesApi.renameFile(name))}
+            onClose={() => setRenameOpen(false)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!propsDialog} className="slides-modal-presence">
+        {propsDialog && (
+          <PropertiesDialog
+            props={propsDialog}
+            fileName={path ? baseName(path) : t('appStatusNewBlank')}
+            slideCount={slides.length}
+            onClose={() => setPropsDialog(null)}
+            onApply={(changes) => {
+              setPropsDialog(null)
+              if (!Object.keys(changes).length) return
+              void window.slidesApi.setProperties(changes).then((ok) => ok && setDirty(true))
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={templateGalleryOpen} className="slides-modal-presence">
         <TemplateGalleryDialog
           onClose={() => setTemplateGalleryOpen(false)}
           onCreate={(name) =>
@@ -7697,8 +7907,8 @@ export function App() {
             window.slidesApi.newFromTemplate(FIT_WIDTH).then((r) => (applyOpen(r), !!r))
           }
         />
-      )}
-      {readOnlyPrompt && (
+      </PresenceWrap>
+      <PresenceWrap open={readOnlyPrompt} className="slides-modal-presence">
         <ReadOnlyPrompt
           name={path ? baseName(path) : ''}
           onAnswer={(yes) => {
@@ -7711,21 +7921,23 @@ export function App() {
             void window.slidesApi.setReadOnly(yes)
           }}
         />
-      )}
-      {languageDialog && (
-        <LanguageDialog
-          initial={languageDialog}
-          onApply={(scope, lang, noProof) => {
-            setLanguageDialog(null)
-            void applyProofingScope(getActionCtx, scope, lang, noProof)
-          }}
-          onClose={() => {
-            setLanguageDialog(null)
-            restoreEditSelection()
-          }}
-        />
-      )}
-      {autoCorrectOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={!!languageDialog} className="slides-modal-presence">
+        {languageDialog && (
+          <LanguageDialog
+            initial={languageDialog}
+            onApply={(scope, lang, noProof) => {
+              setLanguageDialog(null)
+              void applyProofingScope(getActionCtx, scope, lang, noProof)
+            }}
+            onClose={() => {
+              setLanguageDialog(null)
+              restoreEditSelection()
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={autoCorrectOpen} className="slides-modal-presence">
         <AutoCorrectDialog
           prefs={autocorrectPrefs()}
           entries={replaceEntries()}
@@ -7738,31 +7950,35 @@ export function App() {
             setAutocorrectExceptions(exceptions)
           }}
         />
-      )}
-      {fontDialog && (
-        <FontDialog
-          initial={fontDialog}
-          onApply={(patch) => {
-            applyFontPatch(ctxRef.current, patch)
-            setFontDialog(null)
-          }}
-          onClose={() => {
-            setFontDialog(null)
-            restoreEditSelection()
-          }}
-        />
-      )}
-      {cellMarginsDialog && (
-        <CellMarginsDialog
-          initial={cellMarginsDialog}
-          onApply={(change) => {
-            setCellMarginsDialog(null)
-            void applyCellTextLayout(change)
-          }}
-          onClose={() => setCellMarginsDialog(null)}
-        />
-      )}
-      {splitCellsOpen && (
+      </PresenceWrap>
+      <PresenceWrap open={!!fontDialog} className="slides-modal-presence">
+        {fontDialog && (
+          <FontDialog
+            initial={fontDialog}
+            onApply={(patch) => {
+              applyFontPatch(ctxRef.current, patch)
+              setFontDialog(null)
+            }}
+            onClose={() => {
+              setFontDialog(null)
+              restoreEditSelection()
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!cellMarginsDialog} className="slides-modal-presence">
+        {cellMarginsDialog && (
+          <CellMarginsDialog
+            initial={cellMarginsDialog}
+            onApply={(change) => {
+              setCellMarginsDialog(null)
+              void applyCellTextLayout(change)
+            }}
+            onClose={() => setCellMarginsDialog(null)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={splitCellsOpen} className="slides-modal-presence">
         <SplitCellsDialog
           onApply={(cols, rows) => {
             setSplitCellsOpen(false)
@@ -7772,103 +7988,120 @@ export function App() {
           }}
           onClose={() => setSplitCellsOpen(false)}
         />
-      )}
-      {paragraphDialog && (
-        <ParagraphDialog
-          initial={paragraphDialog}
-          onApply={(patch) => {
-            applyParagraphPatch(ctxRef.current, patch)
-            setParagraphDialog(null)
-          }}
-          onClose={() => {
-            setParagraphDialog(null)
-            restoreEditSelection()
-          }}
-        />
-      )}
-      {columnsDialog && (
-        <ColumnsDialog
-          initial={columnsDialog}
-          onApply={(cols) => {
-            setColumnsDialog(null)
-            // back in the text being typed, so it is committed before the columns change
-            restoreEditSelection()
-            applyColumns(getActionCtx, cols)
-          }}
-          onClose={() => {
-            setColumnsDialog(null)
-            restoreEditSelection()
-          }}
-        />
-      )}
+      </PresenceWrap>
+      <PresenceWrap open={!!paragraphDialog} className="slides-modal-presence">
+        {paragraphDialog && (
+          <ParagraphDialog
+            initial={paragraphDialog}
+            onApply={(patch) => {
+              applyParagraphPatch(ctxRef.current, patch)
+              setParagraphDialog(null)
+            }}
+            onClose={() => {
+              setParagraphDialog(null)
+              restoreEditSelection()
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!columnsDialog} className="slides-modal-presence">
+        {columnsDialog && (
+          <ColumnsDialog
+            initial={columnsDialog}
+            onApply={(cols) => {
+              setColumnsDialog(null)
+              // back in the text being typed, so it is committed before the columns change
+              restoreEditSelection()
+              applyColumns(getActionCtx, cols)
+            }}
+            onClose={() => {
+              setColumnsDialog(null)
+              restoreEditSelection()
+            }}
+          />
+        )}
+      </PresenceWrap>
 
-      {compressOpen && (
+      <PresenceWrap open={compressOpen} className="slides-modal-presence">
         <CompressPicturesDialog
           hasSelection={compressTargets.length > 0}
           onApply={(choice) => void compressPictures(choice)}
           onClose={() => setCompressOpen(false)}
         />
-      )}
-      {smartArtPaneOpen && smartArtNode && !slideShow && !presenter && !masterItems && (
+      </PresenceWrap>
+      {smartArtPresence.present && smartArtPresence.value && (
         <SmartArtTextPane
-          key={`${current}:${smartArtNode.sourceId}`}
-          queueKey={`${current}:${smartArtNode.sourceId}`}
-          node={smartArtNode}
+          key={`${current}:${smartArtPresence.value.sourceId}`}
+          queueKey={`${current}:${smartArtPresence.value.sourceId}`}
+          node={smartArtPresence.value}
+          dataState={smartArtPresence.dataState}
           pick={smartArtPick}
           focusRequest={smartArtFocus}
           onFocusHandled={() => setSmartArtFocus(null)}
           frameRect={() => {
             const rel = stageRelRef.current?.getBoundingClientRect()
-            if (!rel || !slide) return null
+            if (!rel || !slide || !smartArtPresence.value) return null
             const k = rel.width / slide.widthPx
-            const { x, y, w, h } = smartArtNode.box
+            const { x, y, w, h } = smartArtPresence.value.box
             return new DOMRect(rel.left + x * k, rel.top + y * k, w * k, h * k)
           }}
           onPick={(path) =>
-            setSmartArtPick(path ? { sourceId: smartArtNode.sourceId, path } : null)
+            setSmartArtPick(
+              path && smartArtPresence.value
+                ? { sourceId: smartArtPresence.value.sourceId, path }
+                : null,
+            )
           }
-          edit={(edit) => smartArtEdit(ctxRef.current, smartArtNode.sourceId, edit, current)}
+          edit={(edit) =>
+            smartArtEdit(ctxRef.current, smartArtPresence.value!.sourceId, edit, current)
+          }
           onClose={() => setSmartArtPaneOpen(false)}
         />
       )}
-      {altText && (
-        <AltTextDialog
-          initial={altText.text}
-          onClose={() => setAltText(null)}
-          onSave={(text) => {
-            const { sourceId } = altText
-            setAltText(null)
-            void reparsePicture(
-              (id) => window.slidesApi.setAltText({ slideIndex: current, sourceId: id, text }),
-              sourceId,
-            )
-          }}
-        />
-      )}
-      {slideSizeDialog && (
-        <SlideSizeDialog
-          initial={slideSizeDialog}
-          defaultUnit={rulerUnit}
-          onApply={(cx, cy, scaleMode) => {
-            setSlideSizeDialog(null)
-            applySlideSize(cx, cy, scaleMode)
-          }}
-          onClose={() => setSlideSizeDialog(null)}
-        />
-      )}
-      {passwordPrompt && (
-        <EncryptedDeckPasswordDialog
-          fileName={passwordPrompt.fileName}
-          error={passwordPrompt.error}
-          busy={passwordPrompt.busy}
-          onSubmit={(password) => void submitOpenPassword(password)}
-          onClose={() => {
-            setPasswordPrompt(null)
-            if (slides.length === 0) void newBlank()
-          }}
-        />
-      )}
-      {changePasswordOpen && (
+      <PresenceWrap open={!!altText} className="slides-modal-presence">
+        {altText && (
+          <AltTextDialog
+            initial={altText.text}
+            onClose={() => setAltText(null)}
+            onSave={(text) => {
+              const { sourceId } = altText
+              setAltText(null)
+              void reparsePicture(
+                (id) => window.slidesApi.setAltText({ slideIndex: current, sourceId: id, text }),
+                sourceId,
+              )
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!slideSizeDialog} className="slides-modal-presence">
+        {slideSizeDialog && (
+          <SlideSizeDialog
+            initial={slideSizeDialog}
+            defaultUnit={rulerUnit}
+            onApply={(cx, cy, scaleMode) => {
+              setSlideSizeDialog(null)
+              applySlideSize(cx, cy, scaleMode)
+            }}
+            onClose={() => setSlideSizeDialog(null)}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={!!passwordPrompt} className="slides-modal-presence">
+        {passwordPrompt && (
+          <EncryptedDeckPasswordDialog
+            fileName={passwordPrompt.fileName}
+            error={passwordPrompt.error}
+            busy={passwordPrompt.busy}
+            onSubmit={(password) => void submitOpenPassword(password)}
+            onClose={() => {
+              setPasswordPrompt(null)
+              if (slides.length === 0) void newBlank()
+            }}
+          />
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={changePasswordOpen} className="slides-modal-presence">
         <ChangeDeckPasswordDialog
           encrypted={encryptionState.encrypted}
           onSubmit={async (password) => {
@@ -7903,33 +8136,37 @@ export function App() {
           }}
           onClose={() => setChangePasswordOpen(false)}
         />
-      )}
+      </PresenceWrap>
 
-      {cutoutTarget && (
-        <CutoutDialog
-          dataUrl={cutoutTarget.dataUrl}
-          onApply={(png) => void applyCutout(png)}
-          onCancel={() => setCutoutTarget(null)}
-        />
-      )}
+      <PresenceWrap open={!!cutoutTarget} className="slides-modal-presence">
+        {cutoutTarget && (
+          <CutoutDialog
+            dataUrl={cutoutTarget.dataUrl}
+            onApply={(png) => void applyCutout(png)}
+            onCancel={() => setCutoutTarget(null)}
+          />
+        )}
+      </PresenceWrap>
 
-      {viewImage && (
-        <ImageViewer
-          src={viewImage.dataUrl}
-          lang={lang}
-          labels={{
-            zoomIn: t('appImageZoomIn'),
-            zoomOut: t('appImageZoomOut'),
-            actualSize: t('appImageActualSize'),
-            fitToWindow: t('appImageFitWindow'),
-            save: '',
-            close: t('appImageCloseEsc'),
-          }}
-          onClose={() => setViewImage(null)}
-        />
-      )}
+      <PresenceWrap open={!!viewImage} className="slides-modal-presence">
+        {viewImage && (
+          <ImageViewer
+            src={viewImage.dataUrl}
+            lang={lang}
+            labels={{
+              zoomIn: t('appImageZoomIn'),
+              zoomOut: t('appImageZoomOut'),
+              actualSize: t('appImageActualSize'),
+              fitToWindow: t('appImageFitWindow'),
+              save: '',
+              close: t('appImageCloseEsc'),
+            }}
+            onClose={() => setViewImage(null)}
+          />
+        )}
+      </PresenceWrap>
 
-      {customShowDlgOpen && (
+      <PresenceWrap open={customShowDlgOpen} className="slides-modal-presence">
         <CustomShowDialog
           shows={customShows}
           slideCount={slides.length}
@@ -7940,9 +8177,9 @@ export function App() {
             commitCustomShows()
           }}
         />
-      )}
+      </PresenceWrap>
 
-      {printDlgOpen && (
+      <PresenceWrap open={printDlgOpen} className="slides-modal-presence">
         <PrintDialog
           slides={slides}
           images={images}
@@ -7956,11 +8193,12 @@ export function App() {
           onClose={() => setPrintDlgOpen(false)}
           setStatus={setStatus}
         />
-      )}
+      </PresenceWrap>
 
-      {findOpen && (
+      {findPresence.present && (
         <FindReplaceDialog
           slides={slides}
+          dataState={findPresence.dataState}
           onNavigate={(si, id) => {
             setCurrent(si)
             setSelectedIds([id])
@@ -7973,9 +8211,10 @@ export function App() {
         />
       )}
 
-      {spellingOpen && (
+      {spellingPresence.present && (
         <SpellingDialog
           slides={slides}
+          dataState={spellingPresence.dataState}
           sessionIgnoredRef={spellIgnoredRef}
           onNavigate={(si, id, kind) => {
             setCurrent(si)
@@ -8005,7 +8244,7 @@ export function App() {
         />
       )}
 
-      {pdfDlgOpen && (
+      <PresenceWrap open={pdfDlgOpen} className="slides-modal-presence">
         <ExportPdfDialog
           slides={slides}
           images={images}
@@ -8014,9 +8253,9 @@ export function App() {
           onClose={() => setPdfDlgOpen(false)}
           setStatus={setStatus}
         />
-      )}
+      </PresenceWrap>
 
-      {videoDlgOpen && (
+      <PresenceWrap open={videoDlgOpen} className="slides-modal-presence">
         <ExportVideoDialog
           slideCount={slides.length}
           run={(opts, onProgress, signal) =>
@@ -8024,43 +8263,47 @@ export function App() {
           }
           onClose={() => setVideoDlgOpen(false)}
         />
-      )}
+      </PresenceWrap>
 
-      {pendingRehearse && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <h2>{t('appRehearseTitle')}</h2>
-            <p className="rehearse-summary">
-              {t('appRehearseSummary', {
-                duration: formatClock(pendingRehearse.reduce((a, b) => a + b, 0) * 1000),
-              })}
-            </p>
-            <div className="modal-actions">
-              <button onClick={() => setPendingRehearse(null)}>{t('appRehearseDiscard')}</button>
-              <button className="primary" onClick={() => void saveRehearseTimings()}>
-                {t('appRehearseSave')}
-              </button>
+      <PresenceWrap open={!!pendingRehearse} className="slides-modal-presence">
+        {pendingRehearse && (
+          <div className="modal-backdrop">
+            <div className="modal">
+              <h2>{t('appRehearseTitle')}</h2>
+              <p className="rehearse-summary">
+                {t('appRehearseSummary', {
+                  duration: formatClock(pendingRehearse.reduce((a, b) => a + b, 0) * 1000),
+                })}
+              </p>
+              <div className="modal-actions">
+                <button onClick={() => setPendingRehearse(null)}>{t('appRehearseDiscard')}</button>
+                <button className="primary" onClick={() => void saveRehearseTimings()}>
+                  {t('appRehearseSave')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </PresenceWrap>
 
-      {pendingRecording && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <h2>{t('appRecordTitle')}</h2>
-            <p className="rehearse-summary">
-              {t('appRecordSummary', { duration: formatClock(pendingRecording.endMs) })}
-            </p>
-            <div className="modal-actions">
-              <button onClick={() => setPendingRecording(null)}>{t('appRecordDiscard')}</button>
-              <button className="primary" onClick={() => void saveRecording()}>
-                {t('appRecordSave')}
-              </button>
+      <PresenceWrap open={!!pendingRecording} className="slides-modal-presence">
+        {pendingRecording && (
+          <div className="modal-backdrop">
+            <div className="modal">
+              <h2>{t('appRecordTitle')}</h2>
+              <p className="rehearse-summary">
+                {t('appRecordSummary', { duration: formatClock(pendingRecording.endMs) })}
+              </p>
+              <div className="modal-actions">
+                <button onClick={() => setPendingRecording(null)}>{t('appRecordDiscard')}</button>
+                <button className="primary" onClick={() => void saveRecording()}>
+                  {t('appRecordSave')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </PresenceWrap>
 
       <MiniToolbar
         open={miniToolbarAnchor !== null && !readOnly && !slideShow && !presenter}
@@ -8069,22 +8312,24 @@ export function App() {
         onDismiss={handleMiniToolbarDismiss}
       />
 
-      {ctxMenu && (
+      {ctxPresence.present && ctxPresence.value && (
         <ContextMenu
-          x={ctxMenu.x}
-          y={ctxMenu.y}
+          x={ctxPresence.value.x}
+          y={ctxPresence.value.y}
           items={ctxItems}
+          dataState={ctxPresence.dataState}
           onClose={() => setCtxMenu(null)}
-          keepEdit={ctxMenu.kind === 'text'}
+          keepEdit={ctxPresence.value.kind === 'text'}
         />
       )}
 
-      {shapeGalleryAt && (
+      {shapeGalleryPresence.present && shapeGalleryPresence.value && (
         <ShapeGalleryPopover
-          x={shapeGalleryAt.x}
-          y={shapeGalleryAt.y}
+          x={shapeGalleryPresence.value.x}
+          y={shapeGalleryPresence.value.y}
+          dataState={shapeGalleryPresence.dataState}
           onPick={(prst) => {
-            const { targetId } = shapeGalleryAt
+            const { targetId } = shapeGalleryPresence.value!
             void window.slidesApi
               .changeShape({
                 slideIndex: current,

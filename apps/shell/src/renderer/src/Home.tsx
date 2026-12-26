@@ -18,7 +18,14 @@ import type {
 } from '../../shared/home-api'
 import type { IntegrationsApi } from '../../shared/integrations-api'
 import { markText } from '../../shared/text-marks'
-import { useDismissablePopover, useEscapeToClose, isCommandKey } from '@mifolio/ui'
+import {
+  useDismissablePopover,
+  useEscapeToClose,
+  usePresence,
+  isCommandKey,
+  useSpringActiveGlide,
+  useSpringHoverTrack,
+} from '@mifolio/ui'
 import { visiblePageCount } from './counts'
 import { useI18n } from './locale'
 import type { I18n, StringKey } from './locale'
@@ -102,23 +109,27 @@ function FolderIcon({ size = 16, open = false }: { size?: number; open?: boolean
   )
 }
 
+function useRetainedPresence<T>(value: T | null, exitMs?: number) {
+  const lastRef = useRef<T | null>(value)
+  if (value !== null) lastRef.current = value
+  const presence = usePresence(value !== null, exitMs)
+  const retained = value ?? (presence.present ? lastRef.current : null)
+  return { ...presence, value: retained }
+}
+
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 12 12"
-      aria-hidden="true"
-      style={{ transform: open ? 'rotate(90deg)' : undefined, transition: 'transform 0.12s' }}
-    >
-      <path
-        d="M4.5 2.5l4 3.5-4 3.5"
-        stroke="currentColor"
-        strokeWidth="1.17"
-        strokeLinecap="round"
-        fill="none"
-      />
-    </svg>
+    <span className={`home-tree-chevron${open ? ' is-open' : ''}`} aria-hidden="true">
+      <svg width="12" height="12" viewBox="0 0 12 12">
+        <path
+          d="M4.5 2.5l4 3.5-4 3.5"
+          stroke="currentColor"
+          strokeWidth="1.17"
+          strokeLinecap="round"
+          fill="none"
+        />
+      </svg>
+    </span>
   )
 }
 
@@ -370,8 +381,72 @@ interface FolderPickerProps {
   /** folders being moved: they and their descendants cannot be targets */
   movingDirs: readonly string[]
   count: number
+  closing?: boolean
   onCancel: () => void
   onPick: (dir: string) => void
+}
+
+/** Segmented filter pill track powered by Plan A spring glide + pointer hover track. */
+function FilterPillTrack({
+  ariaLabel,
+  activeKey,
+  items,
+  onSelect,
+}: {
+  ariaLabel: string
+  activeKey: string
+  items: readonly { key: string; label: string }[]
+  onSelect: (key: string) => void
+}) {
+  const trackRef = useRef<HTMLDivElement>(null)
+  const hoverRef = useRef<HTMLSpanElement>(null)
+  const activeRef = useRef<HTMLSpanElement>(null)
+
+  const findPill = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const pills = container.querySelectorAll<HTMLElement>('.filter-pill[data-pill-key]')
+    for (const pill of pills) {
+      if (pill.dataset.pillKey === key) return pill
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: trackRef,
+    indicatorRef: hoverRef,
+    itemSelector: '.filter-pill',
+    skipSelector: '.active',
+    axis: 'x',
+    preset: 'tabHover',
+    activeClass: 'has-seg-hover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: trackRef,
+    indicatorRef: activeRef,
+    activeKey,
+    findElement: findPill,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
+
+  return (
+    <div ref={trackRef} className="filter-pills" role="tablist" aria-label={ariaLabel}>
+      <span ref={hoverRef} className="home-seg-hover-indicator" aria-hidden="true" />
+      <span ref={activeRef} className="home-seg-active-indicator" aria-hidden="true" />
+      {items.map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          data-pill-key={item.key}
+          className={`filter-pill${activeKey === item.key ? ' active' : ''}`}
+          onClick={() => onSelect(item.key)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 function FolderPicker({
@@ -379,6 +454,7 @@ function FolderPicker({
   currentDirs,
   movingDirs,
   count,
+  closing = false,
   onCancel,
   onPick,
 }: FolderPickerProps) {
@@ -391,12 +467,43 @@ function FolderPicker({
   const [query, setQuery] = useState('')
   const [creatingIn, setCreatingIn] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
+  const treeRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findPickerRow = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const rows = container.querySelectorAll<HTMLElement>('.picker-row[data-picker-path]')
+    for (const row of rows) {
+      if (row.dataset.pickerPath === key) return row
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: treeRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.picker-row',
+    skipSelector: '.active, .disabled',
+    axis: 'y',
+    preset: 'treeHover',
+    activeClass: 'has-picker-hover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: treeRef,
+    indicatorRef: activeIndicatorRef,
+    activeKey: picked,
+    findElement: findPickerRow,
+    axis: 'y',
+    preset: 'treeActive',
+    glidingClass: 'is-picker-gliding',
+  })
 
   useEffect(() => {
     for (const dir of expanded) load(dir)
   }, [expanded, load])
 
-  useEscapeToClose(true, onCancel)
+  useEscapeToClose(!closing, onCancel)
 
   const disabledDir = (dir: string) =>
     currentDirs.has(dir) ||
@@ -437,6 +544,7 @@ function FolderPicker({
     return (
       <li key={entry.path}>
         <div
+          data-picker-path={entry.path}
           className={`picker-row${picked === entry.path ? ' active' : ''}${disabled ? ' disabled' : ''}`}
           style={{ paddingLeft: 8 + depth * 16 }}
           role="treeitem"
@@ -470,36 +578,44 @@ function FolderPicker({
           <span className="picker-name">{entry.name}</span>
           {isCurrent && <span className="picker-current">{t('currentFolder')}</span>}
         </div>
-        {isOpen && (
-          <ul role="group">
-            {children.map((child) => renderNode(child, depth + 1))}
-            {creatingIn === entry.path && (
-              <li>
-                <div className="picker-row" style={{ paddingLeft: 8 + (depth + 1) * 16 }}>
-                  <span className="tree-chevron" aria-hidden="true" />
-                  <FolderIcon />
-                  <input
-                    className="folder-rename-input inline"
-                    autoFocus
-                    placeholder={t('untitledFolder')}
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    onBlur={() => void commitCreate()}
-                    onKeyDown={(e) => {
-                      e.stopPropagation()
-                      if (e.nativeEvent.isComposing) return
-                      if (e.key === 'Enter') void commitCreate()
-                      if (e.key === 'Escape') {
-                        setCreatingIn(null)
-                        setNewName('')
-                      }
-                    }}
-                  />
-                </div>
-              </li>
+        <div
+          className={`home-tree-accordion${isOpen && (children.length > 0 || creatingIn === entry.path) ? ' is-open' : ''}`}
+          aria-hidden={!isOpen}
+          inert={!isOpen}
+        >
+          <div className="home-tree-accordion-inner">
+            {(children.length > 0 || creatingIn === entry.path) && (
+              <ul role="group">
+                {children.map((child) => renderNode(child, depth + 1))}
+                {creatingIn === entry.path && (
+                  <li>
+                    <div className="picker-row" style={{ paddingLeft: 8 + (depth + 1) * 16 }}>
+                      <span className="tree-chevron" aria-hidden="true" />
+                      <FolderIcon />
+                      <input
+                        className="folder-rename-input inline"
+                        autoFocus
+                        placeholder={t('untitledFolder')}
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        onBlur={() => void commitCreate()}
+                        onKeyDown={(e) => {
+                          e.stopPropagation()
+                          if (e.nativeEvent.isComposing) return
+                          if (e.key === 'Enter') void commitCreate()
+                          if (e.key === 'Escape') {
+                            setCreatingIn(null)
+                            setNewName('')
+                          }
+                        }}
+                      />
+                    </div>
+                  </li>
+                )}
+              </ul>
             )}
-          </ul>
-        )}
+          </div>
+        </div>
       </li>
     )
   }
@@ -523,6 +639,7 @@ function FolderPicker({
           return (
             <li key={h.path}>
               <div
+                data-picker-path={h.path}
                 className={`picker-row${picked === h.path ? ' active' : ''}${disabled ? ' disabled' : ''}`}
                 role="treeitem"
                 aria-selected={picked === h.path}
@@ -546,7 +663,12 @@ function FolderPicker({
   }
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div
+      className="modal-overlay"
+      data-state={closing ? 'closing' : 'open'}
+      aria-hidden={closing || undefined}
+      onClick={onCancel}
+    >
       <div
         className="modal picker-modal"
         role="dialog"
@@ -562,12 +684,16 @@ function FolderPicker({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="picker-tree">
-          {needle ? (
-            renderSearch()
-          ) : (
-            <ul role="tree">{roots.map((root) => renderNode(root, 0))}</ul>
-          )}
+        <div className="picker-tree" ref={treeRef}>
+          <span ref={hoverIndicatorRef} className="picker-hover-indicator" aria-hidden="true" />
+          <span ref={activeIndicatorRef} className="picker-active-indicator" aria-hidden="true" />
+          <div className="picker-tree-content">
+            {needle ? (
+              renderSearch()
+            ) : (
+              <ul role="tree">{roots.map((root) => renderNode(root, 0))}</ul>
+            )}
+          </div>
         </div>
         <div className="modal-buttons picker-buttons">
           <button
@@ -605,14 +731,20 @@ function FolderPicker({
 
 interface ConflictPromptProps {
   names: string[]
+  closing?: boolean
   onChoose: (policy: MoveConflictPolicy) => void
 }
 
-function ConflictPrompt({ names, onChoose }: ConflictPromptProps) {
+function ConflictPrompt({ names, closing = false, onChoose }: ConflictPromptProps) {
   const { t } = useI18n()
-  useEscapeToClose(true, () => onChoose('skip'))
+  useEscapeToClose(!closing, () => onChoose('skip'))
   return (
-    <div className="modal-overlay" onClick={() => onChoose('skip')}>
+    <div
+      className="modal-overlay"
+      data-state={closing ? 'closing' : 'open'}
+      aria-hidden={closing || undefined}
+      onClick={() => onChoose('skip')}
+    >
       <div
         className="modal"
         role="dialog"
@@ -656,6 +788,7 @@ interface GroupPickerProps {
   /** existing group names (a group exists while it has at least one file) */
   groups: readonly string[]
   count: number
+  closing?: boolean
   onCancel: () => void
   /** put the files into an existing group */
   onPick: (group: string) => void
@@ -669,11 +802,30 @@ interface GroupPickerProps {
  *  group rename/delete — a group is just a label its entries carry, and it
  *  vanishes when its last member leaves (via this dialog's remove action,
  *  an unstar, or a deleted file). */
-function GroupPicker({ groups, count, onCancel, onPick, onCreate, onRemove }: GroupPickerProps) {
+function GroupPicker({
+  groups,
+  count,
+  closing = false,
+  onCancel,
+  onPick,
+  onCreate,
+  onRemove,
+}: GroupPickerProps) {
   const { t } = useI18n()
   const [name, setName] = useState('')
+  const listWrapRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
 
-  useEscapeToClose(true, onCancel)
+  useEscapeToClose(!closing, onCancel)
+
+  useSpringHoverTrack({
+    containerRef: listWrapRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.group-picker-row',
+    axis: 'y',
+    preset: 'treeHover',
+    activeClass: 'has-picker-hover',
+  })
 
   const create = () => {
     const trimmed = name.trim()
@@ -683,7 +835,12 @@ function GroupPicker({ groups, count, onCancel, onPick, onCreate, onRemove }: Gr
   }
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
+    <div
+      className="modal-overlay"
+      data-state={closing ? 'closing' : 'open'}
+      aria-hidden={closing || undefined}
+      onClick={onCancel}
+    >
       <div
         className="modal"
         role="dialog"
@@ -694,22 +851,25 @@ function GroupPicker({ groups, count, onCancel, onPick, onCreate, onRemove }: Gr
         <h3>{t('moveToGroupTitle')}</h3>
         <p>{t('selectedCount', { n: count })}</p>
         {groups.length > 0 && (
-          <ul className="group-picker-list">
-            {groups.map((group) => (
-              <li key={group}>
-                <button
-                  className="group-picker-row"
-                  onClick={() => {
-                    setName('')
-                    onPick(group)
-                  }}
-                >
-                  <FolderIcon size={16} />
-                  <span className="group-picker-name">{group}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div ref={listWrapRef} className="group-picker-list-wrap">
+            <span ref={hoverIndicatorRef} className="picker-hover-indicator" aria-hidden="true" />
+            <ul className="group-picker-list">
+              {groups.map((group) => (
+                <li key={group}>
+                  <button
+                    className="group-picker-row"
+                    onClick={() => {
+                      setName('')
+                      onPick(group)
+                    }}
+                  >
+                    <FolderIcon size={16} />
+                    <span className="group-picker-name">{group}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <div className="group-picker-new">
           <input
@@ -781,10 +941,13 @@ function SettingsEntry({
     if (openRequest) openSettings(openRequest)
   }, [openRequest, openSettings])
 
+  const settingsPresence = usePresence(settingsOpen)
+
   return (
     <div className={headless ? 'account-entry-headless' : 'account-entry'}>
-      {settingsOpen && (
+      {settingsPresence.present && (
         <SettingsModal
+          closing={settingsPresence.closing}
           onClose={() => setSettingsOpen(false)}
           skillUpdateDue={skillUpdate}
           onSkillUpdateDue={setSkillUpdate}
@@ -871,9 +1034,10 @@ function DropToOpenOverlay(): ReactElement | null {
     }
   }, [])
   const { t } = useI18n()
-  if (!visible) return null
+  const dropPresence = usePresence(visible)
+  if (!dropPresence.present) return null
   return (
-    <div className="home-drop-overlay" aria-hidden="true">
+    <div className="home-drop-overlay" data-state={dropPresence.dataState} aria-hidden="true">
       <div className="home-drop-card">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
@@ -941,6 +1105,8 @@ export function Home() {
   const [rowMenu, setRowMenu] = useState<string | null>(null)
   // actions cell (… button + menu) of the row whose menu is open — the dismissal guard root
   const rowMenuWrapRef = useRef<HTMLSpanElement>(null)
+  const [bouncingStarPath, setBouncingStarPath] = useState<string | null>(null)
+  const starBounceTimerRef = useRef<number | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [renaming, setRenaming] = useState<{ path: string; value: string } | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null)
@@ -1229,18 +1395,34 @@ export function Home() {
     window.addEventListener('scroll', close, true)
     return () => window.removeEventListener('scroll', close, true)
   }, [folderMenu])
+  // Presence hooks for smooth damped bidirectional enter/exit animations on
+  // menus and modals (C01/C03/C10)
+  const sortMenuPresence = usePresence(fileSortMenuOpen)
+  const rowMenuPresence = useRetainedPresence(rowMenu)
+  const folderMenuPresence = useRetainedPresence(folderMenu)
+  const confirmDeletePresence = useRetainedPresence(confirmDelete)
+  const confirmDeleteFolderPresence = useRetainedPresence(confirmDeleteFolder)
+  const confirmMissingPresence = useRetainedPresence(confirmMissing)
+  const movePickerPresence = useRetainedPresence(canMove ? movePicker : null)
+  const groupPickerPresence = useRetainedPresence(groupPicker)
+  const conflictPresence = useRetainedPresence(conflict)
+
   // open to the right of the anchor, flipped above when short of room below, clamped to the viewport
   useLayoutEffect(() => {
     const el = folderMenuPopRef.current
-    if (!folderMenu || !el) return
+    const activeMenu = folderMenuPresence.value
+    if (!activeMenu || !el) return
     const { left, top } = placeFolderMenu(
-      folderMenu,
+      activeMenu,
       { width: el.offsetWidth, height: el.offsetHeight },
       { width: fixedViewportWidth(), height: document.documentElement.clientHeight },
     )
     el.style.left = `${left}px`
     el.style.top = `${top}px`
-  }, [folderMenu])
+    const originX = left + el.offsetWidth / 2 < activeMenu.x ? 'right' : 'left'
+    const originY = top < activeMenu.y ? 'bottom' : 'top'
+    el.style.transformOrigin = `${originY} ${originX}`
+  }, [folderMenuPresence.value])
 
   // Escape closes the row menu and the confirm dialogs
   useEscapeToClose(
@@ -1285,8 +1467,13 @@ export function Home() {
           />
         </svg>
       </button>
-      {fileSortMenuOpen && (
-        <div className="cloud-sort-menu" role="menu">
+      {sortMenuPresence.present && (
+        <div
+          className="cloud-sort-menu"
+          data-state={sortMenuPresence.dataState}
+          aria-hidden={sortMenuPresence.closing || undefined}
+          role="menu"
+        >
           {(['recent', 'oldest'] as const).map((key) => (
             <button
               key={key}
@@ -1382,7 +1569,20 @@ export function Home() {
     setSelected(folderAllSelected ? new Set() : new Set(folderFiles.map((e) => e.path)))
   }
 
+  useEffect(
+    () => () => {
+      if (starBounceTimerRef.current !== null) window.clearTimeout(starBounceTimerRef.current)
+    },
+    [],
+  )
+
   const toggleStar = (path: string) => {
+    setBouncingStarPath(path)
+    if (starBounceTimerRef.current !== null) window.clearTimeout(starBounceTimerRef.current)
+    starBounceTimerRef.current = window.setTimeout(() => {
+      starBounceTimerRef.current = null
+      setBouncingStarPath(null)
+    }, 300)
     void window.aiOffice.toggleStar(path).then(refresh)
   }
 
@@ -1732,64 +1932,72 @@ export function Home() {
       >
         <MoreDots />
       </button>
-      {folderMenu && menuOpenAt('tree', entry.path) && (
-        <div className="folder-menu" role="menu" ref={folderMenuPopRef}>
-          {editableAt(entry.path) && (
-            <button role="menuitem" onClick={() => startCreateFolder(entry.path)}>
-              {t('newSubfolder')}
-            </button>
-          )}
-          {!rootEntry && editableAt(entry.path) && (
-            <button role="menuitem" onClick={() => startRenameFolder(entry, 'tree')}>
-              {t('rename')}
-            </button>
-          )}
-          {!rootEntry && editableAt(entry.path) && (
-            <button role="menuitem" onClick={() => startMove([entry.path])}>
-              {t('moveToFolder')}
-            </button>
-          )}
-          {(rootEntry?.readable ?? true) && (
-            <button
-              role="menuitem"
-              onClick={() => {
-                setFolderMenu(null)
-                void window.aiOffice.revealPath(entry.path)
-              }}
-            >
-              {t('revealInFolder')}
-            </button>
-          )}
-          {(rootEntry?.readable ?? true) && (
-            <button role="menuitem" onClick={() => starFolderFiles(entry.path)}>
-              {t('starFolderFiles')}
-            </button>
-          )}
-          {!rootEntry && editableAt(entry.path) && (
-            <>
-              <div className="row-menu-divider" />
+      {folderMenuPresence.present &&
+        folderMenuPresence.value?.where === 'tree' &&
+        folderMenuPresence.value.path === entry.path && (
+          <div
+            className="folder-menu"
+            data-state={folderMenuPresence.dataState}
+            aria-hidden={folderMenuPresence.closing || undefined}
+            role="menu"
+            ref={folderMenuPopRef}
+          >
+            {editableAt(entry.path) && (
+              <button role="menuitem" onClick={() => startCreateFolder(entry.path)}>
+                {t('newSubfolder')}
+              </button>
+            )}
+            {!rootEntry && editableAt(entry.path) && (
+              <button role="menuitem" onClick={() => startRenameFolder(entry, 'tree')}>
+                {t('rename')}
+              </button>
+            )}
+            {!rootEntry && editableAt(entry.path) && (
+              <button role="menuitem" onClick={() => startMove([entry.path])}>
+                {t('moveToFolder')}
+              </button>
+            )}
+            {(rootEntry?.readable ?? true) && (
               <button
                 role="menuitem"
-                className="danger"
                 onClick={() => {
                   setFolderMenu(null)
-                  setConfirmDeleteFolder(entry.path)
+                  void window.aiOffice.revealPath(entry.path)
                 }}
               >
-                {t('deleteFolder')}
+                {t('revealInFolder')}
               </button>
-            </>
-          )}
-          {rootEntry?.removable && (
-            <>
-              <div className="row-menu-divider" />
-              <button role="menuitem" onClick={() => removeFolderRoot(entry.path)}>
-                {t('removeFolderRoot')}
+            )}
+            {(rootEntry?.readable ?? true) && (
+              <button role="menuitem" onClick={() => starFolderFiles(entry.path)}>
+                {t('starFolderFiles')}
               </button>
-            </>
-          )}
-        </div>
-      )}
+            )}
+            {!rootEntry && editableAt(entry.path) && (
+              <>
+                <div className="row-menu-divider" />
+                <button
+                  role="menuitem"
+                  className="danger"
+                  onClick={() => {
+                    setFolderMenu(null)
+                    setConfirmDeleteFolder(entry.path)
+                  }}
+                >
+                  {t('deleteFolder')}
+                </button>
+              </>
+            )}
+            {rootEntry?.removable && (
+              <>
+                <div className="row-menu-divider" />
+                <button role="menuitem" onClick={() => removeFolderRoot(entry.path)}>
+                  {t('removeFolderRoot')}
+                </button>
+              </>
+            )}
+          </div>
+        )}
     </div>
   )
 
@@ -1905,12 +2113,20 @@ export function Home() {
           {unavailable && <span className="tree-hint">{t('rootUnavailable')}</span>}
           {renderFolderMenu(entry, rootEntry)}
         </div>
-        {isOpen && (children.length > 0 || creating?.parent === entry.path) && (
-          <ul className="tree-children" role="group">
-            {creating?.parent === entry.path && renderNewFolderInput(depth + 1)}
-            {children.map((child) => renderTreeNode(child, depth + 1))}
-          </ul>
-        )}
+        <div
+          className={`home-tree-accordion${isOpen && (children.length > 0 || creating?.parent === entry.path) ? ' is-open' : ''}`}
+          aria-hidden={!isOpen}
+          inert={!isOpen}
+        >
+          <div className="home-tree-accordion-inner">
+            {(children.length > 0 || creating?.parent === entry.path) && (
+              <ul className="tree-children" role="group">
+                {creating?.parent === entry.path && renderNewFolderInput(depth + 1)}
+                {children.map((child) => renderTreeNode(child, depth + 1))}
+              </ul>
+            )}
+          </div>
+        </div>
       </li>
     )
   }
@@ -2060,7 +2276,7 @@ export function Home() {
           </span>
           <span className="recent-size">{entry.missing ? '—' : formatSize(entry.sizeBytes)}</span>
           <button
-            className={`star-btn${entry.starred ? ' starred' : ''}`}
+            className={`star-btn${entry.starred ? ' starred' : ''}${bouncingStarPath === entry.path ? ' is-bouncing' : ''}`}
             aria-label={entry.starred ? t('unstar') : t('star')}
             onClick={(event) => {
               event.stopPropagation()
@@ -2094,8 +2310,13 @@ export function Home() {
                 <circle cx="12.8" cy="8" r="1.4" fill="currentColor" />
               </svg>
             </button>
-            {rowMenu === entry.path && (
-              <div className="row-menu" role="menu">
+            {rowMenuPresence.present && rowMenuPresence.value === entry.path && (
+              <div
+                className="row-menu"
+                data-state={rowMenuPresence.dataState}
+                aria-hidden={rowMenuPresence.closing || undefined}
+                role="menu"
+              >
                 <button
                   role="menuitem"
                   onClick={() => {
@@ -2282,57 +2503,65 @@ export function Home() {
             >
               <MoreDots />
             </button>
-            {folderMenu && menuOpenAt('table', entry.path) && (
-              <div className="folder-menu" role="menu" ref={folderMenuPopRef}>
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    setFolderMenu(null)
-                    expandTo(entry.path)
-                    selectFolder(entry.path)
-                  }}
+            {folderMenuPresence.present &&
+              folderMenuPresence.value?.where === 'table' &&
+              folderMenuPresence.value.path === entry.path && (
+                <div
+                  className="folder-menu"
+                  data-state={folderMenuPresence.dataState}
+                  aria-hidden={folderMenuPresence.closing || undefined}
+                  role="menu"
+                  ref={folderMenuPopRef}
                 >
-                  {t('open')}
-                </button>
-                {editable && (
-                  <>
-                    <button role="menuitem" onClick={() => startRenameFolder(entry, 'table')}>
-                      {t('rename')}
-                    </button>
-                    <button role="menuitem" onClick={() => startMove([entry.path])}>
-                      {t('moveToFolder')}
-                    </button>
-                  </>
-                )}
-                <button
-                  role="menuitem"
-                  onClick={() => {
-                    setFolderMenu(null)
-                    void window.aiOffice.revealPath(entry.path)
-                  }}
-                >
-                  {t('revealInFolder')}
-                </button>
-                <button role="menuitem" onClick={() => starFolderFiles(entry.path)}>
-                  {t('starFolderFiles')}
-                </button>
-                {editable && (
-                  <>
-                    <div className="row-menu-divider" />
-                    <button
-                      role="menuitem"
-                      className="danger"
-                      onClick={() => {
-                        setFolderMenu(null)
-                        setConfirmDeleteFolder(entry.path)
-                      }}
-                    >
-                      {t('deleteFolder')}
-                    </button>
-                  </>
-                )}
-              </div>
-            )}
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setFolderMenu(null)
+                      expandTo(entry.path)
+                      selectFolder(entry.path)
+                    }}
+                  >
+                    {t('open')}
+                  </button>
+                  {editable && (
+                    <>
+                      <button role="menuitem" onClick={() => startRenameFolder(entry, 'table')}>
+                        {t('rename')}
+                      </button>
+                      <button role="menuitem" onClick={() => startMove([entry.path])}>
+                        {t('moveToFolder')}
+                      </button>
+                    </>
+                  )}
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setFolderMenu(null)
+                      void window.aiOffice.revealPath(entry.path)
+                    }}
+                  >
+                    {t('revealInFolder')}
+                  </button>
+                  <button role="menuitem" onClick={() => starFolderFiles(entry.path)}>
+                    {t('starFolderFiles')}
+                  </button>
+                  {editable && (
+                    <>
+                      <div className="row-menu-divider" />
+                      <button
+                        role="menuitem"
+                        className="danger"
+                        onClick={() => {
+                          setFolderMenu(null)
+                          setConfirmDeleteFolder(entry.path)
+                        }}
+                      >
+                        {t('deleteFolder')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
           </span>
         </div>
       </li>
@@ -2535,17 +2764,12 @@ export function Home() {
                 </button>
               </div>
             ) : (
-              <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                {FILTERS.map((f) => (
-                  <button
-                    key={f.key}
-                    className={`filter-pill${filter === f.key ? ' active' : ''}`}
-                    onClick={() => changeFilter(f.key)}
-                  >
-                    {t(f.label)}
-                  </button>
-                ))}
-              </div>
+              <FilterPillTrack
+                ariaLabel={t('filterAria')}
+                activeKey={filter}
+                items={FILTERS.map((f) => ({ key: f.key, label: t(f.label) }))}
+                onSelect={changeFilter}
+              />
             )}
             <div className="file-search-group">{renderSearchBox()}</div>
           </div>
@@ -2668,37 +2892,26 @@ export function Home() {
               </div>
             ) : (
               <div className="toolbar-filters">
-                <div className="filter-pills" role="tablist" aria-label={t('filterAria')}>
-                  {FILTERS.map((f) => (
-                    <button
-                      key={f.key}
-                      className={`filter-pill${filter === f.key ? ' active' : ''}`}
-                      onClick={() => changeFilter(f.key)}
-                    >
-                      {t(f.label)}
-                    </button>
-                  ))}
-                </div>
+                <FilterPillTrack
+                  ariaLabel={t('filterAria')}
+                  activeKey={filter}
+                  items={FILTERS.map((f) => ({ key: f.key, label: t(f.label) }))}
+                  onSelect={changeFilter}
+                />
                 {view === 'starred' && starredGroups.length > 0 && (
-                  // the group pills refine the Starred view further; the type
-                  // pills above them keep working on the group-scoped list
-                  <div className="filter-pills" role="tablist" aria-label={t('groupFilterAria')}>
-                    <button
-                      className={`filter-pill${groupFilter === null ? ' active' : ''}`}
-                      onClick={() => changeGroupFilter(null)}
-                    >
-                      {t('filterAll')}
-                    </button>
-                    {starredGroups.map((g) => (
-                      <button
-                        key={g}
-                        className={`filter-pill${groupFilter === g ? ' active' : ''}`}
-                        onClick={() => changeGroupFilter(g)}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <span className="toolbar-filters-divider" aria-hidden="true" />
+                    {/* Group pills refine the Starred view further while type pills remain active */}
+                    <FilterPillTrack
+                      ariaLabel={t('groupFilterAria')}
+                      activeKey={groupFilter ?? '__all__'}
+                      items={[
+                        { key: '__all__', label: t('filterAll') },
+                        ...starredGroups.map((g) => ({ key: g, label: g })),
+                      ]}
+                      onSelect={(k) => changeGroupFilter(k === '__all__' ? null : k)}
+                    />
+                  </>
                 )}
               </div>
             )}
@@ -2759,6 +2972,37 @@ export function Home() {
     })
 
   const activeNav = !selectedFolder ? view : null
+  const navTrackRef = useRef<HTMLDivElement>(null)
+  const navHoverRef = useRef<HTMLSpanElement>(null)
+  const navActiveRef = useRef<HTMLSpanElement>(null)
+
+  const findHomeNavPill = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const pills = container.querySelectorAll<HTMLElement>('.home-global-nav-pill[data-nav-key]')
+    for (const pill of pills) {
+      if (pill.dataset.navKey === key) return pill
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: navTrackRef,
+    indicatorRef: navHoverRef,
+    itemSelector: '.home-global-nav-pill',
+    skipSelector: '.active',
+    axis: 'x',
+    preset: 'tabHover',
+    activeClass: 'has-seg-hover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: navTrackRef,
+    indicatorRef: navActiveRef,
+    activeKey: activeNav,
+    findElement: findHomeNavPill,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
 
   return (
     <div className="home home-with-global-sidebar">
@@ -2768,9 +3012,12 @@ export function Home() {
           <img className="logo-icon" src={appIcon} alt="" />
           <MifolioWordmark className="logo-wordmark" />
         </div>
-        <div className="home-global-nav-track">
+        <div className="home-global-nav-track" ref={navTrackRef}>
+          <span ref={navHoverRef} className="home-seg-hover-indicator" aria-hidden="true" />
+          <span ref={navActiveRef} className="home-seg-active-indicator" aria-hidden="true" />
           <button
             type="button"
+            data-nav-key="recent"
             className={`home-global-nav-pill${activeNav === 'recent' ? ' active' : ''}`}
             aria-current={activeNav === 'recent' ? 'page' : undefined}
             onClick={() => changeView('recent')}
@@ -2780,6 +3027,7 @@ export function Home() {
           </button>
           <button
             type="button"
+            data-nav-key="starred"
             className={`home-global-nav-pill${activeNav === 'starred' ? ' active' : ''}`}
             aria-current={activeNav === 'starred' ? 'page' : undefined}
             onClick={() => changeView('starred')}
@@ -2792,8 +3040,13 @@ export function Home() {
       {selectedFolder && rootOf(selectedFolder, roots)?.readable
         ? renderFolderContent()
         : renderGlobalContent()}
-      {confirmDelete && (
-        <div className="modal-overlay" onClick={() => setConfirmDelete(null)}>
+      {confirmDeletePresence.present && confirmDeletePresence.value && (
+        <div
+          className="modal-overlay"
+          data-state={confirmDeletePresence.dataState}
+          aria-hidden={confirmDeletePresence.closing || undefined}
+          onClick={() => setConfirmDelete(null)}
+        >
           <div
             className="modal"
             role="dialog"
@@ -2803,17 +3056,17 @@ export function Home() {
           >
             <h3>{t('deleteModalTitle')}</h3>
             <p>
-              {confirmDelete.length === 1
-                ? t('deleteConfirmOne', { name: fileName(confirmDelete[0]) })
-                : t('deleteConfirmMany', { n: confirmDelete.length })}
+              {confirmDeletePresence.value.length === 1
+                ? t('deleteConfirmOne', { name: fileName(confirmDeletePresence.value[0]) })
+                : t('deleteConfirmMany', { n: confirmDeletePresence.value.length })}
             </p>
-            {confirmDelete.length > 1 && (
+            {confirmDeletePresence.value.length > 1 && (
               <ul className="modal-file-list">
-                {confirmDelete.slice(0, 6).map((p) => (
+                {confirmDeletePresence.value.slice(0, 6).map((p) => (
                   <li key={p}>{fileName(p)}</li>
                 ))}
-                {confirmDelete.length > 6 && (
-                  <li>{t('deleteMoreCount', { n: confirmDelete.length })}</li>
+                {confirmDeletePresence.value.length > 6 && (
+                  <li>{t('deleteMoreCount', { n: confirmDeletePresence.value.length })}</li>
                 )}
               </ul>
             )}
@@ -2833,8 +3086,13 @@ export function Home() {
         </div>
       )}
 
-      {confirmDeleteFolder && (
-        <div className="modal-overlay" onClick={() => setConfirmDeleteFolder(null)}>
+      {confirmDeleteFolderPresence.present && confirmDeleteFolderPresence.value && (
+        <div
+          className="modal-overlay"
+          data-state={confirmDeleteFolderPresence.dataState}
+          aria-hidden={confirmDeleteFolderPresence.closing || undefined}
+          onClick={() => setConfirmDeleteFolder(null)}
+        >
           <div
             className="modal"
             role="dialog"
@@ -2843,7 +3101,7 @@ export function Home() {
             onClick={(event) => event.stopPropagation()}
           >
             <h3>{t('deleteFolderTitle')}</h3>
-            <p>{t('deleteFolderConfirm', { name: fileName(confirmDeleteFolder) })}</p>
+            <p>{t('deleteFolderConfirm', { name: fileName(confirmDeleteFolderPresence.value) })}</p>
             <div className="modal-buttons">
               <button
                 className="btn btn-secondary"
@@ -2860,8 +3118,13 @@ export function Home() {
         </div>
       )}
 
-      {confirmMissing && (
-        <div className="modal-overlay" onClick={() => setConfirmMissing(null)}>
+      {confirmMissingPresence.present && confirmMissingPresence.value && (
+        <div
+          className="modal-overlay"
+          data-state={confirmMissingPresence.dataState}
+          aria-hidden={confirmMissingPresence.closing || undefined}
+          onClick={() => setConfirmMissing(null)}
+        >
           <div
             className="modal"
             role="dialog"
@@ -2870,7 +3133,7 @@ export function Home() {
             onClick={(event) => event.stopPropagation()}
           >
             <h3>{t('missingFileTitle')}</h3>
-            <p>{t('missingFileBody', { name: confirmMissing.name })}</p>
+            <p>{t('missingFileBody', { name: confirmMissingPresence.value.name })}</p>
             <div className="modal-buttons">
               <button
                 className="btn btn-secondary"
@@ -2882,8 +3145,8 @@ export function Home() {
               <button
                 className="btn btn-danger"
                 onClick={() => {
-                  // main drops the star of an unavailable entry with the row
-                  removeRecent([confirmMissing.path])
+                  const target = confirmMissingPresence.value
+                  if (target) removeRecent([target.path])
                   setConfirmMissing(null)
                 }}
               >
@@ -2894,34 +3157,50 @@ export function Home() {
         </div>
       )}
 
-      {movePicker && canMove && (
+      {movePickerPresence.present && movePickerPresence.value && (
         <FolderPicker
           roots={roots}
-          currentDirs={new Set(movePicker.map(dirOf))}
-          movingDirs={movingDirs(movePicker)}
-          count={movePicker.length}
+          currentDirs={new Set(movePickerPresence.value.map(dirOf))}
+          movingDirs={movingDirs(movePickerPresence.value)}
+          count={movePickerPresence.value.length}
+          closing={movePickerPresence.closing}
           onCancel={() => setMovePicker(null)}
-          onPick={(dir) => void doMove(movePicker, dir, 'ask')}
+          onPick={(dir) => {
+            const paths = movePickerPresence.value
+            if (paths) void doMove(paths, dir, 'ask')
+          }}
         />
       )}
 
-      {groupPicker && (
+      {groupPickerPresence.present && groupPickerPresence.value && (
         <GroupPicker
           groups={starredGroups}
-          count={groupPicker.length}
+          count={groupPickerPresence.value.length}
+          closing={groupPickerPresence.closing}
           onCancel={() => setGroupPicker(null)}
-          onPick={(group) => assignGroup(groupPicker, group)}
-          onCreate={(name) => assignGroup(groupPicker, name)}
-          onRemove={() => assignGroup(groupPicker, null)}
+          onPick={(group) => {
+            const paths = groupPickerPresence.value
+            if (paths) assignGroup(paths, group)
+          }}
+          onCreate={(name) => {
+            const paths = groupPickerPresence.value
+            if (paths) assignGroup(paths, name)
+          }}
+          onRemove={() => {
+            const paths = groupPickerPresence.value
+            if (paths) assignGroup(paths, null)
+          }}
         />
       )}
 
-      {conflict && (
+      {conflictPresence.present && conflictPresence.value && (
         <ConflictPrompt
-          names={conflict.paths.map(fileName)}
+          names={conflictPresence.value.paths.map(fileName)}
+          closing={conflictPresence.closing}
           onChoose={(policy) => {
-            if (policy === 'skip') setConflict(null)
-            else void doMove(conflict.paths, conflict.targetDir, policy)
+            const active = conflictPresence.value
+            if (policy === 'skip' || !active) setConflict(null)
+            else void doMove(active.paths, active.targetDir, policy)
           }}
         />
       )}

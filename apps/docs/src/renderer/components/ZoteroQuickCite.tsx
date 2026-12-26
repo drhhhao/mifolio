@@ -14,6 +14,8 @@ export interface ZoteroQuickCiteProps {
   /** cites the items at the caret; resolves to the message to show when it could not */
   onCite(keys: string[]): Promise<StringKey | null>
   onClose(): void
+  /** Motion lifecycle state for smooth damped enter/exit. */
+  dataState?: 'open' | 'closing'
 }
 
 /**
@@ -22,7 +24,7 @@ export interface ZoteroQuickCiteProps {
  * Enter cites the highlighted item, and ⌘-click (Ctrl-click) or ⌘-Enter picks
  * several for one citation.
  */
-export function ZoteroQuickCite({ onCite, onClose }: ZoteroQuickCiteProps) {
+export function ZoteroQuickCite({ onCite, onClose, dataState = 'open' }: ZoteroQuickCiteProps) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -105,7 +107,8 @@ export function ZoteroQuickCite({ onCite, onClose }: ZoteroQuickCiteProps) {
 
   return (
     <div
-      className="zotero-quick-cite"
+      className="zotero-quick-cite ui-motion-toast ui-motion-toast--center ui-motion-toast--top"
+      data-state={dataState}
       ref={rootRef}
       role="dialog"
       aria-label={t('zoteroQuickCite')}

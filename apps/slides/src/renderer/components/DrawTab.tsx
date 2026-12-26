@@ -7,6 +7,7 @@ import { colorsFor, newInkPreset, widthsFor, type InkPreset } from '../ink-prese
 import { useI18n } from '../i18n/locale'
 import { BIG, Group, RbCaret, closeSiblingPanels, type RibbonPanelKey } from './ribbon-shared'
 import { IconCursor, IconEraser, IconLasso, IconPalette, IconPlus, IconTrash } from './icons'
+import { PresenceWrap } from './PresenceSlot'
 
 /** which Draw-tab popup is open: one pen slot's properties, the Add menu, or the Eraser menu */
 export type PenPanel = `slot:${string}` | 'add' | 'eraser'
@@ -141,7 +142,7 @@ export function RibbonDrawTab({
             </span>
             <span>{t('ribbonEraser')}</span>
           </button>
-          {panel === 'eraser' && (
+          <PresenceWrap open={panel === 'eraser'}>
             <div className="rb-drop rb-menu" role="menu" onMouseDown={(e) => e.stopPropagation()}>
               {ERASER_KINDS.map((kind) => (
                 <button
@@ -158,7 +159,7 @@ export function RibbonDrawTab({
                 </button>
               ))}
             </div>
-          )}
+          </PresenceWrap>
         </div>
         <button
           className={`rb-big ${tool === 'lasso' ? 'active armed' : ''}`}
@@ -232,7 +233,7 @@ export function RibbonDrawTab({
                     update(preset.id, { color: e.target.value.slice(1).toUpperCase() })
                   }
                 />
-                {open && (
+                <PresenceWrap open={open}>
                   <div className="rb-drop ink-pen-pop" onMouseDown={(e) => e.stopPropagation()}>
                     <div className="ink-pen-preview">
                       <span
@@ -294,7 +295,7 @@ export function RibbonDrawTab({
                       {t('ribbonInkDelete')}
                     </button>
                   </div>
-                )}
+                </PresenceWrap>
               </div>
             )
           })}
@@ -312,7 +313,7 @@ export function RibbonDrawTab({
               </span>
               <span>{t('ribbonInkAdd')}</span>
             </button>
-            {panel === 'add' && (
+            <PresenceWrap open={panel === 'add'}>
               <div className="rb-drop ink-pen-pop" onMouseDown={(e) => e.stopPropagation()}>
                 {(['pen', 'highlighter', 'pencil'] as const).map((kind) => (
                   <button key={kind} className="ink-pen-item" onClick={() => add(kind)}>
@@ -321,7 +322,7 @@ export function RibbonDrawTab({
                   </button>
                 ))}
               </div>
-            )}
+            </PresenceWrap>
           </div>
         </div>
         <div className="ribbon-group-label">{t('ribbonGroupPens')}</div>

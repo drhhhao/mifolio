@@ -90,9 +90,11 @@ import {
   ExternalReloadToast,
   publishViewState,
   useAutoSavePref,
+  usePresence,
   useStorageFollow,
   ImageViewer,
 } from '@mifolio/ui'
+import { SheetsRightDrawer, useLastValue } from './SheetsMotion'
 
 import {
   CellValueType,
@@ -6224,6 +6226,197 @@ export function App({
 
   openLazyWorkbookRef.current = openLazyWorkbook
 
+  const chartFormatOpen = Boolean(chartDialog && chartDialogTarget && chartDialog.kind === 'format')
+  const shownChartFormat = useLastValue(
+    chartFormatOpen && chartDialog && chartDialogTarget
+      ? {
+          editKey: chartDialog.editKey,
+          target: chartDialogTarget,
+          element:
+            chartElement?.visualId === chartDialogTarget.visualId ? chartElement.element : null,
+        }
+      : null,
+  )
+  const openingPresence = usePresence(openingWorkbook)
+  const spellPresence = usePresence(spellDialogOpen)
+  const imageViewerPresence = usePresence(viewImage !== null)
+  const shownViewImage = useLastValue(viewImage)
+
+  const rightPanes = (
+    <>
+      <SheetsRightDrawer open={chartFormatOpen} width={276}>
+        {chartDialog && chartDialogTarget && chartDialog.kind === 'format' ? (
+          <ChartFormatPane
+            chart={chartDialogTarget.chart}
+            visualId={chartDialogTarget.visualId}
+            element={
+              chartElement?.visualId === chartDialogTarget.visualId ? chartElement.element : null
+            }
+            onEdit={(edit) => chartEditRef.current(chartDialog.editKey, edit)}
+            onClose={() => setChartDialog(null)}
+          />
+        ) : (
+          shownChartFormat && (
+            <ChartFormatPane
+              chart={shownChartFormat.target.chart}
+              visualId={shownChartFormat.target.visualId}
+              element={shownChartFormat.element}
+              onEdit={(edit) => chartEditRef.current(shownChartFormat.editKey, edit)}
+              onClose={() => setChartDialog(null)}
+            />
+          )
+        )}
+      </SheetsRightDrawer>
+      <ThreadedCommentsPane getRuntime={getRuntime} />
+      <NotePicturesPane
+        file={workbookFile}
+        pending={pendingNotePictures()}
+        onRemove={(sheetId, row, column) =>
+          handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
+        }
+        getRuntime={getRuntime}
+      />
+      <SlicerPanels
+        slicers={slicers}
+        onToggle={(slicerId, member) => {
+          const ctx = pivotContext()
+          handleSlicerToggleImpl(ctx, slicerId, member)
+          const target = slicers.find((entry) => entry.id === slicerId)
+          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
+        }}
+        onSelectAll={(slicerId) => {
+          const ctx = pivotContext()
+          handleSlicerSelectAllImpl(ctx, slicerId)
+          const target = slicers.find((entry) => entry.id === slicerId)
+          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
+        }}
+        onRemove={(slicerId) => {
+          const ctx = pivotContext()
+          const target = slicers.find((entry) => entry.id === slicerId)
+          handleRemoveSlicerImpl(ctx, slicerId)
+          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
+        }}
+      />
+      <TimelinePanels
+        timelines={timelines}
+        onRange={(timelineId, start, end) =>
+          handleTimelineRangeImpl(pivotContext(), timelineId, { start, end })
+        }
+        onClear={(timelineId) => handleTimelineRangeImpl(pivotContext(), timelineId, null)}
+        onRemove={(timelineId) => handleRemoveTimelineImpl(pivotContext(), timelineId)}
+      />
+      <SheetsRightDrawer open={watchOpen} width={360}>
+        <WatchWindowPanel
+          watches={watchCells}
+          onResolve={resolveWatch}
+          onAddSelection={addWatchSelection}
+          onRemove={(key) => setWatchCells(watchCells.filter((cell) => watchKey(cell) !== key))}
+          onClose={() => setWatchOpen(false)}
+        />
+      </SheetsRightDrawer>
+      <SheetsRightDrawer open={linksOpen} width={360}>
+        <ExternalLinksPanel
+          links={linkStatuses}
+          busy={linksBusy}
+          notice={linksNotice}
+          onUpdate={() => {
+            void (async () => {
+              const file = lazyWorkbookRef.current?.file
+              if (!file || file.needsSaveAs || linksBusy) return
+              setLinksBusy(true)
+              try {
+                await updateExternalLinksFlow({
+                  save: () => handleSave('save', true, undefined, undefined, 'reopen'),
+                  update: () => {
+                    const current = lazyWorkbookRef.current?.file
+                    if (!current) return Promise.reject(new Error('Workbook is not open.'))
+                    return window.desktopApi.updateExternalLinks({
+                      sessionId: current.sessionId,
+                    })
+                  },
+                  apply: (report) => {
+                    const linkRuntime = univerRef.current
+                    const linkState = lazyWorkbookRef.current
+                    if (linkRuntime && linkState) {
+                      applyExternalLinkValues(linkState, linkRuntime, report)
+                    }
+                  },
+                  onStatuses: (report) => {
+                    setLinksNotice(null)
+                    setLinkStatuses(report.links)
+                  },
+                })
+              } finally {
+                setLinksBusy(false)
+              }
+            })()
+          }}
+          onBreak={(index) => {
+            void (async () => {
+              const file = lazyWorkbookRef.current?.file
+              const sessionId = file && !file.needsSaveAs ? file.sessionId : null
+              if (sessionId === null || linksBusy) return
+              setLinksBusy(true)
+              try {
+                await breakExternalLinkFlow({
+                  index,
+                  readUsage: () => window.desktopApi.readExternalLinkUsage({ sessionId }),
+                  journal: async (cells) => {
+                    const runtime = univerRef.current
+                    if (!runtime) return async () => {}
+                    const restore = (await journalExternalLinkLiterals(runtime, cells)).restore
+                    const stateAtJournal = lazyWorkbookRef.current
+                    return async () => {
+                      if (lazyWorkbookRef.current !== stateAtJournal) return
+                      await restore()
+                    }
+                  },
+                  queue: (ops) => {
+                    pendingExternalLinkOpsRef.current = ops
+                  },
+                  clear: () => {
+                    pendingExternalLinkOpsRef.current = null
+                  },
+                  save: () => handleSave('save'),
+                })
+              } finally {
+                setLinksBusy(false)
+                refreshLinkStatuses()
+              }
+            })()
+          }}
+          onChangeSource={(index) => {
+            void (async () => {
+              const file = lazyWorkbookRef.current?.file
+              const sessionId = file && !file.needsSaveAs ? file.sessionId : null
+              if (sessionId === null || linksBusy) return
+              if (linkStatuses.find((link) => link.index === index)?.source === null) return
+              const picked = await window.desktopApi.selectExternalLinkSource()
+              if (!picked) return
+              setLinksBusy(true)
+              try {
+                pendingExternalLinkOpsRef.current = {
+                  broken: [],
+                  retargets: [{ index, target: externalFileTarget(picked) }],
+                }
+                await handleSave('save')
+              } finally {
+                pendingExternalLinkOpsRef.current = null
+                setLinksBusy(false)
+                refreshLinkStatuses()
+              }
+            })()
+          }}
+          onReveal={(index) => {
+            const file = lazyWorkbookRef.current?.file
+            if (file) window.desktopApi.revealLinkSource({ sessionId: file.sessionId, index })
+          }}
+          onClose={() => setLinksOpen(false)}
+        />
+      </SheetsRightDrawer>
+    </>
+  )
+
   return (
     <>
       <ExternalReloadToast reloadedAt={externalReloadedAt} lang={getLang()} />
@@ -6306,9 +6499,10 @@ export function App({
           onClose={() => setVisualDialog(null)}
         />
       )}
-      {viewImage && (
+      {imageViewerPresence.present && shownViewImage && (
         <ImageViewer
-          src={viewImage}
+          src={shownViewImage}
+          dataState={imageViewerPresence.dataState}
           lang={getLang()}
           labels={{
             zoomIn: t('appZoomIn'),
@@ -6319,17 +6513,6 @@ export function App({
             close: t('appImgClose'),
           }}
           onClose={() => setViewImage(null)}
-        />
-      )}
-      {chartDialog && chartDialogTarget && chartDialog.kind === 'format' && (
-        <ChartFormatPane
-          chart={chartDialogTarget.chart}
-          visualId={chartDialogTarget.visualId}
-          element={
-            chartElement?.visualId === chartDialogTarget.visualId ? chartElement.element : null
-          }
-          onEdit={(edit) => chartEditRef.current(chartDialog.editKey, edit)}
-          onClose={() => setChartDialog(null)}
         />
       )}
       {chartDialog && chartDialogTarget && chartDialog.kind === 'select-data' && (
@@ -6513,9 +6696,16 @@ export function App({
         onCreateConsolidate={(config) => handleCreateConsolidateImpl(dataToolsContext(), config)}
         onGetConsolidateDefault={() => consolidateDefaultReferenceImpl(dataToolsContext())}
         onApplyHeaderFooter={(result) => handleApplyHeaderFooterImpl(pageLayoutContext(), result)}
+        rightPanes={rightPanes}
       />
-      {openingWorkbook && (
-        <div className="workbook-opening-screen" role="status" aria-live="polite">
+      {openingPresence.present && (
+        <div
+          className="workbook-opening-screen ui-motion-backdrop"
+          data-state={openingPresence.dataState}
+          aria-hidden={openingPresence.closing || undefined}
+          role="status"
+          aria-live="polite"
+        >
           <ImportProgressCard
             progress={importProgress}
             label={t('appOpeningWorkbook')}
@@ -6542,15 +6732,6 @@ export function App({
           onClose={() => setChangeWorkbookPasswordOpen(false)}
         />
       )}
-      <ThreadedCommentsPane getRuntime={getRuntime} />
-      <NotePicturesPane
-        file={workbookFile}
-        pending={pendingNotePictures()}
-        onRemove={(sheetId, row, column) =>
-          handleRemoveNotePicture(ribbonContext(), sheetId, row, column)
-        }
-        getRuntime={getRuntime}
-      />
       <ThreadHoverCard hover={threadHover} />
       <NotePictureHoverCard
         card={notePopupCard}
@@ -6586,8 +6767,9 @@ export function App({
           }}
         />
       )}
-      {spellDialogOpen && (
+      {spellPresence.present && (
         <SpellingDialog
+          dataState={spellPresence.dataState}
           onClose={() => setSpellDialogOpen(false)}
           getWorkbook={() => univerRef.current?.univerAPI.getActiveWorkbook() ?? null}
           isWithheld={(sheetId, row, column) =>
@@ -6679,27 +6861,6 @@ export function App({
           onClose={() => setSlicerPicker(null)}
         />
       )}
-      <SlicerPanels
-        slicers={slicers}
-        onToggle={(slicerId, member) => {
-          const ctx = pivotContext()
-          handleSlicerToggleImpl(ctx, slicerId, member)
-          const target = slicers.find((entry) => entry.id === slicerId)
-          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
-        }}
-        onSelectAll={(slicerId) => {
-          const ctx = pivotContext()
-          handleSlicerSelectAllImpl(ctx, slicerId)
-          const target = slicers.find((entry) => entry.id === slicerId)
-          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
-        }}
-        onRemove={(slicerId) => {
-          const ctx = pivotContext()
-          const target = slicers.find((entry) => entry.id === slicerId)
-          handleRemoveSlicerImpl(ctx, slicerId)
-          if (target) syncPivotRegistryForSheetImpl(ctx, target.sheetId)
-        }}
-      />
       {crossSheetTraceRefs && crossSheetTraceRefs.length > 0 && (
         <CrossSheetTracePicker
           refs={crossSheetTraceRefs}
@@ -6724,133 +6885,6 @@ export function App({
           fields={timelinePicker.fields}
           onPick={(field) => handleCreateTimelineImpl(pivotContext(), field)}
           onClose={() => setTimelinePicker(null)}
-        />
-      )}
-      <TimelinePanels
-        timelines={timelines}
-        onRange={(timelineId, start, end) =>
-          handleTimelineRangeImpl(pivotContext(), timelineId, { start, end })
-        }
-        onClear={(timelineId) => handleTimelineRangeImpl(pivotContext(), timelineId, null)}
-        onRemove={(timelineId) => handleRemoveTimelineImpl(pivotContext(), timelineId)}
-      />
-      {watchOpen && (
-        <WatchWindowPanel
-          watches={watchCells}
-          onResolve={resolveWatch}
-          onAddSelection={addWatchSelection}
-          onRemove={(key) => setWatchCells(watchCells.filter((cell) => watchKey(cell) !== key))}
-          onClose={() => setWatchOpen(false)}
-        />
-      )}
-      {linksOpen && (
-        <ExternalLinksPanel
-          links={linkStatuses}
-          busy={linksBusy}
-          notice={linksNotice}
-          onUpdate={() => {
-            void (async () => {
-              const file = lazyWorkbookRef.current?.file
-              if (!file || file.needsSaveAs || linksBusy) return
-              setLinksBusy(true)
-              try {
-                await updateExternalLinksFlow({
-                  // quiet: a no-op first save is expected here, not a toast.
-                  // Real failures still land in the message bar. The update
-                  // reads the session, so it must hold every edit.
-                  save: () => handleSave('save', true, undefined, undefined, 'reopen'),
-                  update: () => {
-                    // the first save swaps the workbook session, so the id is
-                    // read here rather than captured before the flow ran
-                    const current = lazyWorkbookRef.current?.file
-                    if (!current) return Promise.reject(new Error('Workbook is not open.'))
-                    return window.desktopApi.updateExternalLinks({
-                      sessionId: current.sessionId,
-                    })
-                  },
-                  apply: (report) => {
-                    const linkRuntime = univerRef.current
-                    const linkState = lazyWorkbookRef.current
-                    if (linkRuntime && linkState) {
-                      applyExternalLinkValues(linkState, linkRuntime, report)
-                    }
-                  },
-                  onStatuses: (report) => {
-                    setLinksNotice(null)
-                    setLinkStatuses(report.links)
-                  },
-                })
-              } finally {
-                setLinksBusy(false)
-              }
-            })()
-          }}
-          onBreak={(index) => {
-            void (async () => {
-              const file = lazyWorkbookRef.current?.file
-              const sessionId = file && !file.needsSaveAs ? file.sessionId : null
-              if (sessionId === null || linksBusy) return
-              setLinksBusy(true)
-              try {
-                await breakExternalLinkFlow({
-                  index,
-                  readUsage: () => window.desktopApi.readExternalLinkUsage({ sessionId }),
-                  journal: async (cells) => {
-                    const runtime = univerRef.current
-                    if (!runtime) return async () => {}
-                    const restore = (await journalExternalLinkLiterals(runtime, cells)).restore
-                    const stateAtJournal = lazyWorkbookRef.current
-                    return async () => {
-                      // a split save can land phase one (which carried the ops)
-                      // and then fail phase two after reopening the workbook:
-                      // the file has the break, so putting the formulas back
-                      // would now contradict it
-                      if (lazyWorkbookRef.current !== stateAtJournal) return
-                      await restore()
-                    }
-                  },
-                  queue: (ops) => {
-                    pendingExternalLinkOpsRef.current = ops
-                  },
-                  clear: () => {
-                    pendingExternalLinkOpsRef.current = null
-                  },
-                  save: () => handleSave('save'),
-                })
-              } finally {
-                setLinksBusy(false)
-                refreshLinkStatuses()
-              }
-            })()
-          }}
-          onChangeSource={(index) => {
-            void (async () => {
-              const file = lazyWorkbookRef.current?.file
-              const sessionId = file && !file.needsSaveAs ? file.sessionId : null
-              if (sessionId === null || linksBusy) return
-              // a web source has no local file to point at
-              if (linkStatuses.find((link) => link.index === index)?.source === null) return
-              const picked = await window.desktopApi.selectExternalLinkSource()
-              if (!picked) return
-              setLinksBusy(true)
-              try {
-                pendingExternalLinkOpsRef.current = {
-                  broken: [],
-                  retargets: [{ index, target: externalFileTarget(picked) }],
-                }
-                await handleSave('save')
-              } finally {
-                pendingExternalLinkOpsRef.current = null
-                setLinksBusy(false)
-                refreshLinkStatuses()
-              }
-            })()
-          }}
-          onReveal={(index) => {
-            const file = lazyWorkbookRef.current?.file
-            if (file) window.desktopApi.revealLinkSource({ sessionId: file.sessionId, index })
-          }}
-          onClose={() => setLinksOpen(false)}
         />
       )}
     </>

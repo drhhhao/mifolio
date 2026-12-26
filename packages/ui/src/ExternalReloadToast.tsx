@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getCommonStrings, normalizeLang, type Lang } from '@mifolio/i18n'
+import { usePresence } from './use-presence'
 
 const LEGACY_DEFAULT_LABELS = new Set(['已自动更新', 'Auto-updated'])
 
@@ -70,6 +71,7 @@ export function ExternalReloadToast({
 }: ExternalReloadToastProps) {
   const persistent = typeof onAcknowledge === 'function'
   const [visible, setVisible] = useState(false)
+  const presence = usePresence(visible)
 
   useEffect(() => {
     if (!reloadedAt) {
@@ -82,7 +84,7 @@ export function ExternalReloadToast({
     return () => window.clearTimeout(timer)
   }, [reloadedAt, durationMs, persistent])
 
-  if (!visible) return null
+  if (!presence.present) return null
 
   const resolvedLabel = resolveExternalReloadLabel(lang, label, persistent)
 
@@ -93,6 +95,8 @@ export function ExternalReloadToast({
         className="external-reload-toast external-reload-toast--persistent"
         role="status"
         aria-live="polite"
+        data-state={presence.dataState}
+        aria-hidden={presence.closing || undefined}
       >
         <span className="external-reload-toast-dot" aria-hidden="true" />
         <span className="external-reload-toast-label">{resolvedLabel}</span>
@@ -112,7 +116,13 @@ export function ExternalReloadToast({
   }
 
   return (
-    <div className="external-reload-toast" role="status" aria-live="polite">
+    <div
+      className="external-reload-toast"
+      role="status"
+      aria-live="polite"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
+    >
       <span className="external-reload-toast-icon" aria-hidden="true">
         <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
           <path

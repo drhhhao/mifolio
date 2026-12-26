@@ -80,6 +80,7 @@ import {
   useSlideActions,
 } from '../show-object-actions'
 import { ActionFlash, type ActionFlashState } from './ActionFlash'
+import { usePresence } from '@mifolio/ui'
 import {
   type CustomShow,
   type ShowSeqState,
@@ -871,6 +872,9 @@ export function PresenterView({
     }
   }, [tool])
 
+  const penColorsPresence = usePresence(tool === 'pen')
+  const gridPresence = usePresence(showGrid)
+
   if (!slide) return null
 
   // Left main area auto-fit: subtract the right column/top bar/timer row/toolbar/thumbnail strip, then take the max fit by aspect ratio
@@ -1093,8 +1097,14 @@ export function PresenterView({
               >
                 ◧
               </button>
-              {tool === 'pen' && (
-                <span className="pv-pen-colors" role="group" aria-label={t('paneShowMenuPenColor')}>
+              {penColorsPresence.present && (
+                <span
+                  className="pv-pen-colors"
+                  data-state={penColorsPresence.dataState}
+                  aria-hidden={penColorsPresence.closing || undefined}
+                  role="group"
+                  aria-label={t('paneShowMenuPenColor')}
+                >
                   {SHOW_PEN_COLORS.map((c) => (
                     <button
                       key={c.color}
@@ -1250,9 +1260,11 @@ export function PresenterView({
           </div>
         ))}
       </div>
-      {showGrid && (
+      {gridPresence.present && (
         <div
           className="ss-grid-overlay"
+          data-state={gridPresence.dataState}
+          aria-hidden={gridPresence.closing || undefined}
           role="dialog"
           aria-modal="true"
           aria-label="See All Slides"

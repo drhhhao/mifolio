@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { usePresence, useSpringActiveGlide } from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import type { WikiGraph } from '../../shared/ipc'
 import { analyzeGraph } from './graph-analysis'
@@ -128,10 +129,12 @@ export function GraphView({
   current,
   onClose,
   onOpen,
+  dataState = 'open',
 }: {
   current: string | null
   onClose: () => void
   onOpen: (path: string) => void
+  dataState?: 'open' | 'closing'
 }): ReactElement {
   const { t } = useI18n()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -166,6 +169,16 @@ export function GraphView({
   const [activeGroup, setActiveGroup] = useState(-1)
   const [activeFolder, setActiveFolder] = useState<string | null>(null)
   const [expandedTiers, setExpandedTiers] = useState<ReadonlySet<string>>(() => new Set())
+  const segTrackRef = useRef<HTMLDivElement>(null)
+  const segIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findSegBtn = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.graph-seg-btn[data-seg-key]')
+    for (const el of items) {
+      if (el.dataset.segKey === key) return el
+    }
+    return null
+  }, [])
 
   const positionHoverCard = useCallback((pos: GraphHoverPosition | null): void => {
     lastHoverPosRef.current = pos
@@ -173,10 +186,10 @@ export function GraphView({
     const stage = stageRef.current
     if (!card || !stage) return
     if (!pos) {
-      card.style.display = 'none'
+      card.dataset.visible = 'false'
       return
     }
-    card.style.display = 'block'
+    const wasVisible = card.dataset.visible === 'true'
     const sw = stage.clientWidth
     const sh = stage.clientHeight
     const cw = card.offsetWidth || 240
@@ -190,8 +203,11 @@ export function GraphView({
         flipBelow ? Math.round(pos.y + pos.radius + 16) : Math.round(pos.y - pos.radius - 16 - ch),
       ),
     )
+    card.classList.toggle('is-tracking', wasVisible)
+    card.dataset.placement = flipBelow ? 'bottom' : 'top'
     card.style.left = `${left}px`
     card.style.top = `${top}px`
+    card.dataset.visible = 'true'
     const caret = hoverCaretRef.current
     if (caret) {
       caret.className = `graph-hc-caret ${flipBelow ? 'is-top' : 'is-bottom'}`
@@ -353,7 +369,7 @@ export function GraphView({
   useEffect(() => {
     document.documentElement.classList.add('markdown-graph-open')
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || dataState === 'closing') return
       const engine = engineRef.current
       if (engine && engine.getFocus() >= 0) {
         engine.select(-1)
@@ -366,7 +382,7 @@ export function GraphView({
       document.documentElement.classList.remove('markdown-graph-open')
       window.removeEventListener('keydown', onKey)
     }
-  }, [])
+  }, [dataState])
 
   const zoomBy = useCallback((factor: number): void => {
     engineRef.current?.zoomBy(factor)
@@ -390,6 +406,8 @@ export function GraphView({
   }, [])
 
   const hasCanvas = !failed && model !== null && model.n > 0
+  const legendPresence = usePresence(hasCanvas && legendOpen)
+  const legendPillPresence = usePresence(hasCanvas && !legendOpen)
   const pal = compiledTheme.palette.pal
   const arw = compiledTheme.palette.arw
   const filterNorm = filter.trim().toLowerCase()
@@ -413,6 +431,17 @@ export function GraphView({
           : ''
 
   const focusIdx = selection?.focus ?? -1
+  const navVisible = hasCanvas && model !== null && !(selection !== null && focusIdx >= 0)
+
+  useSpringActiveGlide({
+    containerRef: segTrackRef,
+    indicatorRef: segIndicatorRef,
+    activeKey: navVisible ? navTab : null,
+    findElement: findSegBtn,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
   const maxIndirectInitial = selection ? Math.max(8, 18 - selection.direct.length) : 0
   const visibleIndirect = selection
     ? showAllIndirect
@@ -536,10 +565,22 @@ export function GraphView({
   }
 
   const showHoverCard = hasCanvas && model && hoveredIdx >= 0 && hoveredIdx !== focusIdx
-  const hoverTier = showHoverCard ? model.tier[hoveredIdx] : 0
+  const lastHoverIdxRef = useRef(-1)
+  if (showHoverCard) lastHoverIdxRef.current = hoveredIdx
+  const renderedHoverIdx =
+    hasCanvas && model && lastHoverIdxRef.current >= 0 && lastHoverIdxRef.current < model.n
+      ? lastHoverIdxRef.current
+      : -1
+  const hoverTier = renderedHoverIdx >= 0 && model ? model.tier[renderedHoverIdx] : 0
 
   return (
-    <div className="graph-overlay" role="dialog" aria-label={t('graph')}>
+    <div
+      className="graph-overlay"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
+      role="dialog"
+      aria-label={t('graph')}
+    >
       <div className="graph-head">
         <div className="graph-head-left">
           <span className="graph-title">{t('graph')}</span>
@@ -602,17 +643,17 @@ export function GraphView({
           <div
             ref={hoverCardRef}
             className="graph-hover-card"
-            style={{ display: 'none' }}
+            data-visible={showHoverCard ? 'true' : 'false'}
             aria-hidden={!showHoverCard}
           >
-            {showHoverCard && (
+            {renderedHoverIdx >= 0 && model && (
               <>
                 <div className="graph-hc-title-row">
                   <span
                     className="graph-hc-dot"
-                    style={{ backgroundColor: pal[model.comm[hoveredIdx]! % pal.length] }}
+                    style={{ backgroundColor: pal[model.comm[renderedHoverIdx]! % pal.length] }}
                   />
-                  <span className="graph-hc-name">{model.names[hoveredIdx]}</span>
+                  <span className="graph-hc-name">{model.names[renderedHoverIdx]}</span>
                   {hoverTier === 2 && (
                     <span className="graph-tier-tag is-old">{t('graphTagArchive')}</span>
                   )}
@@ -623,11 +664,11 @@ export function GraphView({
                 <div className="graph-hc-meta">
                   <span className="graph-hc-folder">
                     <FolderIcon />
-                    <span>{model.shortFolders[hoveredIdx] || t('graphRootFolder')}</span>
+                    <span>{model.shortFolders[renderedHoverIdx] || t('graphRootFolder')}</span>
                   </span>
                   <span className="graph-hc-badge">
                     <LinkIcon />
-                    <span>{t('graphLinkCount', { count: model.deg[hoveredIdx]! })}</span>
+                    <span>{t('graphLinkCount', { count: model.deg[renderedHoverIdx]! })}</span>
                   </span>
                 </div>
                 <div ref={hoverCaretRef} className="graph-hc-caret is-bottom" />
@@ -635,8 +676,14 @@ export function GraphView({
             )}
           </div>
 
-          {hasCanvas && legendOpen && (
-            <div className="graph-legend" ref={legendRef}>
+          {legendPresence.present && (
+            <div
+              className="graph-legend ui-motion-pop"
+              data-origin="bottom-left"
+              data-state={legendPresence.dataState}
+              aria-hidden={legendPresence.closing || undefined}
+              ref={legendRef}
+            >
               <div className="graph-legend-head">
                 <span>{t('graphLegendShow')}</span>
                 <button
@@ -718,8 +765,15 @@ export function GraphView({
             </div>
           )}
 
-          {hasCanvas && !legendOpen && (
-            <button type="button" className="graph-legend-pill" onClick={() => toggleLegend(true)}>
+          {legendPillPresence.present && (
+            <button
+              type="button"
+              className="graph-legend-pill ui-motion-pop"
+              data-origin="bottom-left"
+              data-state={legendPillPresence.dataState}
+              aria-hidden={legendPillPresence.closing || undefined}
+              onClick={() => toggleLegend(true)}
+            >
               <svg
                 width="13"
                 height="13"
@@ -949,10 +1003,16 @@ export function GraphView({
             ) : (
               <>
                 <div className="graph-nav-head">
-                  <div className="graph-seg" role="tablist">
+                  <div className="graph-seg" role="tablist" ref={segTrackRef}>
+                    <span
+                      className="graph-seg-indicator"
+                      ref={segIndicatorRef}
+                      aria-hidden="true"
+                    />
                     <button
                       type="button"
                       role="tab"
+                      data-seg-key="group"
                       aria-selected={navTab === 'group'}
                       className={`graph-seg-btn${navTab === 'group' ? ' is-on' : ''}`}
                       onClick={() => {
@@ -967,6 +1027,7 @@ export function GraphView({
                     <button
                       type="button"
                       role="tab"
+                      data-seg-key="folder"
                       aria-selected={navTab === 'folder'}
                       className={`graph-seg-btn${navTab === 'folder' ? ' is-on' : ''}`}
                       onClick={() => {
@@ -1014,22 +1075,27 @@ export function GraphView({
                                 {t('graphDocCount', { count: filtered.length })}
                               </span>
                             </button>
-                            {isOpen && (
-                              <div
-                                className="graph-acc-list"
-                                style={{
-                                  borderInlineStartColor: rgbaFromHex(hue, dark ? 0.4 : 0.34),
-                                }}
-                              >
-                                {renderTieredDocs(filtered, {
-                                  scopeKey: `g${c.id}`,
-                                  showFolderSub: true,
-                                  showCommDot: false,
-                                  limits: [6, 2, 2],
-                                  tight: false,
-                                })}
+                            <div
+                              className={`md-acc-collapse${isOpen ? ' is-open' : ''}`}
+                              aria-hidden={!isOpen}
+                            >
+                              <div className="md-acc-collapse-inner">
+                                <div
+                                  className="graph-acc-list"
+                                  style={{
+                                    borderInlineStartColor: rgbaFromHex(hue, dark ? 0.4 : 0.34),
+                                  }}
+                                >
+                                  {renderTieredDocs(filtered, {
+                                    scopeKey: `g${c.id}`,
+                                    showFolderSub: true,
+                                    showCommDot: false,
+                                    limits: [6, 2, 2],
+                                    tight: false,
+                                  })}
+                                </div>
                               </div>
-                            )}
+                            </div>
                           </div>
                         )
                       })}
@@ -1131,17 +1197,22 @@ export function GraphView({
                                     {t('graphDocCount', { count: docs.length })}
                                   </span>
                                 </button>
-                                {isOpen && (
-                                  <div className="graph-acc-list">
-                                    {renderTieredDocs(docs, {
-                                      scopeKey: `f:${item.key}`,
-                                      showFolderSub: false,
-                                      showCommDot: true,
-                                      limits: [4, 2, 2],
-                                      tight: true,
-                                    })}
+                                <div
+                                  className={`md-acc-collapse${isOpen ? ' is-open' : ''}`}
+                                  aria-hidden={!isOpen}
+                                >
+                                  <div className="md-acc-collapse-inner">
+                                    <div className="graph-acc-list">
+                                      {renderTieredDocs(docs, {
+                                        scopeKey: `f:${item.key}`,
+                                        showFolderSub: false,
+                                        showCommDot: true,
+                                        limits: [4, 2, 2],
+                                        tight: true,
+                                      })}
+                                    </div>
                                   </div>
-                                )}
+                                </div>
                               </div>
                             )
                           })}

@@ -42,7 +42,8 @@
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gs-qat-btn:hover:not(:disabled) {
@@ -52,6 +53,7 @@
 
 .gs-qat-btn:active:not(:disabled) {
   background: var(--pressed);
+  transform: scale(var(--motion-press-scale));
 }
 
 .gs-qat-btn:focus-visible {
@@ -84,7 +86,8 @@
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gs-qat-caret:hover:not(:disabled),
@@ -93,9 +96,22 @@
   color: var(--text-primary);
 }
 
+.gs-qat-caret:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
 .gs-qat-caret:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+
+.gs-qat-caret svg {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.gs-qat-caret.is-open svg,
+.gs-qat-caret[aria-expanded='true'] svg {
+  transform: rotate(180deg);
 }
 
 .gs-qat-caret:disabled {
@@ -119,7 +135,8 @@
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gs-qat-customize-btn:hover,
@@ -128,9 +145,24 @@
   color: var(--text-primary);
 }
 
+.gs-qat-customize-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .gs-qat-customize-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+
+.gs-qat-customize-arrow {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.gs-qat-customize-btn.is-open .gs-qat-customize-arrow,
+.gs-qat-customize-btn[aria-expanded='true'] .gs-qat-customize-arrow {
+  transform: rotate(180deg);
 }
 
 .gs-qat-popover {
@@ -148,6 +180,57 @@
   box-shadow: var(--top-highlight), var(--shadow-menu);
   font-family: var(--font-sans, inherit);
   font-size: 12px;
+  transform-origin: top left;
+  animation: gs-qat-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .gs-qat-popover {
+  transform-origin: top right;
+}
+
+.gs-qat-popover[data-state='closing'] {
+  animation: gs-qat-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes gs-qat-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-qat-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-qat-popover,
+  .gs-qat-popover[data-state='closing'] {
+    animation: none;
+  }
+
+  .gs-qat-btn,
+  .gs-qat-caret,
+  .gs-qat-caret svg,
+  .gs-qat-customize-btn,
+  .gs-qat-customize-arrow,
+  .gs-qat-history-item {
+    transition: none;
+  }
 }
 
 .gs-qat-popover-header {
@@ -185,6 +268,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .gs-qat-history-item.is-cumulative {

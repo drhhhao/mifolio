@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { NoteInfo, NoteRun } from '@mifolio/docx-engine'
+import { SmoothCollapse } from './motion-helpers'
 import './InlineNoteEditor.css'
 
 /** Rich note run extending docx-engine's NoteRun with optional hyperlink URL. */
@@ -335,7 +336,8 @@ export function InlineNoteEditor({ note, onCommit, onCancel }: InlineNoteEditorP
   return (
     <div ref={wrapRef} className="inline-note-editor-wrap" onBlur={handleBlur}>
       <div
-        className="inline-note-toolbar"
+        className="inline-note-toolbar ui-motion-pop"
+        data-origin="top-left"
         role="toolbar"
         aria-label="Note formatting"
         onMouseDown={(e) => e.preventDefault()}
@@ -411,7 +413,7 @@ export function InlineNoteEditor({ note, onCommit, onCancel }: InlineNoteEditorP
           </button>
         )}
       </div>
-      {linkOpen && (
+      <SmoothCollapse open={linkOpen}>
         <div className="inline-note-link-row">
           <input
             type="url"
@@ -436,7 +438,7 @@ export function InlineNoteEditor({ note, onCommit, onCancel }: InlineNoteEditorP
             OK
           </button>
         </div>
-      )}
+      </SmoothCollapse>
       <div
         ref={surfaceRef}
         className="inline-note-surface"

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ColorPicker } from '@mifolio/ui'
+import { ColorPicker, usePresence } from '@mifolio/ui'
 
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { useLastValue } from './SheetsMotion'
 import {
   isTabDuplicateModifier,
   resolveTabDragTarget,
@@ -216,6 +217,11 @@ export function SheetTabContextMenu({
   }, [refresh])
 
   const menuRef = useRef<HTMLDivElement>(null)
+  const menuPresence = usePresence(menuAt !== null)
+  const shownMenuAt = useLastValue(menuAt)
+  const colorPresence = usePresence(colorOpen && menuAt !== null)
+  const bannerPresence = usePresence(group.length > 1)
+  const shownGroupCount = useLastValue(group.length > 1 ? group.length : null) ?? group.length
   useEffect(() => {
     if (!menuAt) return
     const onPress = (event: MouseEvent): void => {
@@ -257,26 +263,42 @@ export function SheetTabContextMenu({
     </button>
   )
 
-  const menuStyle: React.CSSProperties | undefined = menuAt
+  const menuStyle: React.CSSProperties | undefined = shownMenuAt
     ? {
-        left: Math.min(menuAt.x, window.innerWidth - MENU_WIDTH),
-        bottom: Math.max(8, window.innerHeight - menuAt.y),
+        left: Math.max(8, Math.min(shownMenuAt.x, window.innerWidth - MENU_WIDTH - 8)),
+        bottom: Math.max(8, window.innerHeight - shownMenuAt.y),
       }
     : undefined
-  const submenuLeft = menuAt ? menuAt.x + MENU_WIDTH + 260 < window.innerWidth : true
+  const menuOrigin =
+    shownMenuAt && shownMenuAt.x > window.innerWidth - MENU_WIDTH ? 'bottom-right' : 'bottom-left'
+  const submenuLeft = shownMenuAt ? shownMenuAt.x + MENU_WIDTH + 260 < window.innerWidth : true
 
   return (
     <>
-      {group.length > 1 && (
-        <div className="sheet-group-banner" role="status" data-testid="sheet-group-banner">
-          <span>{`[Group] (${group.length})`}</span>
+      {bannerPresence.present && (
+        <div
+          className="sheet-group-banner ui-motion-toast ui-motion-toast--top ui-motion-toast--center"
+          data-state={bannerPresence.dataState}
+          aria-hidden={bannerPresence.closing || undefined}
+          role="status"
+          data-testid="sheet-group-banner"
+        >
+          <span>{`[Group] (${shownGroupCount})`}</span>
           <button type="button" onClick={() => setGroup([])}>
             {t('dlgSheetTabUngroup')}
           </button>
         </div>
       )}
-      {menuAt && (
-        <div ref={menuRef} className="sheet-tab-menu" role="menu" style={menuStyle}>
+      {menuPresence.present && shownMenuAt && (
+        <div
+          ref={menuRef}
+          className="sheet-tab-menu ui-motion-pop"
+          data-state={menuPresence.dataState}
+          data-origin={menuOrigin}
+          aria-hidden={menuPresence.closing || undefined}
+          role="menu"
+          style={menuStyle}
+        >
           {item(
             t('dlgSheetTabInsert'),
             () => {
@@ -330,10 +352,18 @@ export function SheetTabContextMenu({
               onClick={() => setColorOpen((open) => !open)}
             >
               {t('dlgSheetTabColor')}
-              <span aria-hidden="true">{submenuLeft ? '▸' : '◂'}</span>
+              <span className="sheet-tab-menu-caret" aria-hidden="true">
+                {submenuLeft ? '▸' : '◂'}
+              </span>
             </button>
-            {colorOpen && (
-              <div className="sheet-tab-menu-pop" role="menu">
+            {colorPresence.present && (
+              <div
+                className="sheet-tab-menu-pop ui-motion-pop"
+                data-state={colorPresence.dataState}
+                data-placement={submenuLeft ? 'right' : 'left'}
+                aria-hidden={colorPresence.closing || undefined}
+                role="menu"
+              >
                 <ColorPicker
                   value={activeColor}
                   strings={{

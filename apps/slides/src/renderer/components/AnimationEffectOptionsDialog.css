@@ -16,6 +16,8 @@
 }
 
 .anim-opts-tab {
+  position: relative;
+  z-index: 2;
   height: 24px;
   padding-block: 0;
   padding-inline: 12px;
@@ -27,9 +29,8 @@
   font-weight: 500;
   cursor: pointer;
   transition:
-    background var(--transition-fast),
-    color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .anim-opts-tab:hover {
@@ -37,11 +38,35 @@
   background: var(--hover);
 }
 
+.anim-opts-tabs.has-hover-indicator .anim-opts-tab:not(.active):hover {
+  background: transparent;
+}
+
+.anim-opts-tab:not(.active):active {
+  transform: scale(0.97);
+}
+
 .anim-opts-tab.active {
   background: var(--tab-active);
   color: var(--text-primary);
   box-shadow: var(--shadow-pill);
   font-weight: 600;
+  transition: color 160ms var(--ease-damped);
+}
+
+.anim-opts-tabs.is-indicator-gliding .anim-opts-tab.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-opts-tab {
+    transition: none;
+  }
+
+  .anim-opts-tab:active {
+    transform: none;
+  }
 }
 
 .anim-opts-panel {

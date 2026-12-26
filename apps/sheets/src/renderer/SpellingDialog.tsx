@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useI18n } from './i18n/locale'
+import { SheetsCollapse, useLastValue } from './SheetsMotion'
 import {
   collectWorkbookTextCells,
   indexOfWordOf,
@@ -68,6 +69,7 @@ export function SpellingDialog({
   lazyNote,
   sessionIgnoredRef,
   setMessage,
+  dataState,
 }: {
   readonly onClose: () => void
   /** active workbook getter, refreshed per run so a reopened file is picked up */
@@ -80,6 +82,7 @@ export function SpellingDialog({
   /** words dismissed with Ignore All this workbook session (lower-cased) */
   readonly sessionIgnoredRef: { readonly current: Set<string> }
   readonly setMessage: (message: string) => void
+  readonly dataState?: 'open' | 'closing'
 }): React.JSX.Element {
   const { t } = useI18n()
   const [phase, setPhase] = useState<'done' | 'unavailable'>('done')
@@ -206,6 +209,7 @@ export function SpellingDialog({
     () => findings.find((finding) => findingKey(finding) === selectedKey) ?? null,
     [findings, selectedKey],
   )
+  const shownSelected = useLastValue(selected)
 
   const statusLine = () => {
     if (phase === 'unavailable') return t('appSpellUnavailable')
@@ -215,7 +219,9 @@ export function SpellingDialog({
 
   return (
     <div
-      className="find-replace-panel"
+      className="find-replace-panel ui-motion-modal"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
       role="dialog"
       aria-label={t('appSpellTitle')}
       onKeyDown={(event) => {
@@ -270,47 +276,56 @@ export function SpellingDialog({
           </table>
         </div>
       )}
-      {selected && (
-        <div className="spell-detail">
-          <div className="spell-detail-text">
-            <strong>{`${selected.cell.sheetName}!${selected.cell.address}`}</strong>
-            <span>
-              {excerpt(selected.cell.text, indexOfWordOf(selected.cell.text, selected.word), 160)}
-            </span>
-          </div>
-          <div className="spell-suggestions">
-            {selected.suggestions.length === 0 && (
-              <span className="spell-no-suggestion">{t('appSpellNoSuggestions')}</span>
-            )}
-            {selected.suggestions.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                className="spell-suggestion"
-                onClick={() => applySuggestion(selected, suggestion)}
-              >
-                {suggestion}
+      <SheetsCollapse open={selected !== null}>
+        {shownSelected && (
+          <div className="spell-detail">
+            <div className="spell-detail-text">
+              <strong>{`${shownSelected.cell.sheetName}!${shownSelected.cell.address}`}</strong>
+              <span>
+                {excerpt(
+                  shownSelected.cell.text,
+                  indexOfWordOf(shownSelected.cell.text, shownSelected.word),
+                  160,
+                )}
+              </span>
+            </div>
+            <div className="spell-suggestions">
+              {shownSelected.suggestions.length === 0 && (
+                <span className="spell-no-suggestion">{t('appSpellNoSuggestions')}</span>
+              )}
+              {shownSelected.suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className="spell-suggestion"
+                  onClick={() => applySuggestion(shownSelected, suggestion)}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+            <div className="spell-actions">
+              <button type="button" onClick={() => dropFinding(findingKey(shownSelected))}>
+                {t('appSpellIgnore')}
               </button>
-            ))}
-          </div>
-          <div className="spell-actions">
-            <button type="button" onClick={() => dropFinding(findingKey(selected))}>
-              {t('appSpellIgnore')}
-            </button>
-            <button type="button" onClick={() => ignoreAll(selected.word)}>
-              {t('appSpellIgnoreAll')}
-            </button>
-            <button type="button" onClick={() => learnWord(selected.word)}>
-              {t('appSpellLearn')}
-            </button>
-            {selected.suggestions[0] !== undefined && (
-              <button type="button" onClick={() => replaceAll(selected, selected.suggestions[0]!)}>
-                {t('appSpellReplaceAll', { suggestion: selected.suggestions[0] })}
+              <button type="button" onClick={() => ignoreAll(shownSelected.word)}>
+                {t('appSpellIgnoreAll')}
               </button>
-            )}
+              <button type="button" onClick={() => learnWord(shownSelected.word)}>
+                {t('appSpellLearn')}
+              </button>
+              {shownSelected.suggestions[0] !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => replaceAll(shownSelected, shownSelected.suggestions[0]!)}
+                >
+                  {t('appSpellReplaceAll', { suggestion: shownSelected.suggestions[0] })}
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </SheetsCollapse>
       <div className="dialog-actions fr-actions">
         <button type="button" onClick={startRun}>
           {t('appSpellRecheck')}

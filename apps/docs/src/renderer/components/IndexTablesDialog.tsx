@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { SpringTrack } from './SpringTrack'
 import type { FieldTableLeader, StyleUpsert } from '@mifolio/docx-engine'
 import { CITATION_CATEGORIES } from '../editor/citations'
 import {
@@ -271,12 +272,21 @@ export function IndexTablesDialog({
         }}
       >
         <h2>{t('ribbonItTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={String(tab)}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {TABS.map((entry, i) => (
             <button
               key={entry.kind}
               type="button"
               role="tab"
+              data-spring-key={String(i)}
               aria-selected={tab === i}
               className={tab === i ? 'active' : ''}
               onClick={() => setTab(i)}
@@ -284,7 +294,7 @@ export function IndexTablesDialog({
               {t(entry.labelKey)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         <p className="index-tables-hint">{t(TABS[tab].hintKey)}</p>
         {kind === 'index' && (
           <>

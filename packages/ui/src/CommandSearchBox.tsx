@@ -6,7 +6,9 @@
  * and instant execution.
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useAbsolutePopoverClampX } from './popover-clamp'
 import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
+import { usePresence } from './use-presence'
 import './command-search-box.css'
 
 export interface CommandSearchItem {
@@ -186,9 +188,11 @@ export function CommandSearchBox({
   className,
 }: CommandSearchBoxProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listId = useId()
 
@@ -196,6 +200,13 @@ export function CommandSearchBox({
     () => searchCommands(commands, query, maxResults, recentIds),
     [commands, query, maxResults, recentIds],
   )
+  const lastMatchesRef = useRef(matches)
+  if (open) {
+    lastMatchesRef.current = matches
+  }
+  const displayMatches = open ? matches : lastMatchesRef.current
+
+  useAbsolutePopoverClampX(popRef, open)
 
   useEffect(() => {
     setActiveIndex(nextEnabled(matches, 0, 1))
@@ -323,12 +334,20 @@ export function CommandSearchBox({
         ) : null}
       </div>
 
-      {open && (
-        <div id={listId} role="listbox" aria-label={ariaLabel} className="gs-cmd-search-popover">
-          {matches.length === 0 ? (
+      {presence.present && (
+        <div
+          ref={popRef}
+          id={listId}
+          role="listbox"
+          aria-label={ariaLabel}
+          className="gs-cmd-search-popover"
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
+        >
+          {displayMatches.length === 0 ? (
             <div className="gs-cmd-search-empty">{emptyMessage}</div>
           ) : (
-            matches.map(({ item }, idx) => (
+            displayMatches.map(({ item }, idx) => (
               <button
                 key={item.id}
                 id={`${listId}-opt-${idx}`}

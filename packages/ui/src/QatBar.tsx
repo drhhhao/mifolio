@@ -6,7 +6,9 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { KeyTipBadge } from './KeyTips'
+import { useAbsolutePopoverClampX } from './popover-clamp'
 import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
+import { usePresence } from './use-presence'
 import './qat-bar.css'
 
 export const QAT_HISTORY_MAX_ITEMS = 20
@@ -213,6 +215,7 @@ function CustomizeCaretIcon() {
     <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
       <path d="M2.5 2.5h7" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
       <path
+        className="gs-qat-customize-arrow"
         d="M3 5.5 6 8.5l3-3"
         stroke="currentColor"
         strokeWidth="1.4"
@@ -263,10 +266,14 @@ function HistorySplitButton({
   keyTipPrefix = '',
 }: HistorySplitButtonProps) {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const [hoverIndex, setHoverIndex] = useState(0)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const popRef = useRef<HTMLDivElement>(null)
   const visibleItems = useMemo(() => stack.slice(0, QAT_HISTORY_MAX_ITEMS), [stack])
   const hasHistory = enabled && visibleItems.length > 0
+
+  useAbsolutePopoverClampX(popRef, open)
 
   const close = useCallback(() => setOpen(false), [])
   useDismissablePopover(open, close, { inside: () => [wrapRef.current] })
@@ -313,6 +320,17 @@ function HistorySplitButton({
   }
 
   const selectedCount = Math.min(visibleItems.length, hoverIndex + 1)
+  const lastHistoryRef = useRef<{ items: readonly string[]; count: number; hoverIndex: number }>({
+    items: visibleItems,
+    count: selectedCount,
+    hoverIndex,
+  })
+  if (open && visibleItems.length > 0) {
+    lastHistoryRef.current = { items: visibleItems, count: selectedCount, hoverIndex }
+  }
+  const displayItems = open ? visibleItems : lastHistoryRef.current.items
+  const displayCount = open ? selectedCount : lastHistoryRef.current.count
+  const displayHoverIndex = open ? hoverIndex : lastHistoryRef.current.hoverIndex
   const primaryTip = visibleItems[0] ? `${label}: ${visibleItems[0]}` : label
 
   return (
@@ -351,21 +369,24 @@ function HistorySplitButton({
       >
         <CaretDownIcon />
       </button>
-      {open && (
+      {presence.present && (
         <div
+          ref={popRef}
           className="gs-qat-popover"
           role="listbox"
           aria-label={historyAriaLabel}
           data-qat-history-menu={kind}
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
         >
           <div className="gs-qat-history-list">
-            {visibleItems.map((stepLabel, idx) => (
+            {displayItems.map((stepLabel, idx) => (
               <button
                 key={`${idx}-${stepLabel}`}
                 type="button"
                 role="option"
-                aria-selected={idx <= hoverIndex}
-                className={`gs-qat-history-item${idx <= hoverIndex ? ' is-cumulative' : ''}`}
+                aria-selected={idx <= displayHoverIndex}
+                className={`gs-qat-history-item${idx <= displayHoverIndex ? ' is-cumulative' : ''}`}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => setHoverIndex(idx)}
                 onClick={() => commit(idx + 1)}
@@ -374,8 +395,8 @@ function HistorySplitButton({
               </button>
             ))}
           </div>
-          <div className="gs-qat-history-footer" data-qat-history-count={selectedCount}>
-            {formatCount(selectedCount)}
+          <div className="gs-qat-history-footer" data-qat-history-count={displayCount}>
+            {formatCount(displayCount)}
           </div>
         </div>
       )}
@@ -408,8 +429,12 @@ export function QatBar({
   className,
 }: QatBarProps): React.JSX.Element {
   const [customizeOpen, setCustomizeOpen] = useState(false)
+  const customizePresence = usePresence(customizeOpen)
   const customizeRef = useRef<HTMLDivElement>(null)
+  const customizePopRef = useRef<HTMLDivElement>(null)
   const closeCustomize = useCallback(() => setCustomizeOpen(false), [])
+
+  useAbsolutePopoverClampX(customizePopRef, customizeOpen)
 
   useDismissablePopover(customizeOpen, closeCustomize, {
     inside: () => [customizeRef.current],
@@ -516,12 +541,15 @@ export function QatBar({
           >
             <CustomizeCaretIcon />
           </button>
-          {customizeOpen && (
+          {customizePresence.present && (
             <div
+              ref={customizePopRef}
               className="gs-qat-popover"
               role="menu"
               aria-label={customizeHeader}
               data-qat-customize-menu
+              data-state={customizePresence.dataState}
+              aria-hidden={customizePresence.closing || undefined}
             >
               <div className="gs-qat-popover-header">{customizeHeader}</div>
               <div className="gs-qat-menu-list">

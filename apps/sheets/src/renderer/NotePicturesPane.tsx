@@ -8,9 +8,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { formatAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
+import { usePresence } from '@mifolio/ui'
 
 import type { WorkbookFile } from '../shared/desktop-api'
 import { useI18n } from './i18n/locale'
+import { SheetsRightDrawer, useLastValue } from './SheetsMotion'
 import type { NotePopupCard } from './note-hover-card'
 import {
   collectNotePictures,
@@ -105,7 +107,6 @@ export function NotePicturesPane({
   const { t } = useI18n()
   const pane = useSyncExternalStore(notePicturesPane.subscribe, notePicturesPane.getState)
   const pictures = collectNotePictures(file, pending)
-  if (!pane.open) return null
 
   const sessionId = file?.sessionId
   const jump = (sheetId: string, row: number, column: number): void => {
@@ -119,34 +120,36 @@ export function NotePicturesPane({
   }
 
   return (
-    <aside className="note-pictures-pane" aria-label={t('appNotePicturesPaneTitle')}>
-      <header>
-        <span>{t('appNotePicturesPaneTitle')}</span>
-        <button
-          type="button"
-          className="np-close"
-          aria-label={t('appNotePicturesClose')}
-          onClick={() => notePicturesPane.close()}
-        >
-          ×
-        </button>
-      </header>
-      <div className="np-list">
-        {sessionId === undefined || pictures.length === 0 ? (
-          <p className="np-empty">{t('appNotePicturesNone')}</p>
-        ) : (
-          pictures.map((picture) => (
-            <Card
-              key={`${picture.sheetId}:${picture.row}:${picture.column}`}
-              picture={picture}
-              sessionId={sessionId}
-              onJump={jump}
-              onRemove={onRemove}
-            />
-          ))
-        )}
-      </div>
-    </aside>
+    <SheetsRightDrawer open={pane.open} width={320}>
+      <aside className="note-pictures-pane" aria-label={t('appNotePicturesPaneTitle')}>
+        <header>
+          <span>{t('appNotePicturesPaneTitle')}</span>
+          <button
+            type="button"
+            className="np-close"
+            aria-label={t('appNotePicturesClose')}
+            onClick={() => notePicturesPane.close()}
+          >
+            ×
+          </button>
+        </header>
+        <div className="np-list">
+          {sessionId === undefined || pictures.length === 0 ? (
+            <p className="np-empty">{t('appNotePicturesNone')}</p>
+          ) : (
+            pictures.map((picture) => (
+              <Card
+                key={`${picture.sheetId}:${picture.row}:${picture.column}`}
+                picture={picture}
+                sessionId={sessionId}
+                onJump={jump}
+                onRemove={onRemove}
+              />
+            ))
+          )}
+        </div>
+      </aside>
+    </SheetsRightDrawer>
   )
 }
 
@@ -174,6 +177,8 @@ export function NotePictureHoverCard({
     if (card) setHeld(card)
   }, [card])
   const shown = card ?? (inside ? held : null)
+  const presence = usePresence(shown !== null)
+  const displayCard = useLastValue(shown)
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -205,12 +210,14 @@ export function NotePictureHoverCard({
     return () => window.clearTimeout(timer)
   }, [key, card])
 
-  if (!shown) return null
-  const { picture } = shown
+  if (!presence.present || !displayCard) return null
+  const { picture } = displayCard
   return (
     <div
       ref={ref}
-      className="note-hover-card"
+      className="note-hover-card ui-motion-pop"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
       role="tooltip"
       onPointerEnter={() => setInside(true)}
       onPointerLeave={() => {
@@ -225,7 +232,7 @@ export function NotePictureHoverCard({
           className="np-remove"
           aria-label={t('appNotePictureRemove')}
           title={t('appNotePictureRemove')}
-          onClick={() => onRemove(shown.sheetId, shown.row, shown.column)}
+          onClick={() => onRemove(displayCard.sheetId, displayCard.row, displayCard.column)}
         >
           ×
         </button>

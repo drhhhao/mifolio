@@ -187,6 +187,23 @@ body,
   --ribbon-edge-bg: var(--surface);
   user-select: none;
   color: var(--text-primary);
+  transition:
+    gap var(--dur-expand, 240ms) var(--ease-damped),
+    padding-bottom var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+.ribbon.ribbon-collapsed:not(.ribbon-peeking):not(.ribbon-peek-closing) {
+  gap: 0;
+  padding-bottom: 6px;
+  transition:
+    gap 200ms var(--ease-exit),
+    padding-bottom 200ms var(--ease-exit);
+}
+
+.ribbon.ribbon-collapsed.ribbon-peeking [data-ribbon-body],
+.ribbon.ribbon-collapsed.ribbon-peek-closing [data-ribbon-body] {
+  inset-inline: 12px;
+  margin-top: 4px;
 }
 
 /* Row 1: QAT bar + Orbit mode switcher + Present pill CTA */
@@ -256,6 +273,7 @@ html.mifolio-popover-open .ribbon-tabs {
 
 /* Orbit Capsule Mode Switcher (Preview / Split / Source) */
 .seg-pill-track {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 30px;
@@ -267,7 +285,27 @@ html.mifolio-popover-open .ribbon-tabs {
   box-sizing: border-box;
 }
 
+.seg-pill-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.seg-pill-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .seg-pill-item {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -287,11 +325,15 @@ html.mifolio-popover-open .ribbon-tabs {
   transition:
     background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .seg-pill-item:hover {
   color: var(--text-primary);
+}
+
+.seg-pill-item:active {
+  transform: scale(0.97);
 }
 
 .seg-pill-item.active {
@@ -299,6 +341,14 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.seg-pill-track.is-seg-gliding .seg-pill-item.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .seg-pill-item svg {
@@ -325,11 +375,17 @@ html.mifolio-popover-open .ribbon-tabs {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition: opacity var(--transition-fast);
+  transition:
+    opacity var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .cta-pill-sm:hover:not(:disabled) {
   opacity: 0.88;
+}
+
+.cta-pill-sm:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .cta-pill-sm:disabled {
@@ -345,7 +401,7 @@ html.mifolio-popover-open .ribbon-tabs {
 .ribbon-body {
   display: flex;
   align-items: center;
-  padding-inline: 8px 34px;
+  padding-inline: 8px;
   height: 42px;
   min-height: 42px;
   overflow-x: auto;
@@ -407,6 +463,10 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.qa-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
 .qa-btn:disabled {
   color: var(--text-tertiary);
   opacity: 0.45;
@@ -432,7 +492,7 @@ html.mifolio-popover-open .ribbon-tabs {
   border-radius: var(--radius-pill);
   background: var(--border-strong);
   position: relative;
-  transition: background var(--transition-fast);
+  transition: background 200ms var(--ease-damped);
   flex-shrink: 0;
 }
 
@@ -443,9 +503,16 @@ html.mifolio-popover-open .ribbon-tabs {
   inset-inline-start: 2px;
   width: 11px;
   height: 11px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--surface);
-  transition: inset-inline-start var(--transition-fast);
+  box-shadow: var(--shadow-pill);
+  transition:
+    inset-inline-start 280ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.autosave-toggle:active .autosave-knob::after {
+  width: 14px;
 }
 
 .autosave-toggle.on .autosave-knob {
@@ -454,6 +521,10 @@ html.mifolio-popover-open .ribbon-tabs {
 
 .autosave-toggle.on .autosave-knob::after {
   inset-inline-start: 13px;
+}
+
+.autosave-toggle.on:active .autosave-knob::after {
+  inset-inline-start: 10px;
 }
 
 .autosave-text {
@@ -486,6 +557,10 @@ html.mifolio-popover-open .ribbon-tabs {
 .rb-btn:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.rb-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .rb-btn.active {
@@ -560,6 +635,10 @@ html.mifolio-popover-open .ribbon-tabs {
 .html-style-toggle:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.html-style-toggle:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .html-style-toggle.active {
@@ -640,6 +719,11 @@ html.mifolio-popover-open .ribbon-tabs {
   min-height: 0;
 }
 
+.disk-notice-drawer,
+.crumbs-drawer {
+  flex-shrink: 0;
+}
+
 .disk-notice {
   display: flex;
   align-items: center;
@@ -667,9 +751,16 @@ html.mifolio-popover-open .ribbon-tabs {
   border: 1px solid var(--conflict-border);
   border-radius: var(--radius-pill);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 .disk-notice button:hover {
   background: var(--conflict-secondary-hover);
+}
+.disk-notice button:active {
+  transform: scale(var(--motion-press-scale));
 }
 .disk-notice button:first-of-type {
   color: var(--conflict-btn-fg);
@@ -692,32 +783,93 @@ html.mifolio-popover-open .ribbon-tabs {
   flex: 1;
   display: flex;
   min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
 }
 
 .pane {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  will-change: flex-basis, opacity;
+  transition:
+    flex-basis var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
 }
 
-.view-split .pane {
-  flex: 1 1 50%;
+.workspace[data-view-dir='collapse'] .pane {
+  transition:
+    flex-basis 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 0s;
 }
 
+.pane-source::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.view-split .pane-preview,
 .view-split .pane-source {
-  border-inline-start: 1px solid var(--border);
+  flex: 0 0 50%;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.view-split .pane-source::before {
+  opacity: 1;
 }
 
 .view-preview .pane-preview,
 .view-source .pane-source {
-  flex: 1 1 100%;
+  flex: 0 0 100%;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
-/* hidden, not unmounted: the CodeMirror instance (and its undo history) must survive view switches */
+/* Smooth horizontal fold instead of display:none: keeps CodeMirror (and undo history) intact */
 .view-preview .pane-source,
 .view-source .pane-preview {
-  display: none;
+  flex: 0 0 0%;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    flex-basis var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear var(--dur-expand, 240ms);
+}
+
+.workspace[data-view-dir='collapse'].view-preview .pane-source,
+.workspace[data-view-dir='collapse'].view-source .pane-preview {
+  transition:
+    flex-basis 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+/* Lock minimum inner width to 50cqw during split fold/unfold so CodeMirror lines and
+   preview iframe avoid reflow jitter while the pane clips smoothly to 0% */
+.pane-source > .source-editor,
+.pane-preview > .preview-stage {
+  width: 100%;
+  min-width: 50cqw;
 }
 
 .preview-host {
@@ -787,6 +939,7 @@ html.mifolio-popover-open .ribbon-tabs {
   font-size: 13px;
   text-align: left;
   cursor: pointer;
+  transition: background var(--transition-fast);
 }
 
 .source-ctx-item:hover {
@@ -803,7 +956,7 @@ html.mifolio-popover-open .ribbon-tabs {
 .redact-dialog-mask {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -952,6 +1105,7 @@ html.mifolio-popover-open .ribbon-tabs {
 
 /* StatusBar Viewport Segmented Pill Switcher (Desktop / Tablet / Mobile) */
 .sb-device-seg {
+  position: relative;
   display: inline-flex;
   align-items: center;
   padding: 1.5px;
@@ -961,7 +1115,27 @@ html.mifolio-popover-open .ribbon-tabs {
   gap: 1px;
 }
 
+.sb-device-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.sb-device-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .sb-device-item {
+  position: relative;
+  z-index: 2;
   height: 18px;
   padding-inline: 8px;
   border: none;
@@ -979,11 +1153,15 @@ html.mifolio-popover-open .ribbon-tabs {
   transition:
     background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .sb-device-item:hover {
   color: var(--text-primary);
+}
+
+.sb-device-item:active {
+  transform: scale(0.97);
 }
 
 .sb-device-item.active {
@@ -991,6 +1169,14 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.sb-device-seg.is-seg-gliding .sb-device-item.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .status-zoom {
@@ -1011,6 +1197,10 @@ html.mifolio-popover-open .ribbon-tabs {
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .zoom-btn:hover:not(:disabled) {
@@ -1020,6 +1210,7 @@ html.mifolio-popover-open .ribbon-tabs {
 
 .zoom-btn:active:not(:disabled) {
   background: var(--pressed);
+  transform: scale(var(--motion-press-scale));
 }
 
 .zoom-btn:disabled {
@@ -1075,10 +1266,17 @@ html.mifolio-popover-open .ribbon-tabs {
   border: none;
   background: var(--zoom-knob);
   box-shadow: var(--shadow-pill);
+  transition:
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    box-shadow var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .zoom-slider:hover::-webkit-slider-thumb {
-  transform: scale(1.1);
+  transform: scale(1.18);
+}
+
+.zoom-slider:active::-webkit-slider-thumb {
+  transform: scale(0.95);
 }
 
 .zoom-value {
@@ -1094,6 +1292,9 @@ html.mifolio-popover-open .ribbon-tabs {
   font-variant-numeric: tabular-nums;
   text-align: end;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .zoom-value:hover {
@@ -1102,6 +1303,7 @@ html.mifolio-popover-open .ribbon-tabs {
 
 .zoom-value:active {
   background: var(--pressed);
+  transform: scale(var(--motion-press-scale));
 }
 
 .center-note {
@@ -1188,6 +1390,10 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.crumb:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .crumb.current {
   color: var(--accent-text);
   background: var(--accent-soft);
@@ -1208,6 +1414,7 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--conflict-fg);
   background: var(--conflict-bg);
   border: 1px solid var(--conflict-border);
+  animation: ui-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
 }
 
 .crumb-state.dirty {
@@ -1237,30 +1444,41 @@ html.mifolio-popover-open .ribbon-tabs {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding: 0;
+  box-sizing: border-box;
   background: var(--editor-ambient), var(--canvas-bg);
+  transition: padding var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 .preview-stage .preview-host {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  margin-inline: auto;
+  border-radius: 0;
+  box-shadow: 0 0 0 0 transparent;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition:
+    width var(--dur-expand, 240ms) var(--ease-damped),
+    max-width var(--dur-expand, 240ms) var(--ease-damped),
+    border-radius var(--dur-expand, 240ms) var(--ease-damped),
+    box-shadow var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 /* responsive device preview: centered crisp frame on the v3 --canvas-bg well */
 .preview-stage[data-device='tablet'],
 .preview-stage[data-device='mobile'] {
   padding: 14px 16px;
-  box-sizing: border-box;
 }
 
 .preview-stage[data-device='tablet'] .preview-host,
 .preview-stage[data-device='mobile'] .preview-host {
-  flex: none;
-  height: 100%;
-  margin-inline: auto;
   border-radius: var(--radius-12);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-paper);
-  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    var(--shadow-paper);
 }
 
 .preview-stage[data-device='tablet'] .preview-host {
@@ -1273,13 +1491,25 @@ html.mifolio-popover-open .ribbon-tabs {
   max-width: 100%;
 }
 
-.hx-float {
+.hx-float-pos {
   position: absolute;
+  top: 0;
+  left: 0;
   z-index: 5;
+  max-width: calc(100% - 8px);
+  will-change: transform;
+}
+
+.hx-float-pos.is-gliding {
+  transition: transform 160ms var(--ease-damped);
+}
+
+.hx-float {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
-  max-width: calc(100% - 8px);
+  max-width: 100%;
   height: 30px;
   box-sizing: border-box;
   padding-inline: 4px;
@@ -1298,7 +1528,29 @@ html.mifolio-popover-open .ribbon-tabs {
   display: none;
 }
 
+.hx-float-seg {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.hx-float-seg-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-6);
+  background: var(--accent-soft);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width;
+  contain: layout style;
+}
+
 .hx-float-btn {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1315,7 +1567,8 @@ html.mifolio-popover-open .ribbon-tabs {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .hx-float-btn.text {
@@ -1327,10 +1580,17 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.hx-float-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .hx-float-btn.on {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600;
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .hx-float-btn.danger:hover {
@@ -1387,6 +1647,7 @@ html.mifolio-popover-open .ribbon-tabs {
 }
 
 .hx-color-tabs {
+  position: relative;
   display: flex;
   gap: 2px;
   padding: 6px 6px 0;
@@ -1397,7 +1658,22 @@ html.mifolio-popover-open .ribbon-tabs {
   backdrop-filter: blur(12px);
 }
 
+.hx-color-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-6);
+  background: var(--seg-track-bg);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width;
+  contain: layout style;
+}
+
 .hx-color-tabs button {
+  position: relative;
+  z-index: 2;
   flex: 1;
   height: 26px;
   border: none;
@@ -1407,6 +1683,10 @@ html.mifolio-popover-open .ribbon-tabs {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .hx-color-tabs button:hover {
@@ -1414,10 +1694,21 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.hx-color-tabs button:active {
+  transform: scale(0.97);
+}
+
 .hx-color-tabs button.on {
   background: var(--seg-track-bg);
   color: var(--text-primary);
   font-weight: 600;
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.hx-color-tabs.is-seg-gliding button.on {
+  background: transparent;
 }
 
 .hx-color-tabs + .gcp-palette {
@@ -1435,11 +1726,17 @@ html.mifolio-popover-open .ribbon-tabs {
   border-radius: var(--radius-6);
   background: var(--input-bg);
   cursor: pointer;
-  transition: border-color var(--transition-fast);
+  transition:
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .hx-color-field:hover {
   border-color: var(--border-strong);
+}
+
+.hx-color-field:active {
+  transform: scale(0.97);
 }
 
 .hx-color-swatch {
@@ -1461,6 +1758,52 @@ html.mifolio-popover-open .ribbon-tabs {
 
 /* ---- Right Floating Glass StylePanel ---- */
 
+.hx-panel-host {
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  z-index: 6;
+  width: min(248px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-14);
+  transform-origin: top right;
+  animation: hx-panel-in var(--dur-expand, 240ms) var(--ease-damped) backwards;
+}
+
+[dir='rtl'] .hx-panel-host {
+  transform-origin: top left;
+  --hx-panel-slide-x: -20px;
+}
+
+.hx-panel-host[data-state='closing'] {
+  animation: hx-panel-out 200ms var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes hx-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--hx-panel-slide-x, 20px), 0, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes hx-panel-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--hx-panel-slide-x, 20px), 0, 0) scale(0.98);
+  }
+}
+
 .hx-panel {
   position: absolute;
   top: 12px;
@@ -1481,6 +1824,17 @@ html.mifolio-popover-open .ribbon-tabs {
   overflow: auto;
   font-size: 12px;
   color: var(--text-primary);
+}
+
+.hx-panel-host > .hx-panel {
+  position: relative;
+  top: auto;
+  inset-inline-end: auto;
+  z-index: auto;
+  width: 100%;
+  min-width: min(248px, calc(100% - 24px));
+  max-height: 100%;
+  animation: ui-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
 }
 
 .hx-panel-head {
@@ -1524,6 +1878,10 @@ html.mifolio-popover-open .ribbon-tabs {
   font-weight: 500;
   padding: 2px 8px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .hx-panel-close {
@@ -1539,6 +1897,10 @@ html.mifolio-popover-open .ribbon-tabs {
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .hx-panel-close:hover,
@@ -1546,6 +1908,12 @@ html.mifolio-popover-open .ribbon-tabs {
 .hx-panel-action:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.hx-panel-close:active,
+.hx-panel-revert:active,
+.hx-panel-action:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .hx-panel-section {
@@ -1579,6 +1947,15 @@ html.mifolio-popover-open .ribbon-tabs {
   background: var(--input-bg);
   color: var(--text-tertiary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.hx-panel-lock:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .hx-panel-lock.on {
@@ -1627,6 +2004,7 @@ html.mifolio-popover-open .ribbon-tabs {
 /* ── Present mode & PresentView translucent theater HUD ─────────────── */
 .app.present .ribbon-body,
 .app.present .ribbon-collapse-btn,
+.app.present .ribbon-toggle-btn,
 .app.present .crumbs,
 .app.present .status-bar,
 .app.present .ai-dock {
@@ -1653,10 +2031,15 @@ html.mifolio-popover-open .ribbon-tabs {
   box-shadow: var(--present-hud-shadow);
   backdrop-filter: blur(12px);
   cursor: pointer;
-  transition: opacity var(--transition-fast);
+  transition:
+    opacity var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 .present-exit:hover {
   opacity: 0.92;
+}
+.present-exit:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 /* ── PresentView (New tab) ─────────────────────────────────────────────── */
@@ -1666,6 +2049,17 @@ html.mifolio-popover-open .ribbon-tabs {
   inset: 0;
   display: flex;
   flex-direction: column;
+}
+
+@keyframes hx-hud-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 0.24;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
 }
 
 .present-hud {
@@ -1686,12 +2080,17 @@ html.mifolio-popover-open .ribbon-tabs {
   backdrop-filter: blur(12px);
   font-size: 11px;
   pointer-events: auto;
-  opacity: 0.22;
-  transition: opacity var(--transition-fast);
+  opacity: 0.24;
+  animation: hx-hud-in var(--dur-expand, 240ms) var(--ease-damped) 1 backwards;
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped);
 }
 
 .present-hud:hover {
   opacity: 1;
+  animation: none;
+  transform: translate3d(0, 1px, 0);
 }
 
 .present-hud-dot {
@@ -1733,7 +2132,11 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-menu-anchor;
   top: calc(anchor(bottom) + 5px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  max-width: calc(100vw - 16px);
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
   z-index: var(--z-popover);
   border: 1px solid var(--border-strong);
@@ -1807,10 +2210,18 @@ html.mifolio-popover-open .ribbon-tabs {
   border-radius: 2px;
   background: var(--surface);
   cursor: pointer;
+  transition:
+    background var(--dur-micro, 110ms) var(--ease-damped),
+    border-color var(--dur-micro, 110ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 .table-cell.hot {
   background: var(--accent-soft);
   border-color: var(--accent);
+  transform: scale(1.06);
+}
+.table-cell:active {
+  transform: scale(0.92);
 }
 .rb-menu button {
   display: flex;
@@ -1828,9 +2239,16 @@ html.mifolio-popover-open .ribbon-tabs {
   text-align: start;
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background var(--dur-fast, 150ms) var(--ease-damped),
+    color var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 .rb-menu button:hover:not(:disabled) {
   background: var(--hover);
+}
+.rb-menu button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 .rb-menu button:disabled {
   opacity: 0.4;
@@ -2049,6 +2467,10 @@ html.mifolio-popover-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.rb-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
 .ribbon-body .rb-btn:disabled {
   opacity: 0.35;
 }
@@ -2130,8 +2552,8 @@ html.mifolio-popover-open .ribbon-tabs {
 
 .ribbon > .ribbon-edge-end:dir(ltr),
 .ribbon > .ribbon-edge-start:dir(rtl) {
-  width: 60px;
-  padding-inline-end: 28px;
+  width: 36px;
+  padding-inline-end: 0;
 }
 
 /* Present hides the band; its arrows go with it */
@@ -2170,4 +2592,87 @@ html.mifolio-popover-open .ribbon-tabs {
 .hx-float-btn.on[aria-pressed='true']:hover {
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+
+.hx-float-seg.is-seg-gliding .hx-float-btn.on,
+.hx-float-seg.is-seg-gliding .hx-float-btn.on[aria-pressed='true'],
+.hx-float-seg.is-seg-gliding .hx-float-btn.on[aria-pressed='true']:hover {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon,
+  .ribbon.ribbon-collapsed:not(.ribbon-peeking):not(.ribbon-peek-closing),
+  .pane,
+  .workspace[data-view-dir='collapse'] .pane,
+  .view-preview .pane-source,
+  .view-source .pane-preview,
+  .workspace[data-view-dir='collapse'].view-preview .pane-source,
+  .workspace[data-view-dir='collapse'].view-source .pane-preview,
+  .pane-source::before,
+  .preview-stage,
+  .preview-stage .preview-host,
+  .hx-float-pos,
+  .hx-float-pos.is-gliding,
+  .autosave-knob,
+  .autosave-knob::after,
+  .seg-pill-item,
+  .sb-device-item,
+  .hx-color-tabs button,
+  .hx-color-field,
+  .hx-float-btn,
+  .hx-panel-lock,
+  .hx-panel-close,
+  .hx-panel-revert,
+  .hx-panel-action,
+  .html-style-toggle,
+  .rb-btn,
+  .rb-menu button,
+  .table-cell,
+  .qa-btn,
+  .cta-pill-sm,
+  .crumb,
+  .disk-notice button,
+  .present-exit,
+  .present-hud,
+  .zoom-btn,
+  .zoom-value,
+  .zoom-slider::-webkit-slider-thumb {
+    transition: none;
+  }
+
+  .hx-panel-host,
+  .hx-panel-host[data-state='closing'],
+  .hx-panel-host > .hx-panel,
+  .present-hud,
+  .crumb-state {
+    animation: none;
+  }
+
+  .seg-pill-item:active,
+  .sb-device-item:active,
+  .hx-color-tabs button:active,
+  .hx-color-field:active,
+  .hx-float-btn:active,
+  .hx-panel-lock:active,
+  .hx-panel-close:active,
+  .hx-panel-revert:active,
+  .hx-panel-action:active,
+  .html-style-toggle:active,
+  .rb-btn:active,
+  .rb-menu button:active,
+  .table-cell.hot,
+  .table-cell:active,
+  .qa-btn:active,
+  .cta-pill-sm:active,
+  .crumb:active,
+  .disk-notice button:active,
+  .present-exit:active,
+  .present-hud:hover,
+  .zoom-btn:active,
+  .zoom-value:active,
+  .zoom-slider:hover::-webkit-slider-thumb,
+  .zoom-slider:active::-webkit-slider-thumb {
+    transform: none;
+  }
 }

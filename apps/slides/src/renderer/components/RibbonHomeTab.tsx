@@ -1,5 +1,7 @@
 /** Home tab of the slides ribbon. Extracted from Ribbon.tsx. */
 import { Fragment, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
+import { PresenceWrap } from './PresenceSlot'
 import { platformShortcuts } from '@mifolio/i18n'
 import {
   ColorPicker,
@@ -296,7 +298,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             <span>{t('ribbonPaste')}</span>
             {renderKeyTip?.('home', 'V')}
           </button>
-          {homeDrop === 'paste' && (
+          <PresenceWrap open={homeDrop === 'paste'}>
             <div
               className="rb-drop rb-menu"
               onMouseDown={(e) => {
@@ -321,7 +323,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 {t('ribbonPasteSpecial')}
               </button>
             </div>
-          )}
+          </PresenceWrap>
         </div>
         <div className="rb-col rb-clip-col">
           <button
@@ -360,7 +362,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             >
               <RbCaret />
             </button>
-            {homeDrop === 'copy' && (
+            <PresenceWrap open={homeDrop === 'copy'}>
               <div
                 className="rb-drop rb-menu"
                 onMouseDown={(e) => {
@@ -385,7 +387,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   {t('ribbonDuplicate')}
                 </button>
               </div>
-            )}
+            </PresenceWrap>
           </div>
           <button
             className={`rb-icon${brushMode ? ' on' : ''}`}
@@ -457,7 +459,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </span>
                 <span>{t(slideShowFromStart ? 'ribbonFromBeginning' : 'ribbonFromCurrent')}</span>
               </button>
-              {slideShowOpen && (
+              <PresenceWrap open={slideShowOpen}>
                 <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => {
@@ -486,7 +488,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     {t('ribbonFromCurrent')}
                   </button>
                 </div>
-              )}
+              </PresenceWrap>
             </div>
           </Group>
           <div className="ribbon-sep" />
@@ -523,7 +525,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             <span>{t('ribbonNewSlide')}</span>
             {renderKeyTip?.('home', 'I')}
           </button>
-          {layoutOpen && (
+          <PresenceWrap open={layoutOpen}>
             <div className="rb-drop rb-layout-panel" onMouseDown={(e) => e.stopPropagation()}>
               <div className="rb-drop-title">{t('ribbonChooseLayoutNew')}</div>
               <LayoutList
@@ -543,7 +545,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 }}
               />
             </div>
-          )}
+          </PresenceWrap>
         </div>
         <div className="rb-col rb-stack3">
           <div className="rb-drop-wrap">
@@ -563,7 +565,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <RbCaret />
               {renderKeyTip?.('home', 'L')}
             </button>
-            {layoutPickOpen && (
+            <PresenceWrap open={layoutPickOpen}>
               <div className="rb-drop rb-layout-drop" onMouseDown={(e) => e.stopPropagation()}>
                 <div className="rb-drop-title">{t('ribbonChooseLayoutChange')}</div>
                 <LayoutList
@@ -577,7 +579,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   }}
                 />
               </div>
-            )}
+            </PresenceWrap>
           </div>
           <button
             className="rb-small"
@@ -605,7 +607,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <span>{t('ribbonSection')}</span>
               <RbCaret />
             </button>
-            {homeDrop === 'section' && (
+            <PresenceWrap open={homeDrop === 'section'}>
               <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                 {SECTION_ITEMS.map(([cmd, labelKey, needs]) => (
                   <button
@@ -622,7 +624,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   </button>
                 ))}
               </div>
-            )}
+            </PresenceWrap>
           </div>
         </div>
       </Group>
@@ -707,7 +709,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </button>
                 {renderKeyTip?.('home', 'FF')}
               </div>
-              {fontOpen && (
+              <PresenceWrap open={fontOpen}>
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-font-menu"
                   ref={fontMenuWindow.ref}
@@ -818,7 +820,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     {t('ribbonFontInstallLocal')}
                   </button>
                 </div>
-              )}
+              </PresenceWrap>
             </div>
             <div className="rb-drop-wrap">
               <div
@@ -881,7 +883,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </button>
                 {renderKeyTip?.('home', 'FS')}
               </div>
-              {sizeOpen && (
+              <PresenceWrap open={sizeOpen}>
                 <div
                   className="rb-drop rb-menu rb-menu-scroll rb-size-menu"
                   onMouseDown={(e) => e.stopPropagation()}
@@ -900,16 +902,22 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     </button>
                   ))}
                 </div>
-              )}
+              </PresenceWrap>
             </div>
             {fmtBtn('fontSizeUp', <IconGrowFont size={18} />, t('ribbonGrowFont'), undefined, {
               scope: 'home',
               tip: 'FG',
             })}
-            {fmtBtn('fontSizeDown', <IconShrinkFont size={18} />, t('ribbonShrinkFont'), undefined, {
-              scope: 'home',
-              tip: 'FK',
-            })}
+            {fmtBtn(
+              'fontSizeDown',
+              <IconShrinkFont size={18} />,
+              t('ribbonShrinkFont'),
+              undefined,
+              {
+                scope: 'home',
+                tip: 'FK',
+              },
+            )}
           </div>
           <div className="rb-row">
             {(
@@ -973,9 +981,9 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </span>
                 {renderKeyTip?.('home', 'FC')}
               </button>
-              {colorOpen && (
-                /* data-keep-edit: interacting with the palette (incl. the native
-                   More Colors picker) must not commit the text edit */
+              <PresenceWrap open={colorOpen}>
+                {/* data-keep-edit: interacting with the palette (incl. the native
+                   More Colors picker) must not commit the text edit */}
                 <div
                   className="rb-color-pop"
                   data-keep-edit=""
@@ -1006,7 +1014,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     }}
                   />
                 </div>
-              )}
+              </PresenceWrap>
             </div>
             {/* Clear Formatting closes the formatting row, so both rows of the
                 group end on one edge */}
@@ -1092,7 +1100,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               >
                 <IconLineSpacing size={18} />
               </button>
-              {lineSpacingOpen && (
+              <PresenceWrap open={lineSpacingOpen}>
                 <div
                   className="rb-drop rb-menu"
                   data-keep-edit=""
@@ -1149,34 +1157,51 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                     </label>
                   ))}
                 </div>
-              )}
+              </PresenceWrap>
             </div>
           </div>
           <div className="rb-row">
-            {(
-              [
-                ['left', <IconAlignLeft key="l" size={18} />, t('ribbonAlignLeft'), 'AL'],
-                ['center', <IconAlignCenter key="c" size={18} />, t('ribbonAlignCenter'), 'AC'],
-                ['right', <IconAlignRight key="r" size={18} />, t('ribbonAlignRight'), 'AR'],
-                ['justify', <IconAlignJustify key="j" size={18} />, t('ribbonAlignJustify'), 'AJ'],
-              ] as const
-            ).map(([align, icon, label, tip]) => (
-              <button
-                key={align}
-                className={`rb-icon ${curAlign === align ? 'active' : ''}`}
-                disabled={!editing && !hasSelection}
-                data-tip={label}
-                aria-label={label}
-                data-keep-edit=""
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  if (editing || hasSelection) onAlign(align)
-                }}
-              >
-                {icon}
-                {renderKeyTip?.('home', tip)}
-              </button>
-            ))}
+            <SpringTrack
+              className="rb-align-track"
+              activeKey={editing || hasSelection ? (curAlign ?? null) : null}
+              preset="segmented"
+              hoverPreset="tabHover"
+              itemSelector=".rb-icon"
+              skipSelector=".active"
+              indicatorClassName="spring-active-pill spring-active-icon"
+              hoverClassName="spring-hover-pill spring-hover-icon"
+            >
+              {(
+                [
+                  ['left', <IconAlignLeft key="l" size={18} />, t('ribbonAlignLeft'), 'AL'],
+                  ['center', <IconAlignCenter key="c" size={18} />, t('ribbonAlignCenter'), 'AC'],
+                  ['right', <IconAlignRight key="r" size={18} />, t('ribbonAlignRight'), 'AR'],
+                  [
+                    'justify',
+                    <IconAlignJustify key="j" size={18} />,
+                    t('ribbonAlignJustify'),
+                    'AJ',
+                  ],
+                ] as const
+              ).map(([align, icon, label, tip]) => (
+                <button
+                  key={align}
+                  data-spring-key={align}
+                  className={`rb-icon ${curAlign === align ? 'active' : ''}`}
+                  disabled={!editing && !hasSelection}
+                  data-tip={label}
+                  aria-label={label}
+                  data-keep-edit=""
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    if (editing || hasSelection) onAlign(align)
+                  }}
+                >
+                  {icon}
+                  {renderKeyTip?.('home', tip)}
+                </button>
+              ))}
+            </SpringTrack>
             <span className="rb-mini-sep" />
             <div className="rb-drop-wrap">
               <button
@@ -1195,7 +1220,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 <IconTextDirection size={16} />
                 <RbCaret />
               </button>
-              {paraOpen && (
+              <PresenceWrap open={paraOpen}>
                 <div
                   className="rb-drop rb-para-drop"
                   data-keep-edit=""
@@ -1436,7 +1461,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                         >
                           <IconColumns size={20} />
                         </button>
-                        {homeDrop === 'columns' && (
+                        <PresenceWrap open={homeDrop === 'columns'}>
                           <div className="rb-drop rb-menu" onMouseDown={(e) => e.stopPropagation()}>
                             {(
                               [
@@ -1467,7 +1492,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                               {t('ribbonTdMoreColumns')}
                             </button>
                           </div>
-                        )}
+                        </PresenceWrap>
                       </div>
                       {(
                         [
@@ -1505,7 +1530,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                             >
                               {icon}
                             </button>
-                            {homeDrop === key && (
+                            <PresenceWrap open={homeDrop === key}>
                               <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                                 {key === 'textDirection' ? (
                                   <TextDirectionMenu vert={textBody?.vert ?? null} onPick={pick} />
@@ -1513,7 +1538,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                                   <AlignTextMenu anchor={textBody?.anchor ?? null} onPick={pick} />
                                 )}
                               </div>
-                            )}
+                            </PresenceWrap>
                           </div>
                         )
                       })}
@@ -1535,7 +1560,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                         >
                           <IconConvertSmartArt size={20} />
                         </button>
-                        {homeDrop === 'convertSmartArt' && (
+                        <PresenceWrap open={homeDrop === 'convertSmartArt'}>
                           <div
                             className="rb-drop rb-menu rb-menu-wide rb-convert-smartart"
                             onMouseDown={(e) => e.stopPropagation()}
@@ -1558,12 +1583,12 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                               </button>
                             ))}
                           </div>
-                        )}
+                        </PresenceWrap>
                       </div>
                     </div>
                   </div>
                 </div>
-              )}
+              </PresenceWrap>
             </div>
           </div>
         </div>
@@ -1598,7 +1623,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
               <RbCaret />
               {renderKeyTip?.('home', 'SH')}
             </button>
-            {homeDrop === 'shapes' && (
+            <PresenceWrap open={homeDrop === 'shapes'}>
               <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                 <InsertShapeGallery
                   keyTipScope="home-shapes"
@@ -1609,7 +1634,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                   }}
                 />
               </div>
-            )}
+            </PresenceWrap>
           </div>
           <button
             className="rb-small"
@@ -1642,7 +1667,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
             </span>
             <span>{t('ribbonGroupArrange')}</span>
           </button>
-          {arrangeOpen && (
+          <PresenceWrap open={arrangeOpen}>
             <div
               className="rb-drop rb-menu rb-menu-wide rb-arrange-menu"
               data-rb-menu=""
@@ -1663,7 +1688,7 @@ export function RibbonHomeTab({ rb }: { rb: RibbonTabCtx }) {
                 </Fragment>
               ))}
             </div>
-          )}
+          </PresenceWrap>
         </div>
         <div className="rb-col rb-stack3">{homeShapeControls}</div>
       </Group>

@@ -31,6 +31,7 @@ import {
 import type { SelectionFormat } from './selection-format'
 import { fontFamilyGroups, useSystemFontFamilies } from './system-fonts'
 import { useModalDialog } from './modal-dialog'
+import { SpringTabTrack } from './SpringTabTrack'
 import './FormatCellsDialog.css'
 
 /// Excel's Format Cells dialog (Ctrl+1 / Cmd+1) with full Excel-parity controls:
@@ -619,10 +620,6 @@ export function FormatCellsDialog({
 
   const modal = useModalDialog(onClose)
 
-  const dialRad = (-rotationDegrees * Math.PI) / 180
-  const dialX = 16 + Math.cos(dialRad) * 60
-  const dialY = 52 + Math.sin(dialRad) * 60
-
   const fontPreviewDecoration = (() => {
     const parts: string[] = []
     if (
@@ -672,27 +669,48 @@ export function FormatCellsDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <header>{t('dlgFcTitle')}</header>
-        <nav className="dialog-tabs">
+        <SpringTabTrack
+          as="nav"
+          className="dialog-tabs"
+          activeKey={tab}
+          axis="x"
+          activePreset="segmented"
+          hoverPreset="tabHover"
+          skipSelector=".active"
+        >
           {TABS.map((candidate) => (
             <button
               key={candidate}
               type="button"
+              data-spring-key={candidate}
               className={candidate === tab ? 'active' : ''}
               onClick={() => setTab(candidate)}
             >
               {t(TAB_LABELS[candidate])}
             </button>
           ))}
-        </nav>
+        </SpringTabTrack>
         <section className="dialog-body">
           {tab === 'Number' && (
             <div className="numfmt-tab">
-              <div className="numfmt-cats" role="listbox" aria-label={t('dlgFcCategory')}>
+              <SpringTabTrack
+                className="numfmt-cats"
+                role="listbox"
+                aria-label={t('dlgFcCategory')}
+                activeKey={dialogCategory}
+                axis="y"
+                activePreset="treeActive"
+                hoverPreset="treeHover"
+                skipSelector=".active"
+                hoverClassName="numfmt-cats-hover-indicator"
+                activeClassName="numfmt-cats-active-indicator"
+              >
                 {DIALOG_NUMFMT_CATEGORIES.map((category) => (
                   <button
                     key={category}
                     type="button"
                     role="option"
+                    data-spring-key={category}
                     aria-selected={category === dialogCategory}
                     className={category === dialogCategory ? 'active' : ''}
                     onClick={() => selectDialogCategory(category)}
@@ -700,7 +718,7 @@ export function FormatCellsDialog({
                     {category === 'special' ? 'Special' : t(NUMFMT_CATEGORY_LABELS[category])}
                   </button>
                 ))}
-              </div>
+              </SpringTabTrack>
               <div className="numfmt-body">
                 <div className="numfmt-field numfmt-sample">
                   {t('dlgFcSample')}
@@ -1015,13 +1033,30 @@ export function FormatCellsDialog({
                     )
                   })}
                   {!isVerticalText && (
-                    <line x1={16} y1={52} x2={dialX} y2={dialY} className="fc-angle-dial-hand" />
+                    <line
+                      x1={16}
+                      y1={52}
+                      x2={76}
+                      y2={52}
+                      className="fc-angle-dial-hand"
+                      style={{
+                        transform: `rotate(${-rotationDegrees}deg)`,
+                        transformOrigin: '16px 52px',
+                      }}
+                    />
                   )}
                   <text
                     x={28}
                     y={56}
                     className="fc-angle-dial-text"
-                    transform={isVerticalText ? undefined : `rotate(${-rotationDegrees}, 16, 52)`}
+                    style={
+                      isVerticalText
+                        ? undefined
+                        : {
+                            transform: `rotate(${-rotationDegrees}deg)`,
+                            transformOrigin: '16px 52px',
+                          }
+                    }
                   >
                     Text
                   </text>

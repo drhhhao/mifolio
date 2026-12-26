@@ -2,6 +2,7 @@
 import { useEffect, useId, useState } from 'react'
 import { formatLength, parseLengthEmu } from '@mifolio/ui/measurement'
 import { useModalDialog } from './modal-dialog'
+import { SpringTrack } from './SpringTrack'
 import { useI18n } from '../i18n/locale'
 import { unitSuffixes, useMeasurementUnit } from '../measurement-unit'
 import { useSystemFontFamilies } from '../system-fonts'
@@ -136,14 +137,32 @@ export function FontDialog({
     <div className="modal-backdrop" data-keep-edit="" onClick={onClose}>
       <div className="modal" {...dialogProps} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('ribbonTdFontTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'font'} onClick={() => setTab('font')}>
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector="button[role='tab']"
+          skipSelector="[aria-selected='true']"
+        >
+          <button
+            role="tab"
+            data-spring-key="font"
+            aria-selected={tab === 'font'}
+            onClick={() => setTab('font')}
+          >
             {t('ribbonTdFontTitle')}
           </button>
-          <button role="tab" aria-selected={tab === 'spacing'} onClick={() => setTab('spacing')}>
+          <button
+            role="tab"
+            data-spring-key="spacing"
+            aria-selected={tab === 'spacing'}
+            onClick={() => setTab('spacing')}
+          >
             {t('ribbonTdCharSpacing')}
           </button>
-        </div>
+        </SpringTrack>
         <div role="tabpanel" hidden={tab !== 'font'}>
           <label>
             {t('ribbonTdLatinFont')}

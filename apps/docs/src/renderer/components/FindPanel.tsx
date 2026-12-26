@@ -27,6 +27,8 @@ import {
   type FormatFilter,
 } from '../editor/find'
 import './FindPanelExtra.css'
+import { MotionCaret, SmoothCollapse, useDocsPresence } from './motion-helpers'
+import { SpringTrack } from './SpringTrack'
 import {
   GOTO_TARGETS,
   goToPosition,
@@ -74,6 +76,8 @@ export interface FindPanelProps {
   extraStories?: readonly ExtraStoryItem[]
   /** Callback when the user clicks a cross-story match in the results list */
   onSelectStoryMatch?: (match: CrossStoryMatch) => void
+  /** Motion lifecycle state for smooth damped enter/exit. */
+  dataState?: 'open' | 'closing'
 }
 
 const PARAGRAPH_STYLE_OPTIONS = [
@@ -283,6 +287,7 @@ export function FindPanel({
   layout,
   extraStories,
   onSelectStoryMatch,
+  dataState = 'open',
 }: FindPanelProps) {
   const { t } = useI18n()
   const canEdit = editor.isEditable
@@ -303,6 +308,8 @@ export function FindPanel({
   const [showFindFormat, setShowFindFormat] = useState(false)
   const [showReplaceFormat, setShowReplaceFormat] = useState(false)
   const [showSpecialMenu, setShowSpecialMenu] = useState<'find' | 'replace' | null>(null)
+  const findSpecialPresence = useDocsPresence(showSpecialMenu === 'find')
+  const replaceSpecialPresence = useDocsPresence(showSpecialMenu === 'replace')
   const [error, setError] = useState<StringKey | null>(null)
   const [showResults, setShowResults] = useState(false)
   const [scanning, setScanning] = useState(false)
@@ -749,13 +756,28 @@ export function FindPanel({
     : ''
 
   return (
-    <div className="find-panel" role="dialog" aria-label={t('appFindPlaceholder')}>
-      <div className="find-tabs" role="tablist">
+    <div
+      className="find-panel ui-motion-pop"
+      data-origin="top-right"
+      data-state={dataState}
+      role="dialog"
+      aria-label={t('appFindPlaceholder')}
+    >
+      <SpringTrack
+        className="find-tabs"
+        role="tablist"
+        activeKey={tab}
+        preset="segmented"
+        hoverPreset="tabHover"
+        itemSelector=".find-tab"
+        skipSelector=".on"
+      >
         {(['find', ...(canEdit ? (['replace'] as const) : []), 'goto'] as FindTab[]).map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
+            data-spring-key={k}
             aria-selected={tab === k}
             className={`find-tab ${tab === k ? 'on' : ''}`}
             onClick={() => {
@@ -780,7 +802,7 @@ export function FindPanel({
         >
           ✕
         </button>
-      </div>
+      </SpringTrack>
 
       {tab !== 'goto' && (
         <>
@@ -843,7 +865,8 @@ export function FindPanel({
                 aria-expanded={showFindFormat}
                 onClick={() => setShowFindFormat((v) => !v)}
               >
-                Format ▾
+                <span>Format</span>
+                <MotionCaret open={showFindFormat} size={8} />
               </button>
               <button
                 type="button"
@@ -851,10 +874,17 @@ export function FindPanel({
                 aria-expanded={showSpecialMenu === 'find'}
                 onClick={() => setShowSpecialMenu((cur) => (cur === 'find' ? null : 'find'))}
               >
-                Special ▾
+                <span>Special</span>
+                <MotionCaret open={showSpecialMenu === 'find'} size={8} />
               </button>
-              {showSpecialMenu === 'find' && (
-                <div className="find-special-menu" role="menu" aria-label="Special tokens">
+              {findSpecialPresence.present && (
+                <div
+                  className="find-special-menu ui-motion-pop"
+                  data-origin="top-right"
+                  data-state={findSpecialPresence.dataState}
+                  role="menu"
+                  aria-label="Special tokens"
+                >
                   {SPECIAL_TOKENS.map((tok) => (
                     <button
                       key={tok.code}
@@ -892,13 +922,13 @@ export function FindPanel({
               ))}
             </div>
           )}
-          {showFindFormat && (
+          <SmoothCollapse open={showFindFormat}>
             <FormatFilterPanel
               title="Find Format"
               value={findFormat}
               onChange={(next) => setOption({ format: hasFormatFilter(next) ? next : null })}
             />
-          )}
+          </SmoothCollapse>
           <div className="find-row find-scope">
             <label className="find-hint find-highlight-all">
               <input
@@ -952,7 +982,8 @@ export function FindPanel({
                     aria-expanded={showReplaceFormat}
                     onClick={() => setShowReplaceFormat((v) => !v)}
                   >
-                    Format ▾
+                    <span>Format</span>
+                    <MotionCaret open={showReplaceFormat} size={8} />
                   </button>
                   <button
                     type="button"
@@ -962,11 +993,14 @@ export function FindPanel({
                       setShowSpecialMenu((cur) => (cur === 'replace' ? null : 'replace'))
                     }
                   >
-                    Special ▾
+                    <span>Special</span>
+                    <MotionCaret open={showSpecialMenu === 'replace'} size={8} />
                   </button>
-                  {showSpecialMenu === 'replace' && (
+                  {replaceSpecialPresence.present && (
                     <div
-                      className="find-special-menu"
+                      className="find-special-menu ui-motion-pop"
+                      data-origin="top-right"
+                      data-state={replaceSpecialPresence.dataState}
                       role="menu"
                       aria-label="Special replacement tokens"
                     >
@@ -1012,16 +1046,16 @@ export function FindPanel({
                   ))}
                 </div>
               )}
-              {showReplaceFormat && (
+              <SmoothCollapse open={showReplaceFormat}>
                 <FormatFilterPanel
                   title="Replace Format"
                   value={replaceFormat}
                   onChange={setReplaceFormat}
                 />
-              )}
+              </SmoothCollapse>
             </>
           )}
-          {showResults && totalHits > 0 && (
+          <SmoothCollapse open={showResults && totalHits > 0}>
             <div
               className="find-results"
               role="listbox"
@@ -1077,7 +1111,7 @@ export function FindPanel({
                 </div>
               )}
             </div>
-          )}
+          </SmoothCollapse>
         </>
       )}
 

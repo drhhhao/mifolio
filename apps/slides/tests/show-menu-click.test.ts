@@ -94,6 +94,10 @@ describe('slide show context menu clicks', () => {
     const { show } = await mountShow()
     clickItem(openMenu(show), t('paneShowMenuNext'))
     expect(counter(show)).toBe('2 / 3')
+    expect(show.querySelector('.ctx-menu')?.getAttribute('data-state')).toBe('closing')
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 170))
+    })
     expect(show.querySelector('.ctx-menu')).toBeNull()
   })
 
@@ -132,8 +136,12 @@ describe('slide show context menu clicks', () => {
       show.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
       show.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }))
     })
-    expect(show.querySelector('.ctx-menu')).toBeNull()
+    expect(show.querySelector('.ctx-menu')?.getAttribute('data-state')).toBe('closing')
     expect(counter(show)).toBe('1 / 3')
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 170))
+    })
+    expect(show.querySelector('.ctx-menu')).toBeNull()
     act(() => {
       show.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }))
     })

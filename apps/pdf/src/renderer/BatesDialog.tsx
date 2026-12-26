@@ -55,11 +55,13 @@ const css = (rgb: [number, number, number]): string =>
 export function BatesDialog({
   t,
   pageCount,
+  dataState,
   onApply,
   onClose,
 }: {
   t: TFunc
   pageCount: number
+  dataState?: 'open' | 'closing'
   onApply: (config: BatesConfig) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -127,9 +129,9 @@ export function BatesDialog({
   )
 
   return (
-    <div className="pdf-modal-mask" onClick={onClose}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onClose}>
       <div
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('batesTitle')}

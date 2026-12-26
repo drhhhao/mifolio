@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { useSpringHoverTrack } from '@mifolio/ui'
 
 export interface OutlineNode {
   title: string
@@ -15,6 +16,28 @@ export interface OutlineNode {
  *  levels are dropped (their ancestors still render). */
 export const MAX_OUTLINE_DEPTH = 32
 
+/** Right-pointing chevron that rotates 90° clockwise when its tree node is expanded */
+function TreeChevron({ open }: { open: boolean }): ReactElement {
+  return (
+    <svg
+      className={`pdf-outline-chev ui-motion-chevron${open ? ' is-open' : ''}`}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M4.25 2.75 7.75 6l-3.5 3.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 function Item({
   node,
   depth,
@@ -26,7 +49,8 @@ function Item({
   currentDest?: unknown
   onGo: (n: OutlineNode) => void
 }): ReactElement {
-  const hasChildren = (node.items?.length ?? 0) > 0
+  const hasChildren = (node.items?.length ?? 0) > 0 && depth < MAX_OUTLINE_DEPTH
+  const [expanded, setExpanded] = useState(true)
   const isCurrent = currentDest != null && node.dest != null && node.dest === currentDest
   return (
     <>
@@ -34,23 +58,55 @@ function Item({
         type="button"
         role="treeitem"
         aria-level={depth + 1}
-        aria-expanded={hasChildren ? true : undefined}
+        aria-expanded={hasChildren ? expanded : undefined}
         aria-current={isCurrent ? true : undefined}
-        className="pdf-outline-item"
+        className={`pdf-outline-item${hasChildren ? ' has-children' : ''}`}
         style={{
-          paddingLeft: 10 + depth * 14,
+          paddingLeft: 8 + depth * 14,
           fontWeight: node.bold ? 600 : 400,
           fontStyle: node.italic ? 'italic' : undefined,
         }}
         data-tip={node.title}
         onClick={() => onGo(node)}
+        onKeyDown={(e) => {
+          if (!hasChildren) return
+          if (e.key === 'ArrowLeft' && expanded) {
+            e.preventDefault()
+            setExpanded(false)
+          } else if (e.key === 'ArrowRight' && !expanded) {
+            e.preventDefault()
+            setExpanded(true)
+          }
+        }}
       >
-        {node.title}
+        {hasChildren ? (
+          <span
+            className="pdf-outline-chev-hit"
+            aria-hidden="true"
+            onClick={(e) => {
+              e.stopPropagation()
+              setExpanded((v) => !v)
+            }}
+          >
+            <TreeChevron open={expanded} />
+          </span>
+        ) : (
+          <span className="pdf-outline-chev-spacer" aria-hidden="true" />
+        )}
+        <span className="pdf-outline-label">{node.title}</span>
       </button>
-      {depth < MAX_OUTLINE_DEPTH &&
-        node.items?.map((c, i) => (
-          <Item key={i} node={c} depth={depth + 1} currentDest={currentDest} onGo={onGo} />
-        ))}
+      {hasChildren && (
+        <div
+          className={`pdf-outline-children ui-motion-collapse${expanded ? ' is-open' : ''}`}
+          role="group"
+        >
+          <div className="ui-motion-collapse-inner">
+            {node.items?.map((c, i) => (
+              <Item key={i} node={c} depth={depth + 1} currentDest={currentDest} onGo={onGo} />
+            ))}
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -85,6 +141,8 @@ function PendingItem({
   onRename: (path: string, title: string) => void
   onDelete: (path: string) => void
 }): ReactElement {
+  const hasChildren = (node.children?.length ?? 0) > 0
+  const [expanded, setExpanded] = useState(true)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(node.title)
   const commit = (): void => {
@@ -94,7 +152,19 @@ function PendingItem({
   }
   return (
     <>
-      <div className="pdf-outline-item pdf-bookmark-row" style={{ paddingLeft: 10 + depth * 14 }}>
+      <div className="pdf-outline-item pdf-bookmark-row" style={{ paddingLeft: 8 + depth * 14 }}>
+        {hasChildren ? (
+          <button
+            type="button"
+            className="pdf-outline-chev-hit"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            <TreeChevron open={expanded} />
+          </button>
+        ) : (
+          <span className="pdf-outline-chev-spacer" aria-hidden="true" />
+        )}
         {editing ? (
           <input
             autoFocus
@@ -142,19 +212,28 @@ function PendingItem({
           </>
         )}
       </div>
-      {node.children?.map((child, i) => (
-        <PendingItem
-          key={`${path}.${i}`}
-          node={child}
-          path={`${path}.${i}`}
-          depth={depth + 1}
-          editable={editable}
-          labels={labels}
-          onGoToPage={onGoToPage}
-          onRename={onRename}
-          onDelete={onDelete}
-        />
-      ))}
+      {hasChildren && (
+        <div
+          className={`pdf-outline-children ui-motion-collapse${expanded ? ' is-open' : ''}`}
+          role="group"
+        >
+          <div className="ui-motion-collapse-inner">
+            {node.children?.map((child, i) => (
+              <PendingItem
+                key={`${path}.${i}`}
+                node={child}
+                path={`${path}.${i}`}
+                depth={depth + 1}
+                editable={editable}
+                labels={labels}
+                onGoToPage={onGoToPage}
+                onRename={onRename}
+                onDelete={onDelete}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -199,6 +278,18 @@ export function OutlinePanel({
   onRename?: (path: string, title: string) => void
   onDelete?: (path: string) => void
 }): ReactElement {
+  const listRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  useSpringHoverTrack({
+    containerRef: listRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.pdf-outline-item',
+    skipSelector: '[aria-current="true"]',
+    axis: 'y',
+    preset: 'treeHover',
+  })
+
   const onGo = (n: OutlineNode) => {
     if (n.url) window.open(n.url, '_blank')
     else if (n.dest != null) onGoToDest(n.dest)
@@ -213,7 +304,8 @@ export function OutlinePanel({
     onDelete
   ) {
     return (
-      <div className="pdf-outline" role="tree" aria-label={label ?? 'Outline'}>
+      <div className="pdf-outline" role="tree" aria-label={label ?? 'Outline'} ref={listRef}>
+        <span className="pdf-list-hover-indicator" ref={hoverIndicatorRef} aria-hidden="true" />
         {editing && (
           <button type="button" className="pdf-bookmark-add" onClick={onAdd}>
             {labels.add}
@@ -242,7 +334,8 @@ export function OutlinePanel({
     )
   }
   return (
-    <div className="pdf-outline" role="tree" aria-label={label ?? 'Outline'}>
+    <div className="pdf-outline" role="tree" aria-label={label ?? 'Outline'} ref={listRef}>
+      <span className="pdf-list-hover-indicator" ref={hoverIndicatorRef} aria-hidden="true" />
       {note && <div className="pdf-outline-note">{note}</div>}
       {outline.length === 0 ? (
         <div className="pdf-outline-empty" role="status">

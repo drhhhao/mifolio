@@ -32,6 +32,7 @@ import {
   type TablePasteMode,
 } from '../editor/paste-options'
 import { IconPaste, IconPasteMerge, IconPasteSource, IconPasteText } from './icons'
+import { MotionCaret, useDocsPresence, useLastValue } from './motion-helpers'
 
 type ChipState = {
   payload: PastePayload
@@ -103,6 +104,11 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
   const [chip, setChip] = useState<ChipState | null>(null)
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  const chipVisible = Boolean(chip && pos)
+  const chipPresence = useDocsPresence(chipVisible)
+  const menuPresence = useDocsPresence(open && chipVisible)
+  const shownChip = useLastValue(chip)
+  const shownPos = useLastValue(pos)
   // setDefaultPasteMode writes localStorage — bump to re-read it in render
   const [, setPrefTick] = useState(0)
   const reapplying = useRef(false)
@@ -319,15 +325,17 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
     }
   }, [editor, chip, open, applyMode])
 
-  if (!chip || !pos) return null
+  if (!chipPresence.present || !shownChip || !shownPos) return null
 
-  const remembered = defaultPasteMode() === chip.mode
+  const remembered = defaultPasteMode() === shownChip.mode
 
   return (
     <div
       ref={rootRef}
-      className="paste-chip"
-      style={{ left: pos.left, top: pos.top }}
+      className="paste-chip ui-motion-pop"
+      data-origin="top-left"
+      data-state={chipPresence.dataState}
+      style={{ left: shownPos.left, top: shownPos.top }}
       data-testid="paste-options-chip"
     >
       <button
@@ -339,21 +347,26 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
       >
         <IconPaste size={16} />
         <span className="paste-chip-hint">(Ctrl)</span>
-        <span className="paste-chip-caret">▾</span>
+        <MotionCaret open={open} size={8} className="paste-chip-caret" />
       </button>
-      {open && (
-        <div className="paste-chip-menu" role="menu">
+      {menuPresence.present && (
+        <div
+          className="paste-chip-menu ui-motion-pop"
+          data-origin="top-left"
+          data-state={menuPresence.dataState}
+          role="menu"
+        >
           {MODE_ITEMS.map(({ mode, key, shortcut }) => (
             <button
               key={mode}
               role="menuitemradio"
-              aria-checked={chip.mode === mode && chip.tableMode === null}
+              aria-checked={shownChip.mode === mode && shownChip.tableMode === null}
               data-paste-mode={mode}
-              className={`paste-chip-item ${chip.mode === mode && chip.tableMode === null ? 'active' : ''}`}
+              className={`paste-chip-item ${shownChip.mode === mode && shownChip.tableMode === null ? 'active' : ''}`}
               onClick={() => applyMode(mode)}
             >
               <span className="paste-chip-check">
-                {chip.mode === mode && chip.tableMode === null ? '✓' : ''}
+                {shownChip.mode === mode && shownChip.tableMode === null ? '✓' : ''}
               </span>
               <span className="paste-chip-ico">
                 <ModeIcon mode={mode} />
@@ -362,19 +375,21 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
               <span className="paste-chip-shortcut">{shortcut}</span>
             </button>
           ))}
-          {chip.tableContext && (
+          {shownChip.tableContext && (
             <>
               <div className="paste-chip-sep" />
               {TABLE_MODE_ITEMS.map(({ mode, label }) => (
                 <button
                   key={mode}
                   role="menuitemradio"
-                  aria-checked={chip.tableMode === mode}
+                  aria-checked={shownChip.tableMode === mode}
                   data-table-paste-mode={mode}
-                  className={`paste-chip-item ${chip.tableMode === mode ? 'active' : ''}`}
+                  className={`paste-chip-item ${shownChip.tableMode === mode ? 'active' : ''}`}
                   onClick={() => applyTableMode(mode)}
                 >
-                  <span className="paste-chip-check">{chip.tableMode === mode ? '✓' : ''}</span>
+                  <span className="paste-chip-check">
+                    {shownChip.tableMode === mode ? '✓' : ''}
+                  </span>
                   <span className="paste-chip-label">{label}</span>
                 </button>
               ))}
@@ -386,7 +401,7 @@ export function PasteOptionsChip({ editor }: { editor: Editor }) {
               type="checkbox"
               checked={remembered}
               onChange={(event) => {
-                setDefaultPasteMode(event.target.checked ? chip.mode : 'source')
+                setDefaultPasteMode(event.target.checked ? shownChip.mode : 'source')
                 setPrefTick((tick) => tick + 1)
               }}
             />

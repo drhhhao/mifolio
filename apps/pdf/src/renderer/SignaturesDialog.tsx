@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { CertificateInfo, PdfSignatureInfo, PdfSignatureProblem } from '../shared/ipc'
 import type { TFunc } from './i18n/locale'
@@ -59,6 +60,55 @@ function CertificateRows({ cert, t }: { cert: CertificateInfo; t: TFunc }): Reac
   )
 }
 
+function SignatureChainDisclosure({ sig, t }: { sig: PdfSignatureInfo; t: TFunc }): ReactElement {
+  const [open, setOpen] = useState(false)
+  const toggle = () => setOpen((v) => !v)
+  return (
+    <div className="pdf-sig-chain">
+      <div
+        role="button"
+        tabIndex={0}
+        className="pdf-sig-chain-summary"
+        aria-expanded={open}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            toggle()
+          }
+        }}
+      >
+        <svg
+          className={`pdf-sig-chain-chev ui-motion-chevron${open ? ' is-open' : ''}`}
+          width="12"
+          height="12"
+          viewBox="0 0 12 12"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M4.25 2.75 7.75 6l-3.5 3.25"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span>
+          {t('sigChain')} · {sig.trusted ? t('sigChainTrusted') : t('sigChainUntrusted')}
+        </span>
+      </div>
+      <div className={`ui-motion-collapse${open ? ' is-open' : ''}`}>
+        <div className="ui-motion-collapse-inner pdf-sig-chain-body">
+          {sig.chain.map((cert) => (
+            <CertificateRows key={cert.fingerprint} cert={cert} t={t} />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function SignatureCard({
   sig,
   t,
@@ -110,16 +160,7 @@ function SignatureCard({
         {sig.certifiedLevel &&
           detail(t('certSign'), t('sigCertified', { level: t(LEVEL_KEYS[sig.certifiedLevel]) }))}
       </div>
-      {sig.chain.length > 0 && (
-        <details className="pdf-sig-chain">
-          <summary>
-            {t('sigChain')} · {sig.trusted ? t('sigChainTrusted') : t('sigChainUntrusted')}
-          </summary>
-          {sig.chain.map((cert) => (
-            <CertificateRows key={cert.fingerprint} cert={cert} t={t} />
-          ))}
-        </details>
-      )}
+      {sig.chain.length > 0 && <SignatureChainDisclosure sig={sig} t={t} />}
     </div>
   )
 }
@@ -128,20 +169,22 @@ function SignatureCard({
 export function SignaturesDialog({
   t,
   signatures,
+  dataState,
   onClose,
   onGoToPage,
 }: {
   t: TFunc
   signatures: readonly PdfSignatureInfo[]
+  dataState?: 'open' | 'closing'
   onClose: () => void
   onGoToPage: (pageIndex: number) => void
 }): ReactElement {
   const dialogRef = useModalDialog(onClose)
   return (
-    <div className="pdf-modal-mask" onClick={onClose}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onClose}>
       <div
         ref={dialogRef}
-        className="pdf-modal pdf-modal-wide pdf-sig-dialog"
+        className="pdf-modal pdf-modal-wide pdf-sig-dialog ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('sigPanelTitle')}

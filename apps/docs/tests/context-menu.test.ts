@@ -42,7 +42,9 @@ function select(editor: Editor, from: number, to: number) {
 /** Drive a shared Dropdown (gs-dd): open the trigger, click the option by value. */
 function pickDropdown(container: Element, dd: HTMLButtonElement, value: string) {
   act(() => dd.click())
-  const item = container.querySelector<HTMLButtonElement>(`.gs-dd-item[data-value="${value}"]`)!
+  const item = container.querySelector<HTMLButtonElement>(
+    `.gs-dd-pop:not([data-state="closing"]) .gs-dd-item[data-value="${value}"]`,
+  )!
   act(() => item.click())
 }
 

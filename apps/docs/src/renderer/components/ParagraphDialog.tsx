@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { withStepName } from '../commands/undo-names'
 import type { Editor } from '@tiptap/core'
 import type { StyleInfo, StyleParaProps } from '@mifolio/docx-engine'
@@ -297,12 +298,21 @@ export function ParagraphDialog({
     >
       <div className="modal">
         <h2>{t('appParagraph')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {(['indents', 'breaks', 'asian'] as const).map((k) => (
             <button
               key={k}
               type="button"
               role="tab"
+              data-spring-key={k}
               aria-selected={tab === k}
               className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
@@ -310,7 +320,7 @@ export function ParagraphDialog({
               {t(TAB_LABELS[k])}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         {tab === 'asian' ? (
           <ParagraphAsianTab state={asian} onChange={setAsian} typography={typography} />
         ) : tab === 'breaks' ? (

@@ -14,6 +14,8 @@ import { armColorInput } from './color-input'
 import { ContextMenu, type CtxItem } from './components/ContextMenu'
 import { ShapeGalleryContent } from './components/ShapeGalleryPopover'
 import { IconPageSize, IconRedo, IconShapes, IconTextBox, IconUndo } from './components/icons'
+import { CaretChevron, PresenceWrap, usePresenceValue } from './components/PresenceSlot'
+import { SpringTrack } from './components/SpringTrack'
 import './w2a-enhancements.css'
 import { CompressPicturesDialog } from './components/RibbonPictureMenus'
 import { takesCompress } from './picture-format-actions'
@@ -994,6 +996,8 @@ export function MasterView({
     return items.find((it) => it.kind === 'master')?.partPath ?? ''
   }, [items, sel])
 
+  const ctxPresence = usePresenceValue(ctxMenu)
+
   if (!slide) return null
 
   const shown = new Set(slide.nodes.map((n) => ('placeholder' in n ? n.placeholder : undefined)))
@@ -1298,7 +1302,7 @@ export function MasterView({
             >
               {t(TITLE[view])}
             </button>
-            {switchOpen && (
+            <PresenceWrap open={switchOpen}>
               <div className="master-tool-drop master-switch-menu" role="menu">
                 {MASTER_VIEWS.map((kind) => (
                   <button
@@ -1314,7 +1318,7 @@ export function MasterView({
                   </button>
                 ))}
               </div>
-            )}
+            </PresenceWrap>
           </div>
         ) : (
           <span className="master-bar-title">{t(TITLE[view])}</span>
@@ -1348,10 +1352,17 @@ export function MasterView({
           </div>
         )}
         {view === 'handout' && (
-          <div
+          <SpringTrack
             className="master-handout-picks"
             role="radiogroup"
             aria-label={t('appMasterSlidesPerPage')}
+            activeKey={String(slidesPerPage)}
+            preset="segmented"
+            hoverPreset="tabHover"
+            itemSelector="button"
+            skipSelector=".active"
+            indicatorClassName="spring-active-pill spring-active-master"
+            hoverClassName="spring-hover-pill spring-hover-master"
           >
             {HANDOUT_PICKS.map((pick) => {
               const name =
@@ -1359,6 +1370,7 @@ export function MasterView({
               return (
                 <button
                   key={pick}
+                  data-spring-key={String(pick)}
                   role="radio"
                   aria-checked={slidesPerPage === pick}
                   className={slidesPerPage === pick ? 'active' : ''}
@@ -1369,7 +1381,7 @@ export function MasterView({
                 </button>
               )
             })}
-          </div>
+          </SpringTrack>
         )}
         <div className="master-tools" ref={toolsRef} hidden={view !== 'slide'}>
           <button
@@ -1409,7 +1421,7 @@ export function MasterView({
             >
               Rename
             </button>
-            {renameOpen && (
+            <PresenceWrap open={renameOpen}>
               <div
                 className="master-tool-drop"
                 data-testid="master-rename-popover"
@@ -1459,7 +1471,7 @@ export function MasterView({
                   Apply
                 </button>
               </div>
-            )}
+            </PresenceWrap>
           </div>
           <button
             type="button"
@@ -1477,20 +1489,23 @@ export function MasterView({
             <button
               type="button"
               className={`master-tool ${phMenuOpen ? 'active' : ''}`}
-              style={{ width: 'auto', padding: '0 8px', fontSize: 12 }}
+              style={{ width: 'auto', padding: '0 8px', fontSize: 12, gap: 4 }}
               data-testid="master-insert-placeholder"
               disabled={!onInsertPlaceholder || partKind !== 'layout'}
               data-tip="Insert Placeholder"
               aria-label="Insert Placeholder"
+              aria-haspopup="menu"
+              aria-expanded={phMenuOpen}
               onClick={() => {
                 setPhMenuOpen((v) => !v)
                 setRenameOpen(false)
                 setTextStyleOpen(false)
               }}
             >
-              + Placeholder ▾
+              <span>+ Placeholder</span>
+              <CaretChevron size={10} className="master-tool-caret" />
             </button>
-            {phMenuOpen && (
+            <PresenceWrap open={phMenuOpen}>
               <div
                 className="master-tool-drop"
                 role="menu"
@@ -1524,7 +1539,7 @@ export function MasterView({
                   </button>
                 ))}
               </div>
-            )}
+            </PresenceWrap>
           </div>
           <div className="master-tool-anchor">
             <button
@@ -1543,7 +1558,7 @@ export function MasterView({
             >
               Text Style
             </button>
-            {textStyleOpen && (
+            <PresenceWrap open={textStyleOpen}>
               <div
                 className="master-tool-drop"
                 data-testid="master-text-style-popover"
@@ -1649,7 +1664,7 @@ export function MasterView({
                   Apply Style
                 </button>
               </div>
-            )}
+            </PresenceWrap>
           </div>
           <button
             className={`master-tool ${drawKind === 'textbox' ? 'active' : ''}`}
@@ -1668,7 +1683,7 @@ export function MasterView({
             >
               <IconShapes size={16} />
             </button>
-            {shapesOpen && (
+            <PresenceWrap open={shapesOpen}>
               <div className="master-tool-drop">
                 <ShapeGalleryContent
                   includeLines
@@ -1678,7 +1693,7 @@ export function MasterView({
                   }}
                 />
               </div>
-            )}
+            </PresenceWrap>
           </div>
         </div>
         <div className="master-tools">
@@ -1845,11 +1860,16 @@ export function MasterView({
           onClose={() => setCompressOpen(false)}
         />
       )}
-      {ctxMenu && (
+      {ctxPresence.present && ctxPresence.value && (
         <ContextMenu
-          x={ctxMenu.x}
-          y={ctxMenu.y}
-          items={ctxMenu.guide === undefined ? ctxItems : guideMenuItems(ctxMenu.guide, runCommand)}
+          x={ctxPresence.value.x}
+          y={ctxPresence.value.y}
+          dataState={ctxPresence.dataState}
+          items={
+            ctxPresence.value.guide === undefined
+              ? ctxItems
+              : guideMenuItems(ctxPresence.value.guide, runCommand)
+          }
           onClose={() => setCtxMenu(null)}
         />
       )}

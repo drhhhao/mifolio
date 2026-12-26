@@ -63,23 +63,35 @@ export function ShapeGalleryContent({
   )
 }
 
-export function ShapeGalleryPopover({ x, y, onPick, onClose }: Props) {
-  useEscOverlay(true)
+export function ShapeGalleryPopover({
+  x,
+  y,
+  onPick,
+  onClose,
+  dataState = 'open',
+}: Props & { dataState?: 'open' | 'closing' }) {
+  useEscOverlay(dataState !== 'closing')
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ x, y })
+  const [origin, setOrigin] = useState<'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'>(
+    'top-left',
+  )
 
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const { innerWidth, innerHeight } = window
     const r = el.getBoundingClientRect()
-    setPos({
-      x: Math.min(x, Math.max(0, innerWidth - r.width - 4)),
-      y: Math.min(y, Math.max(0, innerHeight - r.height - 4)),
-    })
+    const nextX = Math.max(4, Math.min(x, innerWidth - r.width - 4))
+    const nextY = Math.max(4, Math.min(y, innerHeight - r.height - 4))
+    setPos({ x: nextX, y: nextY })
+    const horiz = nextX < x - 8 ? 'right' : 'left'
+    const vert = nextY < y - 8 ? 'bottom' : 'top'
+    setOrigin(`${vert}-${horiz}`)
   }, [x, y])
 
   useEffect(() => {
+    if (dataState === 'closing') return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
@@ -94,12 +106,14 @@ export function ShapeGalleryPopover({ x, y, onPick, onClose }: Props) {
       window.removeEventListener('mousedown', onDown)
       window.removeEventListener('blur', onClose)
     }
-  }, [onClose])
+  }, [onClose, dataState])
 
   return (
     <div
       ref={ref}
       className="ctx-menu shape-gallery-pop"
+      data-origin={origin}
+      data-state={dataState}
       style={{ left: pos.x, top: pos.y }}
       onContextMenu={(e) => e.preventDefault()}
     >

@@ -61,9 +61,9 @@ export function ManualDuplexDialog({ print }: { print: PrintJobApi }) {
   const sideways =
     print.printLayout.mode === 'booklet' ? prompt.edge === 'short' : prompt.edge === 'long'
   return (
-    <div className="pdf-modal-mask">
+    <div className="pdf-modal-mask ui-motion-backdrop">
       <div
-        className="pdf-modal pdf-duplex-dialog"
+        className="pdf-modal pdf-duplex-dialog ui-motion-modal"
         role="dialog"
         aria-label={t('printManualTitle')}
         onKeyDown={(e) => {

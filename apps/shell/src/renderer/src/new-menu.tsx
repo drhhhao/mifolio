@@ -35,15 +35,50 @@ function OpenFolderGlyph() {
   )
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+const POPUP_EXIT_MS = 135
+
 function NewMenuApp() {
   const [state, setState] = useState<NewMenuState | null>(null)
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
+  const [closing, setClosing] = useState(false)
+  const closeTimerRef = React.useRef<number | null>(null)
+
+  const clearCloseTimer = React.useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  const dismissAnimated = React.useCallback(() => {
+    if (closing) return
+    if (prefersReducedMotion()) {
+      window.aiOfficeNewMenu.dismiss()
+      return
+    }
+    setClosing(true)
+    clearCloseTimer()
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      window.aiOfficeNewMenu.dismiss()
+    }, POPUP_EXIT_MS)
+  }, [closing, clearCloseTimer])
 
   useEffect(() => {
     let alive = true
     const onState = (next: NewMenuState) => {
       if (!alive) return
+      clearCloseTimer()
       applyDocumentTheme(next)
+      setClosing(false)
       setState(next)
       setActiveIndex(null)
     }
@@ -53,18 +88,20 @@ function NewMenuApp() {
     })
     return () => {
       alive = false
+      clearCloseTimer()
       off()
     }
-  }, [])
+  }, [clearCloseTimer])
 
   useEffect(() => {
     if (!state) return
     const items = state.items
     const count = items.length
     const onKeyDown = (event: KeyboardEvent) => {
+      if (closing) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        window.aiOfficeNewMenu.dismiss()
+        dismissAnimated()
         return
       }
       if (count === 0) return
@@ -89,7 +126,7 @@ function NewMenuApp() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [state, activeIndex])
+  }, [state, activeIndex, closing, dismissAnimated])
 
   if (!state) return null
 
@@ -97,12 +134,14 @@ function NewMenuApp() {
     <div
       className="new-menu-shell"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) window.aiOfficeNewMenu.dismiss()
+        if (event.target === event.currentTarget) dismissAnimated()
       }}
     >
       <div
         key={state.nonce}
         className="new-menu-card"
+        data-state={closing ? 'closing' : 'open'}
+        aria-hidden={closing || undefined}
         role="menu"
         aria-label={state.title}
         onMouseLeave={() => setActiveIndex(null)}

@@ -11,6 +11,7 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
+import { usePresence } from './use-presence'
 import './mini-toolbar.css'
 
 export interface MiniToolbarAnchorRect {
@@ -249,6 +250,7 @@ export function MiniToolbar({
   fadeOptionsRef.current = fadeOptions
 
   const [opacity, setOpacity] = useState(1)
+  const [tracking, setTracking] = useState(false)
   const [position, setPosition] = useState<MiniToolbarPosition>(() =>
     anchorRect
       ? computeMiniToolbarPosition(
@@ -269,13 +271,20 @@ export function MiniToolbar({
     return []
   }, [rows, actions])
 
+  const lastRowsRef = useRef<ReadonlyArray<readonly MiniToolbarAction[]>>(resolvedRows)
+  if (resolvedRows.length > 0) {
+    lastRowsRef.current = resolvedRows
+  }
+
   const isVisible = open && anchorRect !== null && resolvedRows.length > 0
+  const presence = usePresence(isVisible)
 
   const reposition = useCallback(() => {
     if (!anchorRect || !toolbarRef.current) return
     const rect = toolbarRef.current.getBoundingClientRect()
-    const width = rect.width || toolbarRef.current.offsetWidth || 240
-    const height = rect.height || toolbarRef.current.offsetHeight || 36
+    // Prefer unscaled layout dimensions so Frame-0 entrance scale(0.95) does not skew placement.
+    const width = toolbarRef.current.offsetWidth || rect.width || 240
+    const height = toolbarRef.current.offsetHeight || rect.height || 36
     const next = computeMiniToolbarPosition(
       anchorRect,
       { width, height },
@@ -286,11 +295,31 @@ export function MiniToolbar({
   }, [anchorRect, align, gap, margin])
 
   useLayoutEffect(() => {
-    if (!isVisible) return
+    if (!isVisible) {
+      setTracking(false)
+      return
+    }
     setOpacity(1)
     hoveredRef.current = false
     reposition()
   }, [isVisible, reposition, resolvedRows])
+
+  // Engage damped coordinate tracking only after the initial open frame so
+  // first appearance snaps to the selection while subsequent selection changes
+  // glide smoothly without flying from a stale position.
+  useEffect(() => {
+    if (!isVisible) {
+      setTracking(false)
+      return
+    }
+    if (tracking) return
+    if (typeof requestAnimationFrame !== 'function') {
+      setTracking(true)
+      return
+    }
+    const id = requestAnimationFrame(() => setTracking(true))
+    return () => cancelAnimationFrame(id)
+  }, [isVisible, tracking])
 
   useEffect(() => {
     if (!isVisible) return
@@ -324,7 +353,10 @@ export function MiniToolbar({
     return () => window.removeEventListener('mousemove', onPointerMove)
   }, [isVisible, fadeOnMove, dismissDistance])
 
-  if (!isVisible) return null
+  if (!presence.present) return null
+
+  const displayRows = isVisible ? resolvedRows : lastRowsRef.current
+  if (displayRows.length === 0) return null
 
   const renderAction = (action: MiniToolbarAction, rowIndex: number, idx: number) => {
     if (action.kind === 'separator') {
@@ -412,14 +444,17 @@ export function MiniToolbar({
       ref={toolbarRef}
       role="toolbar"
       aria-label={ariaLabel}
+      aria-hidden={presence.closing || undefined}
       data-placement={position.placement}
-      className={`gs-mini-toolbar${className ? ` ${className}` : ''}`}
+      data-state={presence.dataState}
+      className={`gs-mini-toolbar${tracking && !presence.closing ? ' is-tracking' : ''}${className ? ` ${className}` : ''}`}
       style={{
         left: `${position.left}px`,
         top: `${position.top}px`,
-        opacity,
+        opacity: presence.closing ? undefined : opacity,
       }}
       onMouseEnter={() => {
+        if (presence.closing) return
         hoveredRef.current = true
         setOpacity(1)
       }}
@@ -427,7 +462,7 @@ export function MiniToolbar({
         hoveredRef.current = false
       }}
     >
-      {resolvedRows.map((row, rowIndex) => (
+      {displayRows.map((row, rowIndex) => (
         <div key={rowIndex} className="gs-mini-toolbar-row">
           {row.map((action, idx) => renderAction(action, rowIndex, idx))}
         </div>

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { usePresence, useSpringActiveGlide } from '@mifolio/ui'
 import { DEFAULT_HEADER_FOOTER, DEFAULT_WATERMARK } from './stamps'
 import type { HeaderFooterConfig, WatermarkConfig } from './stamps'
 import type { TFunc } from './i18n/locale'
@@ -9,10 +10,12 @@ import { useModalDialog } from './modal-dialog'
 /** Watermark / header-footer config dialog; on confirm App generates stamps and marks unsaved changes */
 export function StampDialog({
   t,
+  dataState,
   onCancel,
   onApply,
 }: {
   t: TFunc
+  dataState?: 'open' | 'closing'
   onCancel: () => void
   onApply: (wm: WatermarkConfig | null, hf: HeaderFooterConfig | null) => void
 }): ReactElement {
@@ -20,9 +23,30 @@ export function StampDialog({
   const [wm, setWm] = useState<WatermarkConfig>(DEFAULT_WATERMARK)
   const [hf, setHf] = useState<HeaderFooterConfig>(DEFAULT_HEADER_FOOTER)
   const [colorOpen, setColorOpen] = useState(false)
+  const colorPresence = usePresence(colorOpen)
   const colorWrapRef = useRef<HTMLSpanElement>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const tabIndicatorRef = useRef<HTMLSpanElement>(null)
   // The color popover handles Escape itself while open
   const dialogRef = useModalDialog(onCancel, { escape: !colorOpen })
+
+  const findTab = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.pdf-sign-tab[data-tab-key]')
+    for (const el of items) {
+      if (el.dataset.tabKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: tabsRef,
+    indicatorRef: tabIndicatorRef,
+    activeKey: tab,
+    findElement: findTab,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
 
   // outside-click / Escape close for the color popover (no blur close: the
   // native "More Colors" dialog blurs the window while it is open)
@@ -66,24 +90,27 @@ export function StampDialog({
   )
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onCancel}>
       <div
         ref={dialogRef}
-        className="pdf-modal pdf-modal-wide"
+        className="pdf-modal pdf-modal-wide ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('stampTitle')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="pdf-modal-title">{t('stampTitle')}</div>
-        <div className="pdf-sign-tabs">
+        <div className="pdf-sign-tabs" ref={tabsRef}>
+          <span className="pdf-sign-tab-indicator" ref={tabIndicatorRef} aria-hidden="true" />
           <button
+            data-tab-key="watermark"
             className={`pdf-sign-tab${tab === 'watermark' ? ' active' : ''}`}
             onClick={() => setTab('watermark')}
           >
             {t('watermark')}
           </button>
           <button
+            data-tab-key="hf"
             className={`pdf-sign-tab${tab === 'hf' ? ' active' : ''}`}
             onClick={() => setTab('hf')}
           >
@@ -147,9 +174,10 @@ export function StampDialog({
                   aria-expanded={colorOpen}
                   onClick={() => setColorOpen((v) => !v)}
                 />
-                {colorOpen && (
+                {colorPresence.present && (
                   <ColorPickerPopover
                     className="pdf-color-well-pop"
+                    dataState={colorPresence.dataState}
                     value={wm.color}
                     onPick={(hex) => setWm((prev) => ({ ...prev, color: hex }))}
                     onClose={() => setColorOpen(false)}
@@ -189,20 +217,23 @@ export function StampDialog({
               />
               <span>{t('hfPageNumber')}</span>
             </label>
-            {hf.pageNumber && (
-              <label className="pdf-field">
-                <span>{t('hfStartAt')}</span>
-                <input
-                  className="pdf-modal-input pdf-input-sm"
-                  type="number"
-                  min={1}
-                  value={hf.startAt}
-                  onChange={(e) =>
-                    setHf({ ...hf, startAt: Math.max(1, Number(e.target.value) || 1) })
-                  }
-                />
-              </label>
-            )}
+            <div className={`ui-motion-collapse${hf.pageNumber ? ' is-open' : ''}`}>
+              <div className="ui-motion-collapse-inner">
+                <label className="pdf-field">
+                  <span>{t('hfStartAt')}</span>
+                  <input
+                    className="pdf-modal-input pdf-input-sm"
+                    type="number"
+                    min={1}
+                    disabled={!hf.pageNumber}
+                    value={hf.startAt}
+                    onChange={(e) =>
+                      setHf({ ...hf, startAt: Math.max(1, Number(e.target.value) || 1) })
+                    }
+                  />
+                </label>
+              </div>
+            </div>
             <div className="pdf-sign-hint">{t('hfTokenHint')}</div>
           </>
         )}

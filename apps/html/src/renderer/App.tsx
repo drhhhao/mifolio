@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react'
 import {
   ExternalReloadToast,
   FindPanel,
@@ -7,6 +15,8 @@ import {
   createZoomWheelClassifier,
   officeZoomStepPct,
   useAutoSavePref,
+  usePresence,
+  useSpringActiveGlide,
   type FindPanelStrings,
   type FindTarget,
   IS_MAC_PLATFORM,
@@ -168,6 +178,26 @@ export default function App() {
   const [device, setDevice] = useState<Device>(() => {
     const stored = localStorage.getItem('htmlapp.device')
     return DEVICES.includes(stored as Device) ? (stored as Device) : 'desktop'
+  })
+  const deviceTrackRef = useRef<HTMLDivElement>(null)
+  const deviceIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findDeviceItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.sb-device-item[data-device-key]')
+    for (const el of items) {
+      if (el.dataset.deviceKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: deviceTrackRef,
+    indicatorRef: deviceIndicatorRef,
+    activeKey: status === 'ready' ? device : null,
+    findElement: findDeviceItem,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
   })
   const [panelOpen, setPanelOpen] = useState(
     () => localStorage.getItem('htmlapp.stylePanel') !== '0',
@@ -451,6 +481,7 @@ export default function App() {
     }
     return registerSidebarMotionTarget({
       getDelegate: () => {
+        if (canvasModeRef.current !== 'present' && viewRef.current === 'source') return null
         const stage = stageRef.current
         if (!stage) return null
         const dev = stage.getAttribute('data-device')
@@ -458,6 +489,7 @@ export default function App() {
         return previewRef.current ? iframeDelegate : null
       },
       getElements: () => {
+        if (canvasModeRef.current !== 'present' && viewRef.current === 'source') return []
         const stage = stageRef.current
         if (!stage) return []
         const dev = stage.getAttribute('data-device')
@@ -475,9 +507,9 @@ export default function App() {
   useLayoutEffect(() => {
     const el = barRef.current
     if (!el) return
-    const r = el.getBoundingClientRect()
-    if (r.width && (r.width !== barSize.w || r.height !== barSize.h))
-      setBarSize({ w: r.width, h: r.height })
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    if (w && (w !== barSize.w || h !== barSize.h)) setBarSize({ w, h })
   }, [selRect, selText.run, barSize.w, barSize.h])
 
   useEffect(() => {
@@ -1630,11 +1662,83 @@ export default function App() {
     [t],
   )
 
-  if (status === 'error') return <div className="center-note">{t('loadFailed')}</div>
-  if (status === 'loading') return <div className="center-note">{t('loading')}</div>
+  const effectiveView: ViewMode = canvasMode === 'present' ? 'preview' : view
+  const prevEffectiveViewRef = useRef<ViewMode>(effectiveView)
+  const viewDirRef = useRef<'expand' | 'collapse'>('expand')
+  if (prevEffectiveViewRef.current !== effectiveView) {
+    viewDirRef.current =
+      prevEffectiveViewRef.current === 'split' && effectiveView !== 'split' ? 'collapse' : 'expand'
+    prevEffectiveViewRef.current = effectiveView
+  }
+
+  const sourceVisible = status === 'ready' && effectiveView !== 'preview'
+  const sourcePresence = usePresence(sourceVisible, 200)
+
+  const diskNoticeVisible = status === 'ready' && Boolean(diskNotice && !hostedByShell)
+  const diskNoticePresence = usePresence(diskNoticeVisible, 200)
+  const lastDiskNoticeRef = useRef<'changed' | 'conflict' | null>(null)
+  if (diskNotice) lastDiskNoticeRef.current = diskNotice
+  const activeDiskNotice =
+    diskNotice ?? (diskNoticePresence.present ? lastDiskNoticeRef.current : null)
+
+  const findPresence = usePresence(status === 'ready' && findTarget !== null)
+  const lastFindTargetRef = useRef<FindTarget | null>(null)
+  if (findTarget) lastFindTargetRef.current = findTarget
+  const activeFindTarget = findTarget ?? (findPresence.present ? lastFindTargetRef.current : null)
+
+  const crumbsVisible = status === 'ready' && effectiveView !== 'preview'
+  const crumbsPresence = usePresence(crumbsVisible, 200)
+
+  const presentExitPresence = usePresence(status === 'ready' && canvasMode === 'present')
 
   const hasElement = !!selectedEntry && !STRUCTURAL.has(selectedEntry.tag)
   const panelShown = panelOpen && selectedEntry?.sid !== panelDismissedSid
+
+  const floatActive =
+    status === 'ready' &&
+    canvasMode === 'edit' &&
+    !dragging &&
+    hasElement &&
+    !!selectedEntry &&
+    !!selRect &&
+    !!selComputed
+  const floatPresence = usePresence(floatActive)
+  const lastFloatRef = useRef<{
+    sid: number
+    tag: string
+    left: number
+    top: number
+    below: boolean
+    computed: ComputedSnapshot
+    pending: Record<string, string | null>
+    canEditText: boolean
+  } | null>(null)
+
+  const stylePanelActive =
+    status === 'ready' &&
+    canvasMode === 'edit' &&
+    hasElement &&
+    !!selectedEntry &&
+    !!selComputed &&
+    panelShown
+  const stylePanelPresence = usePresence(stylePanelActive, 200)
+  const lastStylePanelRef = useRef<{
+    sid: number
+    tag: string
+    computed: ComputedSnapshot
+    textRun: string | null
+    pending: boolean
+  } | null>(null)
+  const closingDraftRef = useRef<(() => void) | null>(null)
+
+  const pictureDialogPresence = usePresence(status === 'ready' && pictureDialog !== null)
+  const lastPictureDialogRef = useRef<typeof pictureDialog>(null)
+  if (pictureDialog) lastPictureDialogRef.current = pictureDialog
+  const activePictureDialog =
+    pictureDialog ?? (pictureDialogPresence.present ? lastPictureDialogRef.current : null)
+
+  if (status === 'error') return <div className="center-note">{t('loadFailed')}</div>
+  if (status === 'loading') return <div className="center-note">{t('loading')}</div>
 
   /** stage geometry for the floating toolbar: frame coordinates scale with the CSS zoom and shift by the centred device host */
   const floatLayout = () => {
@@ -1648,6 +1752,43 @@ export default function App() {
       stageWidth: Math.max(0, width - (panelShown && hasElement ? 280 : 0)),
       barWidth: barSize.w,
       barHeight: barSize.h,
+    }
+  }
+
+  if (floatActive && selectedEntry && selRect && selComputed) {
+    const pos = floatPosition(selRect, floatLayout())
+    lastFloatRef.current = {
+      sid: selectedEntry.sid,
+      tag: selectedEntry.tag,
+      left: pos.left,
+      top: pos.top,
+      below: pos.below,
+      computed: selComputed,
+      pending: pendingStylesRef.current,
+      canEditText: selText.editable,
+    }
+  }
+  const activeFloat = floatPresence.present ? lastFloatRef.current : null
+
+  if (stylePanelActive && selectedEntry && selComputed) {
+    lastStylePanelRef.current = {
+      sid: selectedEntry.sid,
+      tag: selectedEntry.tag,
+      computed: selComputed,
+      textRun: selText.run,
+      pending: pendingCount > 0,
+    }
+  }
+  const activeStylePanel = stylePanelPresence.present ? lastStylePanelRef.current : null
+  const noop = () => {}
+
+  const toggleStylePanel = () => {
+    if (panelShown) {
+      flushPending()
+      setPanelOpen(false)
+    } else {
+      setPanelDismissedSid(null)
+      setPanelOpen(true)
     }
   }
 
@@ -1682,47 +1823,66 @@ export default function App() {
         canvasMode={canvasMode}
         onPresent={startPresent}
         panelOpen={panelShown}
-        onTogglePanel={() => {
-          if (panelShown) setPanelOpen(false)
-          else {
-            setPanelDismissedSid(null)
-            setPanelOpen(true)
-          }
-        }}
+        onTogglePanel={toggleStylePanel}
       />
 
       <div className="app-main">
         <div className="app-content">
-          {diskNotice && !hostedByShell && (
-            <div className="disk-notice" role="status">
-              <span>{t(diskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}</span>
-              <button type="button" onClick={() => void reloadNow()}>
-                {t('diskReload')}
-              </button>
-              <button type="button" onClick={diskNotice === 'changed' ? keepMine : overwriteNow}>
-                {t(diskNotice === 'changed' ? 'diskKeepMine' : 'diskOverwrite')}
-              </button>
-            </div>
-          )}
-          {findTarget && (
+          <div
+            className="disk-notice-drawer ui-motion-drawer-y ui-motion-drawer-y--top"
+            data-open={diskNoticeVisible ? 'true' : 'false'}
+            aria-hidden={!diskNoticeVisible || undefined}
+            style={{ '--ui-drawer-height': '36px' } as CSSProperties}
+          >
+            {diskNoticePresence.present && activeDiskNotice && (
+              <div className="disk-notice ui-motion-drawer-y-inner" role="status">
+                <span>
+                  {t(activeDiskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}
+                </span>
+                <button type="button" onClick={() => void reloadNow()}>
+                  {t('diskReload')}
+                </button>
+                <button
+                  type="button"
+                  onClick={activeDiskNotice === 'changed' ? keepMine : overwriteNow}
+                >
+                  {t(activeDiskNotice === 'changed' ? 'diskKeepMine' : 'diskOverwrite')}
+                </button>
+              </div>
+            )}
+          </div>
+          {findPresence.present && activeFindTarget && (
             <FindPanel
-              target={findTarget}
+              target={activeFindTarget}
               strings={findStrings}
               onClose={closeFind}
               focusRequest={findFocus}
+              dataState={findPresence.dataState}
             />
           )}
-          {view !== 'preview' && (
-            <Breadcrumb
-              text={text}
-              map={selectedSid !== null ? getMap() : null}
-              sid={selectedSid}
-              state={selectedState}
-              onSelect={(sid) => selectSid(sid, { reveal: true })}
-            />
-          )}
-          <div className={`workspace view-${canvasMode === 'present' ? 'preview' : view}`}>
-            <div className="pane pane-preview">
+          <div
+            className="crumbs-drawer ui-motion-drawer-y ui-motion-drawer-y--top"
+            data-open={crumbsVisible ? 'true' : 'false'}
+            aria-hidden={!crumbsVisible || undefined}
+            style={{ '--ui-drawer-height': '30px' } as CSSProperties}
+          >
+            {crumbsPresence.present && (
+              <div className="crumbs-drawer-inner ui-motion-drawer-y-inner">
+                <Breadcrumb
+                  text={text}
+                  map={selectedSid !== null ? getMap() : null}
+                  sid={selectedSid}
+                  state={selectedState}
+                  onSelect={(sid) => selectSid(sid, { reveal: true })}
+                />
+              </div>
+            )}
+          </div>
+          <div className={`workspace view-${effectiveView}`} data-view-dir={viewDirRef.current}>
+            <div
+              className="pane pane-preview"
+              aria-hidden={effectiveView === 'source' || undefined}
+            >
               <div
                 className="preview-stage"
                 ref={stageRef}
@@ -1739,79 +1899,96 @@ export default function App() {
                   onMessage={onInspectorMessage}
                   onLoad={onPreviewLoad}
                 />
-                {canvasMode === 'present' && (
+                {presentExitPresence.present && (
                   <button
                     type="button"
-                    className="present-exit"
+                    className="present-exit ui-motion-pop"
+                    data-origin="top-right"
+                    data-state={presentExitPresence.dataState}
+                    aria-hidden={presentExitPresence.closing || undefined}
                     onClick={() => setCanvasMode('edit')}
                   >
                     {t('presentExit')}
                   </button>
                 )}
-                {canvasMode === 'edit' &&
-                  !dragging &&
-                  hasElement &&
-                  selectedEntry &&
-                  selRect &&
-                  selComputed && (
-                    <FloatToolbar
-                      barRef={barRef}
-                      {...floatPosition(selRect, floatLayout())}
-                      computed={selComputed}
-                      pending={pendingStylesRef.current}
-                      canEditText={selText.editable}
-                      onStyle={previewStyle}
-                      onEditText={() =>
-                        previewRef.current?.post({
-                          type: 'gx:beginTextEdit',
-                          sid: selectedEntry.sid,
-                        })
-                      }
-                      onReplaceImage={replaceImage}
-                      onCropImage={() => void openPictureDialog('crop')}
-                      onCutoutImage={() => void openPictureDialog('cutout')}
-                      tag={selectedEntry.tag}
-                      onMove={moveSelected}
-                      onDuplicate={duplicateSelected}
-                      onDelete={() =>
-                        runManual([{ op: 'remove', sid: selectedEntry.sid }], 'clear')
-                      }
-                      panelOpen={panelShown}
-                      onTogglePanel={() => {
-                        if (panelShown) setPanelOpen(false)
-                        else {
-                          setPanelDismissedSid(null)
-                          setPanelOpen(true)
-                        }
-                      }}
-                    />
-                  )}
-                {canvasMode === 'edit' &&
-                  hasElement &&
-                  selectedEntry &&
-                  selComputed &&
-                  panelShown && (
+                {activeFloat && (
+                  <FloatToolbar
+                    barRef={barRef}
+                    sid={activeFloat.sid}
+                    left={activeFloat.left}
+                    top={activeFloat.top}
+                    below={activeFloat.below}
+                    dataState={floatPresence.dataState}
+                    computed={activeFloat.computed}
+                    pending={activeFloat.pending}
+                    canEditText={activeFloat.canEditText}
+                    onStyle={floatPresence.closing ? noop : previewStyle}
+                    onEditText={
+                      floatPresence.closing
+                        ? noop
+                        : () =>
+                            previewRef.current?.post({
+                              type: 'gx:beginTextEdit',
+                              sid: activeFloat.sid,
+                            })
+                    }
+                    onReplaceImage={floatPresence.closing ? noop : replaceImage}
+                    onCropImage={
+                      floatPresence.closing ? noop : () => void openPictureDialog('crop')
+                    }
+                    onCutoutImage={
+                      floatPresence.closing ? noop : () => void openPictureDialog('cutout')
+                    }
+                    tag={activeFloat.tag}
+                    onMove={floatPresence.closing ? noop : moveSelected}
+                    onDuplicate={floatPresence.closing ? noop : duplicateSelected}
+                    onDelete={
+                      floatPresence.closing
+                        ? noop
+                        : () => runManual([{ op: 'remove', sid: activeFloat.sid }], 'clear')
+                    }
+                    panelOpen={panelShown}
+                    onTogglePanel={floatPresence.closing ? noop : toggleStylePanel}
+                  />
+                )}
+                {activeStylePanel && (
+                  <div
+                    className="hx-panel-host"
+                    data-state={stylePanelPresence.dataState}
+                    aria-hidden={stylePanelPresence.closing || undefined}
+                  >
                     <StylePanel
-                      key={selectedEntry.sid}
-                      tag={selectedEntry.tag}
-                      computed={selComputed}
-                      textRun={selText.run}
-                      onStyle={previewStyle}
-                      onText={setRunText}
-                      onAttr={setAttr}
-                      draftRef={flushDraftsRef}
-                      onCustomCss={(css) => {
-                        const decls = parseDeclarations(css)
-                        if (Object.keys(decls).length) previewStyle(decls)
+                      key={activeStylePanel.sid}
+                      tag={activeStylePanel.tag}
+                      computed={activeStylePanel.computed}
+                      textRun={activeStylePanel.textRun}
+                      onStyle={stylePanelPresence.closing ? noop : previewStyle}
+                      onText={stylePanelPresence.closing ? noop : setRunText}
+                      onAttr={stylePanelPresence.closing ? noop : setAttr}
+                      draftRef={stylePanelPresence.closing ? closingDraftRef : flushDraftsRef}
+                      onCustomCss={
+                        stylePanelPresence.closing
+                          ? noop
+                          : (css) => {
+                              const decls = parseDeclarations(css)
+                              if (Object.keys(decls).length) previewStyle(decls)
+                            }
+                      }
+                      pending={activeStylePanel.pending}
+                      onRevert={stylePanelPresence.closing ? noop : revertStyles}
+                      onClose={() => {
+                        flushPending()
+                        setPanelDismissedSid(activeStylePanel.sid)
                       }}
-                      pending={pendingCount > 0}
-                      onRevert={revertStyles}
-                      onClose={() => setPanelDismissedSid(selectedEntry.sid)}
                     />
-                  )}
+                  </div>
+                )}
               </div>
             </div>
-            <div className="pane pane-source">
+            <div
+              className="pane pane-source"
+              aria-hidden={effectiveView === 'preview' || undefined}
+            >
               <SourceEditor
                 ref={editorRef}
                 className="source-editor"
@@ -1819,7 +1996,7 @@ export default function App() {
                 onChange={onEditorChange}
                 onCursor={onCursor}
                 onBeforeReplace={flushPending}
-                visible={canvasMode !== 'present' && view !== 'preview'}
+                visible={sourcePresence.present}
               />
             </div>
           </div>
@@ -1842,11 +2019,18 @@ export default function App() {
                 </span>
               )}
               <span className="status-item">{t('charCount', { n: text.length })}</span>
-              <div className="sb-device-seg" role="group" aria-label={t('device')}>
+              <div
+                className="sb-device-seg"
+                role="group"
+                aria-label={t('device')}
+                ref={deviceTrackRef}
+              >
+                <span className="sb-device-indicator" ref={deviceIndicatorRef} aria-hidden="true" />
                 {DEVICES.map((d) => (
                   <button
                     key={d}
                     type="button"
+                    data-device-key={d}
                     className={`sb-device-item${device === d ? ' active' : ''}`}
                     aria-pressed={device === d}
                     onClick={() => setDevice(d)}
@@ -1916,21 +2100,33 @@ export default function App() {
           </footer>
         </div>
       </div>
-      {pictureDialog?.kind === 'cutout' && (
+      {activePictureDialog?.kind === 'cutout' && (
         <CutoutDialog
           labels={imageDialogLabels}
-          image={pictureDialog.image}
-          onApply={(png) => void applyPictureBytes(pictureDialog.sid, pictureDialog.src, png)}
-          onCancel={() => setPictureDialog(null)}
+          image={activePictureDialog.image}
+          dataState={pictureDialogPresence.dataState}
+          onApply={
+            pictureDialogPresence.closing
+              ? noop
+              : (png) =>
+                  void applyPictureBytes(activePictureDialog.sid, activePictureDialog.src, png)
+          }
+          onCancel={pictureDialogPresence.closing ? noop : () => setPictureDialog(null)}
         />
       )}
-      {pictureDialog?.kind === 'crop' && (
+      {activePictureDialog?.kind === 'crop' && (
         <CropDialog
           labels={imageDialogLabels}
           lang={lang}
-          image={pictureDialog.image}
-          onApply={(png) => void applyPictureBytes(pictureDialog.sid, pictureDialog.src, png)}
-          onCancel={() => setPictureDialog(null)}
+          image={activePictureDialog.image}
+          dataState={pictureDialogPresence.dataState}
+          onApply={
+            pictureDialogPresence.closing
+              ? noop
+              : (png) =>
+                  void applyPictureBytes(activePictureDialog.sid, activePictureDialog.src, png)
+          }
+          onCancel={pictureDialogPresence.closing ? noop : () => setPictureDialog(null)}
         />
       )}
       <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />

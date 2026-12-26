@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Dropdown } from '@mifolio/ui'
+import { Dropdown, useSpringActiveGlide, useSpringHoverTrack } from '@mifolio/ui'
 import type {
   AuthorNameSetting,
   DefaultAppStatus,
@@ -18,7 +18,6 @@ import type { UpdateUiState } from '../../shared/update-api'
 import { useI18n } from './locale'
 import type { StringKey } from './locale'
 import { IntegrationsPane, skillUpdateDue } from './IntegrationsPane'
-import { useSlidingIndicator } from './settings-fx'
 import {
   MEASUREMENT_UNITS,
   isMeasurementUnit,
@@ -181,6 +180,8 @@ export interface SettingsModalProps {
   onSkillUpdateDue?: (due: boolean) => void
   /** open on this section instead of General */
   target?: SettingsTarget | null
+  /** true while playing the damped exit animation before unmount */
+  closing?: boolean
 }
 
 export function SettingsModal({
@@ -188,11 +189,44 @@ export function SettingsModal({
   skillUpdateDue: updateDue = false,
   onSkillUpdateDue,
   target,
+  closing = false,
 }: SettingsModalProps) {
   const { lang, setLang, t } = useI18n()
   const [section, setSection] = useState<SectionId>(() => resolveSettingsSection(target?.section))
   const navRef = useRef<HTMLElement | null>(null)
-  const navPill = useSlidingIndicator(navRef, '.set-nav-item.active', section)
+  const navHoverRef = useRef<HTMLSpanElement | null>(null)
+  const navActiveRef = useRef<HTMLSpanElement | null>(null)
+  const navAccentRef = useRef<HTMLSpanElement | null>(null)
+
+  const findNavItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.set-nav-item[data-nav-section]')
+    for (const item of items) {
+      if (item.dataset.navSection === key) return item
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: navRef,
+    indicatorRef: navHoverRef,
+    itemSelector: '.set-nav-item',
+    skipSelector: '.active',
+    axis: 'y',
+    preset: 'treeHover',
+    activeClass: 'has-nav-hover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: navRef,
+    indicatorRef: navActiveRef,
+    accentRef: navAccentRef,
+    accentInsetPx: 7,
+    activeKey: section,
+    findElement: findNavItem,
+    axis: 'y',
+    preset: 'treeActive',
+    glidingClass: 'is-nav-gliding',
+  })
   useEffect(() => {
     if (target) setSection(resolveSettingsSection(target.section))
   }, [target])
@@ -337,12 +371,13 @@ export function SettingsModal({
   }, [])
 
   useEffect(() => {
+    if (closing) return
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onClose])
+  }, [closing, onClose])
 
   const applyUiScale = (next: number) => {
     void window.aiOffice
@@ -427,8 +462,10 @@ export function SettingsModal({
   return (
     <div
       className="set-overlay"
+      data-state={closing ? 'closing' : 'open'}
+      aria-hidden={closing || undefined}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (!closing && e.target === e.currentTarget) onClose()
       }}
     >
       <div className="set-dialog" role="dialog" aria-modal="true" aria-label={t('settings')}>
@@ -447,13 +484,16 @@ export function SettingsModal({
         </div>
         <div className="set-body">
           <nav ref={navRef} className="set-nav" aria-label={t('settings')}>
-            <span ref={navPill} className="fx-indicator" aria-hidden="true" />
+            <span ref={navHoverRef} className="set-nav-hover-indicator" aria-hidden="true" />
+            <span ref={navActiveRef} className="set-nav-active-indicator" aria-hidden="true" />
+            <span ref={navAccentRef} className="set-nav-accent-bar" aria-hidden="true" />
             <div className="set-nav-label" aria-hidden="true">
               {t('settings')}
             </div>
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
+                data-nav-section={s.id}
                 className={`set-nav-item${section === s.id ? ' active' : ''}`}
                 aria-current={section === s.id}
                 onClick={() => setSection(s.id)}
@@ -835,9 +875,14 @@ export function SettingsModal({
                           {t('setDetails')}
                         </button>
                       </div>
-                      {analyticsDetailsOpen && (
-                        <div className="set-field-desc">{t('setAnalyticsDesc')}</div>
-                      )}
+                      <div
+                        className={`set-intg-accordion${analyticsDetailsOpen ? ' is-open' : ''}`}
+                        aria-hidden={!analyticsDetailsOpen}
+                      >
+                        <div className="set-intg-accordion-inner">
+                          <div className="set-field-desc">{t('setAnalyticsDesc')}</div>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   <button

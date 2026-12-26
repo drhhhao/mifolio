@@ -111,6 +111,14 @@ describe('GraphView legend and structured navigator', () => {
     await act(async () => {
       hideBtn!.click()
     })
+    // Bidirectional exit keeps the legend mounted in data-state="closing" briefly before unmount
+    const closingLegend = document.querySelector('.graph-legend')
+    if (closingLegend) {
+      expect(closingLegend.getAttribute('data-state')).toBe('closing')
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 180))
+      })
+    }
     expect(document.querySelector('.graph-legend')).toBeNull()
 
     // Switching to Folder tab lists real folders

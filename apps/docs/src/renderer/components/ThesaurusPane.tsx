@@ -7,6 +7,7 @@ import {
   type ThesaurusSense,
 } from '../thesaurus-offline'
 import { IconSearch } from './icons'
+import { MotionChevron, SmoothCollapse } from './motion-helpers'
 
 const POS_LABEL: Record<PartOfSpeech, string> = {
   n: 'n.',
@@ -257,13 +258,14 @@ export function ThesaurusPane({ word, nonce, canReplace, onReplace, onClose }: T
                 aria-expanded={!isCollapsed}
                 onClick={() => toggleGroup(group.pos)}
               >
-                <span>
-                  {isCollapsed ? '▸' : '▾'} {POS_LABEL[group.pos]}
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  <MotionChevron open={!isCollapsed} size={11} />
+                  <span>{POS_LABEL[group.pos]}</span>
                 </span>
                 <span style={{ color: 'var(--text-dim)', fontWeight: 400 }}>{totalWords}</span>
               </button>
-              {!isCollapsed &&
-                group.senses.map((words, senseIdx) => (
+              <SmoothCollapse open={!isCollapsed}>
+                {group.senses.map((words, senseIdx) => (
                   <div key={senseIdx}>
                     {senseIdx > 0 && <div style={senseDividerStyle} />}
                     {words.map((synonym) => (
@@ -295,6 +297,7 @@ export function ThesaurusPane({ word, nonce, canReplace, onReplace, onClose }: T
                     ))}
                   </div>
                 ))}
+              </SmoothCollapse>
             </div>
           )
         })}

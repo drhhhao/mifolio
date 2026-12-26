@@ -1,0 +1,505 @@
+/* Mifolio v3 Smooth Damped (Plan A) shared motion primitives.
+ * Automatically imported via tokens.css and @mifolio/ui entry.
+ * Uses only CSS motion tokens from tokens.css — zero raw colors. */
+
+/* ==================== Standard Keyframes ==================== */
+
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(
+        var(--ui-pop-x, 0px),
+        var(--ui-pop-y, calc(var(--pop-offset-y, 6px) * -1)),
+        0
+      )
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(
+        var(--ui-pop-x, 0px),
+        var(--ui-pop-y, calc(var(--pop-offset-y, 6px) * -1)),
+        0
+      )
+      scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+@keyframes ui-modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-modal-backdrop-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-modal-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(var(--modal-scale-from, 0.96));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-modal-card-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(var(--modal-scale-from, 0.96));
+  }
+}
+
+@keyframes ui-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--ui-toast-tx, 0px), var(--ui-toast-y, 10px), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(var(--ui-toast-tx, 0px), 0, 0) scale(1);
+  }
+}
+
+@keyframes ui-toast-out {
+  from {
+    opacity: 1;
+    transform: translate3d(var(--ui-toast-tx, 0px), 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--ui-toast-tx, 0px), var(--ui-toast-y, 8px), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+@keyframes ui-peek-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ui-peek-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes ui-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes ui-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.86);
+  }
+}
+
+/* ==================== L2 · Popovers / Dropdowns / Context Menus ==================== */
+
+.ui-motion-pop {
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .ui-motion-pop {
+  transform-origin: top right;
+}
+
+.ui-motion-pop[data-state='closing'] {
+  animation: ui-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.ui-motion-pop--up,
+.ui-motion-pop[data-placement='above'] {
+  --ui-pop-x: 0px;
+  --ui-pop-y: var(--pop-offset-y, 6px);
+  transform-origin: bottom center;
+}
+
+.ui-motion-pop--down,
+.ui-motion-pop[data-placement='below'] {
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top center;
+}
+
+.ui-motion-pop--right,
+.ui-motion-pop[data-placement='right'] {
+  --ui-pop-x: calc(var(--pop-offset-x, 6px) * -1);
+  --ui-pop-y: 0px;
+  transform-origin: left top;
+}
+
+.ui-motion-pop--left,
+.ui-motion-pop[data-placement='left'] {
+  --ui-pop-x: var(--pop-offset-x, 6px);
+  --ui-pop-y: 0px;
+  transform-origin: right top;
+}
+
+.ui-motion-pop[data-origin='top-left'] {
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+}
+
+.ui-motion-pop[data-origin='top-right'] {
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top right;
+}
+
+.ui-motion-pop[data-origin='bottom-left'] {
+  --ui-pop-x: 0px;
+  --ui-pop-y: var(--pop-offset-y, 6px);
+  transform-origin: bottom left;
+}
+
+.ui-motion-pop[data-origin='bottom-right'] {
+  --ui-pop-x: 0px;
+  --ui-pop-y: var(--pop-offset-y, 6px);
+  transform-origin: bottom right;
+}
+
+/* ==================== L4 · Modals, Backdrops & Toasts ==================== */
+
+.ui-motion-backdrop {
+  animation: ui-modal-backdrop-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.ui-motion-backdrop[data-state='closing'] {
+  animation: ui-modal-backdrop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.ui-motion-modal {
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.ui-motion-modal[data-state='closing'],
+.ui-motion-backdrop[data-state='closing'] .ui-motion-modal {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.ui-motion-toast {
+  --ui-toast-tx: 0px;
+  --ui-toast-y: 10px;
+  animation: ui-toast-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.ui-motion-toast--top {
+  --ui-toast-y: -10px;
+}
+
+.ui-motion-toast--center {
+  --ui-toast-tx: -50%;
+  transform: translateX(-50%);
+}
+
+.ui-motion-toast[data-state='closing'] {
+  animation: ui-toast-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* ==================== L3 · Accordion / Tree Grid 0fr <-> 1fr ==================== */
+
+.ui-motion-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+.ui-motion-collapse:is(.is-open, [data-open='true'], [data-state='open']) {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.ui-motion-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+  transform: translate3d(0, -4px, 0);
+  transition: transform 200ms var(--ease-exit);
+}
+
+.ui-motion-collapse:is(.is-open, [data-open='true'], [data-state='open'])
+  > .ui-motion-collapse-inner {
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+/* ==================== L3 · Sidebars & Drawers (Smooth Squeeze) ==================== */
+
+/* Horizontal side panel wrapper: outer shell animates width + flex-basis + opacity
+ * smoothly on --dur-expand var(--ease-damped) / 200ms var(--ease-exit) while the
+ * inner content locks to --ui-drawer-width so text never wraps or jitters and the
+ * adjacent flex: 1 canvas squeezes / releases smoothly every frame.
+ * NOTE: never set `contain: layout` or settled `transform: translate3d(0,0,0)`
+ * here — either would create a containing block that clips `position: fixed`
+ * dropdowns and color pickers inside sidebars. */
+.ui-motion-drawer {
+  flex: 0 0 0px;
+  width: 0px;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  contain: style;
+  will-change: width, flex-basis, opacity;
+  transition:
+    width 200ms var(--ease-exit),
+    flex-basis 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    border-color 200ms var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+.ui-motion-drawer:is(.is-open, [data-open='true'], [data-state='open']) {
+  flex: 0 0 var(--ui-drawer-width, 260px);
+  width: var(--ui-drawer-width, 260px);
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    width var(--dur-expand, 240ms) var(--ease-damped),
+    flex-basis var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    border-color var(--dur-expand, 240ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.ui-motion-drawer:is(.is-resizing, [data-resizing='true']) {
+  transition: none !important;
+}
+
+.ui-motion-drawer-inner {
+  box-sizing: border-box;
+  width: var(--ui-drawer-width, 260px);
+  min-width: var(--ui-drawer-width, 260px);
+  height: 100%;
+  transform: translate3d(10px, 0, 0);
+  transition: transform 200ms var(--ease-exit);
+}
+
+.ui-motion-drawer--left > .ui-motion-drawer-inner {
+  transform: translate3d(-10px, 0, 0);
+}
+
+.ui-motion-drawer:is(.is-open, [data-open='true'], [data-state='open']) > .ui-motion-drawer-inner {
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+/* Vertical drawer wrapper (e.g. bottom notes pane / collapsible formula bar) */
+.ui-motion-drawer-y {
+  flex: 0 0 0px;
+  height: 0px;
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  contain: style;
+  will-change: height, flex-basis, opacity;
+  transition:
+    height 200ms var(--ease-exit),
+    flex-basis 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    border-color 200ms var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+.ui-motion-drawer-y:is(.is-open, [data-open='true'], [data-state='open']) {
+  flex: 0 0 var(--ui-drawer-height, 140px);
+  height: var(--ui-drawer-height, 140px);
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    height var(--dur-expand, 240ms) var(--ease-damped),
+    flex-basis var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    border-color var(--dur-expand, 240ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.ui-motion-drawer-y:is(.is-resizing, [data-resizing='true']) {
+  transition: none !important;
+}
+
+.ui-motion-drawer-y-inner {
+  box-sizing: border-box;
+  height: var(--ui-drawer-height, 140px);
+  min-height: var(--ui-drawer-height, 140px);
+  width: 100%;
+  transform: translate3d(0, 8px, 0);
+  transition: transform 200ms var(--ease-exit);
+}
+
+.ui-motion-drawer-y--top > .ui-motion-drawer-y-inner {
+  transform: translate3d(0, -8px, 0);
+}
+
+.ui-motion-drawer-y:is(.is-open, [data-open='true'], [data-state='open'])
+  > .ui-motion-drawer-y-inner {
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+/* ==================== L1 · Caret 180° / Chevron 90° & Micro-feedback ==================== */
+
+.ui-motion-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.ui-motion-caret:is(.is-open, [data-open='true'], [data-state='open']),
+:is([aria-expanded='true'], .is-open, [data-open='true']) .ui-motion-caret {
+  transform: rotate(180deg);
+}
+
+.ui-motion-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.ui-motion-chevron:is(.is-open, [data-open='true'], [data-state='open']),
+:is([aria-expanded='true'], .is-open, [data-open='true']) .ui-motion-chevron,
+details[open] > summary .ui-motion-chevron {
+  transform: rotate(90deg);
+}
+
+.ui-motion-press {
+  transition: transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.ui-motion-press:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.ui-motion-pulse-dot {
+  animation: ui-pulse-dot 1.8s ease-in-out infinite;
+}
+
+/* ==================== Accessibility: Reduced Motion ==================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-motion-pop,
+  .ui-motion-pop[data-state='closing'],
+  .ui-motion-backdrop,
+  .ui-motion-backdrop[data-state='closing'],
+  .ui-motion-modal,
+  .ui-motion-modal[data-state='closing'],
+  .ui-motion-backdrop[data-state='closing'] .ui-motion-modal,
+  .ui-motion-toast,
+  .ui-motion-toast[data-state='closing'],
+  .ui-motion-pulse-dot {
+    animation: none !important;
+  }
+
+  .ui-motion-collapse,
+  .ui-motion-collapse:is(.is-open, [data-open='true'], [data-state='open']),
+  .ui-motion-collapse-inner,
+  .ui-motion-collapse:is(.is-open, [data-open='true'], [data-state='open'])
+    > .ui-motion-collapse-inner,
+  .ui-motion-drawer,
+  .ui-motion-drawer:is(.is-open, [data-open='true'], [data-state='open']),
+  .ui-motion-drawer-inner,
+  .ui-motion-drawer:is(.is-open, [data-open='true'], [data-state='open']) > .ui-motion-drawer-inner,
+  .ui-motion-drawer-y,
+  .ui-motion-drawer-y:is(.is-open, [data-open='true'], [data-state='open']),
+  .ui-motion-drawer-y-inner,
+  .ui-motion-drawer-y:is(.is-open, [data-open='true'], [data-state='open'])
+    > .ui-motion-drawer-y-inner,
+  .ui-motion-caret,
+  .ui-motion-chevron,
+  .ui-motion-press {
+    transition: none !important;
+  }
+
+  .ui-motion-collapse-inner,
+  .ui-motion-drawer-inner,
+  .ui-motion-drawer--left > .ui-motion-drawer-inner,
+  .ui-motion-drawer-y-inner,
+  .ui-motion-drawer-y--top > .ui-motion-drawer-y-inner {
+    transform: none !important;
+  }
+}

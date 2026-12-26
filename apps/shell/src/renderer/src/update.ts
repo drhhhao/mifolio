@@ -13,6 +13,7 @@ if (initialTheme === 'dark' || initialTheme === 'light') {
 const api = (window as unknown as { aiOfficeUpdate: UpdateWindowApi }).aiOfficeUpdate
 
 const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement
+const card = el('card')
 const headline = el('headline')
 const verCurrent = el('ver-current')
 const verNew = el('ver-new')
@@ -25,6 +26,21 @@ const action = el('action') as HTMLButtonElement
 const later = el('later') as HTMLButtonElement
 
 let phase: UpdateUiState['phase'] = 'available'
+let closing = false
+
+function dismissLaterAnimated(): void {
+  if (closing) return
+  const reduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduced) {
+    api.later()
+    return
+  }
+  closing = true
+  card.dataset.state = 'closing'
+  window.setTimeout(() => api.later(), 135)
+}
 
 function render(state: UpdateUiState): void {
   phase = state.phase
@@ -82,7 +98,10 @@ action.addEventListener('click', () => {
   else if (phase === 'manual') api.openDownload()
   else api.download()
 })
-later.addEventListener('click', () => api.later())
+later.addEventListener('click', dismissLaterAnimated)
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') dismissLaterAnimated()
+})
 
 api.onState(render)
 void api.getState().then((state) => {

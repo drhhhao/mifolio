@@ -1,4 +1,12 @@
+import './motion.css'
+
 export { shortFileError } from './file-error'
+export {
+  DEFAULT_EXIT_MS,
+  usePresence,
+  type PresenceResult,
+  type PresenceState,
+} from './use-presence'
 export { publishViewState, type ViewStateHook } from './view-state'
 export {
   SIDEBAR_MOTION_KEY,
@@ -6,6 +14,28 @@ export {
   type SidebarMotionRuntime,
   type SidebarMotionTarget,
 } from './sidebar-motion'
+export {
+  SPRING_PRESETS,
+  createAccentBarState,
+  createEdgeState,
+  edgeStateToRect,
+  measureElementInContainer,
+  prefersReducedMotion,
+  retargetEdgeState,
+  stepAsymmetricEdges,
+  stepSpring1D,
+  useSpringActiveGlide,
+  useSpringHoverTrack,
+  type AccentBarState,
+  type AsymmetricEdgeState,
+  type IndicatorRect,
+  type Spring1DState,
+  type SpringParams,
+  type SpringPreset,
+  type SpringPresetName,
+  type UseSpringActiveGlideOptions,
+  type UseSpringHoverTrackOptions,
+} from './spring-indicator'
 export {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,
@@ -53,6 +83,7 @@ export {
   useRibbonCollapse,
   RibbonCollapseButton,
   RibbonExpandButton,
+  RibbonToggleButton,
   isRibbonCompactShortcut,
   isRibbonToggleShortcut,
   readRibbonCollapsed,

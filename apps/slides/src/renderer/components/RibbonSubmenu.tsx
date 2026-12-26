@@ -6,7 +6,8 @@
  * side or slides up when the window is too narrow or short.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useEscapeLayer } from '@mifolio/ui'
+import { useEscapeLayer, usePresence } from '@mifolio/ui'
+import { CollapseChevron } from './PresenceSlot'
 
 const OPEN_DELAY = 120
 const CLOSE_DELAY = 220
@@ -71,7 +72,9 @@ interface Props {
 
 export function RbSubmenu({ label, glyph, disabled, panelClass, children }: Props) {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const [style, setStyle] = useState<React.CSSProperties>({ visibility: 'hidden' })
+  const [placement, setPlacement] = useState<'left' | 'right'>('right')
   const hostRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -101,24 +104,24 @@ export function RbSubmenu({ label, glyph, disabled, panelClass, children }: Prop
     const host = hostRef.current
     const panel = panelRef.current
     if (!open || !host || !panel) {
-      setStyle({ visibility: 'hidden' })
+      if (!presence.present) setStyle({ visibility: 'hidden' })
       return
     }
     const place = () => {
       const a = host.getBoundingClientRect()
       const r = panel.getBoundingClientRect()
-      setStyle(
-        submenuPlacement(
-          a,
-          { width: r.width, height: r.height },
-          { width: window.innerWidth, height: window.innerHeight },
-        ),
+      const next = submenuPlacement(
+        a,
+        { width: r.width, height: r.height },
+        { width: window.innerWidth, height: window.innerHeight },
       )
+      setPlacement(next.left < a.left ? 'left' : 'right')
+      setStyle(next)
     }
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [open])
+  }, [open, presence.present])
 
   // opened from the keyboard: focus moves in once the panel is placed (a hidden panel takes none)
   useEffect(() => {
@@ -165,16 +168,19 @@ export function RbSubmenu({ label, glyph, disabled, panelClass, children }: Prop
       >
         {glyph !== undefined && <span className="rb-menu-glyph">{glyph}</span>}
         <span className="rb-sub-label">{label}</span>
-        <span className="rb-sub-caret" aria-hidden>
-          ▸
+        <span className="rb-sub-caret" aria-hidden="true">
+          <CollapseChevron size={10} />
         </span>
       </button>
-      {open && (
+      {presence.present && (
         <div
           ref={panelRef}
           role="menu"
           aria-label={label}
           data-rb-menu=""
+          data-placement={placement}
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
           className={`rb-submenu rb-menu rb-menu-wide${panelClass ? ` ${panelClass}` : ''}`}
           style={style}
           onKeyDown={(e) => {

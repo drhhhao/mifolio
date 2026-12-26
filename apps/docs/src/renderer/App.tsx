@@ -105,6 +105,14 @@ import { refreshTableFormulas, setFormulaSourceBlocks } from './editor/table-for
 import { linkTarget } from './editor/link-actions'
 import { TOP_ANCHOR, anchorPos } from './editor/link-targets'
 import { FieldDialog } from './components/FieldDialog'
+import { SpringTrack } from './components/SpringTrack'
+import {
+  ModalPresence,
+  SmoothDrawer,
+  SmoothDrawerY,
+  useDocsPresence,
+  useLastValue,
+} from './components/motion-helpers'
 import { createLabelSheet } from './mail-merge/label-sheet'
 import { layoutSection } from './mail-merge/layout'
 import { formatFieldNumber, formatFieldText } from './editor/field-switches'
@@ -1022,7 +1030,7 @@ import {
 } from './editor/revision-view'
 import { setInlineComments } from './editor/balloon-markers'
 import { NavPane, type NavTab } from './components/NavPane'
-import { loadLeftPane, saveLeftPane, type LeftPane } from './components/pane-width'
+import { loadLeftPane, readPaneWidth, saveLeftPane, type LeftPane } from './components/pane-width'
 import {
   COMMENTS_MODE_KEY,
   commentsView,
@@ -10619,7 +10627,7 @@ export function App() {
     if (wsHoverModeRef.current === null) return
     wsHoverModeRef.current = null
     scrollContainerRef.current?.classList.remove('ws-hover-hide', 'ws-hover-show')
-    if (wsTipRef.current) wsTipRef.current.style.display = 'none'
+    if (wsTipRef.current) wsTipRef.current.classList.remove('visible')
   }, [])
   useEffect(() => {
     clearWsHover()
@@ -10641,7 +10649,7 @@ export function App() {
       }
       if (tipEl) {
         tipEl.textContent = mode === 'hide' ? t('appHideWhitespaceTip') : t('appShowWhitespaceTip')
-        tipEl.style.display = 'block'
+        tipEl.classList.add('visible')
         const tw = tipEl.offsetWidth || 160
         const th = tipEl.offsetHeight || 26
         const left = Math.min(window.innerWidth - tw - 8, Math.max(8, e.clientX + 14))
@@ -12958,6 +12966,28 @@ export function App() {
   // its strip takes 16px from the view: a fit zoom follows, a zoom the user chose stays
   useEffect(() => refitForCanvasWidth(false), [refitForCanvasWidth, vRulerWanted])
 
+  // Smooth damped drawer geometry & overlay presence hooks
+  const [navDrawerWidth, setNavDrawerWidth] = useState(() =>
+    readPaneWidth('aidocs.navWidth', 232, 180, 560),
+  )
+  const [navDrawerResizing, setNavDrawerResizing] = useState(false)
+  const [splitDrawerHeight, setSplitDrawerHeight] = useState(260)
+  const [splitDrawerDragging, setSplitDrawerDragging] = useState(false)
+  const findPresence = useDocsPresence(Boolean(doc && showFind))
+  const ctxMenuPresence = useDocsPresence(Boolean(doc && ctxMenu))
+  const shownCtxMenu = useLastValue(ctxMenu)
+  const statusBarMenuPresence = useDocsPresence(Boolean(statusBarMenu))
+  const shownStatusBarMenu = useLastValue(statusBarMenu)
+  const storyBarPresence = useDocsPresence(
+    Boolean(doc && editor && viewMode === 'story' && !readMode),
+  )
+  const readExitPresence = useDocsPresence(readMode)
+  const zoteroQuickCitePresence = useDocsPresence(Boolean(doc && showZoteroQuickCite))
+  const imageViewerPresence = useDocsPresence(Boolean(viewImage))
+  const shownViewImage = useLastValue(viewImage)
+  const shownThesaurusQuery = useLastValue(thesaurusQuery)
+  const shownPgNumModal = useLastValue(pgNumModal)
+
   if (!editor) return null
 
   // canvas geometry is anchored to the first section (stable across cursor moves);
@@ -13241,9 +13271,10 @@ export function App() {
               lang={lang}
               onAcknowledge={acknowledgeExternalReview}
             />
-            {doc && showFind && (
+            {doc && findPresence.present && (
               <FindPanel
                 editor={editor}
+                dataState={findPresence.dataState}
                 onClose={() => {
                   setShowFind(false)
                   // else the next plain ⌘F remount would still see a truthy nonce
@@ -13261,19 +13292,29 @@ export function App() {
                 onSelectStoryMatch={handleSelectStoryMatch}
               />
             )}
-            {doc && showNav && (
-              <NavPane
-                editor={editor}
-                doc={editor.state.doc}
-                zoom={zoom / 100}
-                pageInfo={pageInfo}
-                onClose={closeNav}
-                cuts={cutsNow}
-                tabRequest={navTabRequest}
-                onTabRequestDone={clearNavTabRequest}
-                onTabChange={setNavTab}
-              />
-            )}
+            <SmoothDrawer
+              side="left"
+              open={Boolean(doc && showNav)}
+              width={navDrawerWidth}
+              resizing={navDrawerResizing}
+              className="nav-drawer-host"
+            >
+              {doc && (
+                <NavPane
+                  editor={editor}
+                  doc={editor.state.doc}
+                  zoom={zoom / 100}
+                  pageInfo={pageInfo}
+                  onClose={closeNav}
+                  cuts={cutsNow}
+                  tabRequest={navTabRequest}
+                  onTabRequestDone={clearNavTabRequest}
+                  onTabChange={setNavTab}
+                  onWidthChange={setNavDrawerWidth}
+                  onResizingChange={setNavDrawerResizing}
+                />
+              )}
+            </SmoothDrawer>
             {doc && <PasteOptionsChip editor={editor} />}
             <div
               className={vRulerShown ? 'editor-area with-rulers' : 'editor-area'}
@@ -13602,25 +13643,45 @@ export function App() {
                 )}
                 <div ref={wsTipRef} className="ws-toggle-tip" aria-hidden="true" />
               </main>
-              {doc && splitView && (
-                <EditableSplitPane
-                  primaryEditor={editor}
-                  onClose={() => setSplitView(false)}
-                  label={t('appSplitPaneLabel')}
-                  closeLabel={t('appRemoveSplit')}
-                  docZoomClass={docZoomClass}
-                  docZoomStyle={docZoomStyle}
-                  editable={!isProtected && !readMode}
-                />
-              )}
+              <SmoothDrawerY
+                open={Boolean(doc && splitView)}
+                height={splitDrawerHeight}
+                resizing={splitDrawerDragging}
+                className="split-drawer-host"
+              >
+                {doc && (
+                  <EditableSplitPane
+                    primaryEditor={editor}
+                    onClose={() => setSplitView(false)}
+                    label={t('appSplitPaneLabel')}
+                    closeLabel={t('appRemoveSplit')}
+                    docZoomClass={docZoomClass}
+                    docZoomStyle={docZoomStyle}
+                    editable={!isProtected && !readMode}
+                    initialHeightPx={splitDrawerHeight}
+                    onHeightChange={setSplitDrawerHeight}
+                    onDraggingChange={setSplitDrawerDragging}
+                  />
+                )}
+              </SmoothDrawerY>
             </div>
-            {readMode && (
-              <button className="read-exit" onClick={() => setReadMode(false)}>
+            {readExitPresence.present && (
+              <button
+                className="read-exit ui-motion-pop"
+                data-origin="top-right"
+                data-state={readExitPresence.dataState}
+                onClick={() => setReadMode(false)}
+              >
                 {t('appExitReadMode')}
               </button>
             )}
-            {doc && editor && viewMode === 'story' && !readMode && (
-              <div className="story-bar" role="toolbar" aria-label={t('ribbonStoryView')}>
+            {storyBarPresence.present && doc && editor && (
+              <div
+                className="story-bar ui-motion-toast ui-motion-toast--center"
+                data-state={storyBarPresence.dataState}
+                role="toolbar"
+                aria-label={t('ribbonStoryView')}
+              >
                 <button type="button" className="story-bar-btn" onClick={() => runCommand('bold')}>
                   {t('ribbonMarkerBold')}
                 </button>
@@ -13682,104 +13743,132 @@ export function App() {
                 </button>
               </div>
             )}
-            {doc && commentsUi.panel && (
-              <CommentsPanel
-                comments={comments}
-                docNode={editor.state.doc}
-                composing={commentComposing}
-                onSubmitNew={submitNewComment}
-                onReply={replyToComment}
-                onEdit={editComment}
-                onResolve={resolveComment}
-                onCancelNew={cancelNewComment}
-                onDelete={deleteComment}
-                onClose={closeCommentsPanel}
-                focus={commentFocus}
-              />
-            )}
-            {doc && showStylesPane && (
-              <StylesPane
-                editor={editor}
-                styles={ribbonStyles}
-                docDefaults={liveDocDefaults}
-                docName={doc.fileName}
-                docBytes={doc.parsed.internal.originalBytes}
-                fs={formatState}
-                canEdit={formatState.editable}
-                pending={styleUpserts}
-                onUpsert={upsertStyleDef}
-                onNotice={setStatus}
-                onClose={() => setShowStylesPane(false)}
-              />
-            )}
-            {doc && showCitationsPane && (
-              <CitationsPane
-                sources={sources}
-                canInsert={formatState.editable}
-                onInsert={(tag) => runCommand('insert-citation', tag)}
-                onClose={() => setShowCitationsPane(false)}
-              />
-            )}
-            {doc && editor && showSelectionPane && (
-              <SelectionPane editor={editor} onClose={() => setShowSelectionPane(false)} />
-            )}
-            {doc && editor && thesaurusQuery && (
-              <ThesaurusPane
-                word={thesaurusQuery.word}
-                nonce={thesaurusQuery.nonce}
-                canReplace={formatState.editable}
-                onReplace={(synonym) => {
-                  const target = getActiveSubEditor() ?? editor
-                  const range = target
-                    ? target.state.selection.empty
-                      ? wordRangeAtCaret(target)
-                      : target.state.selection
-                    : null
-                  const original =
-                    target && range ? target.state.doc.textBetween(range.from, range.to, ' ') : ''
-                  const replacement = original ? matchCase(original, synonym) : synonym
-                  runCommand('synonym-replace', replacement)
-                }}
-                onClose={() => setThesaurusQuery(null)}
-              />
-            )}
-            {doc && showZoteroLibrary && (
-              <ZoteroLibraryPane
+            <SmoothDrawer side="right" open={Boolean(doc && commentsUi.panel)} width={264}>
+              {doc && (
+                <CommentsPanel
+                  comments={comments}
+                  docNode={editor.state.doc}
+                  composing={commentComposing}
+                  onSubmitNew={submitNewComment}
+                  onReply={replyToComment}
+                  onEdit={editComment}
+                  onResolve={resolveComment}
+                  onCancelNew={cancelNewComment}
+                  onDelete={deleteComment}
+                  onClose={closeCommentsPanel}
+                  focus={commentFocus}
+                />
+              )}
+            </SmoothDrawer>
+            <SmoothDrawer side="right" open={Boolean(doc && showStylesPane)} width={264}>
+              {doc && (
+                <StylesPane
+                  editor={editor}
+                  styles={ribbonStyles}
+                  docDefaults={liveDocDefaults}
+                  docName={doc.fileName}
+                  docBytes={doc.parsed.internal.originalBytes}
+                  fs={formatState}
+                  canEdit={formatState.editable}
+                  pending={styleUpserts}
+                  onUpsert={upsertStyleDef}
+                  onNotice={setStatus}
+                  onClose={() => setShowStylesPane(false)}
+                />
+              )}
+            </SmoothDrawer>
+            <SmoothDrawer side="right" open={Boolean(doc && showCitationsPane)} width={264}>
+              {doc && (
+                <CitationsPane
+                  sources={sources}
+                  canInsert={formatState.editable}
+                  onInsert={(tag) => runCommand('insert-citation', tag)}
+                  onClose={() => setShowCitationsPane(false)}
+                />
+              )}
+            </SmoothDrawer>
+            <SmoothDrawer
+              side="right"
+              open={Boolean(doc && editor && showSelectionPane)}
+              width={264}
+            >
+              {doc && editor && (
+                <SelectionPane editor={editor} onClose={() => setShowSelectionPane(false)} />
+              )}
+            </SmoothDrawer>
+            <SmoothDrawer side="right" open={Boolean(doc && editor && thesaurusQuery)} width={264}>
+              {doc && editor && shownThesaurusQuery && (
+                <ThesaurusPane
+                  word={shownThesaurusQuery.word}
+                  nonce={shownThesaurusQuery.nonce}
+                  canReplace={formatState.editable}
+                  onReplace={(synonym) => {
+                    const target = getActiveSubEditor() ?? editor
+                    const range = target
+                      ? target.state.selection.empty
+                        ? wordRangeAtCaret(target)
+                        : target.state.selection
+                      : null
+                    const original =
+                      target && range ? target.state.doc.textBetween(range.from, range.to, ' ') : ''
+                    const replacement = original ? matchCase(original, synonym) : synonym
+                    runCommand('synonym-replace', replacement)
+                  }}
+                  onClose={() => setThesaurusQuery(null)}
+                />
+              )}
+            </SmoothDrawer>
+            <SmoothDrawer side="right" open={Boolean(doc && showZoteroLibrary)} width={264}>
+              {doc && (
+                <ZoteroLibraryPane
+                  onCite={citeZoteroItems}
+                  onClose={() => setShowZoteroLibrary(false)}
+                />
+              )}
+            </SmoothDrawer>
+            {doc && zoteroQuickCitePresence.present && (
+              <ZoteroQuickCite
+                dataState={zoteroQuickCitePresence.dataState}
                 onCite={citeZoteroItems}
-                onClose={() => setShowZoteroLibrary(false)}
+                onClose={closeZoteroQuickCite}
               />
             )}
-            {doc && showZoteroQuickCite && (
-              <ZoteroQuickCite onCite={citeZoteroItems} onClose={closeZoteroQuickCite} />
-            )}
-            {doc && editor && showAccessibilityPane && (
-              <AccessibilityCheckerPane
-                issues={a11yIssues}
-                activeIssueId={activeA11yIssueId}
-                canEdit={formatState.editable}
-                onSelectPos={handleSelectA11yPos}
-                onQuickFix={handleA11yQuickFix}
-                onRefresh={refreshA11yIssues}
-                onClose={() => setShowAccessibilityPane(false)}
-              />
-            )}
-            {doc && showReviewPane && (
-              <ReviewingPane
-                entries={reviewEntries}
-                hiddenCount={allRevisions.length - shownRevisions.length}
-                authors={reviewAuthors.map((name) => ({
-                  name,
-                  inkIndex: authorInkIndex(reviewAuthors, name),
-                }))}
-                openComments={comments.filter((c) => !c.parentId && !c.done).length}
-                activeIndex={activeReviewIndex}
-                canEdit={!isProtected && !trackChangesForced}
-                onSelect={showRevision}
-                onAccept={(rev) => handleRevisionRange('accept', rev)}
-                onReject={(rev) => handleRevisionRange('reject', rev)}
-                onClose={() => setShowReviewPane(false)}
-              />
-            )}
+            <SmoothDrawer
+              side="right"
+              open={Boolean(doc && editor && showAccessibilityPane)}
+              width={300}
+            >
+              {doc && editor && (
+                <AccessibilityCheckerPane
+                  issues={a11yIssues}
+                  activeIssueId={activeA11yIssueId}
+                  canEdit={formatState.editable}
+                  onSelectPos={handleSelectA11yPos}
+                  onQuickFix={handleA11yQuickFix}
+                  onRefresh={refreshA11yIssues}
+                  onClose={() => setShowAccessibilityPane(false)}
+                />
+              )}
+            </SmoothDrawer>
+            <SmoothDrawer side="right" open={Boolean(doc && showReviewPane)} width={264}>
+              {doc && (
+                <ReviewingPane
+                  entries={reviewEntries}
+                  hiddenCount={allRevisions.length - shownRevisions.length}
+                  authors={reviewAuthors.map((name) => ({
+                    name,
+                    inkIndex: authorInkIndex(reviewAuthors, name),
+                  }))}
+                  openComments={comments.filter((c) => !c.parentId && !c.done).length}
+                  activeIndex={activeReviewIndex}
+                  canEdit={!isProtected && !trackChangesForced}
+                  onSelect={showRevision}
+                  onAccept={(rev) => handleRevisionRange('accept', rev)}
+                  onReject={(rev) => handleRevisionRange('reject', rev)}
+                  onClose={() => setShowReviewPane(false)}
+                />
+              )}
+            </SmoothDrawer>
           </div>
 
           <footer
@@ -13859,9 +13948,18 @@ export function App() {
             </div>
             <div className="status-right">
               {doc && (
-                <div className="status-views" role="group">
+                <SpringTrack
+                  className="status-views"
+                  role="group"
+                  activeKey={readMode ? 'read' : viewMode}
+                  preset="segmented"
+                  hoverPreset="tabHover"
+                  itemSelector=".status-view-btn"
+                  skipSelector=".on"
+                >
                   <button
                     className={`status-view-btn${viewMode === 'print' && !readMode ? ' on' : ''}`}
+                    data-spring-key="print"
                     data-tip={t('ribbonPrintLayout')}
                     aria-label={t('ribbonPrintLayout')}
                     onClick={() => switchView('print')}
@@ -13870,6 +13968,7 @@ export function App() {
                   </button>
                   <button
                     className={`status-view-btn${viewMode === 'web' ? ' on' : ''}`}
+                    data-spring-key="web"
                     data-tip={t('ribbonWebLayout')}
                     aria-label={t('ribbonWebLayout')}
                     onClick={() => switchView('web')}
@@ -13878,6 +13977,7 @@ export function App() {
                   </button>
                   <button
                     className={`status-view-btn${viewMode === 'outline' ? ' on' : ''}`}
+                    data-spring-key="outline"
                     data-tip={t('ribbonOutlineView')}
                     aria-label={t('ribbonOutlineView')}
                     onClick={() => switchView('outline')}
@@ -13886,6 +13986,7 @@ export function App() {
                   </button>
                   <button
                     className={`status-view-btn${viewMode === 'draft' ? ' on' : ''}`}
+                    data-spring-key="draft"
                     data-tip={t('ribbonDraft')}
                     aria-label={t('ribbonDraft')}
                     onClick={() => switchView('draft')}
@@ -13894,6 +13995,7 @@ export function App() {
                   </button>
                   <button
                     className={`status-view-btn${viewMode === 'story' ? ' on' : ''}`}
+                    data-spring-key="story"
                     data-tip={t('ribbonStoryView')}
                     aria-label={t('ribbonStoryView')}
                     onClick={() => switchView('story')}
@@ -13902,13 +14004,14 @@ export function App() {
                   </button>
                   <button
                     className={`status-view-btn${readMode ? ' on' : ''}`}
+                    data-spring-key="read"
                     data-tip={t('ribbonReadMode')}
                     aria-label={t('ribbonReadMode')}
                     onClick={() => setReadModeExclusive(!readMode)}
                   >
                     <IconReadMode size={14} paint={1.17} />
                   </button>
-                </div>
+                </SpringTrack>
               )}
               {statusBarPrefs.zoom && (
                 <>
@@ -13974,13 +14077,15 @@ export function App() {
               )}
             </div>
           </footer>
-          {statusBarMenu && (
+          {statusBarMenuPresence.present && shownStatusBarMenu && (
             <div
               ref={statusBarMenuRef}
-              className="status-ctx-menu"
+              className="status-ctx-menu ui-motion-pop ui-motion-pop--up"
+              data-origin="bottom-left"
+              data-state={statusBarMenuPresence.dataState}
               role="menu"
               aria-label="Customize Status Bar"
-              style={{ left: `${statusBarMenu.x}px`, top: `${statusBarMenu.y}px` }}
+              style={{ left: `${shownStatusBarMenu.x}px`, top: `${shownStatusBarMenu.y}px` }}
             >
               <div className="status-ctx-menu-header">Customize Status Bar</div>
               {(
@@ -14013,30 +14118,42 @@ export function App() {
         </div>
       </div>
 
-      {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
-      {showCustomizeKeyboard && (
-        <CustomizeKeyboardDialog
-          styles={ribbonStyles ?? FALLBACK_STYLES}
-          documentName={doc && !isProtected && !readMode ? doc.fileName : null}
-          onClose={() => setShowCustomizeKeyboard(false)}
-        />
-      )}
-      {showLinkModal && <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />}
-      {showBookmarkModal && (
-        <BookmarkModal editor={editor} onClose={() => setShowBookmarkModal(false)} />
-      )}
-      {pictureDialog &&
-        editor &&
-        createElement(pictureDialog.kind === 'crop' ? CropDialog : CutoutDialog, {
-          dataUrl: pictureDialog.source.dataUrl,
-          shown: pictureDialog.source.shown,
-          onApply: (png: string) => {
-            setPictureDialog(null)
-            const target = pictureDialog.source.editor
-            if (!target.isDestroyed) void replaceSelectedPictureBytes(target, png)
-          },
-          onCancel: () => setPictureDialog(null),
-        })}
+      <ModalPresence open={showShortcuts}>
+        {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      </ModalPresence>
+      <ModalPresence open={showCustomizeKeyboard}>
+        {showCustomizeKeyboard && (
+          <CustomizeKeyboardDialog
+            styles={ribbonStyles ?? FALLBACK_STYLES}
+            documentName={doc && !isProtected && !readMode ? doc.fileName : null}
+            onClose={() => setShowCustomizeKeyboard(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={showLinkModal}>
+        {showLinkModal && (
+          <LinkInsertModal editor={editor} onClose={() => setShowLinkModal(false)} />
+        )}
+      </ModalPresence>
+      <ModalPresence open={showBookmarkModal}>
+        {showBookmarkModal && (
+          <BookmarkModal editor={editor} onClose={() => setShowBookmarkModal(false)} />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(pictureDialog && editor)}>
+        {pictureDialog &&
+          editor &&
+          createElement(pictureDialog.kind === 'crop' ? CropDialog : CutoutDialog, {
+            dataUrl: pictureDialog.source.dataUrl,
+            shown: pictureDialog.source.shown,
+            onApply: (png: string) => {
+              setPictureDialog(null)
+              const target = pictureDialog.source.editor
+              if (!target.isDestroyed) void replaceSelectedPictureBytes(target, png)
+            },
+            onCancel: () => setPictureDialog(null),
+          })}
+      </ModalPresence>
       {showCaptionModal && editor && (
         <CaptionModal
           editor={editor}
@@ -14349,23 +14466,25 @@ export function App() {
           onClose={() => setShowFontSubstitution(false)}
         />
       )}
-      {showBordersShading && (
-        <BordersShadingDialog
-          {...bordersShadingTarget(editor)}
-          section={section}
-          onCommand={runCommand}
-          onPageBorder={(props, scope) => {
-            if (scope === 'whole') return ribbonActions.onPageBorderAll(props)
-            if (section) ribbonActions.onSection(sectionWithPageBorder(section, props))
-          }}
-          onHorizontalLine={
-            editor.isEditable && !getActiveSubEditor()
-              ? () => runCommand('insert-horizontal-line')
-              : undefined
-          }
-          onClose={() => setShowBordersShading(false)}
-        />
-      )}
+      <ModalPresence open={showBordersShading}>
+        {showBordersShading && (
+          <BordersShadingDialog
+            {...bordersShadingTarget(editor)}
+            section={section}
+            onCommand={runCommand}
+            onPageBorder={(props, scope) => {
+              if (scope === 'whole') return ribbonActions.onPageBorderAll(props)
+              if (section) ribbonActions.onSection(sectionWithPageBorder(section, props))
+            }}
+            onHorizontalLine={
+              editor.isEditable && !getActiveSubEditor()
+                ? () => runCommand('insert-horizontal-line')
+                : undefined
+            }
+            onClose={() => setShowBordersShading(false)}
+          />
+        )}
+      </ModalPresence>
       {doc && showRename && (
         <RenameDialog
           fileName={doc.fileName}
@@ -14794,132 +14913,149 @@ export function App() {
           onInserted={() => setRibbonTabRequest({ tab: 'tableDesign', nonce: Date.now() })}
         />
       )}
-      {showZoomDialog && (
-        <ZoomDialog
-          zoom={zoom}
-          fitValue={fitZoomFor}
-          onApply={(target) => (typeof target === 'number' ? setZoom(target) : zoomFit(target))}
-          onClose={() => setShowZoomDialog(false)}
-        />
-      )}
-      {showDocumentDialog && (sections[activeSection]?.settings ?? section) && (
-        <DocumentDialog
-          // the caret's section can settle after the dialog opens: it starts over on that section
-          key={activeSection}
-          sectionIndex={activeSection}
-          section={(sections[activeSection]?.settings ?? section)!}
-          startType={activeStartType}
-          startLocked={!!sections[activeSection]?.pendingBreak}
-          gutterAtTop={gutterAtTop}
-          multiSection={sections.length > 1}
-          mirror={mirrorMargins}
-          titlePg={activeTitlePg}
-          titlePgLocked={false}
-          evenOdd={evenOddHf}
-          gridFont={gridFont}
-          canApplyForward={canApplyForward}
-          canSuppressEndnotes={
-            noteSettings.endnote.pos === 'sectEnd' && activeSection < sections.length - 1
-          }
-          onApply={(changes) => {
-            const {
-              titlePg: _titlePg,
-              evenOdd: _evenOdd,
-              gridFont: fontChanges,
-              ...sectionChanges
-            } = changes
-            // the font first: the character pitch that comes with it is counted from its size
-            if (fontChanges) {
-              const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
-              const { latin, eastAsia, ...rest } = fontChanges
-              upsertStyleDef({
-                styleId,
-                ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
-                rPr: {
-                  ...rest,
-                  ...(latin !== undefined && { font: latin }),
-                  ...(eastAsia !== undefined && { eastAsiaFont: eastAsia }),
-                },
-              })
-              if (fontChanges.sizeHalfPoints) gridBasePtRef.current = fontChanges.sizeHalfPoints / 2
+      <ModalPresence open={showZoomDialog}>
+        {showZoomDialog && (
+          <ZoomDialog
+            zoom={zoom}
+            fitValue={fitZoomFor}
+            onApply={(target) => (typeof target === 'number' ? setZoom(target) : zoomFit(target))}
+            onClose={() => setShowZoomDialog(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence
+        open={Boolean(showDocumentDialog && (sections[activeSection]?.settings ?? section))}
+      >
+        {showDocumentDialog && (sections[activeSection]?.settings ?? section) && (
+          <DocumentDialog
+            // the caret's section can settle after the dialog opens: it starts over on that section
+            key={activeSection}
+            sectionIndex={activeSection}
+            section={(sections[activeSection]?.settings ?? section)!}
+            startType={activeStartType}
+            startLocked={!!sections[activeSection]?.pendingBreak}
+            gutterAtTop={gutterAtTop}
+            multiSection={sections.length > 1}
+            mirror={mirrorMargins}
+            titlePg={activeTitlePg}
+            titlePgLocked={false}
+            evenOdd={evenOddHf}
+            gridFont={gridFont}
+            canApplyForward={canApplyForward}
+            canSuppressEndnotes={
+              noteSettings.endnote.pos === 'sectEnd' && activeSection < sections.length - 1
             }
-            if (Object.keys(sectionChanges).length > 0)
-              runCommand('document-settings', JSON.stringify(sectionChanges))
-            if (changes.titlePg !== undefined) toggleTitlePg(changes.titlePg)
-            if (changes.evenOdd !== undefined) toggleEvenOddHf(changes.evenOdd)
-          }}
-          drawingGrid={drawingGrid}
-          snapToGrid={snapObjects}
-          snapToObjects={snapToOthers}
-          showGrid={showGrid}
-          onDrawingGrid={({ grid, snap, snapObjects: others, show, asDefault }) => {
-            if (grid) setDrawingGridEdit(grid)
-            setSnapsToGrid(snap)
-            setSnapObjects(snap)
-            setSnapsToObjects(others)
-            setSnapToOthers(others)
-            setShowGrid(show)
-            if (asDefault) {
-              saveDrawingGridDefault(asDefault)
-              setStatus(t('ribbonDrawGridDefaultDone'))
-            }
-          }}
-          onDefault={(page) => {
-            savePageDefault(page)
-            setStatus(t('ribbonDocDefaultDone'))
-          }}
-          onPageSetup={() => runCommand('page-setup')}
-          onBorders={() => runCommand('format-borders-shading')}
-          onLineNumbers={() => runCommand('layout-line-numbering-options')}
-          onClose={() => setShowDocumentDialog(false)}
-        />
-      )}
-      {showHighlightChanges && (
-        <HighlightChangesDialog
-          trackChanges={trackChanges}
-          trackLocked={isProtected || trackChangesForced}
-          display={revisionDisplay}
-          print={printHighlight}
-          trackMoves={trackMoves}
-          onApply={({ track, moves, display, print }) => {
-            if (track !== trackChanges) setTrackChangesByUser(track)
-            if (moves !== trackMoves) setTrackMovesEdit(moves)
-            if (display) setRevisionDisplay(display)
-            setPrintHighlight(print)
-          }}
-          onOptions={() => setShowTcOptions(true)}
-          onClose={() => setShowHighlightChanges(false)}
-        />
-      )}
-      {compareDialog && doc && (
-        <CompareDocumentsDialog
-          mode={compareDialog}
-          currentName={doc.fileName}
-          userName={authorName()}
-          canWrite={!!editor?.isEditable}
-          onPick={pickCompareFile}
-          hasTracked={(side) => compareSideTracked(reviewCtxRef.current, side)}
-          onRun={(request) => void runCompare(reviewCtxRef.current, request)}
-          onClose={() => setCompareDialog(null)}
-        />
-      )}
-      {showTcOptions && (
-        <TrackChangesOptionsDialog
-          options={tcOptions}
-          onApply={setTcOptions}
-          onClose={() => setShowTcOptions(false)}
-        />
-      )}
-      {showEquationModal && editor && (
-        <EquationModal editor={editor} onClose={() => setShowEquationModal(false)} />
-      )}
-      {eqEditTarget && editor && (
-        <EquationModal
-          editor={editor}
-          editTarget={eqEditTarget}
-          onClose={() => setEqEditTarget(null)}
-        />
-      )}
+            onApply={(changes) => {
+              const {
+                titlePg: _titlePg,
+                evenOdd: _evenOdd,
+                gridFont: fontChanges,
+                ...sectionChanges
+              } = changes
+              // the font first: the character pitch that comes with it is counted from its size
+              if (fontChanges) {
+                const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
+                const { latin, eastAsia, ...rest } = fontChanges
+                upsertStyleDef({
+                  styleId,
+                  ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
+                  rPr: {
+                    ...rest,
+                    ...(latin !== undefined && { font: latin }),
+                    ...(eastAsia !== undefined && { eastAsiaFont: eastAsia }),
+                  },
+                })
+                if (fontChanges.sizeHalfPoints)
+                  gridBasePtRef.current = fontChanges.sizeHalfPoints / 2
+              }
+              if (Object.keys(sectionChanges).length > 0)
+                runCommand('document-settings', JSON.stringify(sectionChanges))
+              if (changes.titlePg !== undefined) toggleTitlePg(changes.titlePg)
+              if (changes.evenOdd !== undefined) toggleEvenOddHf(changes.evenOdd)
+            }}
+            drawingGrid={drawingGrid}
+            snapToGrid={snapObjects}
+            snapToObjects={snapToOthers}
+            showGrid={showGrid}
+            onDrawingGrid={({ grid, snap, snapObjects: others, show, asDefault }) => {
+              if (grid) setDrawingGridEdit(grid)
+              setSnapsToGrid(snap)
+              setSnapObjects(snap)
+              setSnapsToObjects(others)
+              setSnapToOthers(others)
+              setShowGrid(show)
+              if (asDefault) {
+                saveDrawingGridDefault(asDefault)
+                setStatus(t('ribbonDrawGridDefaultDone'))
+              }
+            }}
+            onDefault={(page) => {
+              savePageDefault(page)
+              setStatus(t('ribbonDocDefaultDone'))
+            }}
+            onPageSetup={() => runCommand('page-setup')}
+            onBorders={() => runCommand('format-borders-shading')}
+            onLineNumbers={() => runCommand('layout-line-numbering-options')}
+            onClose={() => setShowDocumentDialog(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={showHighlightChanges}>
+        {showHighlightChanges && (
+          <HighlightChangesDialog
+            trackChanges={trackChanges}
+            trackLocked={isProtected || trackChangesForced}
+            display={revisionDisplay}
+            print={printHighlight}
+            trackMoves={trackMoves}
+            onApply={({ track, moves, display, print }) => {
+              if (track !== trackChanges) setTrackChangesByUser(track)
+              if (moves !== trackMoves) setTrackMovesEdit(moves)
+              if (display) setRevisionDisplay(display)
+              setPrintHighlight(print)
+            }}
+            onOptions={() => setShowTcOptions(true)}
+            onClose={() => setShowHighlightChanges(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(compareDialog && doc)}>
+        {compareDialog && doc && (
+          <CompareDocumentsDialog
+            mode={compareDialog}
+            currentName={doc.fileName}
+            userName={authorName()}
+            canWrite={!!editor?.isEditable}
+            onPick={pickCompareFile}
+            hasTracked={(side) => compareSideTracked(reviewCtxRef.current, side)}
+            onRun={(request) => void runCompare(reviewCtxRef.current, request)}
+            onClose={() => setCompareDialog(null)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={showTcOptions}>
+        {showTcOptions && (
+          <TrackChangesOptionsDialog
+            options={tcOptions}
+            onApply={setTcOptions}
+            onClose={() => setShowTcOptions(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(showEquationModal && editor)}>
+        {showEquationModal && editor && (
+          <EquationModal editor={editor} onClose={() => setShowEquationModal(false)} />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(eqEditTarget && editor)}>
+        {eqEditTarget && editor && (
+          <EquationModal
+            editor={editor}
+            editTarget={eqEditTarget}
+            onClose={() => setEqEditTarget(null)}
+          />
+        )}
+      </ModalPresence>
 
       {doc && (
         <MiniToolbar
@@ -14932,10 +15068,11 @@ export function App() {
         />
       )}
 
-      {doc && ctxMenu && (
+      {doc && ctxMenuPresence.present && shownCtxMenu && (
         <EditorContextMenu
           editor={editor}
-          menu={ctxMenu}
+          menu={shownCtxMenu}
+          dataState={ctxMenuPresence.dataState}
           onClose={() => {
             setCtxMenu(null)
             dismissMiniToolbar()
@@ -14948,7 +15085,7 @@ export function App() {
           onChangeListLevel={changeListLevel}
           onUpdateFields={updateFields}
           onEditField={setFieldEdit}
-          onOpenLink={(href) => openLink(href, ctxMenu.link?.tocTitle)}
+          onOpenLink={(href) => openLink(href, shownCtxMenu.link?.tocTitle)}
           onRespell={respell}
           revisions={
             isProtected || trackChangesForced
@@ -14956,8 +15093,8 @@ export function App() {
               : {
                   at: revisionsAtCtx(
                     liveRevisions,
-                    ctxMenu.pos ?? editor.state.selection.from,
-                    !!ctxMenu.balloon,
+                    shownCtxMenu.pos ?? editor.state.selection.from,
+                    !!shownCtxMenu.balloon,
                   ),
                   any: liveRevisions.length > 0,
                   onRange: handleRevisionRange,
@@ -14967,9 +15104,10 @@ export function App() {
           comment={ctxComment}
         />
       )}
-      {viewImage && (
+      {imageViewerPresence.present && shownViewImage && (
         <ImageViewer
-          src={viewImage}
+          src={shownViewImage}
+          dataState={imageViewerPresence.dataState}
           lang={lang}
           labels={{
             zoomIn: t('ribbonZoomIn'),
@@ -14980,66 +15118,72 @@ export function App() {
             close: t('appCloseEsc'),
           }}
           onClose={() => setViewImage(null)}
-          onSave={() => saveImageAs(viewImage)}
+          onSave={() => saveImageAs(shownViewImage)}
         />
       )}
-      {doc && showFontDialog && (
-        <FontDialog
-          editor={editor}
-          onDefault={(font) => {
-            saveFontDefault(font)
-            setStatus(t('appFontDefaultDone'))
-          }}
-          onClose={() => setShowFontDialog(false)}
-        />
-      )}
-      {doc && showParaDialog && (
-        <ParagraphDialog
-          editor={editor}
-          styles={ribbonStyles}
-          pageWidth={section?.pageWidth}
-          typography={{
-            spacingControl: spacingControlEdit ?? spacingControlOf(doc?.parsed),
-            strictKinsoku: strictKinsokuEdit ?? doc?.parsed.strictFirstAndLastChars === true,
-            onChange: (control) => {
-              armPageSetupUndo('paragraph')
-              setSpacingControlEdit(control)
-              // the switches the file's value sets on open; every paragraph re-measures
-              setSpacingControl(editor.storage.cjkPunctShrink, control)
-              document.dispatchEvent(new Event(DOC_CSS_COMMITTED_EVENT))
-            },
-            kinsokuCustom:
-              kinsokuCustomEdit === null
-                ? (doc?.parsed.kinsokuCustom ?? null)
-                : kinsokuCustomEdit || null,
-            onKinsoku: (strict, custom) => {
-              armPageSetupUndo('paragraph')
-              setStrictKinsokuEdit(strict)
-              setKinsokuCustomEdit(custom ?? false)
-              setKinsokuLevel(editor, strict, custom)
-            },
-          }}
-          onClose={() => setShowParaDialog(false)}
-          onTabs={() => runCommand('format-tabs')}
-          onSetDefault={(pPr) => {
-            if (Object.keys(pPr).length === 0) return
-            const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
-            upsertStyleDef({
-              styleId,
-              ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
-              pPr,
-            })
-            setStatus(t('appParaDefaultDone'))
-          }}
-        />
-      )}
-      {doc && tableDialog === 'properties' && (
-        <TablePropertiesDialog
-          editor={editor}
-          sectionContentWidthPx={tableSectionWidthPx}
-          onClose={() => setTableDialog(null)}
-        />
-      )}
+      <ModalPresence open={Boolean(doc && showFontDialog)}>
+        {doc && showFontDialog && (
+          <FontDialog
+            editor={editor}
+            onDefault={(font) => {
+              saveFontDefault(font)
+              setStatus(t('appFontDefaultDone'))
+            }}
+            onClose={() => setShowFontDialog(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(doc && showParaDialog)}>
+        {doc && showParaDialog && (
+          <ParagraphDialog
+            editor={editor}
+            styles={ribbonStyles}
+            pageWidth={section?.pageWidth}
+            typography={{
+              spacingControl: spacingControlEdit ?? spacingControlOf(doc?.parsed),
+              strictKinsoku: strictKinsokuEdit ?? doc?.parsed.strictFirstAndLastChars === true,
+              onChange: (control) => {
+                armPageSetupUndo('paragraph')
+                setSpacingControlEdit(control)
+                // the switches the file's value sets on open; every paragraph re-measures
+                setSpacingControl(editor.storage.cjkPunctShrink, control)
+                document.dispatchEvent(new Event(DOC_CSS_COMMITTED_EVENT))
+              },
+              kinsokuCustom:
+                kinsokuCustomEdit === null
+                  ? (doc?.parsed.kinsokuCustom ?? null)
+                  : kinsokuCustomEdit || null,
+              onKinsoku: (strict, custom) => {
+                armPageSetupUndo('paragraph')
+                setStrictKinsokuEdit(strict)
+                setKinsokuCustomEdit(custom ?? false)
+                setKinsokuLevel(editor, strict, custom)
+              },
+            }}
+            onClose={() => setShowParaDialog(false)}
+            onTabs={() => runCommand('format-tabs')}
+            onSetDefault={(pPr) => {
+              if (Object.keys(pPr).length === 0) return
+              const styleId = defaultParagraphStyleId(ribbonStyles) ?? 'Normal'
+              upsertStyleDef({
+                styleId,
+                ...(ribbonStyles?.has(styleId) ? {} : { builtIn: true }),
+                pPr,
+              })
+              setStatus(t('appParaDefaultDone'))
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(doc && tableDialog === 'properties')}>
+        {doc && tableDialog === 'properties' && (
+          <TablePropertiesDialog
+            editor={editor}
+            sectionContentWidthPx={tableSectionWidthPx}
+            onClose={() => setTableDialog(null)}
+          />
+        )}
+      </ModalPresence>
       {doc && tableDialog === 'splitCells' && (
         <SplitCellsDialog editor={editor} onClose={() => setTableDialog(null)} />
       )}
@@ -15335,203 +15479,229 @@ export function App() {
         />
       )}
 
-      {doc && showPrintDialog && (
-        <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />
-      )}
+      <ModalPresence open={Boolean(doc && showPrintDialog)}>
+        {doc && showPrintDialog && (
+          <PrintDialog editor={editor} onClose={closePrintDialog} setStatus={setStatus} />
+        )}
+      </ModalPresence>
 
-      {showSpelling && doc && editor && (
-        <SpellingDialog
-          editor={editor}
-          stories={proofStories}
-          onClose={() => setShowSpelling(false)}
-        />
-      )}
+      <ModalPresence open={Boolean(showSpelling && doc && editor)}>
+        {showSpelling && doc && editor && (
+          <SpellingDialog
+            editor={editor}
+            stories={proofStories}
+            onClose={() => setShowSpelling(false)}
+          />
+        )}
+      </ModalPresence>
 
-      {stats && (
-        <WordCountDialog stats={stats.body} notes={stats.notes} onClose={() => setStats(null)} />
-      )}
+      <ModalPresence open={Boolean(stats)}>
+        {stats && (
+          <WordCountDialog stats={stats.body} notes={stats.notes} onClose={() => setStats(null)} />
+        )}
+      </ModalPresence>
 
-      {showAutoCorrect && editor && (
-        <AutoCorrectDialog
-          onClose={() => setShowAutoCorrect(false)}
-          selection={selectionClip(editor)}
-          autoText={{
-            entries: [...autoTextList, ...docAutoText],
-            documentName: docAutoText.length > 0 ? (doc?.fileName ?? '') : null,
-            suggestedName: selectionSnippet(editor),
-            onAdd: (name) => {
-              saveAutoText(editor, name)
-              setAutoTextList(autoTextEntries())
-            },
-            onInsert: (entry) => {
-              setShowAutoCorrect(false)
-              insertAnyAutoText(entry)
-            },
-            onDelete: (name) => {
-              deleteAutoText(name)
-              setAutoTextList(autoTextEntries())
-            },
-          }}
-        />
-      )}
-      {showPreferences && <PreferencesDialog onClose={() => setShowPreferences(false)} />}
+      <ModalPresence open={Boolean(showAutoCorrect && editor)}>
+        {showAutoCorrect && editor && (
+          <AutoCorrectDialog
+            onClose={() => setShowAutoCorrect(false)}
+            selection={selectionClip(editor)}
+            autoText={{
+              entries: [...autoTextList, ...docAutoText],
+              documentName: docAutoText.length > 0 ? (doc?.fileName ?? '') : null,
+              suggestedName: selectionSnippet(editor),
+              onAdd: (name) => {
+                saveAutoText(editor, name)
+                setAutoTextList(autoTextEntries())
+              },
+              onInsert: (entry) => {
+                setShowAutoCorrect(false)
+                insertAnyAutoText(entry)
+              },
+              onDelete: (name) => {
+                deleteAutoText(name)
+                setAutoTextList(autoTextEntries())
+              },
+            }}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={showPreferences}>
+        {showPreferences && <PreferencesDialog onClose={() => setShowPreferences(false)} />}
+      </ModalPresence>
 
-      {docPwdPrompt && (
-        <PasswordDialog
-          title={t('appDocPwdTitle')}
-          body={t('appDocPwdBody', { name: docPwdPrompt.name })}
-          label={t('appDocPwdLabel')}
-          placeholder={t('appDocPwdPlaceholder')}
-          value={docPwdPrompt.value}
-          error={docPwdPrompt.errorKey ? t(docPwdPrompt.errorKey) : ''}
-          busy={docPwdPrompt.busy}
-          submitLabel={docPwdPrompt.busy ? t('appStartOpening') : t('appOk')}
-          cancelLabel={t('appCancel')}
-          onChange={(value) => setDocPwdPrompt({ ...docPwdPrompt, value, errorKey: '' })}
-          onSubmit={() => void submitDocPwd()}
-          onCancel={cancelDocPwd}
-        />
-      )}
+      <ModalPresence open={Boolean(docPwdPrompt)}>
+        {docPwdPrompt && (
+          <PasswordDialog
+            title={t('appDocPwdTitle')}
+            body={t('appDocPwdBody', { name: docPwdPrompt.name })}
+            label={t('appDocPwdLabel')}
+            placeholder={t('appDocPwdPlaceholder')}
+            value={docPwdPrompt.value}
+            error={docPwdPrompt.errorKey ? t(docPwdPrompt.errorKey) : ''}
+            busy={docPwdPrompt.busy}
+            submitLabel={docPwdPrompt.busy ? t('appStartOpening') : t('appOk')}
+            cancelLabel={t('appCancel')}
+            onChange={(value) => setDocPwdPrompt({ ...docPwdPrompt, value, errorKey: '' })}
+            onSubmit={() => void submitDocPwd()}
+            onCancel={cancelDocPwd}
+          />
+        )}
+      </ModalPresence>
 
-      {showProtectDialog && (
-        <ProtectDialog
-          encrypted={doc?.encrypted ?? false}
-          writeProtection={writeProtection}
-          protection={protection}
-          // w:formProt counts only under a forms protection: a new one starts with every section in
-          sectionsProtected={sections.map(
-            (s) => editRestriction !== 'forms' || s.settings.formProt !== false,
-          )}
-          removePersonalInfo={removePersonalInfo}
-          onCancel={() => setShowProtectDialog(false)}
-          onApply={(result) => void applyProtectDialog(result)}
-        />
-      )}
+      <ModalPresence open={showProtectDialog}>
+        {showProtectDialog && (
+          <ProtectDialog
+            encrypted={doc?.encrypted ?? false}
+            writeProtection={writeProtection}
+            protection={protection}
+            // w:formProt counts only under a forms protection: a new one starts with every section in
+            sectionsProtected={sections.map(
+              (s) => editRestriction !== 'forms' || s.settings.formProt !== false,
+            )}
+            removePersonalInfo={removePersonalInfo}
+            onCancel={() => setShowProtectDialog(false)}
+            onApply={(result) => void applyProtectDialog(result)}
+          />
+        )}
+      </ModalPresence>
 
-      {modifyPwdPrompt && doc && (
-        <PasswordDialog
-          title={t('appModifyPwdTitle')}
-          body={t('appModifyPwdBody', { name: doc.fileName })}
-          label={t('appDocPwdLabel')}
-          placeholder={t('appModifyPwdPlaceholder')}
-          value={modifyPwdPrompt.value}
-          error={modifyPwdPrompt.errorKey ? t(modifyPwdPrompt.errorKey) : ''}
-          submitLabel={t('appOk')}
-          cancelLabel={t('appOpenReadOnly')}
-          onChange={(value) => setModifyPwdPrompt({ value, errorKey: '' })}
-          onSubmit={() => void submitModifyPwd()}
-          onCancel={() => setModifyPwdPrompt(null)}
-        />
-      )}
-      {pgNumModal && (
-        <div
-          className="modal-backdrop"
-          onMouseDown={(e) => e.target === e.currentTarget && setPgNumModal(null)}
-        >
-          <div className="modal pgnum-dialog" role="dialog" aria-label={t('appPageNumFormatTitle')}>
-            <h2>{t('appPageNumFormatTitle')}</h2>
-            <label className="pgnum-row">
-              {t('appNumberFormat')}
-              <Dropdown
-                value={pgNumModal.fmt}
-                ariaLabel={t('appNumberFormat')}
-                options={[
-                  { value: 'decimal', label: '1, 2, 3, …' },
-                  { value: 'numberInDash', label: '- 1 -, - 2 -, - 3 -, …' },
-                  { value: 'lowerLetter', label: 'a, b, c, …' },
-                  { value: 'upperLetter', label: 'A, B, C, …' },
-                  { value: 'lowerRoman', label: 'i, ii, iii, …' },
-                  { value: 'upperRoman', label: 'I, II, III, …' },
-                  { value: 'chineseCounting', label: '一, 二, 三, …' },
-                ]}
-                onPick={(v) => setPgNumModal({ ...pgNumModal, fmt: v })}
-              />
-            </label>
-            <label className="pgnum-check">
-              <input
-                type="checkbox"
-                name="pgnum-chapter"
-                checked={pgNumModal.chapStyle !== ''}
-                onChange={(e) =>
-                  setPgNumModal({ ...pgNumModal, chapStyle: e.target.checked ? '1' : '' })
-                }
-              />
-              {t('appPgNumIncludeChapter')}
-            </label>
-            <label className={`pgnum-row pgnum-sub${pgNumModal.chapStyle ? '' : ' disabled'}`}>
-              {t('appPgNumChapterStyle')}
-              <select
-                name="pgnum-chapter-style"
-                disabled={!pgNumModal.chapStyle}
-                value={pgNumModal.chapStyle || '1'}
-                onChange={(e) => setPgNumModal({ ...pgNumModal, chapStyle: e.target.value })}
+      <ModalPresence open={Boolean(modifyPwdPrompt && doc)}>
+        {modifyPwdPrompt && doc && (
+          <PasswordDialog
+            title={t('appModifyPwdTitle')}
+            body={t('appModifyPwdBody', { name: doc.fileName })}
+            label={t('appDocPwdLabel')}
+            placeholder={t('appModifyPwdPlaceholder')}
+            value={modifyPwdPrompt.value}
+            error={modifyPwdPrompt.errorKey ? t(modifyPwdPrompt.errorKey) : ''}
+            submitLabel={t('appOk')}
+            cancelLabel={t('appOpenReadOnly')}
+            onChange={(value) => setModifyPwdPrompt({ value, errorKey: '' })}
+            onSubmit={() => void submitModifyPwd()}
+            onCancel={() => setModifyPwdPrompt(null)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(pgNumModal)}>
+        {shownPgNumModal && (
+          <div
+            className="modal-backdrop"
+            onMouseDown={(e) => e.target === e.currentTarget && setPgNumModal(null)}
+          >
+            <div
+              className="modal pgnum-dialog"
+              role="dialog"
+              aria-label={t('appPageNumFormatTitle')}
+            >
+              <h2>{t('appPageNumFormatTitle')}</h2>
+              <label className="pgnum-row">
+                {t('appNumberFormat')}
+                <Dropdown
+                  value={shownPgNumModal.fmt}
+                  ariaLabel={t('appNumberFormat')}
+                  options={[
+                    { value: 'decimal', label: '1, 2, 3, …' },
+                    { value: 'numberInDash', label: '- 1 -, - 2 -, - 3 -, …' },
+                    { value: 'lowerLetter', label: 'a, b, c, …' },
+                    { value: 'upperLetter', label: 'A, B, C, …' },
+                    { value: 'lowerRoman', label: 'i, ii, iii, …' },
+                    { value: 'upperRoman', label: 'I, II, III, …' },
+                    { value: 'chineseCounting', label: '一, 二, 三, …' },
+                  ]}
+                  onPick={(v) => setPgNumModal({ ...shownPgNumModal, fmt: v })}
+                />
+              </label>
+              <label className="pgnum-check">
+                <input
+                  type="checkbox"
+                  name="pgnum-chapter"
+                  checked={shownPgNumModal.chapStyle !== ''}
+                  onChange={(e) =>
+                    setPgNumModal({ ...shownPgNumModal, chapStyle: e.target.checked ? '1' : '' })
+                  }
+                />
+                {t('appPgNumIncludeChapter')}
+              </label>
+              <label
+                className={`pgnum-row pgnum-sub${shownPgNumModal.chapStyle ? '' : ' disabled'}`}
               >
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => (
-                  <option key={level} value={level}>
-                    {t('ribbonStyleHeadingN', { n: level })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={`pgnum-row pgnum-sub${pgNumModal.chapStyle ? '' : ' disabled'}`}>
-              {t('appPgNumSeparator')}
-              <select
-                name="pgnum-chapter-sep"
-                disabled={!pgNumModal.chapStyle}
-                value={pgNumModal.chapSep}
-                onChange={(e) => setPgNumModal({ ...pgNumModal, chapSep: e.target.value })}
+                {t('appPgNumChapterStyle')}
+                <select
+                  name="pgnum-chapter-style"
+                  disabled={!shownPgNumModal.chapStyle}
+                  value={shownPgNumModal.chapStyle || '1'}
+                  onChange={(e) => setPgNumModal({ ...shownPgNumModal, chapStyle: e.target.value })}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((level) => (
+                    <option key={level} value={level}>
+                      {t('ribbonStyleHeadingN', { n: level })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label
+                className={`pgnum-row pgnum-sub${shownPgNumModal.chapStyle ? '' : ' disabled'}`}
               >
-                <option value="hyphen">-</option>
-                <option value="period">.</option>
-                <option value="colon">:</option>
-                <option value="emDash">—</option>
-                <option value="enDash">–</option>
-              </select>
-            </label>
-            <h3 className="pgnum-title">{t('appPgNumbering')}</h3>
-            <label className="pgnum-check">
-              <input
-                type="radio"
-                name="pgnum-restart"
-                checked={!pgNumModal.restart}
-                onChange={() => setPgNumModal({ ...pgNumModal, restart: false })}
-              />
-              {t('appContinueFromPrev')}
-            </label>
-            <div className="pgnum-row">
+                {t('appPgNumSeparator')}
+                <select
+                  name="pgnum-chapter-sep"
+                  disabled={!shownPgNumModal.chapStyle}
+                  value={shownPgNumModal.chapSep}
+                  onChange={(e) => setPgNumModal({ ...shownPgNumModal, chapSep: e.target.value })}
+                >
+                  <option value="hyphen">-</option>
+                  <option value="period">.</option>
+                  <option value="colon">:</option>
+                  <option value="emDash">—</option>
+                  <option value="enDash">–</option>
+                </select>
+              </label>
+              <h3 className="pgnum-title">{t('appPgNumbering')}</h3>
               <label className="pgnum-check">
                 <input
                   type="radio"
                   name="pgnum-restart"
-                  checked={pgNumModal.restart}
-                  onChange={() => setPgNumModal({ ...pgNumModal, restart: true })}
+                  checked={!shownPgNumModal.restart}
+                  onChange={() => setPgNumModal({ ...shownPgNumModal, restart: false })}
                 />
-                {t('appStartAt')}
+                {t('appContinueFromPrev')}
               </label>
-              <input
-                type="number"
-                min={0}
-                aria-label={t('appStartAt')}
-                value={pgNumModal.start}
-                onChange={(e) =>
-                  setPgNumModal({ ...pgNumModal, start: e.target.value, restart: true })
-                }
-              />
-            </div>
-            {sections.length > 1 && (
-              <p className="pgnum-hint">
-                {t('appPgNumSectionN', { n: Math.min(activeSection, sections.length - 1) + 1 })}
-              </p>
-            )}
-            <div className="modal-actions">
-              <button onClick={() => setPgNumModal(null)}>{t('appCancel')}</button>
-              <button className="btn-primary" onClick={applyPgNumFormat}>
-                {t('appOk')}
-              </button>
+              <div className="pgnum-row">
+                <label className="pgnum-check">
+                  <input
+                    type="radio"
+                    name="pgnum-restart"
+                    checked={shownPgNumModal.restart}
+                    onChange={() => setPgNumModal({ ...shownPgNumModal, restart: true })}
+                  />
+                  {t('appStartAt')}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  aria-label={t('appStartAt')}
+                  value={shownPgNumModal.start}
+                  onChange={(e) =>
+                    setPgNumModal({ ...shownPgNumModal, start: e.target.value, restart: true })
+                  }
+                />
+              </div>
+              {sections.length > 1 && (
+                <p className="pgnum-hint">
+                  {t('appPgNumSectionN', { n: Math.min(activeSection, sections.length - 1) + 1 })}
+                </p>
+              )}
+              <div className="modal-actions">
+                <button onClick={() => setPgNumModal(null)}>{t('appCancel')}</button>
+                <button className="btn-primary" onClick={applyPgNumFormat}>
+                  {t('appOk')}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </ModalPresence>
     </div>
   )
 }

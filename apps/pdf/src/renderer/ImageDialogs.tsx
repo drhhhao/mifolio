@@ -59,12 +59,14 @@ export function cropImagePng(img: HTMLImageElement, crop: CropFractions): string
 export function CutoutDialog({
   t,
   image,
+  dataState,
   onApply,
   onCancel,
 }: {
   t: TFunc
   /** Source pixels (base64 PNG, no data: prefix) */
   image: string
+  dataState?: 'open' | 'closing'
   /** Apply: background-removed PNG (base64) */
   onApply: (png: string) => void
   onCancel: () => void
@@ -200,10 +202,10 @@ export function CutoutDialog({
   }
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onCancel}>
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('imageCutout')}
@@ -293,6 +295,7 @@ const MIN_CROP_PX = 16
 export function CropDialog({
   t,
   image,
+  dataState,
   onApply,
   onCancel,
   title,
@@ -301,6 +304,7 @@ export function CropDialog({
   t: TFunc
   /** Source pixels (base64 PNG, no data: prefix) */
   image: string
+  dataState?: 'open' | 'closing'
   /** Apply: cropped PNG (base64) + kept-region fractions (for the footprint shrink) */
   onApply: (png: string, crop: CropFractions) => void
   onCancel: () => void
@@ -479,10 +483,10 @@ export function CropDialog({
   const HANDLES: CropHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onCancel}>
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('imageCrop')}

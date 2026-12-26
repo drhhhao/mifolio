@@ -1,5 +1,6 @@
+import { useSpringActiveGlide, useSpringHoverTrack } from '@mifolio/ui'
 import { FileBadge } from './file-badge'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
 import type { TabKind, TabsApi, TabSummary } from '../../shared/tabs-api'
 import {
@@ -114,6 +115,8 @@ export function TabBar({
   const { t } = useI18n()
   const [tabs, setTabs] = useState<TabSummary[]>([])
   const stripRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
 
   // Double-click a file tab to rename the underlying file inline (Home's row
   // rename, one tab over): the input prefills the base name, Enter/blur commits
@@ -489,6 +492,49 @@ export function TabBar({
       ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
   }, [activeId])
 
+  // Track horizontal scroll so sticky Home only masks scrolled tabs when needed,
+  // allowing the active card to glide cleanly onto/off Home at scrollLeft === 0.
+  useEffect(() => {
+    const strip = stripRef.current
+    if (!strip) return
+    const syncScrolled = (): void => {
+      strip.classList.toggle('is-scrolled', Math.abs(strip.scrollLeft) > 1)
+    }
+    syncScrolled()
+    strip.addEventListener('scroll', syncScrolled, { passive: true })
+    return () => strip.removeEventListener('scroll', syncScrolled)
+  }, [])
+
+  const findTabElement = useCallback((container: HTMLElement, id: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.tab-item[data-tab-id]')
+    for (const el of items) {
+      if (el.dataset.tabId === id) return el
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: stripRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.tab-item',
+    skipSelector: '.active',
+    axis: 'x',
+    preset: 'tabHover',
+    disabled: Boolean(dragVisual) || Boolean(dock),
+    activeClass: 'has-tab-hover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: stripRef,
+    indicatorRef: activeIndicatorRef,
+    activeKey: activeId,
+    findElement: findTabElement,
+    axis: 'x',
+    preset: 'tab',
+    disabled: Boolean(dragVisual) || Boolean(dock),
+    glidingClass: 'is-tab-gliding',
+  })
+
   return (
     <div className="tab-bar">
       <div className="tab-bar-drag-spacer" />
@@ -547,6 +593,8 @@ export function TabBar({
         onPointerCancel={(event) => finishDrag(event.pointerId, false)}
         onLostPointerCapture={(event) => finishDrag(event.pointerId, false)}
       >
+        <span className="tab-hover-indicator" ref={hoverIndicatorRef} aria-hidden="true" />
+        <span className="tab-active-indicator" ref={activeIndicatorRef} aria-hidden="true" />
         {tabs.flatMap((tab, index) => {
           // live transforms: the grabbed tab tracks the pointer; tabs between
           // the origin and the current target slide aside by the grabbed width
@@ -564,6 +612,7 @@ export function TabBar({
             ...dockSlotsAt(index),
             <div
               key={tab.id}
+              data-tab-id={tab.id}
               data-docs-drop-tab-id={tab.kind === 'docs' ? tab.id : undefined}
               className={`tab-item ${tab.kind === 'home' ? 'tab-home' : ''} ${tab.active ? 'active' : ''} ${tab.dormant ? 'tab-dormant' : ''} ${dragVisual?.id === tab.id ? 'drag-source' : ''}`}
               // long file names ellipsize in the strip — hover reveals the

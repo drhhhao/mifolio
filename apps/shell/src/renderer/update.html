@@ -57,6 +57,33 @@
         border: 1px solid var(--border-strong);
         box-shadow: var(--top-highlight);
         overflow: hidden;
+        animation: update-card-in var(--dur-modal, 230ms)
+          var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+      }
+      #card[data-state='closing'] {
+        pointer-events: none;
+        animation: update-card-out var(--dur-exit, 140ms)
+          var(--ease-exit, cubic-bezier(0.32, 0.72, 0, 1)) both;
+      }
+      @keyframes update-card-in {
+        from {
+          opacity: 0;
+          transform: translate3d(0, 8px, 0) scale(var(--modal-scale-from, 0.96));
+        }
+        to {
+          opacity: 1;
+          transform: translate3d(0, 0, 0) scale(1);
+        }
+      }
+      @keyframes update-card-out {
+        from {
+          opacity: 1;
+          transform: translate3d(0, 0, 0) scale(1);
+        }
+        to {
+          opacity: 0;
+          transform: translate3d(0, 6px, 0) scale(var(--modal-scale-from, 0.96));
+        }
       }
       #hero {
         background: var(--surface-subtle);
@@ -163,7 +190,7 @@
         width: 0;
         border-radius: var(--radius-pill, 999px);
         background: var(--cta-bg);
-        transition: width 0.2s;
+        transition: width 200ms var(--ease-damped, cubic-bezier(0.22, 1, 0.36, 1));
       }
       #progress .label {
         display: flex;
@@ -194,6 +221,16 @@
       }
       #later:focus-visible {
         border-radius: var(--radius-6, 6px);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #card,
+        #card[data-state='closing'] {
+          animation: none;
+        }
+        #action,
+        #progress .bar {
+          transition: none;
+        }
       }
     </style>
   </head>

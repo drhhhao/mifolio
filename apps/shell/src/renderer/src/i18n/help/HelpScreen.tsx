@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Markdown } from '@mifolio/ui'
+import { Markdown, useSpringActiveGlide, useSpringHoverTrack } from '@mifolio/ui'
 import { HELP_GROUPS, HELP_TOPICS, helpBody, helpImage, searchTopics } from './help-registry'
 import { useI18n } from '../../locale'
 import { groupTitle, topicTitle } from './help-titles'
@@ -38,6 +38,40 @@ export function HelpScreen(): React.ReactElement {
   const [raw, setRaw] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeAccentRef = useRef<HTMLSpanElement>(null)
+
+  const findTopicItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.help-topic[data-help-topic]')
+    for (const item of items) {
+      if (item.dataset.helpTopic === key) return item
+    }
+    return null
+  }, [])
+
+  useSpringHoverTrack({
+    containerRef: navRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.help-topic',
+    skipSelector: '.active',
+    axis: 'y',
+    preset: 'treeHover',
+    activeClass: 'has-help-hover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: navRef,
+    indicatorRef: activeIndicatorRef,
+    accentRef: activeAccentRef,
+    accentInsetPx: 5,
+    activeKey: activeId,
+    findElement: findTopicItem,
+    axis: 'y',
+    preset: 'treeActive',
+    glidingClass: 'is-help-gliding',
+  })
 
   const active = HELP_TOPICS.find((t) => t.id === activeId) ?? null
   // the article header already renders the title; drop the body's own `# ` line
@@ -153,26 +187,32 @@ export function HelpScreen(): React.ReactElement {
             </span>
           )}
         </div>
-        <nav className="help-nav" aria-label={t('helpContentsLabel')}>
-          {HELP_GROUPS.map((g) => {
-            const topics = visibleTopics.filter((t) => t.group === g.id)
-            if (topics.length === 0) return null
-            return (
-              <div key={g.id} className="help-group">
-                <div className="help-group-title">{groupTitle(g.id, lang)}</div>
-                {topics.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`help-topic${t.id === activeId ? ' active' : ''}`}
-                    onClick={() => setActiveId(t.id)}
-                  >
-                    {topicTitle(t.id, lang)}
-                  </button>
-                ))}
-              </div>
-            )
-          })}
+        <nav ref={navRef} className="help-nav" aria-label={t('helpContentsLabel')}>
+          <span ref={hoverIndicatorRef} className="help-nav-hover-indicator" aria-hidden="true" />
+          <span ref={activeIndicatorRef} className="help-nav-active-indicator" aria-hidden="true" />
+          <span ref={activeAccentRef} className="help-nav-accent-bar" aria-hidden="true" />
+          <div className="help-nav-content">
+            {HELP_GROUPS.map((g) => {
+              const topics = visibleTopics.filter((t) => t.group === g.id)
+              if (topics.length === 0) return null
+              return (
+                <div key={g.id} className="help-group">
+                  <div className="help-group-title">{groupTitle(g.id, lang)}</div>
+                  {topics.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      data-help-topic={t.id}
+                      className={`help-topic${t.id === activeId ? ' active' : ''}`}
+                      onClick={() => setActiveId(t.id)}
+                    >
+                      {topicTitle(t.id, lang)}
+                    </button>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
         </nav>
       </aside>
       <main className="help-main" ref={mainRef}>

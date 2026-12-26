@@ -1,4 +1,12 @@
-import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { usePresence } from '@mifolio/ui'
 import type { WikiSuggestState } from '../editor/wikiSuggest'
 import { useI18n } from '../i18n/locale'
 
@@ -26,11 +34,46 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
 ) {
   const { t } = useI18n()
   const [index, setIndex] = useState(0)
+  const lastStateRef = useRef<WikiSuggestState | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<{
+    left: number
+    top: number
+    placement: 'below' | 'above'
+  } | null>(null)
+
+  const isOpen = Boolean(state && state.clientRect)
+  if (isOpen && state) lastStateRef.current = state
+  const presence = usePresence(isOpen)
+  const activeState = isOpen ? state : lastStateRef.current
+
+  useLayoutEffect(() => {
+    if (!presence.present || !activeState?.clientRect) return
+    const rect = activeState.clientRect
+    const el = menuRef.current
+    const pad = 8
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 320 + pad * 2
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720
+    const w = el?.offsetWidth || Math.min(320, Math.max(0, vw - pad * 2))
+    const h =
+      el?.offsetHeight || Math.min(320, Math.max(44, (activeState.items.length + 1) * 30 + 12))
+    const left = Math.max(pad, Math.min(rect.left, vw - w - pad))
+    const belowTop = rect.bottom + 4
+    const flipped = belowTop + h > vh - pad && rect.top - 4 - h >= pad
+    const top = flipped
+      ? Math.max(pad, rect.top - 4 - h)
+      : Math.max(pad, Math.min(belowTop, vh - h - pad))
+    setPos({ left, top, placement: flipped ? 'above' : 'below' })
+  }, [presence.present, activeState])
 
   const items = state?.items ?? NO_ITEMS
   const canCreate = (state?.createName ?? '') !== ''
-  const createAt = items.length
   const count = items.length + (canCreate ? 1 : 0)
+
+  const renderItems = activeState?.items ?? NO_ITEMS
+  const renderCanCreate = (activeState?.createName ?? '') !== ''
+  const renderCreateAt = renderItems.length
+  const renderCount = renderItems.length + (renderCanCreate ? 1 : 0)
 
   useEffect(() => {
     setIndex(0)
@@ -65,24 +108,31 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
     [state, index, count, items, canCreate, onDismiss],
   )
 
-  if (!state || !state.clientRect) return null
-  const rect = state.clientRect
+  if (!presence.present || !activeState || !activeState.clientRect) return null
+  const rect = activeState.clientRect
   const edgePad = 8
   const vw = typeof window !== 'undefined' ? window.innerWidth : 320 + edgePad * 2
   const menuMaxW = Math.min(320, Math.max(0, vw - edgePad * 2))
-  const left = Math.max(edgePad, Math.min(rect.left, vw - menuMaxW - edgePad))
+  const fallbackLeft = Math.max(edgePad, Math.min(rect.left, vw - menuMaxW - edgePad))
+  const left = pos?.left ?? fallbackLeft
+  const top = pos?.top ?? rect.bottom + 4
+  const placement = pos?.placement ?? 'below'
 
   return (
     <div
-      className="slash-menu wiki-suggest"
-      style={{ position: 'fixed', top: rect.bottom + 4, left }}
+      ref={menuRef}
+      className="slash-menu wiki-suggest ui-motion-pop"
+      data-state={presence.dataState}
+      data-placement={placement}
+      aria-hidden={presence.closing || undefined}
+      style={{ position: 'fixed', top, left }}
       onMouseDown={(e) => e.preventDefault()}
     >
-      {count === 0 ? (
+      {renderCount === 0 ? (
         <div className="slash-empty">{t('slashNoResults')}</div>
       ) : (
         <>
-          {items.map((item, i) => {
+          {renderItems.map((item, i) => {
             const row =
               item.kind === 'note'
                 ? {
@@ -101,7 +151,9 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
                 className={`slash-item wiki-suggest-item${i === index ? ' active' : ''}`}
                 title={row.title}
                 onMouseEnter={() => setIndex(i)}
-                onClick={() => state.command(item)}
+                onClick={() => {
+                  if (!presence.closing) activeState.command(item)
+                }}
               >
                 <span className="slash-item-ico">{row.ico}</span>
                 <span className="wiki-suggest-name">{row.name}</span>
@@ -109,17 +161,19 @@ export const WikiSuggestMenu = forwardRef<WikiSuggestMenuHandle, Props>(function
               </button>
             )
           })}
-          {canCreate && (
+          {renderCanCreate && (
             <button
               type="button"
-              className={`slash-item wiki-suggest-item${createAt === index ? ' active' : ''}`}
-              title={state.createName}
-              onMouseEnter={() => setIndex(createAt)}
-              onClick={() => state.create()}
+              className={`slash-item wiki-suggest-item${renderCreateAt === index ? ' active' : ''}`}
+              title={activeState.createName}
+              onMouseEnter={() => setIndex(renderCreateAt)}
+              onClick={() => {
+                if (!presence.closing) activeState.create()
+              }}
             >
               <span className="slash-item-ico">+</span>
               <span className="wiki-suggest-name">{t('suggestCreateNote')}</span>
-              <span className="wiki-suggest-path">{state.createName}</span>
+              <span className="wiki-suggest-path">{activeState.createName}</span>
             </button>
           )}
         </>

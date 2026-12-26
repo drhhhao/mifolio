@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { useI18n, type StringKey } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SpringTabTrack } from './SpringTabTrack'
 
 /// Excel's Insert → Symbol, minimal: a tabbed grid of common special
 /// characters. Clicking a symbol emits it to App (which appends it to the
@@ -195,17 +196,27 @@ export function SymbolDialog({
         onClick={(event) => event.stopPropagation()}
       >
         <header>{t('dlgSymbolTitle')}</header>
-        <nav className="dialog-tabs">
+        <SpringTabTrack
+          as="nav"
+          className="dialog-tabs"
+          activeKey={String(categoryIndex)}
+          axis="x"
+          activePreset="segmented"
+          hoverPreset="tabHover"
+          skipSelector=".active"
+        >
           {SYMBOL_CATEGORIES.map((candidate, index) => (
             <button
               key={candidate.labelKey}
+              type="button"
+              data-spring-key={String(index)}
               className={index === categoryIndex ? 'active' : ''}
               onClick={() => setCategoryIndex(index)}
             >
               {t(candidate.labelKey)}
             </button>
           ))}
-        </nav>
+        </SpringTabTrack>
         <section className="dialog-body">
           <div className="symbol-grid">
             {(active?.symbols ?? []).map((symbol) => (

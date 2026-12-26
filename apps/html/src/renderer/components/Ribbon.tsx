@@ -1,10 +1,12 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import {
-  RibbonCollapseButton,
   RibbonEdgeScroll,
-  RibbonExpandButton,
+  RibbonToggleButton,
   useDismissablePopover,
+  usePresence,
   useRibbonCollapse,
+  useSpringActiveGlide,
 } from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import type { StringKey } from '../i18n/locale'
@@ -119,6 +121,60 @@ const TABLE_PICKER_COLS = 10
 
 const ICON = 20
 
+/** Keep a fixed ribbon menu/picker inside the viewport even when its trigger is
+ *  partially scrolled past the left or right edge of .ribbon-body. */
+function useClampFixedPopover(
+  active: boolean,
+  anchorRef: RefObject<HTMLElement | null>,
+  popRef: RefObject<HTMLElement | null>,
+  alignEnd = false,
+): void {
+  useLayoutEffect(() => {
+    if (!active) return
+    const place = () => {
+      const el = popRef.current
+      const anchor = anchorRef.current
+      if (!el || !anchor) return
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      if (w <= 0 || h <= 0) return
+      const ar = anchor.getBoundingClientRect()
+      const pad = 8
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      let left = alignEnd ? ar.right - w : ar.left
+      if (!alignEnd && left + w > vw - pad && ar.right - w >= pad) left = ar.right - w
+      if (alignEnd && left < pad && ar.left + w <= vw - pad) left = ar.left
+      left = Math.max(pad, Math.min(left, vw - pad - w))
+      let top = ar.bottom + 5
+      if (top + h > vh - pad && ar.top - 5 - h >= pad) top = ar.top - 5 - h
+      top = Math.max(pad, Math.min(top, vh - pad - h))
+      el.style.setProperty('position-anchor', 'auto')
+      el.style.setProperty('position-try-fallbacks', 'none')
+      el.style.setProperty('position-visibility', 'always')
+      el.style.marginLeft = ''
+      el.style.marginRight = ''
+      el.style.marginTop = ''
+      el.style.marginBottom = ''
+      delete el.dataset.mifolioClampX
+      delete el.dataset.mifolioClampXProp
+      delete el.dataset.mifolioClampY
+      delete el.dataset.mifolioClampYProp
+      el.style.left = `${Math.round(left)}px`
+      el.style.top = `${Math.round(top)}px`
+      el.style.right = 'auto'
+      el.style.bottom = 'auto'
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [active, anchorRef, popRef, alignEnd])
+}
+
 export const Ribbon = memo(function Ribbon(p: Props) {
   const { t } = useI18n()
   const collapse = useRibbonCollapse('htmlapp.ribbonCollapsed', {
@@ -127,10 +183,33 @@ export const Ribbon = memo(function Ribbon(p: Props) {
   })
   const [presentOpen, setPresentOpen] = useState(false)
   const presentRef = useRef<HTMLDivElement>(null)
+  const presentPopRef = useRef<HTMLDivElement>(null)
+  const viewTrackRef = useRef<HTMLDivElement>(null)
+  const viewIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findViewItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.seg-pill-item[data-seg-key]')
+    for (const el of items) {
+      if (el.dataset.segKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: viewTrackRef,
+    indicatorRef: viewIndicatorRef,
+    activeKey: p.view,
+    findElement: findViewItem,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
   useDismissablePopover(presentOpen, () => setPresentOpen(false), {
     inside: () => [presentRef.current],
     escape: true,
   })
+  const presentPresence = usePresence(presentOpen)
+  useClampFixedPopover(presentPresence.present, presentRef, presentPopRef, true)
 
   const [insertPop, setInsertPop] = useState<InsertPopover | null>(null)
   const [imageUrl, setImageUrl] = useState('')
@@ -139,17 +218,31 @@ export const Ribbon = memo(function Ribbon(p: Props) {
   const imageRef = useRef<HTMLDivElement>(null)
   const tableRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLDivElement>(null)
+  const imagePopRef = useRef<HTMLFormElement>(null)
+  const tablePopRef = useRef<HTMLDivElement>(null)
+  const morePopRef = useRef<HTMLDivElement>(null)
   const closeInsert = () => {
     setInsertPop(null)
-    setImageUrl('')
-    setGrid({ r: 0, c: 0 })
   }
-  const toggleInsert = (pop: InsertPopover) =>
-    insertPop === pop ? closeInsert() : setInsertPop(pop)
+  const toggleInsert = (pop: InsertPopover) => {
+    if (insertPop === pop) {
+      closeInsert()
+      return
+    }
+    if (pop === 'imageUrl') setImageUrl('')
+    if (pop === 'table') setGrid({ r: 0, c: 0 })
+    setInsertPop(pop)
+  }
   useDismissablePopover(insertPop !== null, closeInsert, {
     inside: () => [imageRef.current, tableRef.current, moreRef.current],
     escape: true,
   })
+  const imageUrlPresence = usePresence(insertPop === 'imageUrl')
+  const tablePresence = usePresence(insertPop === 'table')
+  const morePresence = usePresence(insertPop === 'more')
+  useClampFixedPopover(imageUrlPresence.present, imageRef, imagePopRef)
+  useClampFixedPopover(tablePresence.present, tableRef, tablePopRef)
+  useClampFixedPopover(morePresence.present, moreRef, morePopRef)
   const submitImageUrl = () => {
     const url = imageUrl.trim()
     if (!url) return
@@ -240,7 +333,13 @@ export const Ribbon = memo(function Ribbon(p: Props) {
             </label>
           </div>
 
-          <div className="seg-pill-track" role="tablist" aria-label={t('viewPreview')}>
+          <div
+            className="seg-pill-track"
+            role="tablist"
+            aria-label={t('viewPreview')}
+            ref={viewTrackRef}
+          >
+            <span className="seg-pill-indicator" ref={viewIndicatorRef} aria-hidden="true" />
             {VIEW_MODES.map((mode) => {
               const Icon = VIEW_ICON[mode]
               return (
@@ -248,6 +347,7 @@ export const Ribbon = memo(function Ribbon(p: Props) {
                   key={mode}
                   type="button"
                   role="tab"
+                  data-seg-key={mode}
                   className={`rb-view seg-pill-item${p.view === mode ? ' active' : ''}`}
                   aria-selected={p.view === mode}
                   data-tip={t(VIEW_LABEL[mode])}
@@ -276,10 +376,17 @@ export const Ribbon = memo(function Ribbon(p: Props) {
             >
               <IconPlay size={13} />
               <span>{t('modePresent')}</span>
-              <IconChevronDown size={12} />
+              <IconChevronDown size={12} className="ui-motion-caret" />
             </button>
-            {presentOpen && (
-              <div className="rb-menu rb-menu-end" role="menu">
+            {presentPresence.present && (
+              <div
+                ref={presentPopRef}
+                className="rb-menu rb-menu-end ui-motion-pop"
+                data-origin="top-right"
+                data-state={presentPresence.dataState}
+                aria-hidden={presentPresence.closing || undefined}
+                role="menu"
+              >
                 {PRESENT_ITEMS.map(({ kind, label, Icon }) => (
                   <button
                     key={kind}
@@ -298,7 +405,11 @@ export const Ribbon = memo(function Ribbon(p: Props) {
               </div>
             )}
           </div>
-          <RibbonExpandButton state={collapse} label={t('ribbonExpand')} />
+          <RibbonToggleButton
+            state={collapse}
+            collapseLabel={t('ribbonCollapse')}
+            expandLabel={t('ribbonExpand')}
+          />
         </div>
       </div>
 
@@ -354,11 +465,14 @@ export const Ribbon = memo(function Ribbon(p: Props) {
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => toggleInsert('imageUrl')}
               >
-                <IconChevronDown size={14} />
+                <IconChevronDown size={14} className="ui-motion-caret" />
               </button>
-              {insertPop === 'imageUrl' && (
+              {imageUrlPresence.present && (
                 <form
-                  className="rb-menu rb-url-form"
+                  ref={imagePopRef}
+                  className="rb-menu rb-url-form ui-motion-pop"
+                  data-state={imageUrlPresence.dataState}
+                  aria-hidden={imageUrlPresence.closing || undefined}
                   onSubmit={(e) => {
                     e.preventDefault()
                     submitImageUrl()
@@ -390,14 +504,19 @@ export const Ribbon = memo(function Ribbon(p: Props) {
               >
                 <IconTable size={ICON} />
                 <span>{t('insertTable')}</span>
-                <IconChevronDown size={14} />
+                <IconChevronDown size={14} className="ui-motion-caret" />
               </button>
-              {insertPop === 'table' && (
+              {tablePresence.present && (
                 <div
-                  className="table-picker"
+                  ref={tablePopRef}
+                  className="table-picker ui-motion-pop"
+                  data-state={tablePresence.dataState}
+                  aria-hidden={tablePresence.closing || undefined}
                   role="dialog"
                   aria-label={t('insertTablePickSize')}
-                  onMouseLeave={() => setGrid({ r: 0, c: 0 })}
+                  onMouseLeave={() => {
+                    if (!tablePresence.closing) setGrid({ r: 0, c: 0 })
+                  }}
                 >
                   <div className="table-picker-title">
                     {grid.r > 0
@@ -435,10 +554,16 @@ export const Ribbon = memo(function Ribbon(p: Props) {
               >
                 <IconPlus size={ICON} />
                 <span>{t('insertMore')}</span>
-                <IconChevronDown size={14} />
+                <IconChevronDown size={14} className="ui-motion-caret" />
               </button>
-              {insertPop === 'more' && (
-                <div className="rb-menu" role="menu">
+              {morePresence.present && (
+                <div
+                  ref={morePopRef}
+                  className="rb-menu ui-motion-pop"
+                  data-state={morePresence.dataState}
+                  aria-hidden={morePresence.closing || undefined}
+                  role="menu"
+                >
                   {MORE_KINDS.map(({ kind, Icon }) => (
                     <button
                       key={kind}
@@ -491,7 +616,6 @@ export const Ribbon = memo(function Ribbon(p: Props) {
         )}
       </div>
       <RibbonEdgeScroll />
-      <RibbonCollapseButton state={collapse} label={t('ribbonCollapse')} />
     </div>
   )
 })

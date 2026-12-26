@@ -7,8 +7,14 @@ export const RIBBON_WIDTH_PX = 44
 export const SIDEBAR_DEFAULT_WIDTH_PX = 260
 export const SIDEBAR_MIN_WIDTH_PX = 200
 export const SIDEBAR_MAX_WIDTH_PX = 480
-export const SIDEBAR_TRANSITION_MS = 140
-export const SIDEBAR_EASING = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)'
+export const SIDEBAR_EXPAND_MS = 240
+export const SIDEBAR_COLLAPSE_MS = 200
+export const SIDEBAR_TRANSITION_MS = SIDEBAR_EXPAND_MS
+export const SIDEBAR_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+
+export function sidebarTransitionDurationMs(open: boolean): number {
+  return open ? SIDEBAR_EXPAND_MS : SIDEBAR_COLLAPSE_MS
+}
 
 export type SidebarPanel = 'files' | 'search' | 'bookmarks' | 'quick'
 

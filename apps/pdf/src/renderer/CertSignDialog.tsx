@@ -58,6 +58,7 @@ export function CertSignDialog({
   pageCount,
   currentPage,
   hasSignatures,
+  dataState,
   onCancel,
   onSigned,
 }: {
@@ -67,6 +68,7 @@ export function CertSignDialog({
   currentPage: number
   /** The document already carries signatures: it can still be signed, but not certified */
   hasSignatures: boolean
+  dataState?: 'open' | 'closing'
   onCancel: () => void
   onSigned: (path: string) => void
 }): ReactElement {
@@ -209,10 +211,14 @@ export function CertSignDialog({
   const levelKeys = { 1: 'certLevel1', 2: 'certLevel2', 3: 'certLevel3' } as const
 
   return (
-    <div className="pdf-modal-mask" onClick={busy ? undefined : onCancel}>
+    <div
+      className="pdf-modal-mask ui-motion-backdrop"
+      data-state={dataState}
+      onClick={busy ? undefined : onCancel}
+    >
       <div
         ref={dialogRef}
-        className="pdf-modal pdf-modal-wide pdf-cert-dialog"
+        className="pdf-modal pdf-modal-wide pdf-cert-dialog ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('certSignTitle')}
@@ -411,33 +417,35 @@ export function CertSignDialog({
           />
           {t('certVisible')}
         </label>
-        {visible && (
-          <div className="pdf-field">
-            <span>{t('certPage')}</span>
-            <input
-              className="pdf-modal-input pdf-cert-page"
-              type="number"
-              min={1}
-              max={pageCount}
-              value={page}
-              disabled={busy}
-              onChange={(e) => setPage(Number(e.target.value) || 1)}
-            />
-            <span>{t('certPosition')}</span>
-            <select
-              className="pdf-modal-input"
-              value={position}
-              disabled={busy}
-              onChange={(e) => setPosition(e.target.value as SignaturePosition)}
-            >
-              {POSITIONS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {t(p.key)}
-                </option>
-              ))}
-            </select>
+        <div className={`ui-motion-collapse${visible ? ' is-open' : ''}`}>
+          <div className="ui-motion-collapse-inner">
+            <div className="pdf-field">
+              <span>{t('certPage')}</span>
+              <input
+                className="pdf-modal-input pdf-cert-page"
+                type="number"
+                min={1}
+                max={pageCount}
+                value={page}
+                disabled={busy || !visible}
+                onChange={(e) => setPage(Number(e.target.value) || 1)}
+              />
+              <span>{t('certPosition')}</span>
+              <select
+                className="pdf-modal-input"
+                value={position}
+                disabled={busy || !visible}
+                onChange={(e) => setPosition(e.target.value as SignaturePosition)}
+              >
+                {POSITIONS.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {t(p.key)}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        )}
+        </div>
 
         <label
           className="pdf-modal-check"
@@ -451,23 +459,25 @@ export function CertSignDialog({
           />
           {t('certCertify')}
         </label>
-        {certify && !hasSignatures && (
-          <div className="pdf-field">
-            <span />
-            <select
-              className="pdf-modal-input"
-              value={level}
-              disabled={busy}
-              onChange={(e) => setLevel(Number(e.target.value) as 1 | 2 | 3)}
-            >
-              {([1, 2, 3] as const).map((value) => (
-                <option key={value} value={value}>
-                  {t(levelKeys[value])}
-                </option>
-              ))}
-            </select>
+        <div className={`ui-motion-collapse${certify && !hasSignatures ? ' is-open' : ''}`}>
+          <div className="ui-motion-collapse-inner">
+            <div className="pdf-field">
+              <span />
+              <select
+                className="pdf-modal-input"
+                value={level}
+                disabled={busy || !(certify && !hasSignatures)}
+                onChange={(e) => setLevel(Number(e.target.value) as 1 | 2 | 3)}
+              >
+                {([1, 2, 3] as const).map((value) => (
+                  <option key={value} value={value}>
+                    {t(levelKeys[value])}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-        )}
+        </div>
 
         {error && (
           <div className="pdf-cert-error" role="alert">

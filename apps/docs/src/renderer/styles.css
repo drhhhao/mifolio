@@ -565,8 +565,12 @@ html.mifolio-popover-open .ribbon-tabs {
   position: absolute;
   top: calc(100% + 2px);
   left: 0;
-  z-index: 60;
+  z-index: var(--z-popover);
   min-width: 210px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 60px);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -1608,9 +1612,16 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(6, 20px);
   gap: 4px;
@@ -1692,9 +1703,15 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
 }
 
 .color-section-title {
@@ -1743,10 +1760,17 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   min-width: 92px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -1865,9 +1889,12 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   display: grid;
   grid-template-columns: repeat(4, 104px);
   gap: 8px;
@@ -1876,8 +1903,10 @@ html.mifolio-popover-open .ribbon-tabs {
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   box-shadow: var(--docs-shadow-menu);
-  max-height: 420px;
-  overflow-y: auto;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: min(420px, calc(100vh - 100px));
+  overflow: auto;
 }
 
 .cover-card {
@@ -1950,9 +1979,16 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -2166,9 +2202,16 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow: auto;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(10, 28px);
   gap: 2px;
@@ -2201,13 +2244,17 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   width: 312px;
   max-width: calc(100vw - 16px);
-  max-height: 420px;
+  max-height: min(420px, calc(100vh - 100px));
   overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -2250,9 +2297,16 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(4, 44px);
   gap: 5px;
@@ -2288,9 +2342,16 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: row;
   gap: 4px;
@@ -2341,13 +2402,17 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   right: anchor(right);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   width: 300px;
   max-width: calc(100vw - 16px);
-  max-height: 420px;
+  max-height: min(420px, calc(100vh - 100px));
   overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -2466,10 +2531,17 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   min-width: 200px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -2893,11 +2965,16 @@ th[data-rev-fmt] {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
-  max-height: 70vh;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: min(70vh, calc(100vh - 100px));
   overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -2937,12 +3014,12 @@ th[data-rev-fmt] {
 .style-set-ctx-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 70;
+  z-index: 210;
 }
 
 .style-set-ctx {
   position: fixed;
-  z-index: 71;
+  z-index: 211;
   min-width: 120px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -2957,11 +3034,16 @@ th[data-rev-fmt] {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
-  max-height: 70vh;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: min(70vh, calc(100vh - 100px));
   overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -3124,12 +3206,16 @@ th[data-rev-fmt] {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   width: min(478px, calc(100vw - 16px));
-  max-height: 60vh;
+  max-height: min(60vh, calc(100vh - 100px));
   overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 6px;
@@ -3356,7 +3442,7 @@ th[data-rev-fmt] {
 .styles-pane-menu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 199;
+  z-index: 210;
 }
 
 .modal.style-dialog {
@@ -6246,9 +6332,16 @@ th[data-rev-fmt] {
   position-anchor: --rb-drop-wrap;
   top: anchor(bottom);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 30;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -6820,7 +6913,6 @@ th[data-rev-fmt] {
 
 .ws-toggle-tip {
   position: fixed;
-  display: none;
   pointer-events: none;
   z-index: 600;
   padding: 4px 8px;
@@ -6832,6 +6924,23 @@ th[data-rev-fmt] {
   font-size: 11px;
   line-height: 1.35;
   white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 4px, 0) scale(0.96);
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear var(--dur-fast, 150ms);
+}
+
+.ws-toggle-tip.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
 }
 
 /* differing-width documents (syncPageSheets): the shared paper goes transparent and
@@ -11117,7 +11226,7 @@ body.docs-crop-active
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: var(--z-modal);
 }
 
 .modal {
@@ -13109,16 +13218,25 @@ body.docs-crop-active
   border: 0;
   background: none;
   cursor: pointer;
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
-/* the triangle is drawn inside: a clipped box would only take clicks on the drawn half */
+/* the triangle is drawn inside: a clipped box would only take clicks on the drawn half;
+   rotate smoothly 90deg between collapsed (pointing right) and expanded (pointing down-right) */
 .heading-toggle::before {
   content: '';
   display: block;
   width: 100%;
   height: 100%;
   background: var(--text-dim);
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  clip-path: polygon(18% 8%, 92% 50%, 18% 92%);
+  transform: rotate(45deg);
+  transform-origin: center;
+  transition:
+    transform var(--dur-pop, 200ms) var(--ease-damped),
+    background var(--transition-fast);
 }
 
 .heading-toggle.is-collapsed {
@@ -13129,16 +13247,21 @@ body.docs-crop-active
 }
 
 .heading-toggle.is-collapsed::before {
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  transform: rotate(0deg);
 }
 
 .heading-toggle-hover {
   position: fixed;
   z-index: 30;
+  animation: ui-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
 }
 
 .heading-toggle:hover::before {
   background: var(--accent);
+}
+
+.heading-toggle:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .heading-toggle:focus-visible {
@@ -15992,7 +16115,7 @@ tr > .page-gap-cut {
 /* ---- post-paste "Paste options" chip (Word parity) ---- */
 .paste-chip {
   position: fixed;
-  z-index: 59;
+  z-index: var(--z-popover);
 }
 
 .paste-chip-btn {
@@ -19728,9 +19851,12 @@ span[data-ea-brackets='curly']::after {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   box-sizing: border-box;
   width: min(560px, calc(100vw - 32px));
   max-height: min(520px, calc(100vh - 160px));
@@ -19827,9 +19953,16 @@ span[data-ea-brackets='curly']::after {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 4px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  box-sizing: border-box;
   padding: 6px 8px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -21625,6 +21758,7 @@ span[data-ea-brackets='curly']::after {
   height: 16px;
   border-radius: var(--radius-pill);
   background: var(--border-strong);
+  transition: background 200ms var(--ease-damped);
 }
 
 .autosave-knob::after {
@@ -21632,6 +21766,15 @@ span[data-ea-brackets='curly']::after {
   left: 2px;
   width: 12px;
   height: 12px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-pill);
+  transition:
+    left 280ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.autosave-toggle:active .autosave-knob::after {
+  width: 15px;
 }
 
 .autosave-toggle.on .autosave-knob {
@@ -21640,6 +21783,10 @@ span[data-ea-brackets='curly']::after {
 
 .autosave-toggle.on .autosave-knob::after {
   left: 14px;
+}
+
+.autosave-toggle.on:active .autosave-knob::after {
+  left: 11px;
 }
 
 .autosave-text {
@@ -22477,4 +22624,681 @@ span[data-ea-brackets='curly']::after {
   background: var(--docs-toast-error-bg);
   border-color: var(--docs-toast-error-bg);
   color: var(--docs-on-accent);
+}
+
+/* ==========================================================================
+ * Plan A ("Paper & Ink Damped" + magnetic detent) spring indicators & tactile
+ * press feedback for tabs, segmented tracks, vertical rails, and toggles.
+ * ========================================================================== */
+
+.spring-track {
+  position: relative;
+  isolation: isolate;
+}
+
+.spring-hover-pill,
+.spring-hover-row,
+.spring-hover-cat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: var(--hover);
+  border-radius: var(--radius-pill);
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, width, height, opacity;
+  contain: layout style;
+}
+
+.spring-hover-ribbon {
+  background: var(--tab-idle);
+}
+
+.spring-hover-icon,
+.spring-hover-tab-subtle {
+  border-radius: var(--radius-6);
+}
+
+.spring-hover-row {
+  border-radius: var(--radius-8);
+}
+
+.spring-hover-cat {
+  border-radius: var(--radius-6);
+}
+
+.spring-active-pill,
+.spring-active-row,
+.spring-active-cat,
+.spring-active-underline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, height, box-shadow;
+  contain: layout style;
+}
+
+.spring-active-pill {
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--top-highlight), var(--shadow-pill);
+}
+
+.spring-active-pill.is-moving {
+  box-shadow: var(--top-highlight), var(--shadow-float);
+}
+
+.spring-active-icon {
+  border-radius: var(--radius-6);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+.spring-active-icon.is-moving {
+  box-shadow:
+    inset 0 0 0 1px var(--accent-border),
+    var(--shadow-pill);
+}
+
+.spring-active-underline {
+  background: transparent;
+  border-bottom: 2px solid var(--accent);
+}
+
+.spring-active-row {
+  border-radius: var(--radius-8);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+}
+
+.spring-active-row.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
+.spring-active-cat {
+  border-radius: var(--radius-6);
+  background: var(--accent-soft);
+}
+
+.spring-accent-bar {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 6px;
+  width: 2.5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  will-change: transform, height;
+  contain: layout style;
+}
+
+.spring-accent-cat {
+  inset-inline-start: 0;
+}
+
+/* Stacking-context safety: interactive items strictly above indicators (z: 2) */
+.ribbon-tabs-track .ribbon-tab,
+.ribbon-ctx-tabs .ribbon-tab-ctx,
+.nav-tabs .nav-tab,
+.nav-tree .nav-row,
+.find-tabs .find-tab,
+.status-bar .status-views .status-view-btn,
+.rb-align-track .rb-icon,
+.dlg-tabs button,
+.bs-tabs button,
+.icons-dialog .icons-dialog-categories button {
+  position: relative;
+  z-index: 2;
+}
+
+.rb-align-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+/* Zero-flash handoff: settled active items never transition background/shadow */
+.ribbon-tabs-track .ribbon-tab,
+.ribbon-ctx-tabs .ribbon-tab-ctx,
+.nav-tabs .nav-tab,
+.find-tabs .find-tab,
+.status-bar .status-views .status-view-btn,
+.dlg-tabs button,
+.bs-tabs button,
+.icons-dialog .icons-dialog-categories button {
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-tabs-track .ribbon-tab.active,
+.ribbon-ctx-tabs .ribbon-tab-ctx.active,
+.nav-tabs .nav-tab.on,
+.nav-tree .nav-row.on,
+.find-tabs .find-tab.on,
+.status-bar .status-views .status-view-btn.on,
+.ribbon-body .rb-align-track .rb-icon.active,
+.dlg-tabs button.active,
+.bs-tabs button.active,
+.icons-dialog .icons-dialog-categories button.active {
+  transition: color 160ms var(--ease-damped);
+}
+
+/* Suppress native hover fill while spring hover capsule is tracking */
+.ribbon-tabs-track.has-hover-indicator .ribbon-tab:not(.active):hover,
+.ribbon-ctx-tabs.has-hover-indicator .ribbon-tab-ctx:not(.active):hover,
+.nav-tabs.has-hover-indicator .nav-tab:not(.on):hover,
+.nav-tree.has-hover-indicator .nav-row:not(.on):hover,
+.find-tabs.has-hover-indicator .find-tab:not(.on):hover,
+.status-bar .status-views.has-hover-indicator .status-view-btn:not(.on):hover,
+.ribbon-body .rb-align-track.has-hover-indicator .rb-icon:not(.active):hover:not(:disabled),
+.dlg-tabs.has-hover-indicator button:not(.active):hover:not(:disabled),
+.bs-tabs.has-hover-indicator button:not(.active):hover:not(:disabled),
+.icons-dialog .icons-dialog-categories.has-hover-indicator button:not(.active):hover {
+  background: transparent;
+}
+
+/* Hide native active fill/shadow/underline atomically while gliding */
+.ribbon-tabs-track.is-indicator-gliding .ribbon-tab.active,
+.ribbon-ctx-tabs.is-indicator-gliding .ribbon-tab-ctx.active,
+.nav-tabs.is-indicator-gliding .nav-tab.on,
+.nav-tree.is-indicator-gliding .nav-row.on,
+.find-tabs.is-indicator-gliding .find-tab.on,
+.status-bar .status-views.is-indicator-gliding .status-view-btn.on,
+.ribbon-body .rb-align-track.is-indicator-gliding .rb-icon.active,
+.ribbon-body .rb-align-track.is-indicator-gliding .rb-icon.active:hover:not(:disabled),
+.icons-dialog .icons-dialog-categories.is-indicator-gliding button.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.dlg-tabs.is-indicator-gliding button.active,
+.bs-tabs.is-indicator-gliding button.active {
+  border-bottom-color: transparent;
+}
+
+/* Tactile press feedback on tabs, ribbon buttons, and dialog toggle grids */
+.ribbon-tabs-track .ribbon-tab:not(.active):active:not(:disabled),
+.ribbon-ctx-tabs .ribbon-tab-ctx:not(.active):active:not(:disabled),
+.nav-tabs .nav-tab:not(.on):active:not(:disabled),
+.find-tabs .find-tab:not(.on):active:not(:disabled),
+.status-bar .status-views .status-view-btn:not(.on):active:not(:disabled),
+.dlg-tabs button:not(.active):active:not(:disabled),
+.bs-tabs button:not(.active):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.nav-tree .nav-row:not(.on):active,
+.icons-dialog .icons-dialog-categories button:not(.active):active {
+  transform: scale(0.988);
+}
+
+.ribbon-body .rb-big:not(:disabled),
+.ribbon-body .rb-small:not(:disabled),
+.ribbon-body .rb-icon:not(:disabled),
+.ribbon-mode-btn:not(:disabled),
+.ribbon-tab-file:not(:disabled),
+.cell-align-grid button:not(:disabled),
+.text-fx-dialog .text-fx-choice:not(:disabled),
+.text-fx-dialog .text-fx-preset:not(:disabled) {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-body .rb-align-track .rb-icon:not(:disabled) {
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-body .rb-big:not(:disabled):active,
+.ribbon-body .rb-small:not(:disabled):active,
+.ribbon-body .rb-icon:not(:disabled):active,
+.ribbon-mode-btn:not(:disabled):active,
+.ribbon-tab-file:not(:disabled):active,
+.cell-align-grid button:not(:disabled):active,
+.text-fx-dialog .text-fx-choice:not(:disabled):active,
+.text-fx-dialog .text-fx-preset:not(:disabled):active {
+  transform: scale(var(--motion-press-scale));
+}
+
+/* ==========================================================================
+ * Mifolio v3 Smooth Damped (Plan A) Full-App Motion System (C01–C12)
+ * ========================================================================== */
+
+/* ── C06 · Smooth Squeeze Sidebars & Split Drawer ── */
+.ui-motion-drawer-inner > .nav-pane,
+.ui-motion-drawer-inner > .comments-pane,
+.ui-motion-drawer-inner > .styles-pane,
+.ui-motion-drawer-inner > .a11y-pane {
+  width: 100% !important;
+  min-width: 0;
+  height: 100%;
+}
+
+.ui-motion-drawer-y-inner > .editable-split-pane {
+  height: 100% !important;
+  min-height: 0;
+  max-height: none;
+}
+
+.nav-pane-resizer {
+  transition: background var(--transition-fast);
+}
+
+.nav-pane-resizer:hover,
+.nav-drawer-host[data-resizing='true'] .nav-pane-resizer {
+  background: var(--accent-soft);
+}
+
+/* ── C01/C02 · Ribbon Dropdowns, SplitButtons, Comboboxes & Rich Galleries ── */
+.ribbon [data-rb-panel]:not([style*='contents']),
+.ribbon [data-rb-panel] > .docs-color-pop {
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top center;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.ribbon [data-rb-panel].file-menu,
+.ribbon [data-rb-panel].rb-font-family-menu,
+.ribbon [data-rb-panel].rb-font-size-menu {
+  transform-origin: top left;
+}
+
+.ribbon [data-rb-panel].mode-menu,
+.ribbon [data-rb-panel].ribbon-tabs-more-menu {
+  transform-origin: top right;
+}
+
+.ribbon[data-rb-closing='true'] [data-rb-panel]:not([style*='contents']),
+.ribbon[data-rb-closing='true'] [data-rb-panel] > .docs-color-pop {
+  animation: ui-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* Synchronized 180° IconCaret rotation across all 100+ Ribbon dropdown & split triggers */
+.rb-caret-svg {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.ribbon:not([data-rb-closing='true'])
+  :has(> [data-rb-panel])
+  > :not([data-rb-panel]):not(.tbl-gallery-nav)
+  .rb-caret-svg,
+.ribbon:not([data-rb-closing='true'])
+  :has(> [data-rb-panel])
+  > button:not(.tbl-gallery-step)
+  .rb-caret-svg,
+.ribbon:not([data-rb-closing='true']) .open .rb-caret-svg,
+.ribbon:not([data-rb-closing='true']) [aria-expanded='true']:not(.tbl-gallery-step) .rb-caret-svg,
+.ribbon:not([data-rb-closing='true']) .tbl-gallery-more[aria-expanded='true'] .rb-caret-svg {
+  transform: rotate(180deg);
+}
+
+/* Table 8x10 grid cells & menu items smooth hover feedback */
+.table-cell {
+  transition:
+    background var(--dur-micro, 110ms) var(--ease-damped),
+    border-color var(--dur-micro, 110ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.table-cell.hot {
+  transform: scale(1.04);
+}
+
+.file-menu button,
+.layout-menu button,
+.spacing-menu button,
+.ctx-item,
+.status-ctx-menu-item,
+.comment-menu button,
+.paste-chip-item,
+.story-font-item,
+.find-special-item {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+/* ── C03/C08 · Context Menus, Submenus & Floating Bars ── */
+.ctx-arrow {
+  display: inline-block;
+  transition:
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    color var(--transition-fast);
+}
+
+.ctx-item:hover:not(:disabled) .ctx-arrow,
+.ctx-item.ctx-item-active:not(:disabled) .ctx-arrow {
+  transform: translateX(2px);
+}
+
+.paste-chip-btn,
+.story-bar-btn,
+.read-exit {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.paste-chip-btn:active,
+.story-bar-btn:active:not(:disabled),
+.read-exit:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+/* ── C04/C05 · Accordion & Tree Collapse Alignment ── */
+.nav-twisty svg {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.nav-branch {
+  display: flex;
+  flex-direction: column;
+}
+
+.comments-resolved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.comments-resolved-toggle,
+.cmp-more,
+.pb-options-toggle,
+.find-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.comments-resolved-toggle:active,
+.cmp-more:active,
+.pb-options-toggle:active:not(:disabled),
+.find-opt:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ── C09 · TablePropertiesDialog SpringTrack Segmented Controls ── */
+.table-properties-segments .table-properties-segment {
+  position: relative;
+  z-index: 2;
+}
+
+.table-properties-segments .table-properties-segment-label {
+  transition:
+    color 160ms var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.table-properties-segments
+  .table-properties-segment:not(.is-active):active
+  .table-properties-segment-label {
+  transform: scale(0.97);
+}
+
+.table-properties-segments.has-hover-indicator
+  .table-properties-segment:not(.is-active):hover
+  .table-properties-segment-label {
+  background: transparent;
+}
+
+.table-properties-segments.is-indicator-gliding
+  .table-properties-segment
+  input:checked
+  + .table-properties-segment-label {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ── C10 · All 60+ Modal Dialogs & Backdrops Smooth Damped Enter/Exit ── */
+.docs-modal-slot {
+  display: contents;
+}
+
+.modal-backdrop {
+  animation: ui-modal-backdrop-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.modal-backdrop > .modal {
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.modal-backdrop[data-state='closing'],
+.docs-modal-slot[data-state='closing'] .modal-backdrop {
+  animation: ui-modal-backdrop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.modal-backdrop[data-state='closing'] > .modal,
+.docs-modal-slot[data-state='closing'] .modal-backdrop > .modal {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* ── C12 · Micro-feedback (Password Eye, Border Diagram, Dialog Launchers, Zoom Thumb, Checkboxes) ── */
+.pwd-eye {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.pwd-eye:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.92);
+}
+
+.pwd-eye-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: docs-micro-pop var(--dur-fast, 150ms) var(--ease-damped) backwards;
+}
+
+@keyframes docs-micro-pop {
+  from {
+    opacity: 0.4;
+    transform: scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.pb-side-btn,
+.pb-setting,
+.pb-style,
+.bs-fills button,
+.pb-auto {
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.pb-side-btn:active:not(:disabled),
+.pb-setting:active:not(:disabled),
+.bs-fills button:active:not(:disabled),
+.pb-auto:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.pb-preview-border {
+  transition:
+    border-color var(--dur-fast, 150ms) var(--ease-damped),
+    box-shadow var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.ribbon-dialog-launcher {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.ribbon-dialog-launcher:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.status-bar .zoom-slider::-webkit-slider-thumb {
+  transition:
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    box-shadow var(--transition-fast);
+}
+
+.status-bar .zoom-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+}
+
+.status-bar .zoom-slider:active::-webkit-slider-thumb {
+  transform: scale(1.06);
+}
+
+.modal input[type='checkbox'],
+.modal input[type='radio'] {
+  transition: transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.modal input[type='checkbox']:active:not(:disabled),
+.modal input[type='radio']:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spring-hover-pill,
+  .spring-hover-row,
+  .spring-hover-cat,
+  .ribbon-tabs-track .ribbon-tab,
+  .ribbon-ctx-tabs .ribbon-tab-ctx,
+  .nav-tabs .nav-tab,
+  .nav-tree .nav-row,
+  .find-tabs .find-tab,
+  .status-bar .status-views .status-view-btn,
+  .dlg-tabs button,
+  .bs-tabs button,
+  .icons-dialog .icons-dialog-categories button,
+  .ribbon-body .rb-big,
+  .ribbon-body .rb-small,
+  .ribbon-body .rb-icon,
+  .ribbon-mode-btn,
+  .ribbon-tab-file,
+  .cell-align-grid button,
+  .text-fx-dialog .text-fx-choice,
+  .text-fx-dialog .text-fx-preset,
+  .rb-caret-svg,
+  .nav-twisty svg,
+  .table-cell,
+  .ctx-arrow,
+  .ws-toggle-tip,
+  .heading-toggle,
+  .heading-toggle::before,
+  .table-properties-segments .table-properties-segment-label,
+  .pwd-eye,
+  .pb-side-btn,
+  .pb-setting,
+  .pb-style,
+  .bs-fills button,
+  .pb-auto,
+  .pb-preview-border,
+  .ribbon-dialog-launcher,
+  .status-bar .zoom-slider::-webkit-slider-thumb,
+  .paste-chip-btn,
+  .story-bar-btn,
+  .read-exit,
+  .comments-resolved-toggle,
+  .cmp-more,
+  .pb-options-toggle,
+  .find-opt,
+  .modal input[type='checkbox'],
+  .modal input[type='radio'] {
+    transition: none !important;
+  }
+
+  .ribbon [data-rb-panel]:not([style*='contents']),
+  .ribbon [data-rb-panel] > .docs-color-pop,
+  .ribbon[data-rb-closing='true'] [data-rb-panel]:not([style*='contents']),
+  .ribbon[data-rb-closing='true'] [data-rb-panel] > .docs-color-pop,
+  .modal-backdrop,
+  .modal-backdrop > .modal,
+  .modal-backdrop[data-state='closing'],
+  .modal-backdrop[data-state='closing'] > .modal,
+  .docs-modal-slot[data-state='closing'] .modal-backdrop,
+  .docs-modal-slot[data-state='closing'] .modal-backdrop > .modal,
+  .heading-toggle-hover,
+  .pwd-eye-icon {
+    animation: none !important;
+  }
+
+  .ribbon-tabs-track .ribbon-tab:active,
+  .ribbon-ctx-tabs .ribbon-tab-ctx:active,
+  .nav-tabs .nav-tab:active,
+  .nav-tree .nav-row:active,
+  .find-tabs .find-tab:active,
+  .status-bar .status-views .status-view-btn:active,
+  .dlg-tabs button:active,
+  .bs-tabs button:active,
+  .icons-dialog .icons-dialog-categories button:active,
+  .ribbon-body .rb-big:active,
+  .ribbon-body .rb-small:active,
+  .ribbon-body .rb-icon:active,
+  .ribbon-mode-btn:active,
+  .ribbon-tab-file:active,
+  .cell-align-grid button:active,
+  .text-fx-dialog .text-fx-choice:active,
+  .text-fx-dialog .text-fx-preset:active,
+  .table-cell.hot,
+  .ctx-item:hover .ctx-arrow,
+  .ctx-item.ctx-item-active .ctx-arrow,
+  .heading-toggle:active,
+  .paste-chip-btn:active,
+  .story-bar-btn:active,
+  .read-exit:active,
+  .comments-resolved-toggle:active,
+  .cmp-more:active,
+  .pb-options-toggle:active,
+  .find-opt:active,
+  .pb-side-btn:active,
+  .pb-setting:active,
+  .bs-fills button:active,
+  .pb-auto:active,
+  .ribbon-dialog-launcher:active,
+  .table-properties-segments
+    .table-properties-segment:not(.is-active):active
+    .table-properties-segment-label,
+  .modal input[type='checkbox']:active,
+  .modal input[type='radio']:active {
+    transform: none !important;
+  }
+
+  .pwd-eye:active:not(:disabled) {
+    transform: translateY(-50%) !important;
+  }
+
+  .ws-toggle-tip {
+    transform: none !important;
+  }
 }

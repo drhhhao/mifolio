@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import {
   customPropertyKind,
   type CustomPropertyKind,
@@ -464,12 +465,21 @@ export function PropertiesDialog({
         }}
       >
         <h2>{t('ribbonPropertiesTitle')}</h2>
-        <div className="bs-tabs" role="tablist">
+        <SpringTrack
+          className="bs-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {TABS.map(({ id, label }) => (
             <button
               key={id}
               type="button"
               role="tab"
+              data-spring-key={id}
               aria-selected={tab === id}
               className={tab === id ? 'active' : ''}
               onClick={() => setTab(id)}
@@ -477,7 +487,7 @@ export function PropertiesDialog({
               {t(label)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         <div className="properties-panel" role="tabpanel" data-tab={tab}>
           {panels[tab]}
         </div>

@@ -10,11 +10,15 @@ import {
   SHAPE_GALLERY_GROUPS,
   ShapePreview,
   RibbonEdgeScroll,
+  measureElementInContainer,
   useDismissablePopover,
   useKeyTips,
   usePaneCycle,
+  usePresence,
   useQatPrefs,
   useRibbonCollapse,
+  useSpringActiveGlide,
+  useSpringHoverTrack,
   type CommandSearchItem,
   type KeyTipItem,
   type MiniToolbarAction,
@@ -57,6 +61,8 @@ import { QueriesDialog } from './QueriesDialog'
 import { SheetTabContextMenu } from './SheetTabContextMenu'
 import type { SheetTabActions } from './sheet-tab-actions'
 import { PasteSpecialDialog } from './PasteSpecialDialog'
+import { SheetsRightDrawer, useLastValue } from './SheetsMotion'
+import { SpringTabTrack } from './SpringTabTrack'
 import {
   PASTE_SPECIAL_OPEN_SHELL_COMMAND,
   type PasteSpecialOptions,
@@ -672,6 +678,9 @@ interface ExcelShellProps {
   readonly onFillSeries: (options: FillSeriesOptions) => string | null
   /// Series dialog defaults (selection shape, workbook date system).
   readonly onGetFillSeriesContext: () => FillSeriesContext
+  /// Docked right-side task panes rendered beside the spreadsheet canvas so
+  /// they smoothly squeeze/release the grid when opening or closing.
+  readonly rightPanes?: React.ReactNode
 }
 
 export interface PageLayoutEcho {
@@ -825,6 +834,7 @@ export function ExcelShell({
   onGetDataTableRange,
   onFillSeries,
   onGetFillSeriesContext,
+  rightPanes,
 }: ExcelShellProps): React.JSX.Element {
   const { t } = useI18n()
   const [activeTab, setActiveTab] = useState<RibbonTab>('Home')
@@ -881,6 +891,7 @@ export function ExcelShell({
   const [showNameManager, setShowNameManager] = useState(false)
   const [showPivotDialog, setShowPivotDialog] = useState(false)
   const [pivotPane, setPivotPane] = useState<PivotPaneState | null>(null)
+  const shownPivotPane = useLastValue(pivotPane)
   /// Pane the user closed for this pivot; reopens once the selection leaves it.
   const dismissedPivotRef = useRef<string | null>(null)
   const openPivotPane = (): void => {
@@ -942,12 +953,16 @@ export function ExcelShell({
   const [pasteSpecialSource, setPasteSpecialSource] = useState<PasteSpecialSource | null>(null)
   const [showZoomDialog, setShowZoomDialog] = useState(false)
   const [fileMenuOpen, setFileMenuOpen] = useState(false)
+  const fileMenuPresence = usePresence(fileMenuOpen)
+  const emptyCsvNoticePresence = usePresence(emptyCsvNotice)
   const fileMenuWrapRef = useRef<HTMLDivElement>(null)
   useDismissablePopover(fileMenuOpen, () => setFileMenuOpen(false), {
     inside: () => [fileMenuWrapRef.current],
   })
   useEscapeClose(fileMenuOpen, () => setFileMenuOpen(false))
   const [statsMenuAt, setStatsMenuAt] = useState<{ x: number; y: number } | null>(null)
+  const statsMenuPresence = usePresence(statsMenuAt !== null)
+  const shownStatsMenuAt = useLastValue(statsMenuAt)
   const openStatsMenu = (event: { clientX: number; clientY: number; preventDefault(): void }) => {
     event.preventDefault()
     setStatsMenuAt({ x: event.clientX, y: event.clientY })
@@ -1209,6 +1224,92 @@ export function ExcelShell({
     ...(selectedVisualKind === 'shape' ? (['Shape Format'] as const) : []),
     ...(selectedVisualKind === 'image' ? (['Picture Format'] as const) : []),
   ]
+  const visibleTabsKey = visibleTabs.join('|')
+  const ribbonTabsRef = useRef<HTMLElement | null>(null)
+  const ribbonTrackBgRef = useRef<HTMLSpanElement | null>(null)
+  const ribbonTabHoverRef = useRef<HTMLSpanElement | null>(null)
+  const ribbonTabActiveRef = useRef<HTMLSpanElement | null>(null)
+  const visibleActiveTab: RibbonTab | null =
+    !collapse.collapsed || collapse.peeking ? activeTab : null
+  const activeTabIsContextual =
+    visibleActiveTab !== null && CONTEXTUAL_TABS.includes(visibleActiveTab)
+  const findRibbonTab = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const buttons = container.querySelectorAll<HTMLElement>('button[data-ribbon-tab]')
+    for (const button of buttons) {
+      if (button.dataset.ribbonTab === key) return button
+    }
+    return null
+  }, [])
+  useSpringHoverTrack({
+    containerRef: ribbonTabsRef,
+    indicatorRef: ribbonTabHoverRef,
+    itemSelector: '.ribbon-tabs > button:not(.qa-btn)',
+    skipSelector: '.active',
+    axis: 'x',
+    preset: 'tabHover',
+  })
+  useSpringActiveGlide({
+    containerRef: ribbonTabsRef,
+    indicatorRef: ribbonTabActiveRef,
+    activeKey: visibleActiveTab,
+    findElement: findRibbonTab,
+    axis: 'x',
+    preset: 'tab',
+  })
+  // Position the capsule track backdrop strictly behind the direct <button>
+  // tabs so the sliding hover and active indicators sit between the track
+  // surface and the tab labels without wrapping buttons in an extra element.
+  useLayoutEffect(() => {
+    const nav = ribbonTabsRef.current
+    const bg = ribbonTrackBgRef.current
+    if (!nav || !bg) return
+    const syncTrackBg = (): void => {
+      const buttons = nav.querySelectorAll<HTMLElement>('button[data-ribbon-tab]')
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (!first || !last) {
+        bg.style.opacity = '0'
+        return
+      }
+      const firstRect = measureElementInContainer(nav, first)
+      const lastRect = measureElementInContainer(nav, last)
+      const left = Math.min(firstRect.left, lastRect.left) - 1
+      const right = Math.max(firstRect.left + firstRect.width, lastRect.left + lastRect.width) + 1
+      const width = right - left
+      if (width <= 2 || firstRect.height <= 0) {
+        bg.style.opacity = '0'
+        return
+      }
+      bg.style.transform = `translate3d(${left.toFixed(2)}px, ${firstRect.top.toFixed(2)}px, 0)`
+      bg.style.width = `${width.toFixed(2)}px`
+      bg.style.height = `${firstRect.height.toFixed(2)}px`
+      bg.style.opacity = '1'
+    }
+    syncTrackBg()
+    const resizeObserver =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(syncTrackBg) : null
+    if (resizeObserver) {
+      resizeObserver.observe(nav)
+      const qat = nav.querySelector<HTMLElement>('.gs-qat')
+      if (qat) resizeObserver.observe(qat)
+      const buttons = nav.querySelectorAll<HTMLElement>('button[data-ribbon-tab]')
+      if (buttons[0]) resizeObserver.observe(buttons[0])
+      if (buttons[buttons.length - 1]) resizeObserver.observe(buttons[buttons.length - 1]!)
+    }
+    let cancelled = false
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) syncTrackBg()
+    })
+    return () => {
+      cancelled = true
+      resizeObserver?.disconnect()
+    }
+  }, [visibleTabsKey, qatPrefs.pinnedIds, t, collapse.density])
+  const activeWorkbookView = pageLayoutView
+    ? 'page-layout'
+    : pageLayout.pageBreakPreview === true
+      ? 'page-break'
+      : 'normal'
   const saveAsTitle = `${t('appSaveAs')} (${platformShortcuts('⇧⌘S')})`
 
   const openPageSetupLauncher = useCallback(() => {
@@ -1797,7 +1898,11 @@ export function ExcelShell({
         expanded: miniPopover === 'borders',
         onClick: () => setMiniPopover((prev) => (prev === 'borders' ? null : 'borders')),
         renderPopover: () => (
-          <div className="menu-select-drop" role="listbox" aria-label={t('appBorders')}>
+          <div
+            className="menu-select-drop ui-motion-pop"
+            role="listbox"
+            aria-label={t('appBorders')}
+          >
             {(
               [
                 ['all', 'appBorderAll', <BorderAllIcon key="all" />],
@@ -1833,7 +1938,7 @@ export function ExcelShell({
         expanded: miniPopover === 'fill',
         onClick: () => setMiniPopover((prev) => (prev === 'fill' ? null : 'fill')),
         renderPopover: () => (
-          <div className="sheets-color-pop">
+          <div className="sheets-color-pop ui-motion-pop">
             <ColorPicker
               value={selectionFormat?.fillColor ?? miniFillColor}
               strings={{
@@ -1859,7 +1964,7 @@ export function ExcelShell({
         expanded: miniPopover === 'font',
         onClick: () => setMiniPopover((prev) => (prev === 'font' ? null : 'font')),
         renderPopover: () => (
-          <div className="sheets-color-pop">
+          <div className="sheets-color-pop ui-motion-pop">
             <ColorPicker
               value={selectionFormat?.fontColor ?? miniFontColor}
               strings={{
@@ -1949,6 +2054,7 @@ export function ExcelShell({
     >
       <header className={`excel-header ribbon-shell ${collapse.rootClass}`} ref={collapse.rootRef}>
         <nav
+          ref={ribbonTabsRef}
           className={`ribbon-tabs ${IN_TAB ? '' : IS_MAC ? 'ribbon-tabs-mac' : 'ribbon-tabs-win'}`}
           aria-label={t('appScopeWorkbook')}
           onDoubleClick={collapse.onTabsDoubleClick}
@@ -1970,8 +2076,13 @@ export function ExcelShell({
                   prefix={keyTips.prefix}
                 />
               </button>
-              {fileMenuOpen && (
-                <div className="file-menu" role="menu">
+              {fileMenuPresence.present && (
+                <div
+                  className="file-menu ui-motion-pop"
+                  data-state={fileMenuPresence.dataState}
+                  aria-hidden={fileMenuPresence.closing || undefined}
+                  role="menu"
+                >
                   {onNewWorkbook && (
                     <button
                       type="button"
@@ -2126,10 +2237,18 @@ export function ExcelShell({
             />
           </label>
           <span className="qa-sep" aria-hidden="true" />
+          <span ref={ribbonTrackBgRef} className="ribbon-tabs-track-bg" aria-hidden="true" />
+          <span ref={ribbonTabHoverRef} className="ribbon-tab-hover-indicator" aria-hidden="true" />
+          <span
+            ref={ribbonTabActiveRef}
+            className={`ribbon-tab-active-indicator${activeTabIsContextual ? ' is-contextual' : ''}`}
+            aria-hidden="true"
+          />
           {visibleTabs.map((tab) => {
             const tabTip = TAB_KEYTIP[tab]
             return (
               <button
+                data-ribbon-tab={tab}
                 className={`${collapse.tabClass(tab === activeTab)} ${CONTEXTUAL_TABS.includes(tab) ? 'contextual' : ''}`}
                 data-tip={collapse.tabTip(tab === activeTab)}
                 key={tab}
@@ -2205,178 +2324,235 @@ export function ExcelShell({
       </header>
 
       <div className="sheet-body">
-        <div className="sheet-main">
-          <section className="workbook-area">
-            <div id="univer-container" className="spreadsheet" />
-            {pageLayoutView && (
-              <PageLayoutView
-                result={pageLayoutResult}
-                zoomPercent={zoomPercent}
-                showRuler={showRuler}
-                showGridlines={pageLayout.showGridlines}
-                activeCell={pageLayoutActiveCell}
-                getCanvas={onGetGridCanvas}
-                onSelectCell={onPageLayoutSelectCell}
-                onOpenCell={onPageLayoutOpenCell}
-                onEditHeaderFooter={() => setShowHeaderFooter(true)}
-                {...(onPageLayoutCommitCell ? { onCommitCell: onPageLayoutCommitCell } : {})}
-                {...(onPageLayoutGetCellEditValue
-                  ? { getCellEditValue: onPageLayoutGetCellEditValue }
-                  : {})}
-                headerFooter={pageLayoutHeaderFooter}
-                {...(onPageLayoutCommitHeaderFooter
-                  ? { onCommitHeaderFooter: onPageLayoutCommitHeaderFooter }
-                  : {})}
-              />
-            )}
-            {emptyCsvNotice && (
-              <div className="csv-empty-notice" role="status">
-                <span>{t('appCsvEmpty')}</span>
-                <button type="button" onClick={onOpenWorkbook}>
-                  {t('appOpenWorkbookTitle')}
-                </button>
-                <button
-                  type="button"
-                  className="csv-empty-notice-close"
-                  aria-label={t('appClose')}
-                  onClick={onDismissEmptyCsvNotice}
-                >
-                  ×
-                </button>
-              </div>
-            )}
-          </section>
-
-          <footer className="status-bar" onContextMenu={openStatsMenu}>
-            <div className="status-left">
-              <span className="status-mode">{t(CELL_MODE_LABEL[cellMode])}</span>
-              {selectionMode !== 'none' && (
-                <span className="status-flag" data-testid="status-selection-mode" role="status">
-                  {t(
-                    selectionMode === 'extend'
-                      ? 'appModeExtendSelection'
-                      : 'appModeAddSelection',
-                  )}
-                </span>
+        <div className="sheet-workspace">
+          <div className="sheet-main">
+            <section className="workbook-area">
+              <div id="univer-container" className="spreadsheet" />
+              {pageLayoutView && (
+                <PageLayoutView
+                  result={pageLayoutResult}
+                  zoomPercent={zoomPercent}
+                  showRuler={showRuler}
+                  showGridlines={pageLayout.showGridlines}
+                  activeCell={pageLayoutActiveCell}
+                  getCanvas={onGetGridCanvas}
+                  onSelectCell={onPageLayoutSelectCell}
+                  onOpenCell={onPageLayoutOpenCell}
+                  onEditHeaderFooter={() => setShowHeaderFooter(true)}
+                  {...(onPageLayoutCommitCell ? { onCommitCell: onPageLayoutCommitCell } : {})}
+                  {...(onPageLayoutGetCellEditValue
+                    ? { getCellEditValue: onPageLayoutGetCellEditValue }
+                    : {})}
+                  headerFooter={pageLayoutHeaderFooter}
+                  {...(onPageLayoutCommitHeaderFooter
+                    ? { onCommitHeaderFooter: onPageLayoutCommitHeaderFooter }
+                    : {})}
+                />
               )}
-              {/* Formula view is per sheet and survives a save, so a sheet can
+              {emptyCsvNoticePresence.present && (
+                <div
+                  className="csv-empty-notice ui-motion-toast ui-motion-toast--top"
+                  data-state={emptyCsvNoticePresence.dataState}
+                  aria-hidden={emptyCsvNoticePresence.closing || undefined}
+                  role="status"
+                >
+                  <span>{t('appCsvEmpty')}</span>
+                  <button type="button" onClick={onOpenWorkbook}>
+                    {t('appOpenWorkbookTitle')}
+                  </button>
+                  <button
+                    type="button"
+                    className="csv-empty-notice-close"
+                    aria-label={t('appClose')}
+                    onClick={onDismissEmptyCsvNotice}
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+            </section>
+
+            <footer className="status-bar" onContextMenu={openStatsMenu}>
+              <div className="status-left">
+                <span className="status-mode">{t(CELL_MODE_LABEL[cellMode])}</span>
+                {selectionMode !== 'none' && (
+                  <span className="status-flag" data-testid="status-selection-mode" role="status">
+                    {t(
+                      selectionMode === 'extend' ? 'appModeExtendSelection' : 'appModeAddSelection',
+                    )}
+                  </span>
+                )}
+                {/* Formula view is per sheet and survives a save, so a sheet can
                   open showing formulas instead of values. Say so in the status
                   bar: the one-off toast that announced the switch is gone by
                   the time anyone notices, and the sheet looks broken. */}
-              {showFormulas && (
-                <span className="status-flag" role="status" title={t('appShowingFormulas')}>
-                  {t('appShowingFormulasActive')}
-                </span>
-              )}
-              <span className="status-msg">{statusMessage}</span>
-            </div>
-            <div className="status-right">
-              {/* One-of-N view switcher, so it is a radiogroup rather than a
+                {showFormulas && (
+                  <span className="status-flag" role="status" title={t('appShowingFormulas')}>
+                    {t('appShowingFormulasActive')}
+                  </span>
+                )}
+                <span className="status-msg">{statusMessage}</span>
+              </div>
+              <div className="status-right">
+                {/* One-of-N view switcher, so it is a radiogroup rather than a
                   second set of buttons named like the View tab's. */}
-              <div
-                className="view-switch"
-                role="radiogroup"
-                aria-label={t('appGroupWorkbookViews')}
-              >
-                <button
-                  className="view-btn"
-                  role="radio"
-                  data-tip={t('appNormalViewTip')}
-                  aria-label={t('appNormalViewTip')}
-                  aria-checked={!pageLayoutView && pageLayout.pageBreakPreview !== true}
-                  onClick={() => onCommand('view-normal')}
+                <SpringTabTrack
+                  className="view-switch"
+                  role="radiogroup"
+                  aria-label={t('appGroupWorkbookViews')}
+                  activeKey={activeWorkbookView}
+                  axis="x"
+                  activePreset="segmented"
+                  hoverPreset="tabHover"
+                  itemSelector=".view-btn"
+                  skipSelector="[aria-checked='true']"
+                  hoverClassName="view-switch-hover-indicator"
+                  activeClassName="view-switch-active-indicator"
                 >
-                  ▦
+                  <button
+                    className="view-btn"
+                    role="radio"
+                    data-spring-key="normal"
+                    data-tip={t('appNormalViewTip')}
+                    aria-label={t('appNormalViewTip')}
+                    aria-checked={!pageLayoutView && pageLayout.pageBreakPreview !== true}
+                    onClick={() => onCommand('view-normal')}
+                  >
+                    ▦
+                  </button>
+                  <button
+                    className="view-btn"
+                    role="radio"
+                    data-spring-key="page-layout"
+                    data-tip={t('appPageLayoutViewTitle')}
+                    aria-label={t('appPageLayoutViewTitle')}
+                    aria-checked={pageLayoutView}
+                    onClick={() => onCommand('view-page-layout')}
+                  >
+                    ▤
+                  </button>
+                  <button
+                    className="view-btn"
+                    role="radio"
+                    data-spring-key="page-break"
+                    data-tip={t('appPageBreakPreviewTip')}
+                    aria-label={t('appPageBreakPreviewTip')}
+                    aria-checked={!pageLayoutView && pageLayout.pageBreakPreview === true}
+                    onClick={() => onCommand('view-page-break-preview')}
+                  >
+                    ┆
+                  </button>
+                </SpringTabTrack>
+                <button
+                  className="zoom-btn"
+                  data-tip={t('appZoomOut')}
+                  aria-label={t('appZoomOut')}
+                  onClick={() => onCommand('zoom-out')}
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                  </svg>
+                </button>
+                <span className="zoom-slider-wrap">
+                  <input
+                    className="zoom-slider"
+                    type="range"
+                    min={SHEET_ZOOM_MIN}
+                    max={SHEET_ZOOM_MAX}
+                    step={1}
+                    value={clampZoomPercent(zoomPercent)}
+                    onChange={(event) => onCommand(`zoom:${event.target.value}`)}
+                  />
+                </span>
+                <button
+                  className="zoom-btn"
+                  data-tip={t('appZoomIn')}
+                  aria-label={t('appZoomIn')}
+                  onClick={() => onCommand('zoom-in')}
+                >
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <line x1="6" y1="2.5" x2="6" y2="9.5" />
+                    <line x1="2.5" y1="6" x2="9.5" y2="6" />
+                  </svg>
                 </button>
                 <button
-                  className="view-btn"
-                  role="radio"
-                  data-tip={t('appPageLayoutViewTitle')}
-                  aria-label={t('appPageLayoutViewTitle')}
-                  aria-checked={pageLayoutView}
-                  onClick={() => onCommand('view-page-layout')}
+                  className="zoom-value"
+                  data-tip={t('appZoomLevel')}
+                  aria-label={t('appZoomLevel')}
+                  onClick={() => setShowZoomDialog(true)}
                 >
-                  ▤
-                </button>
-                <button
-                  className="view-btn"
-                  role="radio"
-                  data-tip={t('appPageBreakPreviewTip')}
-                  aria-label={t('appPageBreakPreviewTip')}
-                  aria-checked={!pageLayoutView && pageLayout.pageBreakPreview === true}
-                  onClick={() => onCommand('view-page-break-preview')}
-                >
-                  ┆
+                  {zoomPercent}%
                 </button>
               </div>
-              <button
-                className="zoom-btn"
-                data-tip={t('appZoomOut')}
-                aria-label={t('appZoomOut')}
-                onClick={() => onCommand('zoom-out')}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
-                </svg>
-              </button>
-              <span className="zoom-slider-wrap">
-                <input
-                  className="zoom-slider"
-                  type="range"
-                  min={SHEET_ZOOM_MIN}
-                  max={SHEET_ZOOM_MAX}
-                  step={1}
-                  value={clampZoomPercent(zoomPercent)}
-                  onChange={(event) => onCommand(`zoom:${event.target.value}`)}
+            </footer>
+            {statsMenuPresence.present && shownStatsMenuAt && (
+              <StatusBarStatsMenu
+                at={shownStatsMenuAt}
+                dataState={statsMenuPresence.dataState}
+                enabled={statusBarFuncs}
+                onToggle={onToggleStatusBarFunc}
+                onClose={() => setStatsMenuAt(null)}
+              />
+            )}
+          </div>
+          <div className="sheets-right-dock">
+            <SheetsRightDrawer open={pivotPane !== null} width={292}>
+              {shownPivotPane && (
+                <PivotFieldPane
+                  fields={shownPivotPane.seed.fields}
+                  model={shownPivotPane.model}
+                  deferred={shownPivotPane.deferred}
+                  dirty={shownPivotPane.dirty}
+                  error={shownPivotPane.error}
+                  onModelChange={(model) =>
+                    setPivotPane((prev) =>
+                      prev
+                        ? prev.deferred
+                          ? { ...prev, model, dirty: true, error: null }
+                          : applyPivotModel(prev, model)
+                        : null,
+                    )
+                  }
+                  onDeferredChange={(deferred) =>
+                    setPivotPane((prev) =>
+                      prev
+                        ? !deferred && prev.dirty
+                          ? { ...applyPivotModel(prev, prev.model), deferred }
+                          : { ...prev, deferred }
+                        : null,
+                    )
+                  }
+                  onUpdate={() =>
+                    setPivotPane((prev) => (prev ? applyPivotModel(prev, prev.model) : null))
+                  }
+                  onGetFieldMembers={onGetPivotFieldMembers}
+                  onClose={() => {
+                    if (pivotPane) dismissedPivotRef.current = pivotPane.seed.key
+                    setPivotPane(null)
+                  }}
                 />
-              </span>
-              <button
-                className="zoom-btn"
-                data-tip={t('appZoomIn')}
-                aria-label={t('appZoomIn')}
-                onClick={() => onCommand('zoom-in')}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <line x1="6" y1="2.5" x2="6" y2="9.5" />
-                  <line x1="2.5" y1="6" x2="9.5" y2="6" />
-                </svg>
-              </button>
-              <button
-                className="zoom-value"
-                data-tip={t('appZoomLevel')}
-                aria-label={t('appZoomLevel')}
-                onClick={() => setShowZoomDialog(true)}
-              >
-                {zoomPercent}%
-              </button>
-            </div>
-          </footer>
-          {statsMenuAt && (
-            <StatusBarStatsMenu
-              at={statsMenuAt}
-              enabled={statusBarFuncs}
-              onToggle={onToggleStatusBarFunc}
-              onClose={() => setStatsMenuAt(null)}
-            />
-          )}
+              )}
+            </SheetsRightDrawer>
+            {rightPanes}
+          </div>
         </div>
       </div>
       <MiniToolbar
@@ -2485,35 +2661,6 @@ export function ExcelShell({
             />
           )
         })()}
-      {pivotPane && (
-        <PivotFieldPane
-          fields={pivotPane.seed.fields}
-          model={pivotPane.model}
-          deferred={pivotPane.deferred}
-          dirty={pivotPane.dirty}
-          error={pivotPane.error}
-          onModelChange={(model) =>
-            setPivotPane(
-              pivotPane.deferred
-                ? { ...pivotPane, model, dirty: true, error: null }
-                : applyPivotModel(pivotPane, model),
-            )
-          }
-          onDeferredChange={(deferred) =>
-            setPivotPane(
-              !deferred && pivotPane.dirty
-                ? { ...applyPivotModel(pivotPane, pivotPane.model), deferred }
-                : { ...pivotPane, deferred },
-            )
-          }
-          onUpdate={() => setPivotPane(applyPivotModel(pivotPane, pivotPane.model))}
-          onGetFieldMembers={onGetPivotFieldMembers}
-          onClose={() => {
-            dismissedPivotRef.current = pivotPane.seed.key
-            setPivotPane(null)
-          }}
-        />
-      )}
       {showFillSeries && (
         <FillSeriesDialog
           context={onGetFillSeriesContext()}
@@ -2782,6 +2929,7 @@ function TableStyleGallery({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const wrapRef = useRef<HTMLDivElement>(null)
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
   useEscapeClose(open, () => setOpen(false))
@@ -2848,8 +2996,14 @@ function TableStyleGallery({
         {currentLabel}
         <CaretIcon />
       </button>
-      {open && (
-        <div className="table-style-panel" role="dialog" aria-label={t('appGroupTableStyles')}>
+      {presence.present && (
+        <div
+          className="table-style-panel ui-motion-pop"
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
+          role="dialog"
+          aria-label={t('appGroupTableStyles')}
+        >
           {families.map(({ family, label }) => (
             <section key={family}>
               <header>{label}</header>
@@ -5240,33 +5394,47 @@ function Ribbon({
       >
         <div className="ribbon-rows">
           <div className="inline-tools alignment-tools">
-            <button
-              data-tip={t('appTopAlign')}
-              aria-label={t('appTopAlign')}
-              className={alignEcho.vertical === 'top' ? 'is-active' : ''}
-              aria-pressed={alignEcho.vertical === 'top'}
-              onClick={() => onCommand('valign:top')}
+            <SpringTabTrack
+              className="align-seg-track"
+              activeKey={alignEcho.vertical ?? null}
+              axis="x"
+              activePreset="segmented"
+              hoverPreset="tabHover"
+              skipSelector=".is-active"
+              hoverClassName="align-seg-hover-indicator"
+              activeClassName="align-seg-active-indicator"
             >
-              <ToolSymbol symbol="⤒" />
-            </button>
-            <button
-              data-tip={t('appMiddleAlign')}
-              aria-label={t('appMiddleAlign')}
-              className={alignEcho.vertical === 'center' ? 'is-active' : ''}
-              aria-pressed={alignEcho.vertical === 'center'}
-              onClick={() => onCommand('valign:middle')}
-            >
-              <ToolSymbol symbol="↕" />
-            </button>
-            <button
-              data-tip={t('appBottomAlign')}
-              aria-label={t('appBottomAlign')}
-              className={alignEcho.vertical === 'bottom' ? 'is-active' : ''}
-              aria-pressed={alignEcho.vertical === 'bottom'}
-              onClick={() => onCommand('valign:bottom')}
-            >
-              <ToolSymbol symbol="⤓" />
-            </button>
+              <button
+                data-spring-key="top"
+                data-tip={t('appTopAlign')}
+                aria-label={t('appTopAlign')}
+                className={alignEcho.vertical === 'top' ? 'is-active' : ''}
+                aria-pressed={alignEcho.vertical === 'top'}
+                onClick={() => onCommand('valign:top')}
+              >
+                <ToolSymbol symbol="⤒" />
+              </button>
+              <button
+                data-spring-key="center"
+                data-tip={t('appMiddleAlign')}
+                aria-label={t('appMiddleAlign')}
+                className={alignEcho.vertical === 'center' ? 'is-active' : ''}
+                aria-pressed={alignEcho.vertical === 'center'}
+                onClick={() => onCommand('valign:middle')}
+              >
+                <ToolSymbol symbol="↕" />
+              </button>
+              <button
+                data-spring-key="bottom"
+                data-tip={t('appBottomAlign')}
+                aria-label={t('appBottomAlign')}
+                className={alignEcho.vertical === 'bottom' ? 'is-active' : ''}
+                aria-pressed={alignEcho.vertical === 'bottom'}
+                onClick={() => onCommand('valign:bottom')}
+              >
+                <ToolSymbol symbol="⤓" />
+              </button>
+            </SpringTabTrack>
             <span className="inline-sep" aria-hidden="true" />
             <MenuSelect
               className="select-like compact"
@@ -5300,51 +5468,65 @@ function Ribbon({
             </button>
           </div>
           <div className="inline-tools alignment-tools">
-            <button
-              style={{ position: 'relative' }}
-              data-tip={t('appAlignLeft')}
-              aria-label={t('appAlignLeft')}
-              className={alignEcho.horizontal === 'left' ? 'is-active' : ''}
-              aria-pressed={alignEcho.horizontal === 'left'}
-              onClick={() => onCommand('align:left')}
+            <SpringTabTrack
+              className="align-seg-track"
+              activeKey={alignEcho.horizontal ?? null}
+              axis="x"
+              activePreset="segmented"
+              hoverPreset="tabHover"
+              skipSelector=".is-active"
+              hoverClassName="align-seg-hover-indicator"
+              activeClassName="align-seg-active-indicator"
             >
-              <ToolSymbol symbol="≡" />
-              <KeyTipBadge
-                tip="AL"
-                visible={keyTips.isTipVisible('Home', 'AL')}
-                prefix={keyTips.prefix}
-              />
-            </button>
-            <button
-              style={{ position: 'relative' }}
-              data-tip={t('appAlignCenter')}
-              aria-label={t('appAlignCenter')}
-              className={alignEcho.horizontal === 'center' ? 'is-active' : ''}
-              aria-pressed={alignEcho.horizontal === 'center'}
-              onClick={() => onCommand('align:center')}
-            >
-              <ToolSymbol symbol="≣" />
-              <KeyTipBadge
-                tip="AC"
-                visible={keyTips.isTipVisible('Home', 'AC')}
-                prefix={keyTips.prefix}
-              />
-            </button>
-            <button
-              style={{ position: 'relative' }}
-              data-tip={t('appAlignRight')}
-              aria-label={t('appAlignRight')}
-              className={alignEcho.horizontal === 'right' ? 'is-active' : ''}
-              aria-pressed={alignEcho.horizontal === 'right'}
-              onClick={() => onCommand('align:right')}
-            >
-              <ToolSymbol symbol="☰" />
-              <KeyTipBadge
-                tip="AR"
-                visible={keyTips.isTipVisible('Home', 'AR')}
-                prefix={keyTips.prefix}
-              />
-            </button>
+              <button
+                data-spring-key="left"
+                style={{ position: 'relative' }}
+                data-tip={t('appAlignLeft')}
+                aria-label={t('appAlignLeft')}
+                className={alignEcho.horizontal === 'left' ? 'is-active' : ''}
+                aria-pressed={alignEcho.horizontal === 'left'}
+                onClick={() => onCommand('align:left')}
+              >
+                <ToolSymbol symbol="≡" />
+                <KeyTipBadge
+                  tip="AL"
+                  visible={keyTips.isTipVisible('Home', 'AL')}
+                  prefix={keyTips.prefix}
+                />
+              </button>
+              <button
+                data-spring-key="center"
+                style={{ position: 'relative' }}
+                data-tip={t('appAlignCenter')}
+                aria-label={t('appAlignCenter')}
+                className={alignEcho.horizontal === 'center' ? 'is-active' : ''}
+                aria-pressed={alignEcho.horizontal === 'center'}
+                onClick={() => onCommand('align:center')}
+              >
+                <ToolSymbol symbol="≣" />
+                <KeyTipBadge
+                  tip="AC"
+                  visible={keyTips.isTipVisible('Home', 'AC')}
+                  prefix={keyTips.prefix}
+                />
+              </button>
+              <button
+                data-spring-key="right"
+                style={{ position: 'relative' }}
+                data-tip={t('appAlignRight')}
+                aria-label={t('appAlignRight')}
+                className={alignEcho.horizontal === 'right' ? 'is-active' : ''}
+                aria-pressed={alignEcho.horizontal === 'right'}
+                onClick={() => onCommand('align:right')}
+              >
+                <ToolSymbol symbol="☰" />
+                <KeyTipBadge
+                  tip="AR"
+                  visible={keyTips.isTipVisible('Home', 'AR')}
+                  prefix={keyTips.prefix}
+                />
+              </button>
+            </SpringTabTrack>
             <span className="inline-sep" aria-hidden="true" />
             <button
               data-tip={t('appDecreaseIndent')}
@@ -5641,32 +5823,45 @@ const STAT_LABEL: Record<StatusBarFunc, StringKey> = {
 /// Excel's status bar right-click menu: tick the aggregates the footer shows.
 function StatusBarStatsMenu({
   at,
+  dataState,
   enabled,
   onToggle,
   onClose,
 }: {
   readonly at: { x: number; y: number }
+  readonly dataState?: 'open' | 'closing'
   readonly enabled: readonly StatusBarFunc[]
   readonly onToggle: (func: StatusBarFunc) => void
   readonly onClose: () => void
 }): React.JSX.Element {
   const { t } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
-  useEscapeClose(true, onClose)
+  const isClosing = dataState === 'closing'
+  useEscapeClose(!isClosing, onClose)
   useEffect(() => {
+    if (isClosing) return
     const onPress = (event: MouseEvent): void => {
       if (!ref.current?.contains(event.target as Node)) onClose()
     }
     window.addEventListener('mousedown', onPress)
     return () => window.removeEventListener('mousedown', onPress)
-  }, [onClose])
+  }, [onClose, isClosing])
   // Flip up when the cursor sits near the bottom: the status bar always does.
   const style: React.CSSProperties = {
-    left: Math.min(at.x, window.innerWidth - 200),
+    left: Math.max(8, Math.min(at.x, window.innerWidth - 208)),
     bottom: Math.max(8, window.innerHeight - at.y),
   }
+  const origin = at.x > window.innerWidth - 200 ? 'bottom-right' : 'bottom-left'
   return (
-    <div ref={ref} className="status-stats-menu" role="menu" style={style}>
+    <div
+      ref={ref}
+      className="status-stats-menu ui-motion-pop"
+      data-state={dataState}
+      data-origin={origin}
+      aria-hidden={dataState === 'closing' || undefined}
+      role="menu"
+      style={style}
+    >
       {STATUS_BAR_FUNCS.map((func) => (
         <button
           key={func}
@@ -5742,6 +5937,7 @@ function MenuSelect({
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const isOpen = open || forceOpen
+  const presence = usePresence(isOpen)
   const wrapRef = useRef<HTMLDivElement>(null)
   // outside press / window blur / shell chrome press — the shared hook
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
@@ -5772,8 +5968,14 @@ function MenuSelect({
           />
         )}
       </button>
-      {isOpen && (
-        <div className="menu-select-drop" role="listbox" aria-label={label}>
+      {presence.present && (
+        <div
+          className="menu-select-drop ui-motion-pop"
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
+          role="listbox"
+          aria-label={label}
+        >
           {options.map((option) => (
             <button
               type="button"
@@ -5828,6 +6030,7 @@ function SplitMenu({
   readonly onPick: (value: string) => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const wrapRef = useRef<HTMLDivElement>(null)
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
   useEscapeClose(open, () => setOpen(false))
@@ -5854,8 +6057,14 @@ function SplitMenu({
       >
         <CaretIcon />
       </button>
-      {open && (
-        <div className="menu-select-drop" role="listbox" aria-label={label}>
+      {presence.present && (
+        <div
+          className="menu-select-drop ui-motion-pop"
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
+          role="listbox"
+          aria-label={label}
+        >
           {options.map((option) => (
             <button
               type="button"
@@ -5894,6 +6103,7 @@ function ShapeGallerySelect({
 }): React.JSX.Element {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const wrapRef = useRef<HTMLDivElement>(null)
   // outside press / window blur / shell chrome press — the shared hook
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
@@ -5908,8 +6118,14 @@ function ShapeGallerySelect({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       />
-      {open && (
-        <div className="menu-select-drop rb-shape-gallery" role="listbox" aria-label={label}>
+      {presence.present && (
+        <div
+          className="menu-select-drop rb-shape-gallery ui-motion-pop"
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
+          role="listbox"
+          aria-label={label}
+        >
           {SHEET_SHAPE_GROUPS.map((group) => (
             <div key={group.groupKey}>
               <div className="rb-drop-title">{t(group.groupKey as StringKey)}</div>
@@ -5963,6 +6179,7 @@ function EditableMenuSelect({
   readonly commit: (text: string) => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const [draft, setDraftState] = useState<string | null>(null)
   // mirrors draft synchronously: Enter/Esc call blur(), whose handler runs
   // before the setState above lands
@@ -6016,8 +6233,14 @@ function EditableMenuSelect({
           <CaretIcon />
         </button>
       </span>
-      {open && (
-        <div className="menu-select-drop" role="listbox" aria-label={label}>
+      {presence.present && (
+        <div
+          className="menu-select-drop ui-motion-pop"
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
+          role="listbox"
+          aria-label={label}
+        >
           {options.map((option) => (
             <button
               type="button"
@@ -6173,6 +6396,7 @@ function RibbonGroup({
   // attribute, not a class: re-rendering className would wipe the classes
   // ribbon-fit sets on this element.
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const groupRef = useRef<HTMLElement>(null)
   const iconRef = useRef<HTMLSpanElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -6198,7 +6422,8 @@ function RibbonGroup({
       style={onLauncher ? { position: 'relative' } : undefined}
       data-group={id}
       aria-label={label}
-      data-group-open={open || undefined}
+      data-group-open={presence.present || undefined}
+      data-group-state={presence.present ? presence.dataState : undefined}
     >
       <button
         type="button"

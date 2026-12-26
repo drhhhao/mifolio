@@ -19,6 +19,7 @@
   color: var(--text-secondary);
   cursor: pointer;
   -webkit-app-region: no-drag;
+  animation: ui-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
 }
 
 .ribbon-edge[hidden] {
@@ -43,7 +44,8 @@
   stroke-width: 2.3;
   transition:
     background var(--transition-fast),
-    border-color var(--transition-fast);
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .ribbon-edge:hover {
@@ -57,6 +59,7 @@
 
 .ribbon-edge:active svg {
   background: var(--pressed);
+  transform: scale(var(--motion-press-scale));
 }
 
 .ribbon-edge-end {
@@ -81,6 +84,10 @@
 
 .ribbon-edge-start svg {
   transform: scaleX(-1);
+}
+
+.ribbon-edge-start:active svg {
+  transform: scaleX(-1) scale(var(--motion-press-scale));
 }
 
 /* Right-to-left: the band starts at the right, so the two arrows trade sides */
@@ -110,6 +117,24 @@
   transform: scaleX(-1);
 }
 
+.ribbon-edge-end:dir(rtl):active svg {
+  transform: scaleX(-1) scale(var(--motion-press-scale));
+}
+
 .ribbon-edge-start:dir(rtl) svg {
   transform: none;
+}
+
+.ribbon-edge-start:dir(rtl):active svg {
+  transform: scale(var(--motion-press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-edge {
+    animation: none;
+  }
+
+  .ribbon-edge svg {
+    transition: none;
+  }
 }

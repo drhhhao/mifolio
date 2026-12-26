@@ -11,6 +11,8 @@ import { fontFamiliesFor } from '../font-list'
 import { cssFontFamily } from '../text-layout/font-rules'
 import { styleLabel, type StyleMap } from '../style-gallery'
 import { useModalKeys } from './modal-keys'
+import { MotionCaret, SmoothCollapse, useDocsPresence } from './motion-helpers'
+import { SpringTrack } from './SpringTrack'
 import './StyleDialog.css'
 
 type Align = NonNullable<StyleParaProps['align']>
@@ -315,6 +317,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
   }))
   const [touched, setTouched] = useState<Set<Field>>(() => new Set())
   const [formatMenuOpen, setFormatMenuOpen] = useState(false)
+  const formatMenuPresence = useDocsPresence(formatMenuOpen)
   const [activeFormatSection, setActiveFormatSection] = useState<FormatSection | null>(null)
   const [newTabPosPt, setNewTabPosPt] = useState('36')
   const [newTabAlign, setNewTabAlign] = useState<TabAlign>('left')
@@ -692,14 +695,26 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
                 })
               }}
             >
-              {'Format \u25BE'}
+              <span>Format</span>
+              <MotionCaret open={formatMenuOpen} size={8} />
             </button>
-            {formatMenuOpen && (
-              <div className="style-dialog-format-menu" role="tablist" aria-label="Format sections">
+            {formatMenuPresence.present && (
+              <SpringTrack
+                className="style-dialog-format-menu ui-motion-pop ui-motion-pop--right"
+                data-state={formatMenuPresence.dataState}
+                role="tablist"
+                aria-label="Format sections"
+                activeKey={activeFormatSection}
+                preset="segmented"
+                hoverPreset="tabHover"
+                itemSelector=".style-dialog-format-tab"
+                skipSelector=".is-active"
+              >
                 {paraEnabled && (
                   <button
                     type="button"
                     role="tab"
+                    data-spring-key="paragraph"
                     aria-selected={activeFormatSection === 'paragraph'}
                     className={`style-dialog-format-tab${activeFormatSection === 'paragraph' ? ' is-active' : ''}`}
                     onClick={() => toggleFormatSection('paragraph')}
@@ -711,6 +726,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
                   <button
                     type="button"
                     role="tab"
+                    data-spring-key="tabs"
                     aria-selected={activeFormatSection === 'tabs'}
                     className={`style-dialog-format-tab${activeFormatSection === 'tabs' ? ' is-active' : ''}`}
                     onClick={() => toggleFormatSection('tabs')}
@@ -721,6 +737,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
                 <button
                   type="button"
                   role="tab"
+                  data-spring-key="borders"
                   aria-selected={activeFormatSection === 'borders'}
                   className={`style-dialog-format-tab${activeFormatSection === 'borders' ? ' is-active' : ''}`}
                   onClick={() => toggleFormatSection('borders')}
@@ -731,6 +748,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
                   <button
                     type="button"
                     role="tab"
+                    data-spring-key="numbering"
                     aria-selected={activeFormatSection === 'numbering'}
                     className={`style-dialog-format-tab${activeFormatSection === 'numbering' ? ' is-active' : ''}`}
                     onClick={() => toggleFormatSection('numbering')}
@@ -738,7 +756,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
                     Numbering
                   </button>
                 )}
-              </div>
+              </SpringTrack>
             )}
           </div>
 
@@ -752,7 +770,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
           </label>
         </div>
 
-        {formatMenuOpen && activeFormatSection === 'paragraph' && paraEnabled && (
+        <SmoothCollapse open={formatMenuOpen && activeFormatSection === 'paragraph' && paraEnabled}>
           <div className="style-dialog-subpanel" data-format-panel="paragraph">
             <div className="style-dialog-subpanel-title">{t('appParagraph')}</div>
             <div className="font-dialog-row">
@@ -831,9 +849,9 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
               </label>
             </div>
           </div>
-        )}
+        </SmoothCollapse>
 
-        {formatMenuOpen && activeFormatSection === 'tabs' && paraEnabled && (
+        <SmoothCollapse open={formatMenuOpen && activeFormatSection === 'tabs' && paraEnabled}>
           <div className="style-dialog-subpanel" data-format-panel="tabs">
             <div className="style-dialog-subpanel-title">Tabs</div>
             <div className="font-dialog-row">
@@ -919,9 +937,9 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
               <div className="style-dialog-empty-hint">No custom tab stops</div>
             )}
           </div>
-        )}
+        </SmoothCollapse>
 
-        {formatMenuOpen && activeFormatSection === 'borders' && (
+        <SmoothCollapse open={formatMenuOpen && activeFormatSection === 'borders'}>
           <div className="style-dialog-subpanel" data-format-panel="borders">
             <div className="style-dialog-subpanel-title">Borders &amp; Shading</div>
             <div className="font-dialog-row">
@@ -965,9 +983,9 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
               )}
             </div>
           </div>
-        )}
+        </SmoothCollapse>
 
-        {formatMenuOpen && activeFormatSection === 'numbering' && paraEnabled && (
+        <SmoothCollapse open={formatMenuOpen && activeFormatSection === 'numbering' && paraEnabled}>
           <div className="style-dialog-subpanel" data-format-panel="numbering">
             <div className="style-dialog-subpanel-title">Numbering</div>
             <div className="font-dialog-row">
@@ -1004,7 +1022,7 @@ export function StyleDialog({ target, initial, styles, pending, onSubmit, onClos
               )}
             </div>
           </div>
-        )}
+        </SmoothCollapse>
 
         <div className="modal-actions">
           <button className="btn-ghost" onClick={onClose}>

@@ -1,5 +1,6 @@
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SheetsRightDrawer, useLastValue } from './SheetsMotion'
 
 /// Slicer: a visual filter control bound to one pivot dimension field. When
 /// members are clicked, App writes the unselected members as the pivot's hidden
@@ -106,56 +107,58 @@ export function SlicerPanels({
   readonly onRemove: (slicerId: string) => void
 }): React.JSX.Element | null {
   const { t } = useI18n()
-  if (slicers.length === 0) return null
+  const shownSlicers = useLastValue(slicers.length > 0 ? slicers : null) ?? slicers
   return (
-    <div className="slicer-stack">
-      {slicers.map((slicer) => {
-        const selected = new Set(slicer.selected)
-        const filtered = selected.size < slicer.members.length
-        return (
-          <section
-            key={slicer.id}
-            className="slicer-panel"
-            aria-label={t('dlgSlicerAria', { name: slicer.fieldName })}
-          >
-            <header>
-              <span className="slicer-title" data-tip={slicer.pivotPath}>
-                {slicer.fieldName}
-              </span>
-              <button
-                className="slicer-clear"
-                data-tip={t('dlgSlicerClear')}
-                aria-label={t('dlgSlicerClear')}
-                disabled={!filtered}
-                onClick={() => onSelectAll(slicer.id)}
-              >
-                ⧉
-              </button>
-              <button
-                className="slicer-close"
-                data-tip={t('dlgSlicerRemove')}
-                aria-label={t('dlgSlicerRemove')}
-                onClick={() => onRemove(slicer.id)}
-              >
-                ×
-              </button>
-            </header>
-            <div className="slicer-members">
-              {slicer.members.map((entry) => (
+    <SheetsRightDrawer open={slicers.length > 0} width={260}>
+      <div className="slicer-stack">
+        {shownSlicers.map((slicer) => {
+          const selected = new Set(slicer.selected)
+          const filtered = selected.size < slicer.members.length
+          return (
+            <section
+              key={slicer.id}
+              className="slicer-panel"
+              aria-label={t('dlgSlicerAria', { name: slicer.fieldName })}
+            >
+              <header>
+                <span className="slicer-title" data-tip={slicer.pivotPath}>
+                  {slicer.fieldName}
+                </span>
                 <button
-                  key={entry.member}
-                  className={
-                    selected.has(entry.member) ? 'slicer-member selected' : 'slicer-member'
-                  }
-                  onClick={() => onToggle(slicer.id, entry.member)}
+                  className="slicer-clear"
+                  data-tip={t('dlgSlicerClear')}
+                  aria-label={t('dlgSlicerClear')}
+                  disabled={!filtered}
+                  onClick={() => onSelectAll(slicer.id)}
                 >
-                  {entry.label}
+                  ⧉
                 </button>
-              ))}
-            </div>
-          </section>
-        )
-      })}
-    </div>
+                <button
+                  className="slicer-close"
+                  data-tip={t('dlgSlicerRemove')}
+                  aria-label={t('dlgSlicerRemove')}
+                  onClick={() => onRemove(slicer.id)}
+                >
+                  ×
+                </button>
+              </header>
+              <div className="slicer-members">
+                {slicer.members.map((entry) => (
+                  <button
+                    key={entry.member}
+                    className={
+                      selected.has(entry.member) ? 'slicer-member selected' : 'slicer-member'
+                    }
+                    onClick={() => onToggle(slicer.id, entry.member)}
+                  >
+                    {entry.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )
+        })}
+      </div>
+    </SheetsRightDrawer>
   )
 }

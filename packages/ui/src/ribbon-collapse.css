@@ -1,19 +1,58 @@
 /* Collapsible Ribbon (see ribbon-collapse.tsx for the markup contract).
- * Uses v3 chrome tokens and glass elevation for peeking bands. */
+ * Smooth damped height collapse/expand, single-arrow 180deg rotation, and
+ * bidirectional glass Peek slide overlay using v3 motion & chrome tokens. */
 
 .ribbon-collapsible {
   position: relative;
 }
 
+/* NEVER set transform, will-change: transform, filter, backdrop-filter, or
+ * contain: layout on [data-ribbon-body] when expanded or settled in peek mode!
+ * Every app's .ribbon-body has overflow-x: auto / overflow-y: hidden and relies
+ * on position: fixed dropdowns escaping it; any containing-block property on
+ * [data-ribbon-body] traps and clips every toolbar dropdown inside the ribbon. */
 .ribbon-collapsible [data-ribbon-body] {
   anchor-name: --ribbon-body;
+  interpolate-size: allow-keywords;
+  transition:
+    height var(--dur-expand, 240ms) var(--ease-damped),
+    min-height var(--dur-expand, 240ms) var(--ease-damped),
+    padding-top var(--dur-expand, 240ms) var(--ease-damped),
+    padding-bottom var(--dur-expand, 240ms) var(--ease-damped),
+    margin-top var(--dur-expand, 240ms) var(--ease-damped),
+    margin-bottom var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
 }
 
-.ribbon-collapsible.ribbon-collapsed:not(.ribbon-peeking) [data-ribbon-body] {
-  display: none;
+.ribbon-collapsible.ribbon-collapsed:not(.ribbon-peeking):not(.ribbon-peek-closing)
+  [data-ribbon-body] {
+  height: 0;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  box-shadow: none;
+  transition:
+    height 200ms var(--ease-exit),
+    min-height 200ms var(--ease-exit),
+    padding-top 200ms var(--ease-exit),
+    padding-bottom 200ms var(--ease-exit),
+    margin-top 200ms var(--ease-exit),
+    margin-bottom 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
 }
 
-.ribbon-collapsible.ribbon-collapsed.ribbon-peeking [data-ribbon-body] {
+.ribbon-collapsible.ribbon-collapsed.ribbon-peeking [data-ribbon-body],
+.ribbon-collapsible.ribbon-collapsed.ribbon-peek-closing [data-ribbon-body] {
   position: absolute;
   inset-inline: 0;
   top: 100%;
@@ -21,6 +60,43 @@
   background: var(--surface);
   border-bottom: 1px solid var(--border-strong);
   box-shadow: var(--top-highlight), var(--shadow-float);
+  visibility: visible;
+  transition: none;
+}
+
+/* Use fill-mode `backwards` (not `both`) so transform returns to `none` after
+ * the 240ms slide-in completes, keeping position: fixed dropdowns unclipped. */
+.ribbon-collapsible.ribbon-collapsed.ribbon-peeking [data-ribbon-body] {
+  opacity: 1;
+  pointer-events: auto;
+  animation: ribbon-peek-in var(--dur-expand, 240ms) var(--ease-damped) backwards;
+}
+
+.ribbon-collapsible.ribbon-collapsed.ribbon-peek-closing [data-ribbon-body] {
+  pointer-events: none;
+  animation: ribbon-peek-out var(--dur-exit, 140ms) var(--ease-exit) both;
+}
+
+@keyframes ribbon-peek-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ribbon-peek-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
 }
 
 .ribbon-collapse-btn {
@@ -28,11 +104,13 @@
   position-anchor: --ribbon-body;
   bottom: calc(anchor(bottom) + 3px);
   right: calc(anchor(right) + 4px);
-  z-index: 61;
+  /* Above ribbon controls and .ribbon-edge (z-index: 2), strictly below all popovers (z-index: 30/60/200). */
+  z-index: 5;
 }
 
 .ribbon-collapse-btn,
-.ribbon-expand-btn {
+.ribbon-expand-btn,
+.ribbon-toggle-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -47,15 +125,71 @@
   -webkit-app-region: no-drag;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .ribbon-collapse-btn:hover,
-.ribbon-expand-btn:hover {
+.ribbon-expand-btn:hover,
+.ribbon-toggle-btn:hover {
   background: var(--hover);
   color: var(--text-primary);
 }
 
+.ribbon-collapse-btn:active,
+.ribbon-expand-btn:active,
+.ribbon-toggle-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
+.ribbon-collapse-btn svg,
+.ribbon-expand-btn svg,
+.ribbon-toggle-btn svg {
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+.ribbon-toggle-btn.is-collapsed svg,
+.ribbon-toggle-btn[aria-expanded='false'] svg {
+  transform: rotate(180deg);
+}
+
 .ribbon-expand-btn {
   margin-inline-start: 4px;
+  animation: ribbon-btn-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
+}
+
+@keyframes ribbon-btn-fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-collapsible [data-ribbon-body],
+  .ribbon-collapsible.ribbon-collapsed:not(.ribbon-peeking):not(.ribbon-peek-closing)
+    [data-ribbon-body],
+  .ribbon-collapse-btn,
+  .ribbon-expand-btn,
+  .ribbon-toggle-btn,
+  .ribbon-collapse-btn svg,
+  .ribbon-expand-btn svg,
+  .ribbon-toggle-btn svg {
+    transition: none;
+  }
+
+  .ribbon-collapsible.ribbon-collapsed.ribbon-peeking [data-ribbon-body],
+  .ribbon-collapsible.ribbon-collapsed.ribbon-peek-closing [data-ribbon-body],
+  .ribbon-expand-btn {
+    animation: none;
+  }
+
+  .ribbon-collapsible.ribbon-collapsed:not(.ribbon-peeking):not(.ribbon-peek-closing)
+    [data-ribbon-body] {
+    transform: none;
+  }
 }

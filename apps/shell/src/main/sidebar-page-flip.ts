@@ -7,8 +7,9 @@
  * every editor owns its own centering/zoom contract in `@mifolio/ui`.
  */
 import type { WebContents } from 'electron'
+import { SIDEBAR_EASING } from '../shared/sidebar-api'
 
-const PAGE_FLIP_EASING = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)'
+const PAGE_FLIP_EASING = SIDEBAR_EASING
 const RT_EXPR = "window[Symbol.for('mifolio.sidebarMotion')]"
 
 async function execMotion(wc: WebContents | null, expr: string): Promise<boolean> {

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import type { ChangeEvent, ReactNode } from 'react'
 import { Dropdown } from '@mifolio/ui'
 import { formatNumber, type CustomNumberingLevel, type StyleInfo } from '@mifolio/docx-engine'
@@ -457,12 +458,21 @@ export function DefineBulletDialog({
       onOk={apply}
       okDisabled={tab === 'picture' && picture === null}
     >
-      <div className="dlg-tabs" role="tablist">
+      <SpringTrack
+        className="dlg-tabs"
+        role="tablist"
+        activeKey={tab}
+        preset="segmented"
+        hoverPreset="tabHover"
+        indicatorClassName="spring-active-underline"
+        hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+      >
         {(['symbol', 'picture'] as const).map((k) => (
           <button
             key={k}
             type="button"
             role="tab"
+            data-spring-key={k}
             aria-selected={tab === k}
             className={tab === k ? 'active' : undefined}
             onClick={() => setTab(k)}
@@ -470,7 +480,7 @@ export function DefineBulletDialog({
             {t(k === 'symbol' ? 'ribbonBulletSymbol' : 'ribbonBulletPicture')}
           </button>
         ))}
-      </div>
+      </SpringTrack>
       {tab === 'symbol' ? (
         <>
           <div

@@ -13,6 +13,7 @@ if (initialTheme === 'dark' || initialTheme === 'light') {
 const api = (window as unknown as { aiOfficePdfPassword: PdfPasswordWindowApi }).aiOfficePdfPassword
 
 const el = (id: string): HTMLElement => document.getElementById(id) as HTMLElement
+const card = el('card')
 const title = el('title')
 const file = el('file')
 const prompt = el('prompt')
@@ -26,8 +27,23 @@ const ok = el('ok') as HTMLButtonElement
 const cancel = el('cancel') as HTMLButtonElement
 
 let busy = false
+let closing = false
 let showLabel = ''
 let hideLabel = ''
+
+function cancelAnimated(): void {
+  if (busy || closing) return
+  const reduced =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduced) {
+    api.cancel()
+    return
+  }
+  closing = true
+  card.dataset.state = 'closing'
+  window.setTimeout(() => api.cancel(), 135)
+}
 
 function render(state: PdfPasswordUiState): void {
   busy = state.busy
@@ -68,9 +84,7 @@ function submit(): void {
 }
 
 ok.addEventListener('click', submit)
-cancel.addEventListener('click', () => {
-  if (!busy) api.cancel()
-})
+cancel.addEventListener('click', cancelAnimated)
 password.addEventListener('input', () => {
   ok.disabled = busy || !password.value
   // typing clears the previous failure styling
@@ -102,7 +116,7 @@ eye.addEventListener('click', () => {
   requestAnimationFrame(restore)
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !busy) api.cancel()
+  if (e.key === 'Escape' && !busy) cancelAnimated()
 })
 
 api.onState(render)

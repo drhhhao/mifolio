@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { usePresence } from '@mifolio/ui'
 import type { ActiveExternalSyncBanner } from '../../../shared/external-sync-api'
 import { useI18n } from '../locale'
 
@@ -10,33 +11,44 @@ interface ExternalSyncBannerProps {
 export function ExternalSyncBanner({ banner, leftOffsetPx }: ExternalSyncBannerProps) {
   const { t } = useI18n()
   const [busy, setBusy] = useState(false)
+  const lastBannerRef = useRef<ActiveExternalSyncBanner | null>(null)
+  if (banner) lastBannerRef.current = banner
+  const presence = usePresence(Boolean(banner), 150)
 
-  if (!banner) return null
+  const displayBanner = banner ?? (presence.present ? lastBannerRef.current : null)
+  if (!presence.present || !displayBanner) return null
 
-  const message = banner.status === 'deleted' ? t('extSyncDeletedMsg') : t('extSyncConflictMsg')
+  const message =
+    displayBanner.status === 'deleted' ? t('extSyncDeletedMsg') : t('extSyncConflictMsg')
 
   const handleKeepMine = async () => {
-    if (busy) return
+    if (busy || presence.closing) return
     setBusy(true)
     try {
-      await window.aiOfficeExternalSync?.keepTabMine(banner.tabId)
+      await window.aiOfficeExternalSync?.keepTabMine(displayBanner.tabId)
     } finally {
       setBusy(false)
     }
   }
 
   const handleReload = async () => {
-    if (busy) return
+    if (busy || presence.closing) return
     setBusy(true)
     try {
-      await window.aiOfficeExternalSync?.reloadTabFromDisk(banner.tabId)
+      await window.aiOfficeExternalSync?.reloadTabFromDisk(displayBanner.tabId)
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="ext-sync-banner" role="alert" style={{ left: `${leftOffsetPx}px` }}>
+    <div
+      className="ext-sync-banner"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
+      role="alert"
+      style={{ left: `${leftOffsetPx}px` }}
+    >
       <div className="ext-sync-banner-left">
         <span className="ext-sync-banner-icon" aria-hidden="true">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
@@ -54,7 +66,7 @@ export function ExternalSyncBanner({ banner, leftOffsetPx }: ExternalSyncBannerP
             />
           </svg>
         </span>
-        <span className="ext-sync-banner-msg" title={banner.filePath}>
+        <span className="ext-sync-banner-msg" title={displayBanner.filePath}>
           {message}
         </span>
       </div>
@@ -64,17 +76,17 @@ export function ExternalSyncBanner({ banner, leftOffsetPx }: ExternalSyncBannerP
           type="button"
           className="ext-sync-btn-secondary"
           title={t('extSyncKeepMineTip')}
-          disabled={busy}
+          disabled={busy || presence.closing}
           onClick={() => void handleKeepMine()}
         >
           {t('extSyncKeepMine')}
         </button>
-        {banner.status !== 'deleted' && (
+        {displayBanner.status !== 'deleted' && (
           <button
             type="button"
             className="ext-sync-btn-primary"
             title={t('extSyncReloadTip')}
-            disabled={busy}
+            disabled={busy || presence.closing}
             onClick={() => void handleReload()}
           >
             {t('extSyncReload')}

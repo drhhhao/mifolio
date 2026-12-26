@@ -84,11 +84,13 @@ export function FindReplaceDialog({
   onNavigate,
   onReplaced,
   onClose,
+  dataState = 'open',
 }: {
   slides: RenderSlide[]
   onNavigate: (slideIndex: number, sourceId: string) => void
   onReplaced: (update: SlideUpdate) => void
   onClose: () => void
+  dataState?: 'open' | 'closing'
 }) {
   const { t } = useI18n()
   const [query, setQuery] = useState('')
@@ -139,7 +141,11 @@ export function FindReplaceDialog({
   }
 
   return (
-    <div className="find-panel" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <div
+      className="find-panel"
+      data-state={dataState}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    >
       <div className="find-panel-head">
         <span>{t('paneFrTitle')}</span>
         <button

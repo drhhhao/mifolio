@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, PointerEvent as ReactPointerEvent, ReactElement } from 'react'
+import { useSpringActiveGlide } from '@mifolio/ui'
 import { cssRgb } from './DrawLayer'
 import type { TFunc } from './i18n/locale'
 import type { SavedSignature, SignatureData, SignatureStrokes } from '../shared/ipc'
@@ -141,11 +142,13 @@ function StrokesThumb({
 export function SignatureDialog({
   color,
   t,
+  dataState,
   onCancel,
   onConfirm,
 }: {
   color: [number, number, number]
   t: TFunc
+  dataState?: 'open' | 'closing'
   onCancel: () => void
   onConfirm: (sig: SignatureData) => void
 }): ReactElement {
@@ -162,6 +165,26 @@ export function SignatureDialog({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const pathsRef = useRef<number[][]>([])
   const curRef = useRef<number[] | null>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const tabIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findTab = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.pdf-sign-tab[data-tab-key]')
+    for (const el of items) {
+      if (el.dataset.tabKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: tabsRef,
+    indicatorRef: tabIndicatorRef,
+    activeKey: mode,
+    findElement: findTab,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
 
   useEffect(() => {
     let alive = true
@@ -275,10 +298,10 @@ export function SignatureDialog({
     mode === 'draw' || (mode === 'image' ? processedImg !== null : typed.trim().length > 0)
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onCancel}>
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('signTitle')}
@@ -314,20 +337,24 @@ export function SignatureDialog({
             </div>
           </>
         )}
-        <div className="pdf-sign-tabs">
+        <div className="pdf-sign-tabs" ref={tabsRef}>
+          <span className="pdf-sign-tab-indicator" ref={tabIndicatorRef} aria-hidden="true" />
           <button
+            data-tab-key="draw"
             className={`pdf-sign-tab${mode === 'draw' ? ' active' : ''}`}
             onClick={() => setMode('draw')}
           >
             {t('signDraw')}
           </button>
           <button
+            data-tab-key="type"
             className={`pdf-sign-tab${mode === 'type' ? ' active' : ''}`}
             onClick={() => setMode('type')}
           >
             {t('signType')}
           </button>
           <button
+            data-tab-key="image"
             className={`pdf-sign-tab${mode === 'image' ? ' active' : ''}`}
             onClick={() => setMode('image')}
           >

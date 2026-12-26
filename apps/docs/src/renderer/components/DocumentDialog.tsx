@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { DEFAULT_LINE_PITCH_TWIPS, gutterSide } from '@mifolio/docx-engine'
 import type { DocGrid, DrawingGrid, SectionSettings } from '@mifolio/docx-engine'
 import type { SectionScope } from '../commands/menu-commands'
@@ -443,12 +444,21 @@ export function DocumentDialog({
         }}
       >
         <h2>{t('ribbonDocTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {TABS.map(([k, labelKey]) => (
             <button
               key={k}
               type="button"
               role="tab"
+              data-spring-key={k}
               aria-selected={tab === k}
               className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
@@ -456,7 +466,7 @@ export function DocumentDialog({
               {t(labelKey)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
 
         {tab === 'margins' && (
           <>

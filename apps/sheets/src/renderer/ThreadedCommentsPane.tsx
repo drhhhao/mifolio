@@ -6,8 +6,10 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { formatAddress } from '@mifolio/xlsx-gateway/domain/cell-address'
+import { usePresence } from '@mifolio/ui'
 
 import { useI18n } from './i18n/locale'
+import { SheetsRightDrawer, useLastValue } from './SheetsMotion'
 import { spellcheckEnabled } from './spellcheck-pref'
 import type { ThreadHover } from './threaded-comment-marker'
 import {
@@ -245,7 +247,6 @@ export function ThreadedCommentsPane({
   const pane = useSyncExternalStore(threadPane.subscribe, threadPane.getState)
   useSyncExternalStore(threadStore.subscribe, threadStore.getVersion)
   const sheetId = useActiveSheetId(getRuntime)
-  if (!pane.open) return null
   const threads = threadStore.sheetThreads(sheetId)
   const draft = pane.draft && pane.draft.sheetId === sheetId ? pane.draft : null
   const jump = (row: number, column: number): void => {
@@ -255,54 +256,58 @@ export function ThreadedCommentsPane({
     void revealCellBelowFreeze(sheet, row, column)
   }
   return (
-    <aside className="threaded-comments-pane" aria-label={t('appCommentsPaneTitle')}>
-      <header>
-        <span>{t('appCommentsPaneTitle')}</span>
-        <button
-          type="button"
-          className="tc-close"
-          aria-label={t('appThreadCancel')}
-          onClick={() => threadPane.close()}
-        >
-          ×
-        </button>
-      </header>
-      <div className="tc-list">
-        {draft && sheetId && (
-          <article className="tc-thread focused">
-            <header>
-              <span className="tc-cell">{formatAddress(draft.row, draft.column)}</span>
-            </header>
-            <Composer
-              key={`${draft.sheetId}:${draft.row}:${draft.column}`}
-              placeholder={t('appThreadNewPlaceholder')}
-              autoFocus
-              submitLabel={t('appThreadPost')}
-              onSubmit={(text) => {
-                threadStore.add(sheetId, draft.row, draft.column, text)
-                threadPane.clearDraft()
-              }}
-              onCancel={() => threadPane.clearDraft()}
-            />
-          </article>
-        )}
-        {threads.length === 0 && !draft && <p className="tc-empty">{t('appNoCommentsOnSheet')}</p>}
-        {sheetId &&
-          threads.map((thread) => (
-            <ThreadCard
-              key={thread.id}
-              sheetId={sheetId}
-              thread={thread}
-              focused={
-                pane.focus?.sheetId === sheetId &&
-                pane.focus.row === thread.row &&
-                pane.focus.column === thread.column
-              }
-              onJump={() => jump(thread.row, thread.column)}
-            />
-          ))}
-      </div>
-    </aside>
+    <SheetsRightDrawer open={pane.open} width={320}>
+      <aside className="threaded-comments-pane" aria-label={t('appCommentsPaneTitle')}>
+        <header>
+          <span>{t('appCommentsPaneTitle')}</span>
+          <button
+            type="button"
+            className="tc-close"
+            aria-label={t('appThreadCancel')}
+            onClick={() => threadPane.close()}
+          >
+            ×
+          </button>
+        </header>
+        <div className="tc-list">
+          {draft && sheetId && (
+            <article className="tc-thread focused">
+              <header>
+                <span className="tc-cell">{formatAddress(draft.row, draft.column)}</span>
+              </header>
+              <Composer
+                key={`${draft.sheetId}:${draft.row}:${draft.column}`}
+                placeholder={t('appThreadNewPlaceholder')}
+                autoFocus
+                submitLabel={t('appThreadPost')}
+                onSubmit={(text) => {
+                  threadStore.add(sheetId, draft.row, draft.column, text)
+                  threadPane.clearDraft()
+                }}
+                onCancel={() => threadPane.clearDraft()}
+              />
+            </article>
+          )}
+          {threads.length === 0 && !draft && (
+            <p className="tc-empty">{t('appNoCommentsOnSheet')}</p>
+          )}
+          {sheetId &&
+            threads.map((thread) => (
+              <ThreadCard
+                key={thread.id}
+                sheetId={sheetId}
+                thread={thread}
+                focused={
+                  pane.focus?.sheetId === sheetId &&
+                  pane.focus.row === thread.row &&
+                  pane.focus.column === thread.column
+                }
+                onJump={() => jump(thread.row, thread.column)}
+              />
+            ))}
+        </div>
+      </aside>
+    </SheetsRightDrawer>
   )
 }
 
@@ -312,12 +317,20 @@ export function ThreadHoverCard({
   readonly hover: ThreadHover | null
 }): React.JSX.Element | null {
   const { t } = useI18n()
-  if (!hover) return null
-  const { thread } = hover
-  const left = Math.min(hover.clientX + 14, Math.max(0, window.innerWidth - 300))
-  const top = Math.min(hover.clientY + 14, Math.max(0, window.innerHeight - 200))
+  const presence = usePresence(hover !== null)
+  const shown = useLastValue(hover)
+  if (!presence.present || !shown) return null
+  const { thread } = shown
+  const left = Math.max(8, Math.min(shown.clientX + 14, window.innerWidth - 300))
+  const top = Math.max(8, Math.min(shown.clientY + 14, window.innerHeight - 200))
   return (
-    <div className="thread-hover-card" style={{ left, top }} role="tooltip">
+    <div
+      className="thread-hover-card ui-motion-pop"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
+      style={{ left, top }}
+      role="tooltip"
+    >
       <div className="tc-entry">
         <div className="tc-entry-head">
           <span className="tc-author">{thread.author}</span>

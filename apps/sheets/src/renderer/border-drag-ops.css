@@ -18,11 +18,23 @@
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
   white-space: nowrap;
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 4px, 0) scale(0.95);
+  transition:
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    transform var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear var(--dur-exit, 140ms);
 }
 
 .border-drag-hud.visible {
-  display: block;
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
 }
 
 .border-drag-insert-line {
@@ -31,11 +43,29 @@
   pointer-events: none;
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--surface);
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-micro, 110ms) var(--ease-damped),
+    visibility 0s linear var(--dur-micro, 110ms);
 }
 
 .border-drag-insert-line.visible {
-  display: block;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--dur-micro, 110ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-drag-hud,
+  .border-drag-hud.visible,
+  .border-drag-insert-line,
+  .border-drag-insert-line.visible {
+    transition: none;
+    transform: none;
+  }
 }
 
 .border-drag-insert-line.horizontal {

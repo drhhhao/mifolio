@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { handlePdfControl, type ControlRequest } from './control'
-import type { CSSProperties, MouseEvent as ReactMouseEvent } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 // legacy build: the modern build relies on new APIs like Math.sumPrecise that the current
 // Electron V8 lacks, making embedded font parsing fail and whole pages render as garbled raw char codes
 import { GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
@@ -224,7 +224,10 @@ import {
   createZoomWheelClassifier,
   officeZoomStep,
   useDismissablePopover,
+  usePresence,
   useRibbonCollapse,
+  useSpringActiveGlide,
+  useSpringHoverTrack,
   isCommandKey,
   registerSidebarMotionTarget,
   useStorageFollow,
@@ -469,6 +472,75 @@ const STALE_LOAD_RETRIES = 2
 const STALE_LOAD_RETRY_MS = 500
 const STALE_RELOAD_MS = 3000
 
+/** Fixed ribbon dropdown menu that clamps itself inside the viewport against its
+ *  parent .rb-drop-wrap so scrolling .ribbon-body sideways never clips it. */
+function RibbonDropMenu({
+  dataState,
+  closing,
+  role,
+  children,
+}: {
+  dataState: 'open' | 'closing'
+  closing: boolean
+  role?: string
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const anchor = el?.parentElement ?? null
+    if (!el || !anchor) return
+    const place = () => {
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      if (w <= 0 || h <= 0) return
+      const ar = anchor.getBoundingClientRect()
+      const pad = 8
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      let left = ar.left
+      if (left + w > vw - pad && ar.right - w >= pad) left = ar.right - w
+      left = Math.max(pad, Math.min(left, vw - pad - w))
+      let top = ar.bottom + 6
+      if (top + h > vh - pad && ar.top - 6 - h >= pad) top = ar.top - 6 - h
+      top = Math.max(pad, Math.min(top, vh - pad - h))
+      el.style.setProperty('position-anchor', 'auto')
+      el.style.setProperty('position-try-fallbacks', 'none')
+      el.style.setProperty('position-visibility', 'always')
+      el.style.marginLeft = ''
+      el.style.marginRight = ''
+      el.style.marginTop = ''
+      el.style.marginBottom = ''
+      delete el.dataset.mifolioClampX
+      delete el.dataset.mifolioClampXProp
+      delete el.dataset.mifolioClampY
+      delete el.dataset.mifolioClampYProp
+      el.style.left = `${Math.round(left)}px`
+      el.style.top = `${Math.round(top)}px`
+      el.style.right = 'auto'
+      el.style.bottom = 'auto'
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [])
+  return (
+    <div
+      ref={ref}
+      className="rb-drop rb-menu ui-motion-pop"
+      data-state={dataState}
+      aria-hidden={closing || undefined}
+      role={role}
+    >
+      {children}
+    </div>
+  )
+}
+
 export default function App() {
   const { lang, t } = useI18n()
   const collapse = useRibbonCollapse('mifolio-pdf-ribbon-collapsed', {
@@ -478,6 +550,15 @@ export default function App() {
     compact: t('ribbonCompact'),
     expandFull: t('ribbonExpand'),
   })
+  const tabTrackRef = useRef<HTMLDivElement>(null)
+  const tabHoverIndicatorRef = useRef<HTMLSpanElement>(null)
+  const tabActiveIndicatorRef = useRef<HTMLSpanElement>(null)
+  const drawToolTrackRef = useRef<HTMLDivElement>(null)
+  const drawToolIndicatorRef = useRef<HTMLSpanElement>(null)
+  const formToolTrackRef = useRef<HTMLDivElement>(null)
+  const formToolIndicatorRef = useRef<HTMLSpanElement>(null)
+  const sidebarTrackRef = useRef<HTMLDivElement>(null)
+  const sidebarIndicatorRef = useRef<HTMLSpanElement>(null)
   const zoomWheelRef = useRef<ReturnType<typeof createZoomWheelClassifier> | null>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [filePath, setFilePath] = useState('')
@@ -547,11 +628,13 @@ export default function App() {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+  const [sidebarResizing, setSidebarResizing] = useState(false)
   /** Drag to resize: width follows the pointer (rAF-throttled); persisted on release */
   const startSidebarResize = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     const startX = e.clientX
     const startW = sidebarW
+    setSidebarResizing(true)
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
     let w = startW
@@ -567,7 +650,9 @@ export default function App() {
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
       if (raf) cancelAnimationFrame(raf)
+      setSidebarResizing(false)
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setSidebarW(w)
@@ -576,6 +661,7 @@ export default function App() {
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
   const [ribbonTab, setRibbonTab] = useState<RibbonTab>('home')
   const [spread, setSpread] = useState<1 | 2>(1)
@@ -6039,15 +6125,13 @@ export default function App() {
       (record) => record.pageIndex === ref.pageIndex && rectsNear(record.rect, ref.rect),
     )
 
-  const selectedStaticTextTarget = () => {
-    if (selected?.kind === 'pageImage') {
-      const record = savedStaticFillForRef(selected.ref)
-      return record?.kind === 'text'
-        ? ({ kind: 'saved', ref: selected.ref, record } as const)
-        : null
+  const selectedStaticTextTarget = (sel: typeof selected = selected) => {
+    if (sel?.kind === 'pageImage') {
+      const record = savedStaticFillForRef(sel.ref)
+      return record?.kind === 'text' ? ({ kind: 'saved', ref: sel.ref, record } as const) : null
     }
-    if (selected?.kind === 'imageEdit') {
-      const edit = imageEdits.find((candidate) => candidate.id === selected.id)
+    if (sel?.kind === 'imageEdit') {
+      const edit = imageEdits.find((candidate) => candidate.id === sel.id)
       return edit?.staticFill?.kind === 'text'
         ? ({ kind: 'pending', editId: edit.id, record: edit.staticFill } as const)
         : null
@@ -6424,8 +6508,7 @@ export default function App() {
   }
 
   /** Current z-band of the selected image thing (labels the popup toggle) */
-  const selectedImageLayer = (): ImageLayer | null => {
-    const sel = selected
+  const selectedImageLayer = (sel: typeof selected = selected): ImageLayer | null => {
     if (sel?.kind === 'pageImage') return sel.ref.aboveText ? 'aboveText' : 'belowText'
     if (sel?.kind !== 'imageEdit') return null
     const e = imageEdits.find((x) => x.id === sel.id)
@@ -7508,6 +7591,32 @@ export default function App() {
   useDismissablePopover(thumbMenu != null, () => setThumbMenu(null), {
     inside: () => [thumbMenuRef.current],
   })
+  useLayoutEffect(() => {
+    const el = thumbMenuRef.current
+    if (!thumbMenu || !el) return
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    if (w <= 0 || h <= 0) return
+    const pad = 8
+    const x = Math.max(pad, Math.min(thumbMenu.x, window.innerWidth - w - pad))
+    const y = Math.max(pad, Math.min(thumbMenu.y, window.innerHeight - h - pad))
+    if (x !== thumbMenu.x || y !== thumbMenu.y) setThumbMenu({ ...thumbMenu, x, y })
+  }, [thumbMenu])
+  useLayoutEffect(() => {
+    const el = opacityMenuRef.current
+    if (!opacityMenu || !el) return
+    el.style.marginLeft = '0px'
+    el.removeAttribute('data-placement')
+    const r = el.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) return
+    const pad = 8
+    if (r.bottom > window.innerHeight - pad) {
+      el.setAttribute('data-placement', 'above')
+    }
+    const r2 = el.getBoundingClientRect()
+    const shift = r2.left < pad ? pad - r2.left : Math.min(0, window.innerWidth - pad - r2.right)
+    if (shift) el.style.marginLeft = `${Math.round(shift)}px`
+  }, [opacityMenu])
   useDismissablePopover(formMenu != null, () => setFormMenu(null), {
     inside: () => [formMenuRef.current],
   })
@@ -7515,9 +7624,12 @@ export default function App() {
   useLayoutEffect(() => {
     const el = formMenuRef.current
     if (!formMenu || !el) return
-    const r = el.getBoundingClientRect()
-    const left = Math.max(0, Math.min(formMenu.x, window.innerWidth - r.width - 4))
-    const top = Math.max(0, Math.min(formMenu.y, window.innerHeight - r.height - 4))
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    if (w <= 0 || h <= 0) return
+    const pad = 8
+    const left = Math.max(pad, Math.min(formMenu.x, window.innerWidth - w - pad))
+    const top = Math.max(pad, Math.min(formMenu.y, window.innerHeight - h - pad))
     if (left !== formMenu.x || top !== formMenu.y) setFormMenu({ ...formMenu, x: left, y: top })
   }, [formMenu])
   useDismissablePopover(redactFindOpen, () => setRedactFindOpen(false), {
@@ -7542,9 +7654,12 @@ export default function App() {
   useLayoutEffect(() => {
     const el = pageMenuRef.current
     if (!pageMenu || !el) return
-    const r = el.getBoundingClientRect()
-    const x = Math.max(0, Math.min(pageMenu.x, window.innerWidth - r.width - 4))
-    const y = Math.max(0, Math.min(pageMenu.y, window.innerHeight - r.height - 4))
+    const w = el.offsetWidth
+    const h = el.offsetHeight
+    if (w <= 0 || h <= 0) return
+    const pad = 8
+    const x = Math.max(pad, Math.min(pageMenu.x, window.innerWidth - w - pad))
+    const y = Math.max(pad, Math.min(pageMenu.y, window.innerHeight - h - pad))
     if (x !== pageMenu.x || y !== pageMenu.y) setPageMenu({ x, y })
   }, [pageMenu])
   // The hand is the resting pointer: an armed tool or placement takes the press back
@@ -7883,6 +7998,187 @@ export default function App() {
     return root ? installRibbonFit(root) : undefined
   }, [ribbonRoot, ribbonMounted])
 
+  const findRibbonTab = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.ribbon-tab[data-tab-key]')
+    for (const el of items) {
+      if (el.dataset.tabKey === key) return el
+    }
+    return null
+  }, [])
+
+  const findToolPlate = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.rb-big[data-tool-key]')
+    for (const el of items) {
+      if (el.dataset.toolKey === key) return el.querySelector<HTMLElement>('.rb-big-icon')
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: tabTrackRef,
+    indicatorRef: tabActiveIndicatorRef,
+    activeKey: ribbonMounted && (!collapse.collapsed || collapse.peeking) ? ribbonTab : null,
+    findElement: findRibbonTab,
+    axis: 'x',
+    preset: 'tab',
+    glidingClass: 'is-tab-gliding',
+  })
+
+  useSpringHoverTrack({
+    containerRef: tabTrackRef,
+    indicatorRef: tabHoverIndicatorRef,
+    itemSelector: '.ribbon-tab',
+    skipSelector: '.active',
+    axis: 'x',
+    preset: 'tabHover',
+    disabled: !ribbonMounted,
+  })
+
+  useSpringActiveGlide({
+    containerRef: drawToolTrackRef,
+    indicatorRef: drawToolIndicatorRef,
+    activeKey:
+      ribbonMounted && ribbonTab === 'annotate' && drawTool && drawTool !== 'link'
+        ? drawTool
+        : null,
+    findElement: findToolPlate,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-tool-gliding',
+  })
+
+  useSpringActiveGlide({
+    containerRef: formToolTrackRef,
+    indicatorRef: formToolIndicatorRef,
+    activeKey: ribbonMounted && ribbonTab === 'formDesign' ? formDesignTool : null,
+    findElement: findToolPlate,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-tool-gliding',
+  })
+
+  useSpringActiveGlide({
+    containerRef: sidebarTrackRef,
+    indicatorRef: sidebarIndicatorRef,
+    activeKey: ribbonMounted && ribbonTab === 'view' ? sidebar : null,
+    findElement: findToolPlate,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-tool-gliding',
+  })
+
+  // ── Smooth damped bidirectional presence hooks (Plan A) ──
+  const sidebarOpen =
+    sidebar === 'thumbs' ||
+    (sidebar === 'outline' && !!outline) ||
+    sidebar === 'comments' ||
+    sidebar === 'compare' ||
+    sidebar === 'attachments'
+  const sidebarPresence = usePresence(sidebarOpen, 200)
+  const lastSidebarRef = useRef<typeof sidebar>(null)
+  if (sidebarOpen) lastSidebarRef.current = sidebar
+  const renderedSidebar = sidebarOpen ? sidebar : lastSidebarRef.current
+
+  const noteMarginPresence = usePresence(noteMarginOn, 200)
+  const sigBannerOpen = digitalSignatures.length > 0
+  const sigBannerPresence = usePresence(sigBannerOpen, 200)
+  const lastSigStatusRef = useRef<ReturnType<typeof overallSignatureStatus>>('valid')
+  if (sigBannerOpen) lastSigStatusRef.current = overallSignatureStatus(digitalSignatures)
+  const renderedSigStatus = sigBannerOpen
+    ? overallSignatureStatus(digitalSignatures)
+    : lastSigStatusRef.current
+
+  const highlightColorPresence = usePresence(highlightColorOpen)
+  const convertPresence = usePresence(convertOpen)
+  const redactFindPresence = usePresence(redactFindOpen)
+  const colorPresence = usePresence(colorOpen)
+  const widthPresence = usePresence(widthOpen)
+  const arrangePresence = usePresence(arrangeOpen)
+  const draftColorPresence = usePresence(draftColorOpen)
+  const staticTextColorPresence = usePresence(staticTextColorOpen)
+  const opacityMenuPresence = usePresence(opacityMenu)
+  const searchPresence = usePresence(searchOpen)
+
+  const selPopupActive = Boolean(selPopup && !readOnly)
+  const selPopupPresence = usePresence(selPopupActive)
+  const lastSelPopupRef = useRef(selPopup)
+  if (selPopupActive && selPopup) lastSelPopupRef.current = selPopup
+  const renderedSelPopup = selPopupActive ? selPopup : lastSelPopupRef.current
+
+  const selectedPresence = usePresence(Boolean(selected))
+  const lastSelectedRef = useRef(selected)
+  if (selected) lastSelectedRef.current = selected
+  const renderedSelected = selected ?? lastSelectedRef.current
+
+  const pageMenuPresence = usePresence(Boolean(pageMenu))
+  const lastPageMenuRef = useRef(pageMenu)
+  if (pageMenu) lastPageMenuRef.current = pageMenu
+  const renderedPageMenu = pageMenu ?? lastPageMenuRef.current
+
+  const thumbMenuPresence = usePresence(Boolean(thumbMenu))
+  const lastThumbMenuRef = useRef(thumbMenu)
+  if (thumbMenu) lastThumbMenuRef.current = thumbMenu
+  const renderedThumbMenu = thumbMenu ?? lastThumbMenuRef.current
+
+  const formMenuPresence = usePresence(Boolean(formMenu))
+  const lastFormMenuRef = useRef(formMenu)
+  if (formMenu) lastFormMenuRef.current = formMenu
+  const renderedFormMenu = formMenu ?? lastFormMenuRef.current
+
+  const deleteToastPresence = usePresence(deleteToast)
+  const noticePresence = usePresence(Boolean(notice))
+  const lastNoticeRef = useRef<string | null>(null)
+  if (notice) lastNoticeRef.current = notice
+  const renderedNotice = notice ?? lastNoticeRef.current
+
+  const ocrRunPresence = usePresence(Boolean(ocrRun))
+  const lastOcrRunRef = useRef(ocrRun)
+  if (ocrRun) lastOcrRunRef.current = ocrRun
+  const renderedOcrRun = ocrRun ?? lastOcrRunRef.current
+
+  const stampDlgPresence = usePresence(stampDlg)
+  const linkDraftPresence = usePresence(Boolean(linkDraft))
+  const lastLinkDraftRef = useRef(linkDraft)
+  if (linkDraft) lastLinkDraftRef.current = linkDraft
+  const renderedLinkDraft = linkDraft ?? lastLinkDraftRef.current
+
+  const cropImgOpen = imageDialog?.kind === 'crop'
+  const cropImgPresence = usePresence(cropImgOpen)
+  const lastCropImgRef = useRef(imageDialog)
+  if (cropImgOpen) lastCropImgRef.current = imageDialog
+  const renderedCropImg = cropImgOpen ? imageDialog : lastCropImgRef.current
+
+  const cutoutImgOpen = imageDialog?.kind === 'cutout'
+  const cutoutImgPresence = usePresence(cutoutImgOpen)
+  const lastCutoutImgRef = useRef(imageDialog)
+  if (cutoutImgOpen) lastCutoutImgRef.current = imageDialog
+  const renderedCutoutImg = cutoutImgOpen ? imageDialog : lastCutoutImgRef.current
+
+  const propsDlgPresence = usePresence(propsDlg)
+  const protectionDlgPresence = usePresence(protectionDlg)
+  const batesDlgPresence = usePresence(batesDlg)
+  const measureScaleDlgPresence = usePresence(measureScaleDlg)
+  const certSignDlgPresence = usePresence(certSignDlg)
+  const signaturesDlgPresence = usePresence(signaturesDlg)
+  const signDlgPresence = usePresence(signDlg)
+  const staticTextDialogPresence = usePresence(staticTextDialog)
+  const extractDlgPresence = usePresence(extractDlg)
+  const splitDlgPresence = usePresence(splitDlg)
+  const mergePagesDlgPresence = usePresence(mergePagesDlg)
+  const replaceDlgPresence = usePresence(replaceDlg)
+  const pageSizeDlgPresence = usePresence(pageSizeDlg)
+  const splitPagesDlgPresence = usePresence(splitPagesDlg)
+  const pageCropDlgPresence = usePresence(Boolean(pageCropDlg))
+  const lastPageCropDlgRef = useRef(pageCropDlg)
+  if (pageCropDlg) lastPageCropDlgRef.current = pageCropDlg
+  const renderedPageCropDlg = pageCropDlg ?? lastPageCropDlgRef.current
+
+  const menuOrigin = (x: number, y: number): string => {
+    const v = typeof window !== 'undefined' && y > window.innerHeight * 0.6 ? 'bottom' : 'top'
+    const h = typeof window !== 'undefined' && x > window.innerWidth * 0.65 ? 'right' : 'left'
+    return `${v}-${h}`
+  }
+
   if (status === 'password') {
     return (
       <div className="app">
@@ -7931,9 +8227,9 @@ export default function App() {
     )
   }
 
-  const menuOrig = thumbMenu?.origIdx ?? -1
-  const menuInGap = thumbMenu != null && thumbMenu.origIdx === null
-  const menuInsertAfter = menuInGap ? (thumbMenu.afterOrigIdx ?? -1) : menuOrig
+  const menuOrig = renderedThumbMenu?.origIdx ?? -1
+  const menuInGap = renderedThumbMenu != null && renderedThumbMenu.origIdx === null
+  const menuInsertAfter = menuInGap ? (renderedThumbMenu.afterOrigIdx ?? -1) : menuOrig
 
   /** Converter dropdown → the shell's local conversion flows (save dialog, password prompt) */
   const convertTo = async (format: PdfConvertFormat): Promise<void> => {
@@ -7976,14 +8272,16 @@ export default function App() {
             className={`rb-highlight-caret${highlightColorOpen ? ' active' : ''}`}
             disabled={readOnly}
             aria-label={t('drawColor')}
+            aria-expanded={highlightColorOpen}
             data-tip={t('drawColor')}
             onClick={() => setHighlightColorOpen((open) => !open)}
           >
             <RbCaret />
           </button>
-          {highlightColorOpen && (
+          {highlightColorPresence.present && (
             <ColorPickerPopover
               className="rb-drop"
+              dataState={highlightColorPresence.dataState}
               value={rgbToHex(highlightColor)}
               onPick={(hex) => setHighlightColor(hexToRgb(hex))}
               onClose={() => setHighlightColorOpen(false)}
@@ -8346,79 +8644,87 @@ export default function App() {
   const viewNavGroup = (
     <div className="ribbon-group">
       <div className="ribbon-group-items">
-        <button
-          className={`rb-big${sidebar === 'thumbs' ? ' active' : ''}`}
-          onClick={() => setSidebar((v) => (v === 'thumbs' ? null : 'thumbs'))}
-        >
-          <span className="rb-big-icon">
-            <IconThumbs />
-          </span>
-          <span>{t('thumbs')}</span>
-        </button>
-        <button
-          className={`rb-big${sidebar === 'outline' ? ' active' : ''}`}
-          disabled={!outline}
-          onClick={() => setSidebar((v) => (v === 'outline' ? null : 'outline'))}
-        >
-          <span className="rb-big-icon">
-            <IconOutline />
-          </span>
-          <span>{t('outline')}</span>
-        </button>
-        <button
-          className={`rb-big${sidebar === 'comments' ? ' active' : ''}`}
-          onClick={() => setSidebar((v) => (v === 'comments' ? null : 'comments'))}
-        >
-          <span className="rb-big-icon">
-            <IconComments />
-          </span>
-          <span>{t('commentsPanel')}</span>
-        </button>
-        <button
-          className={`rb-big${sidebar === 'compare' ? ' active' : ''}`}
-          disabled={status !== 'ready'}
-          onClick={() => setSidebar((v) => (v === 'compare' ? null : 'compare'))}
-        >
-          <span className="rb-big-icon">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="4.8" y="4.8" width="8.1" height="14.4" rx="0.9" />
-              <path d="M 15.6 7.05 L 19.2 7.05 M 15.6 12 L 19.2 12 M 15.6 16.95 L 19.2 16.95" />
-            </svg>
-          </span>
-          <span>{t('compare')}</span>
-        </button>
-        <button
-          className={`rb-big${sidebar === 'attachments' ? ' active' : ''}`}
-          disabled={status !== 'ready'}
-          onClick={() => setSidebar((v) => (v === 'attachments' ? null : 'attachments'))}
-        >
-          <span className="rb-big-icon">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M20 11.5 12.3 19.2 a4.6 4.6 0 0 1-6.5-6.5 L13.6 5 a3.1 3.1 0 0 1 4.4 4.4 L10.6 16.8 a1.6 1.6 0 0 1-2.2-2.2 L15 8" />
-            </svg>
-          </span>
-          <span>{t('attachments')}</span>
-        </button>
+        <div className="rb-tool-track rb-tool-track-neutral" ref={sidebarTrackRef}>
+          <span className="rb-tool-indicator" ref={sidebarIndicatorRef} aria-hidden="true" />
+          <button
+            data-tool-key="thumbs"
+            className={`rb-big${sidebar === 'thumbs' ? ' active' : ''}`}
+            onClick={() => setSidebar((v) => (v === 'thumbs' ? null : 'thumbs'))}
+          >
+            <span className="rb-big-icon">
+              <IconThumbs />
+            </span>
+            <span>{t('thumbs')}</span>
+          </button>
+          <button
+            data-tool-key="outline"
+            className={`rb-big${sidebar === 'outline' ? ' active' : ''}`}
+            disabled={!outline}
+            onClick={() => setSidebar((v) => (v === 'outline' ? null : 'outline'))}
+          >
+            <span className="rb-big-icon">
+              <IconOutline />
+            </span>
+            <span>{t('outline')}</span>
+          </button>
+          <button
+            data-tool-key="comments"
+            className={`rb-big${sidebar === 'comments' ? ' active' : ''}`}
+            onClick={() => setSidebar((v) => (v === 'comments' ? null : 'comments'))}
+          >
+            <span className="rb-big-icon">
+              <IconComments />
+            </span>
+            <span>{t('commentsPanel')}</span>
+          </button>
+          <button
+            data-tool-key="compare"
+            className={`rb-big${sidebar === 'compare' ? ' active' : ''}`}
+            disabled={status !== 'ready'}
+            onClick={() => setSidebar((v) => (v === 'compare' ? null : 'compare'))}
+          >
+            <span className="rb-big-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4.8" y="4.8" width="8.1" height="14.4" rx="0.9" />
+                <path d="M 15.6 7.05 L 19.2 7.05 M 15.6 12 L 19.2 12 M 15.6 16.95 L 19.2 16.95" />
+              </svg>
+            </span>
+            <span>{t('compare')}</span>
+          </button>
+          <button
+            data-tool-key="attachments"
+            className={`rb-big${sidebar === 'attachments' ? ' active' : ''}`}
+            disabled={status !== 'ready'}
+            onClick={() => setSidebar((v) => (v === 'attachments' ? null : 'attachments'))}
+          >
+            <span className="rb-big-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 11.5 12.3 19.2 a4.6 4.6 0 0 1-6.5-6.5 L13.6 5 a3.1 3.1 0 0 1 4.4 4.4 L10.6 16.8 a1.6 1.6 0 0 1-2.2-2.2 L15 8" />
+              </svg>
+            </span>
+            <span>{t('attachments')}</span>
+          </button>
+        </div>
         {searchBtn}
         <button
           className={`rb-big${spread === 2 ? ' active' : ''}`}
@@ -8489,10 +8795,21 @@ export default function App() {
               <IconRedo />
             </button>
           </div>
-          <div className="ribbon-tab-track">
+          <div className="ribbon-tab-track" ref={tabTrackRef}>
+            <span
+              className="ribbon-tab-hover-indicator"
+              ref={tabHoverIndicatorRef}
+              aria-hidden="true"
+            />
+            <span
+              className="ribbon-tab-active-indicator"
+              ref={tabActiveIndicatorRef}
+              aria-hidden="true"
+            />
             {RIBBON_TABS.map(({ id, labelKey }) => (
               <button
                 key={id}
+                data-tab-key={id}
                 className={`ribbon-tab ${collapse.tabClass(ribbonTab === id)}`}
                 data-tip={collapse.tabTip(ribbonTab === id)}
                 onClick={() => {
@@ -8506,6 +8823,7 @@ export default function App() {
             {!readOnly && <span className="ribbon-tab-sep" aria-hidden="true" />}
             {!readOnly && (
               <button
+                data-tab-key="fillForm"
                 className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'fillForm')}`}
                 data-tip={collapse.tabTip(ribbonTab === 'fillForm')}
                 onClick={() => {
@@ -8518,6 +8836,7 @@ export default function App() {
             )}
             {!readOnly && (
               <button
+                data-tab-key="formDesign"
                 className={`ribbon-tab ribbon-tab-context ${collapse.tabClass(ribbonTab === 'formDesign')}`}
                 data-tip={collapse.tabTip(ribbonTab === 'formDesign')}
                 onClick={() => {
@@ -8569,6 +8888,7 @@ export default function App() {
                     <button
                       className={`rb-big${convertOpen ? ' active' : ''}`}
                       data-tip={t('convertPdfTip')}
+                      aria-expanded={convertOpen}
                       disabled={convertBusy || exporting !== null}
                       onClick={() => setConvertOpen((v) => !v)}
                     >
@@ -8578,8 +8898,11 @@ export default function App() {
                       </span>
                       <span>{exporting ? t('exporting') : t('convertPdf')}</span>
                     </button>
-                    {convertOpen && (
-                      <div className="rb-drop rb-menu">
+                    {convertPresence.present && (
+                      <RibbonDropMenu
+                        dataState={convertPresence.dataState}
+                        closing={convertPresence.closing}
+                      >
                         <button onClick={() => void convertTo('docx')}>{t('convertToWord')}</button>
                         <button onClick={() => void convertTo('xlsx')}>
                           {t('convertToExcel')}
@@ -8608,7 +8931,7 @@ export default function App() {
                         >
                           {t('exportImagesJpg')}
                         </button>
-                      </div>
+                      </RibbonDropMenu>
                     )}
                   </div>
                 </div>
@@ -8650,55 +8973,65 @@ export default function App() {
               <div className="ribbon-sep" />
               <div className="ribbon-group">
                 <div className="ribbon-group-items">
-                  {DRAW_TOOLS.map(({ tool, icon: DrawIcon, key }) => (
+                  <div className="rb-tool-track rb-tool-track-armed" ref={drawToolTrackRef}>
+                    <span
+                      className="rb-tool-indicator"
+                      ref={drawToolIndicatorRef}
+                      aria-hidden="true"
+                    />
+                    {DRAW_TOOLS.map(({ tool, icon: DrawIcon, key }) => (
+                      <button
+                        key={tool}
+                        data-tool-key={tool}
+                        className={`rb-big${drawTool === tool ? ' active armed' : ''}`}
+                        disabled={readOnly}
+                        data-tip={t(key)}
+                        onClick={() => {
+                          setEditTextMode(false)
+                          setTextDraft(null)
+                          setPendingTextInsert(null)
+                          setImagePick(null)
+                          setEditImageMode(false)
+                          if (tool === 'measure' && drawTool === 'measure') {
+                            // a second click disarms the tool like every other
+                            // one and asks the next measure line to re-open the
+                            // scale dialog, so a wrong first entry is never
+                            // stuck for the session
+                            measureRecalibrateRef.current = true
+                            keepMeasureRecalibrateRef.current = true
+                          }
+                          setDrawTool((v) => (v === tool ? null : tool))
+                        }}
+                      >
+                        <span className="rb-big-icon">
+                          <DrawIcon />
+                        </span>
+                        <span>{t(key)}</span>
+                      </button>
+                    ))}
                     <button
-                      key={tool}
-                      className={`rb-big${drawTool === tool ? ' active armed' : ''}`}
+                      data-tool-key="redact"
+                      className={`rb-big${drawTool === 'redact' ? ' active armed' : ''}`}
                       disabled={readOnly}
-                      data-tip={t(key)}
+                      data-tip={t('redactHint')}
                       onClick={() => {
                         setEditTextMode(false)
                         setTextDraft(null)
-                        setPendingTextInsert(null)
-                        setImagePick(null)
                         setEditImageMode(false)
-                        if (tool === 'measure' && drawTool === 'measure') {
-                          // a second click disarms the tool like every other
-                          // one and asks the next measure line to re-open the
-                          // scale dialog, so a wrong first entry is never
-                          // stuck for the session
-                          measureRecalibrateRef.current = true
-                          keepMeasureRecalibrateRef.current = true
-                        }
-                        setDrawTool((v) => (v === tool ? null : tool))
+                        setDrawTool((tool) => (tool === 'redact' ? null : 'redact'))
                       }}
                     >
                       <span className="rb-big-icon">
-                        <DrawIcon />
+                        <IconRect />
                       </span>
-                      <span>{t(key)}</span>
+                      <span>{t('redact')}</span>
                     </button>
-                  ))}
-                  <button
-                    className={`rb-big${drawTool === 'redact' ? ' active armed' : ''}`}
-                    disabled={readOnly}
-                    data-tip={t('redactHint')}
-                    onClick={() => {
-                      setEditTextMode(false)
-                      setTextDraft(null)
-                      setEditImageMode(false)
-                      setDrawTool((tool) => (tool === 'redact' ? null : 'redact'))
-                    }}
-                  >
-                    <span className="rb-big-icon">
-                      <IconRect />
-                    </span>
-                    <span>{t('redact')}</span>
-                  </button>
+                  </div>
                   <div className="rb-drop-wrap" ref={redactFindWrapRef}>
                     <button
                       className={`rb-big${redactFindOpen ? ' active' : ''}`}
                       disabled={readOnly || redactionCopyInFlight}
+                      aria-expanded={redactFindOpen}
                       data-tip={t('redactFindHint')}
                       onClick={() => setRedactFindOpen((v) => !v)}
                     >
@@ -8708,8 +9041,11 @@ export default function App() {
                       </span>
                       <span>{t('redactFind')}</span>
                     </button>
-                    {redactFindOpen && (
-                      <div className="rb-drop rb-menu">
+                    {redactFindPresence.present && (
+                      <RibbonDropMenu
+                        dataState={redactFindPresence.dataState}
+                        closing={redactFindPresence.closing}
+                      >
                         {REDACT_PATTERNS.map((p) => (
                           <button key={p} onClick={() => runRedactFind([p])}>
                             {t(REDACT_PATTERN_LABELS[p])}
@@ -8719,7 +9055,7 @@ export default function App() {
                         <button onClick={() => runRedactFind(REDACT_PATTERNS)}>
                           {t('redactFindAll')}
                         </button>
-                      </div>
+                      </RibbonDropMenu>
                     )}
                   </div>
                   {redactions.length > 0 && (
@@ -8792,6 +9128,7 @@ export default function App() {
                     <button
                       className={`rb-big${colorOpen ? ' active' : ''}`}
                       disabled={readOnly}
+                      aria-expanded={colorOpen}
                       data-tip={t('drawColor')}
                       onClick={() => setColorOpen((v) => !v)}
                     >
@@ -8807,9 +9144,10 @@ export default function App() {
                       </span>
                       <span>{t('drawColor')}</span>
                     </button>
-                    {colorOpen && (
+                    {colorPresence.present && (
                       <ColorPickerPopover
                         className="rb-drop"
+                        dataState={colorPresence.dataState}
                         value={rgbToHex(drawColor)}
                         onPick={(hex) => setDrawColor(hexToRgb(hex))}
                         onClose={() => setColorOpen(false)}
@@ -8820,6 +9158,7 @@ export default function App() {
                     <button
                       className={`rb-big${widthOpen ? ' active' : ''}`}
                       disabled={readOnly}
+                      aria-expanded={widthOpen}
                       data-tip={t('drawWidth')}
                       onClick={() => setWidthOpen((v) => !v)}
                     >
@@ -8829,8 +9168,12 @@ export default function App() {
                       </span>
                       <span>{t('drawWidth')}</span>
                     </button>
-                    {widthOpen && (
-                      <div className="rb-drop rb-menu" role="menu">
+                    {widthPresence.present && (
+                      <RibbonDropMenu
+                        dataState={widthPresence.dataState}
+                        closing={widthPresence.closing}
+                        role="menu"
+                      >
                         {STROKE_WIDTHS.map((w) => (
                           <button
                             key={w}
@@ -8846,7 +9189,7 @@ export default function App() {
                             <span>{w} pt</span>
                           </button>
                         ))}
-                      </div>
+                      </RibbonDropMenu>
                     )}
                   </div>
                 </div>
@@ -9060,40 +9403,48 @@ export default function App() {
             <>
               <div className="ribbon-group">
                 <div className="ribbon-group-items">
-                  {(
-                    [
-                      ['text', IconFieldText, 'formDesignText', 'formDesignTextHint'],
-                      ['date', IconFieldDate, 'formDesignDate', 'formDesignDateHint'],
+                  <div className="rb-tool-track rb-tool-track-armed" ref={formToolTrackRef}>
+                    <span
+                      className="rb-tool-indicator"
+                      ref={formToolIndicatorRef}
+                      aria-hidden="true"
+                    />
+                    {(
                       [
-                        'checkbox',
-                        IconFieldCheckbox,
-                        'formDesignCheckbox',
-                        'formDesignCheckboxHint',
-                      ],
-                      ['radio', IconFieldRadio, 'formDesignRadio', 'formDesignRadioHint'],
-                      ['choice', IconFieldChoice, 'formDesignChoice', 'formDesignChoiceHint'],
-                      [
-                        'signature',
-                        IconFieldSignature,
-                        'formDesignSignature',
-                        'formDesignSignatureHint',
-                      ],
-                    ] as const
-                  ).map(([kind, FieldIcon, labelKey, hintKey]) => (
-                    <button
-                      key={kind}
-                      className={`rb-big${formDesignTool === kind ? ' active armed' : ''}`}
-                      disabled={readOnly}
-                      data-tip={t(hintKey)}
-                      aria-pressed={formDesignTool === kind}
-                      onClick={() => startFormDesignTool(kind)}
-                    >
-                      <span className="rb-big-icon">
-                        <FieldIcon />
-                      </span>
-                      <span>{t(labelKey)}</span>
-                    </button>
-                  ))}
+                        ['text', IconFieldText, 'formDesignText', 'formDesignTextHint'],
+                        ['date', IconFieldDate, 'formDesignDate', 'formDesignDateHint'],
+                        [
+                          'checkbox',
+                          IconFieldCheckbox,
+                          'formDesignCheckbox',
+                          'formDesignCheckboxHint',
+                        ],
+                        ['radio', IconFieldRadio, 'formDesignRadio', 'formDesignRadioHint'],
+                        ['choice', IconFieldChoice, 'formDesignChoice', 'formDesignChoiceHint'],
+                        [
+                          'signature',
+                          IconFieldSignature,
+                          'formDesignSignature',
+                          'formDesignSignatureHint',
+                        ],
+                      ] as const
+                    ).map(([kind, FieldIcon, labelKey, hintKey]) => (
+                      <button
+                        key={kind}
+                        data-tool-key={kind}
+                        className={`rb-big${formDesignTool === kind ? ' active armed' : ''}`}
+                        disabled={readOnly}
+                        data-tip={t(hintKey)}
+                        aria-pressed={formDesignTool === kind}
+                        onClick={() => startFormDesignTool(kind)}
+                      >
+                        <span className="rb-big-icon">
+                          <FieldIcon />
+                        </span>
+                        <span>{t(labelKey)}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="ribbon-sep" />
@@ -9145,6 +9496,7 @@ export default function App() {
                     <button
                       className={`rb-big${arrangeOpen ? ' active' : ''}`}
                       disabled={selectedFormFieldIds.length < 2}
+                      aria-expanded={arrangeOpen}
                       data-tip={t('formDesignArrangeHint')}
                       onClick={() => setArrangeOpen((v) => !v)}
                     >
@@ -9154,8 +9506,11 @@ export default function App() {
                       </span>
                       <span>{t('formDesignArrange')}</span>
                     </button>
-                    {arrangeOpen && (
-                      <div className="rb-drop rb-menu">
+                    {arrangePresence.present && (
+                      <RibbonDropMenu
+                        dataState={arrangePresence.dataState}
+                        closing={arrangePresence.closing}
+                      >
                         {arrangeItems.map(([how, label, min]) => (
                           <button
                             key={how}
@@ -9168,7 +9523,7 @@ export default function App() {
                             {label}
                           </button>
                         ))}
-                      </div>
+                      </RibbonDropMenu>
                     )}
                   </div>
                   <button
@@ -9440,333 +9795,352 @@ export default function App() {
       />
       <div className="app-main">
         <div className="app-content">
-          {digitalSignatures.length > 0 && (
-            <div className={`pdf-sig-banner ${overallSignatureStatus(digitalSignatures)}`}>
-              <IconSignatures />
-              <span>
-                {t(
-                  {
-                    valid: 'sigBannerValid',
-                    untrusted: 'sigBannerUntrusted',
-                    warning: 'sigBannerWarning',
-                    invalid: 'sigBannerInvalid',
-                  }[overallSignatureStatus(digitalSignatures)] as 'sigBannerValid',
-                )}
-              </span>
-              <button className="pdf-modal-btn" onClick={() => setSignaturesDlg(true)}>
-                {t('sigBannerView')}
-              </button>
+          <div
+            className={`pdf-sig-banner-wrap ui-motion-collapse${sigBannerOpen ? ' is-open' : ''}`}
+          >
+            <div className="ui-motion-collapse-inner">
+              {sigBannerPresence.present && (
+                <div className={`pdf-sig-banner ${renderedSigStatus}`}>
+                  <IconSignatures />
+                  <span>
+                    {t(
+                      {
+                        valid: 'sigBannerValid',
+                        untrusted: 'sigBannerUntrusted',
+                        warning: 'sigBannerWarning',
+                        invalid: 'sigBannerInvalid',
+                      }[renderedSigStatus] as 'sigBannerValid',
+                    )}
+                  </span>
+                  <button className="pdf-modal-btn" onClick={() => setSignaturesDlg(true)}>
+                    {t('sigBannerView')}
+                  </button>
+                </div>
+              )}
             </div>
-          )}
+          </div>
           <div className="pdf-body">
-            {sidebar === 'outline' && outline && (
-              <div className="pdf-thumbs pdf-outline-pane" style={{ width: sidebarW }}>
-                <div className="pdf-outline-header">
-                  <span>{t('outline')}</span>
-                  {!outlineGenerated && (
-                    <button
-                      type="button"
-                      className="rb-icon"
-                      aria-label={t('outlineEdit')}
-                      data-tip={t('outlineEdit')}
-                      disabled={status !== 'ready' || readOnly}
-                      onClick={() =>
-                        pendingOutline?.editing ? finishBookmarkEdit() : startBookmarkEdit()
-                      }
-                    >
-                      <span style={{ fontSize: 12, fontWeight: 600 }} aria-hidden="true">
-                        {pendingOutline?.editing ? '✓' : '✎'}
-                      </span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="rb-icon"
-                    aria-label={t('aiCollapsePanel')}
-                    data-tip={t('aiCollapsePanel')}
-                    onClick={() => setSidebar(null)}
-                  >
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m14 6-6 6 6 6" />
-                    </svg>
-                  </button>
-                </div>
-                <OutlinePanel
-                  outline={outline}
-                  note={outlineGenerated ? t('outlineGenerated') : undefined}
-                  label={t('outline')}
-                  emptyLabel={t('searchNoResults')}
-                  onGoToDest={(dest) => void goToDest(dest)}
-                  pending={pendingOutline?.tree ?? null}
-                  editing={pendingOutline?.editing ?? false}
-                  labels={{
-                    add: t('outlineAdd'),
-                    rename: t('outlineRename'),
-                    delete: t('outlineDelete'),
-                  }}
-                  onGoToPage={(pageIndex) => scrollToPage(visList.indexOf(pageIndex) + 1)}
-                  onAdd={addBookmarkForCurrentPage}
-                  onRename={renameBookmarkAt}
-                  onDelete={deleteBookmarkAt}
-                />
-              </div>
-            )}
-            {sidebar === 'comments' && (
-              <div className="pdf-thumbs pdf-outline-pane" style={{ width: sidebarW }}>
-                <div className="pdf-outline-header">
-                  <span>{t('commentsPanel')}</span>
-                  <button
-                    type="button"
-                    className="rb-icon"
-                    aria-label={t('aiCollapsePanel')}
-                    data-tip={t('aiCollapsePanel')}
-                    onClick={() => setSidebar(null)}
-                  >
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m14 6-6 6 6 6" />
-                    </svg>
-                  </button>
-                </div>
-                <CommentsPanel
-                  t={t}
-                  entries={commentEntries ?? []}
-                  loading={commentsLoading || commentEntries === null}
-                  onOpen={(e) => {
-                    scrollToPage(visList.indexOf(e.origIdx) + 1)
-                    setNoteDraft(null)
-                    setActiveNote({ origIdx: e.origIdx, rootKey: e.root.key })
-                  }}
-                />
-              </div>
-            )}
-            {sidebar === 'compare' && (
-              <div className="pdf-thumbs" style={{ width: sidebarW }}>
-                <div className="pdf-outline-header">
-                  <span>{t('compare')}</span>
-                  <button
-                    type="button"
-                    className="rb-icon"
-                    aria-label={t('aiCollapsePanel')}
-                    onClick={() => setSidebar(null)}
-                  >
-                    ×
-                  </button>
-                </div>
-                <ComparePanel
-                  t={t}
-                  result={compareResult}
-                  otherName={compareName}
-                  busy={compareBusy}
-                  onPick={() => void runCompare()}
-                  onSwap={() => {
-                    const swapped = !compareSwapped
-                    setCompareSwapped(swapped)
-                    const sides = compareSidesRef.current
-                    setCompareResult(sides ? compareSides(sides.mine, sides.theirs, swapped) : null)
-                  }}
-                  onGoToPage={(pageNo) => scrollToPage(pageNo)}
-                />
-              </div>
-            )}
-            {sidebar === 'attachments' && (
-              <div className="pdf-thumbs" style={{ width: sidebarW }}>
-                <div className="pdf-outline-header">
-                  <span>{t('attachments')}</span>
-                  <button
-                    type="button"
-                    className="rb-icon"
-                    aria-label={t('aiCollapsePanel')}
-                    onClick={() => setSidebar(null)}
-                  >
-                    ×
-                  </button>
-                </div>
-                <AttachmentsPanel
-                  t={t}
-                  rows={attachmentRows()}
-                  onAdd={() => void addAttachment()}
-                  onExport={(row) => void exportAttachment(row)}
-                  onToggleRemove={toggleAttachmentRemove}
-                />
-              </div>
-            )}
-            {sidebar === 'thumbs' && (
-              <div
-                ref={thumbsRef}
-                className={`pdf-thumbs${nightMode ? ' pdf-night' : ''}`}
-                style={{ width: sidebarW }}
-                onContextMenu={(e) => {
-                  // .pdf-thumb's own padding-bottom is the inter-page gap; its handler lets that bubble up
-                  const target = e.target as HTMLElement
-                  if (
-                    readOnly ||
-                    (target !== e.currentTarget && !target.classList.contains('pdf-thumb'))
-                  )
-                    return
-                  e.preventDefault()
-                  // Gap click: insert after the page above the pointer (end of document below the last one)
-                  let above = -1
-                  for (const el of e.currentTarget.querySelectorAll<HTMLElement>('.pdf-thumb')) {
-                    if (el.getBoundingClientRect().top < e.clientY) above = Number(el.dataset.idx)
-                  }
-                  setThumbMenu({
-                    x: Math.min(e.clientX, window.innerWidth - 190),
-                    y: Math.min(e.clientY, window.innerHeight - 100),
-                    origIdx: null,
-                    afterOrigIdx: visList[above] ?? null,
-                  })
-                }}
-              >
-                {visList.map((origIdx, v) => {
-                  const size = dispSize(origIdx)
-                  return (
-                    <div
-                      key={origIdx}
-                      ref={setThumbRef(v)}
-                      data-idx={v}
-                      tabIndex={-1}
-                      className={`pdf-thumb${currentPage === v + 1 ? ' pdf-thumb-active' : ''}${
-                        dragOver === v && dragFrom !== null && dragFrom !== v
-                          ? ' pdf-thumb-dropbefore'
-                          : ''
-                      }`}
-                      draggable={!readOnly}
-                      onDragStart={(e) => {
-                        e.dataTransfer.effectAllowed = 'move'
-                        setDragFrom(v)
-                      }}
-                      onDragOver={(e) => {
-                        if (dragFrom === null) return
-                        e.preventDefault()
-                        e.dataTransfer.dropEffect = 'move'
-                        setDragOver(v)
-                      }}
-                      onDragLeave={() => setDragOver((o) => (o === v ? null : o))}
-                      onDrop={(e) => {
-                        // no reorder in flight: an OS file drop — leave it to the drop-open bridge
-                        if (dragFrom === null) return
-                        e.preventDefault()
-                        movePage(dragFrom, v)
-                        setDragFrom(null)
-                        setDragOver(null)
-                      }}
-                      onDragEnd={() => {
-                        setDragFrom(null)
-                        setDragOver(null)
-                      }}
-                      onClick={() => scrollToPage(v + 1)}
-                      onContextMenu={(e) => {
-                        if (e.target === e.currentTarget) return
-                        e.preventDefault()
-                        setThumbMenu({
-                          x: Math.min(e.clientX, window.innerWidth - 190),
-                          y: Math.min(e.clientY, window.innerHeight - 190),
-                          origIdx,
-                        })
-                      }}
-                    >
-                      <div
-                        className="pdf-thumb-box"
-                        style={{ aspectRatio: `${size.width} / ${size.height}` }}
+            <div
+              className={`pdf-side-drawer ui-motion-drawer ui-motion-drawer--left${sidebarOpen ? ' is-open' : ''}${sidebarResizing ? ' is-resizing' : ''}`}
+              style={{ '--ui-drawer-width': `${sidebarW}px` } as React.CSSProperties}
+              aria-hidden={!sidebarOpen || undefined}
+            >
+              <div className="ui-motion-drawer-inner pdf-side-drawer-inner">
+                {sidebarPresence.present && renderedSidebar === 'outline' && outline && (
+                  <div className="pdf-thumbs pdf-outline-pane pdf-side-panel-enter">
+                    <div className="pdf-outline-header">
+                      <span>{t('outline')}</span>
+                      {!outlineGenerated && (
+                        <button
+                          type="button"
+                          className="rb-icon"
+                          aria-label={t('outlineEdit')}
+                          data-tip={t('outlineEdit')}
+                          disabled={status !== 'ready' || readOnly}
+                          onClick={() =>
+                            pendingOutline?.editing ? finishBookmarkEdit() : startBookmarkEdit()
+                          }
+                        >
+                          <span style={{ fontSize: 12, fontWeight: 600 }} aria-hidden="true">
+                            {pendingOutline?.editing ? '✓' : '✎'}
+                          </span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="rb-icon"
+                        aria-label={t('aiCollapsePanel')}
+                        data-tip={t('aiCollapsePanel')}
+                        onClick={() => setSidebar(null)}
                       >
-                        {!isBlankPage(origIdx) && (
-                          <PdfThumb
-                            doc={doc}
-                            pageNo={origIdx + 1}
-                            rotationDelta={rotDelta(origIdx)}
-                            visible={visibleThumbs.has(v)}
-                            rasterW={thumbRasterW}
-                            nightMode={nightMode}
-                          />
-                        )}
-                        {/* Pending erase ops patch the thumb too, so it tracks the canvas */}
-                        {livePreview.has(origIdx) &&
-                          (() => {
-                            const lp = livePreview.get(origIdx)!
-                            return (
-                              <LivePreviewPatch
-                                className="pdf-thumb-livepreview"
-                                png={lp.png}
-                                style={{
-                                  left: `${(lp.clip.x / size.width) * 100}%`,
-                                  top: `${(lp.clip.y / size.height) * 100}%`,
-                                  width: `${(lp.clip.width / size.width) * 100}%`,
-                                  height: `${(lp.clip.height / size.height) * 100}%`,
-                                }}
-                                night={nightMode}
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m14 6-6 6 6 6" />
+                        </svg>
+                      </button>
+                    </div>
+                    <OutlinePanel
+                      outline={outline}
+                      note={outlineGenerated ? t('outlineGenerated') : undefined}
+                      label={t('outline')}
+                      emptyLabel={t('searchNoResults')}
+                      onGoToDest={(dest) => void goToDest(dest)}
+                      pending={pendingOutline?.tree ?? null}
+                      editing={pendingOutline?.editing ?? false}
+                      labels={{
+                        add: t('outlineAdd'),
+                        rename: t('outlineRename'),
+                        delete: t('outlineDelete'),
+                      }}
+                      onGoToPage={(pageIndex) => scrollToPage(visList.indexOf(pageIndex) + 1)}
+                      onAdd={addBookmarkForCurrentPage}
+                      onRename={renameBookmarkAt}
+                      onDelete={deleteBookmarkAt}
+                    />
+                  </div>
+                )}
+                {sidebarPresence.present && renderedSidebar === 'comments' && (
+                  <div className="pdf-thumbs pdf-outline-pane pdf-side-panel-enter">
+                    <div className="pdf-outline-header">
+                      <span>{t('commentsPanel')}</span>
+                      <button
+                        type="button"
+                        className="rb-icon"
+                        aria-label={t('aiCollapsePanel')}
+                        data-tip={t('aiCollapsePanel')}
+                        onClick={() => setSidebar(null)}
+                      >
+                        <svg
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m14 6-6 6 6 6" />
+                        </svg>
+                      </button>
+                    </div>
+                    <CommentsPanel
+                      t={t}
+                      entries={commentEntries ?? []}
+                      loading={commentsLoading || commentEntries === null}
+                      onOpen={(e) => {
+                        scrollToPage(visList.indexOf(e.origIdx) + 1)
+                        setNoteDraft(null)
+                        setActiveNote({ origIdx: e.origIdx, rootKey: e.root.key })
+                      }}
+                    />
+                  </div>
+                )}
+                {sidebarPresence.present && renderedSidebar === 'compare' && (
+                  <div className="pdf-thumbs pdf-side-panel-enter">
+                    <div className="pdf-outline-header">
+                      <span>{t('compare')}</span>
+                      <button
+                        type="button"
+                        className="rb-icon"
+                        aria-label={t('aiCollapsePanel')}
+                        onClick={() => setSidebar(null)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <ComparePanel
+                      t={t}
+                      result={compareResult}
+                      otherName={compareName}
+                      busy={compareBusy}
+                      onPick={() => void runCompare()}
+                      onSwap={() => {
+                        const swapped = !compareSwapped
+                        setCompareSwapped(swapped)
+                        const sides = compareSidesRef.current
+                        setCompareResult(
+                          sides ? compareSides(sides.mine, sides.theirs, swapped) : null,
+                        )
+                      }}
+                      onGoToPage={(pageNo) => scrollToPage(pageNo)}
+                    />
+                  </div>
+                )}
+                {sidebarPresence.present && renderedSidebar === 'attachments' && (
+                  <div className="pdf-thumbs pdf-side-panel-enter">
+                    <div className="pdf-outline-header">
+                      <span>{t('attachments')}</span>
+                      <button
+                        type="button"
+                        className="rb-icon"
+                        aria-label={t('aiCollapsePanel')}
+                        onClick={() => setSidebar(null)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <AttachmentsPanel
+                      t={t}
+                      rows={attachmentRows()}
+                      onAdd={() => void addAttachment()}
+                      onExport={(row) => void exportAttachment(row)}
+                      onToggleRemove={toggleAttachmentRemove}
+                    />
+                  </div>
+                )}
+                {sidebarPresence.present && renderedSidebar === 'thumbs' && (
+                  <div
+                    ref={thumbsRef}
+                    className={`pdf-thumbs pdf-side-panel-enter${nightMode ? ' pdf-night' : ''}`}
+                    onContextMenu={(e) => {
+                      // .pdf-thumb's own padding-bottom is the inter-page gap; its handler lets that bubble up
+                      const target = e.target as HTMLElement
+                      if (
+                        readOnly ||
+                        (target !== e.currentTarget && !target.classList.contains('pdf-thumb'))
+                      )
+                        return
+                      e.preventDefault()
+                      // Gap click: insert after the page above the pointer (end of document below the last one)
+                      let above = -1
+                      for (const el of e.currentTarget.querySelectorAll<HTMLElement>(
+                        '.pdf-thumb',
+                      )) {
+                        if (el.getBoundingClientRect().top < e.clientY)
+                          above = Number(el.dataset.idx)
+                      }
+                      setThumbMenu({
+                        x: Math.min(e.clientX, window.innerWidth - 190),
+                        y: Math.min(e.clientY, window.innerHeight - 100),
+                        origIdx: null,
+                        afterOrigIdx: visList[above] ?? null,
+                      })
+                    }}
+                  >
+                    {visList.map((origIdx, v) => {
+                      const size = dispSize(origIdx)
+                      return (
+                        <div
+                          key={origIdx}
+                          ref={setThumbRef(v)}
+                          data-idx={v}
+                          tabIndex={-1}
+                          className={`pdf-thumb${currentPage === v + 1 ? ' pdf-thumb-active' : ''}${
+                            dragOver === v && dragFrom !== null && dragFrom !== v
+                              ? ' pdf-thumb-dropbefore'
+                              : ''
+                          }`}
+                          draggable={!readOnly}
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = 'move'
+                            setDragFrom(v)
+                          }}
+                          onDragOver={(e) => {
+                            if (dragFrom === null) return
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = 'move'
+                            setDragOver(v)
+                          }}
+                          onDragLeave={() => setDragOver((o) => (o === v ? null : o))}
+                          onDrop={(e) => {
+                            // no reorder in flight: an OS file drop — leave it to the drop-open bridge
+                            if (dragFrom === null) return
+                            e.preventDefault()
+                            movePage(dragFrom, v)
+                            setDragFrom(null)
+                            setDragOver(null)
+                          }}
+                          onDragEnd={() => {
+                            setDragFrom(null)
+                            setDragOver(null)
+                          }}
+                          onClick={() => scrollToPage(v + 1)}
+                          onContextMenu={(e) => {
+                            if (e.target === e.currentTarget) return
+                            e.preventDefault()
+                            setThumbMenu({
+                              x: Math.min(e.clientX, window.innerWidth - 190),
+                              y: Math.min(e.clientY, window.innerHeight - 190),
+                              origIdx,
+                            })
+                          }}
+                        >
+                          <div
+                            className="pdf-thumb-box"
+                            style={{ aspectRatio: `${size.width} / ${size.height}` }}
+                          >
+                            {!isBlankPage(origIdx) && (
+                              <PdfThumb
                                 doc={doc}
                                 pageNo={origIdx + 1}
                                 rotationDelta={rotDelta(origIdx)}
-                                {...livePreviewPictureRects(origIdx, lp.clip)}
+                                visible={visibleThumbs.has(v)}
+                                rasterW={thumbRasterW}
+                                nightMode={nightMode}
                               />
-                            )
-                          })()}
-                        {/* Pending edits mirror (markups/drawings/text/images/stamps) */}
-                        {visibleThumbs.has(v) &&
-                          (() => {
-                            const mk = markups.filter((m) => m.pageIndex === origIdx)
-                            const dw = drawings.filter((d) => d.input.pageIndex === origIdx)
-                            const tes = textEdits.filter((te) => te.input.pageIndex === origIdx)
-                            const tis = textInserts.filter((ti) => ti.input.pageIndex === origIdx)
-                            const ies = imageEdits.filter((ie) => ie.input.pageIndex === origIdx)
-                            const sts = stampPreview.get(origIdx) ?? []
-                            if (
-                              !mk.length &&
-                              !dw.length &&
-                              !tes.length &&
-                              !tis.length &&
-                              !ies.length &&
-                              !sts.length
-                            )
-                              return null
-                            return (
-                              <ThumbPendingOverlay
-                                geom={pageGeom(origIdx)}
-                                k={thumbRasterW / size.width}
-                                markups={mk}
-                                drawings={dw}
-                                textEdits={tes}
-                                erasedText={livePreview.get(origIdx)?.erased}
-                                textInserts={tis}
-                                imageEdits={ies}
-                                stamps={sts}
-                              />
-                            )
-                          })()}
-                      </div>
-                      <span className="pdf-thumb-no">{v + 1}</span>
-                    </div>
-                  )
-                })}
+                            )}
+                            {/* Pending erase ops patch the thumb too, so it tracks the canvas */}
+                            {livePreview.has(origIdx) &&
+                              (() => {
+                                const lp = livePreview.get(origIdx)!
+                                return (
+                                  <LivePreviewPatch
+                                    className="pdf-thumb-livepreview"
+                                    png={lp.png}
+                                    style={{
+                                      left: `${(lp.clip.x / size.width) * 100}%`,
+                                      top: `${(lp.clip.y / size.height) * 100}%`,
+                                      width: `${(lp.clip.width / size.width) * 100}%`,
+                                      height: `${(lp.clip.height / size.height) * 100}%`,
+                                    }}
+                                    night={nightMode}
+                                    doc={doc}
+                                    pageNo={origIdx + 1}
+                                    rotationDelta={rotDelta(origIdx)}
+                                    {...livePreviewPictureRects(origIdx, lp.clip)}
+                                  />
+                                )
+                              })()}
+                            {/* Pending edits mirror (markups/drawings/text/images/stamps) */}
+                            {visibleThumbs.has(v) &&
+                              (() => {
+                                const mk = markups.filter((m) => m.pageIndex === origIdx)
+                                const dw = drawings.filter((d) => d.input.pageIndex === origIdx)
+                                const tes = textEdits.filter((te) => te.input.pageIndex === origIdx)
+                                const tis = textInserts.filter(
+                                  (ti) => ti.input.pageIndex === origIdx,
+                                )
+                                const ies = imageEdits.filter(
+                                  (ie) => ie.input.pageIndex === origIdx,
+                                )
+                                const sts = stampPreview.get(origIdx) ?? []
+                                if (
+                                  !mk.length &&
+                                  !dw.length &&
+                                  !tes.length &&
+                                  !tis.length &&
+                                  !ies.length &&
+                                  !sts.length
+                                )
+                                  return null
+                                return (
+                                  <ThumbPendingOverlay
+                                    geom={pageGeom(origIdx)}
+                                    k={thumbRasterW / size.width}
+                                    markups={mk}
+                                    drawings={dw}
+                                    textEdits={tes}
+                                    erasedText={livePreview.get(origIdx)?.erased}
+                                    textInserts={tis}
+                                    imageEdits={ies}
+                                    stamps={sts}
+                                  />
+                                )
+                              })()}
+                          </div>
+                          <span className="pdf-thumb-no">{v + 1}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
-            )}
-            {(sidebar === 'thumbs' ||
-              (sidebar === 'outline' && !!outline) ||
-              sidebar === 'comments' ||
-              sidebar === 'compare' ||
-              sidebar === 'attachments') && (
-              <div className="pdf-side-resizer" onPointerDown={startSidebarResize} />
-            )}
+            </div>
+            <div
+              className={`pdf-side-resizer${sidebarOpen ? ' is-open' : ''}${sidebarResizing ? ' is-resizing' : ''}`}
+              onPointerDown={sidebarOpen ? startSidebarResize : undefined}
+            />
             <div
               ref={scrollRef}
               className={`pdf-scroll${drawTool ? ' pdf-drawing' : ''}${handActive ? ' pdf-hand' : ''}${nightMode ? ' pdf-night' : ''}`}
@@ -10684,8 +11058,9 @@ export default function App() {
                                               aria-label={t('drawColor')}
                                               onClick={() => setDraftColorOpen((v) => !v)}
                                             />
-                                            {draftColorOpen && (
+                                            {draftColorPresence.present && (
                                               <ColorPickerPopover
+                                                dataState={draftColorPresence.dataState}
                                                 value={textDraft.color ?? textDraft.seedInk}
                                                 onPick={(hex) => applyDraftColor(hex, true)}
                                                 onClose={() => setDraftColorOpen(false)}
@@ -11235,53 +11610,67 @@ export default function App() {
                         </div>
                       )
                     })}
-                    {noteMarginOn && (
-                      <NoteMarginColumn
-                        width={NOTE_MARGIN_W}
-                        threads={marginThreads}
-                        draft={marginDraft}
-                        activeKey={
-                          activeNote && row.includes(activeNote.origIdx) ? activeNote.rootKey : null
+                    {noteMarginPresence.present && (
+                      <div
+                        className="pdf-note-margin-slot"
+                        data-state={noteMarginPresence.dataState}
+                        style={
+                          { '--pdf-note-margin-w': `${NOTE_MARGIN_W}px` } as React.CSSProperties
                         }
-                        author={noteAuthor}
-                        lang={lang}
-                        readOnly={readOnly}
-                        t={t}
-                        onActivate={(th) => {
-                          setNoteDraft(null)
-                          setActiveNote({ origIdx: th.origIdx, rootKey: th.root.key })
-                        }}
-                        onReply={(th, text) => replyToNote(th.origIdx, th.root, text)}
-                        editingKey={noteEditDraft?.itemKey ?? null}
-                        editingText={noteEditDraft?.text ?? ''}
-                        onEditStart={(th, item) =>
-                          setNoteEditDraft({
-                            origIdx: th.origIdx,
-                            rootKey: th.root.key,
-                            itemKey: item.key,
-                            text: item.contents,
-                          })
-                        }
-                        onEditChange={(text) =>
-                          setNoteEditDraft((prev) => (prev ? { ...prev, text } : prev))
-                        }
-                        onEditCancel={() => setNoteEditDraft(null)}
-                        onEditSubmit={(_th, item) => {
-                          if (noteEditDraft) editNoteItem(item, noteEditDraft.text)
-                          setNoteEditDraft(null)
-                        }}
-                        onDeleteItem={(_th, item) => deleteNoteItem(item)}
-                        onClose={() => setActiveNote(null)}
-                        onDraftConfirm={confirmNoteDraft}
-                        onDraftCancel={() => setNoteDraft(null)}
-                      />
+                      >
+                        <NoteMarginColumn
+                          width={NOTE_MARGIN_W}
+                          threads={marginThreads}
+                          draft={marginDraft}
+                          activeKey={
+                            activeNote && row.includes(activeNote.origIdx)
+                              ? activeNote.rootKey
+                              : null
+                          }
+                          author={noteAuthor}
+                          lang={lang}
+                          readOnly={readOnly}
+                          t={t}
+                          onActivate={(th) => {
+                            setNoteDraft(null)
+                            setActiveNote({ origIdx: th.origIdx, rootKey: th.root.key })
+                          }}
+                          onReply={(th, text) => replyToNote(th.origIdx, th.root, text)}
+                          editingKey={noteEditDraft?.itemKey ?? null}
+                          editingText={noteEditDraft?.text ?? ''}
+                          onEditStart={(th, item) =>
+                            setNoteEditDraft({
+                              origIdx: th.origIdx,
+                              rootKey: th.root.key,
+                              itemKey: item.key,
+                              text: item.contents,
+                            })
+                          }
+                          onEditChange={(text) =>
+                            setNoteEditDraft((prev) => (prev ? { ...prev, text } : prev))
+                          }
+                          onEditCancel={() => setNoteEditDraft(null)}
+                          onEditSubmit={(_th, item) => {
+                            if (noteEditDraft) editNoteItem(item, noteEditDraft.text)
+                            setNoteEditDraft(null)
+                          }}
+                          onDeleteItem={(_th, item) => deleteNoteItem(item)}
+                          onClose={() => setActiveNote(null)}
+                          onDraftConfirm={confirmNoteDraft}
+                          onDraftCancel={() => setNoteDraft(null)}
+                        />
+                      </div>
                     )}
                   </div>
                 )
               })}
             </div>
-            {searchOpen && (
-              <div className="pdf-search-bar">
+            {searchPresence.present && (
+              <div
+                className="pdf-search-bar ui-motion-pop ui-motion-pop--down"
+                data-state={searchPresence.dataState}
+                aria-hidden={searchPresence.closing || undefined}
+              >
                 <input
                   ref={searchInputRef}
                   className="pdf-search-input"
@@ -11348,10 +11737,12 @@ export default function App() {
                 </button>
               </div>
             )}
-            {selPopup && !readOnly && (
+            {selPopupPresence.present && renderedSelPopup && (
               <div
                 className="pdf-sel-popup"
-                style={{ left: selPopup.x, top: selPopup.y }}
+                data-state={selPopupPresence.dataState}
+                aria-hidden={selPopupPresence.closing || undefined}
+                style={{ left: renderedSelPopup.x, top: renderedSelPopup.y }}
                 onMouseDown={(e) => e.preventDefault()}
               >
                 <button
@@ -11412,14 +11803,16 @@ export default function App() {
                 </button>
               </div>
             )}
-            {selected && (
+            {selectedPresence.present && renderedSelected && (
               <div
                 ref={delPopupRef}
                 className="pdf-del-popup"
-                style={{ left: selected.x, top: selected.y }}
+                data-state={selectedPresence.dataState}
+                aria-hidden={selectedPresence.closing || undefined}
+                style={{ left: renderedSelected.x, top: renderedSelected.y }}
                 onMouseDown={(e) => e.preventDefault()}
               >
-                {selectedStaticTextTarget() && (
+                {selectedStaticTextTarget(renderedSelected) && (
                   <>
                     <button
                       type="button"
@@ -11432,7 +11825,7 @@ export default function App() {
                     <span className="pdf-del-popup-sep" />
                   </>
                 )}
-                {selectedImageLayer() !== null && (
+                {selectedImageLayer(renderedSelected) !== null && (
                   <>
                     <button
                       type="button"
@@ -11500,8 +11893,13 @@ export default function App() {
                     >
                       <IconSwapImage />
                     </button>
-                    {opacityMenu && (
-                      <div ref={opacityMenuRef} className="pdf-opacity-menu">
+                    {opacityMenuPresence.present && (
+                      <div
+                        ref={opacityMenuRef}
+                        className="pdf-opacity-menu"
+                        data-state={opacityMenuPresence.dataState}
+                        aria-hidden={opacityMenuPresence.closing || undefined}
+                      >
                         {[0, 15, 30, 50, 65, 80, 95].map((p) => (
                           <button
                             key={p}
@@ -11518,9 +11916,13 @@ export default function App() {
                     )}
                     <span className="pdf-del-popup-sep" />
                     <button type="button" onClick={toggleImageLayer}>
-                      {selectedImageLayer() === 'aboveText' ? <IconLayerDown /> : <IconLayerUp />}
+                      {selectedImageLayer(renderedSelected) === 'aboveText' ? (
+                        <IconLayerDown />
+                      ) : (
+                        <IconLayerUp />
+                      )}
                       {t(
-                        selectedImageLayer() === 'aboveText'
+                        selectedImageLayer(renderedSelected) === 'aboveText'
                           ? 'imageLayerBelow'
                           : 'imageLayerAbove',
                       )}
@@ -11531,77 +11933,103 @@ export default function App() {
                 <button type="button" className="pdf-del-popup-danger" onClick={deleteSelected}>
                   <IconTrash />
                   {t(
-                    selected.kind === 'pageImage' || selected.kind === 'imageEdit'
+                    renderedSelected.kind === 'pageImage' || renderedSelected.kind === 'imageEdit'
                       ? 'deleteImage'
-                      : selected.kind === 'textInsert'
+                      : renderedSelected.kind === 'textInsert'
                         ? 'deleteInsertedText'
                         : 'deleteAnnotation',
                   )}
                 </button>
               </div>
             )}
-            {deleteToast && (
-              <div className="pdf-toast" role="status">
-                <span>{t(deletedInsertedText ? 'insertedTextDeleted' : 'annotationDeleted')}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteToast(false)
-                    undo()
-                  }}
-                >
-                  {t('undo')}
-                </button>
-              </div>
-            )}
-            {notice && (
-              <div className="pdf-toast pdf-toast-notice" role="status">
-                <span>{notice}</span>
-                <button type="button" onClick={() => setNotice(null)}>
-                  {t('ok')}
-                </button>
-              </div>
-            )}
-            {ocrRun && (
-              <div className="pdf-toast pdf-toast-notice" role="status">
-                <span>
-                  {ocrRun.stop === null
-                    ? t('ocrRunning', { done: ocrRun.done, total: ocrRun.total })
-                    : ocrRun.stop === 'cap'
-                      ? t('ocrPageCap', {
-                          done: ocrRun.done,
-                          total: ocrRun.total,
-                          limit: AUTO_OCR_PAGE_CAP,
-                        })
-                      : t('ocrStopped', { done: ocrRun.done, total: ocrRun.total })}
-                </span>
-                {ocrRun.stop === null ? (
-                  <button type="button" onClick={() => ocrAbortRef.current?.abort()}>
-                    {t('cancel')}
+            {deleteToastPresence.present && (
+              <div
+                className="pdf-toast-wrap"
+                data-state={deleteToastPresence.dataState}
+                aria-hidden={deleteToastPresence.closing || undefined}
+              >
+                <div className="pdf-toast" role="status">
+                  <span>
+                    {t(deletedInsertedText ? 'insertedTextDeleted' : 'annotationDeleted')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteToast(false)
+                      undo()
+                    }}
+                  >
+                    {t('undo')}
                   </button>
-                ) : (
-                  <>
-                    {ocrPending !== null && (
-                      <button
-                        type="button"
-                        onClick={() => startOcrPass(ocrPending, ocrRun?.done ?? 0)}
-                      >
-                        {t('ocrContinue')}
-                      </button>
-                    )}
-                    <button type="button" onClick={() => setOcrRun(null)}>
-                      {t('ok')}
-                    </button>
-                  </>
-                )}
+                </div>
               </div>
             )}
-            {pageMenu && (
+            {noticePresence.present && renderedNotice && (
+              <div
+                className="pdf-toast-wrap"
+                data-state={noticePresence.dataState}
+                aria-hidden={noticePresence.closing || undefined}
+              >
+                <div className="pdf-toast pdf-toast-notice" role="status">
+                  <span>{renderedNotice}</span>
+                  <button type="button" onClick={() => setNotice(null)}>
+                    {t('ok')}
+                  </button>
+                </div>
+              </div>
+            )}
+            {ocrRunPresence.present && renderedOcrRun && (
+              <div
+                className="pdf-toast-wrap"
+                data-state={ocrRunPresence.dataState}
+                aria-hidden={ocrRunPresence.closing || undefined}
+              >
+                <div className="pdf-toast pdf-toast-notice" role="status">
+                  <span>
+                    {renderedOcrRun.stop === null
+                      ? t('ocrRunning', { done: renderedOcrRun.done, total: renderedOcrRun.total })
+                      : renderedOcrRun.stop === 'cap'
+                        ? t('ocrPageCap', {
+                            done: renderedOcrRun.done,
+                            total: renderedOcrRun.total,
+                            limit: AUTO_OCR_PAGE_CAP,
+                          })
+                        : t('ocrStopped', {
+                            done: renderedOcrRun.done,
+                            total: renderedOcrRun.total,
+                          })}
+                  </span>
+                  {renderedOcrRun.stop === null ? (
+                    <button type="button" onClick={() => ocrAbortRef.current?.abort()}>
+                      {t('cancel')}
+                    </button>
+                  ) : (
+                    <>
+                      {ocrPending !== null && (
+                        <button
+                          type="button"
+                          onClick={() => startOcrPass(ocrPending, renderedOcrRun?.done ?? 0)}
+                        >
+                          {t('ocrContinue')}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => setOcrRun(null)}>
+                        {t('ok')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {pageMenuPresence.present && renderedPageMenu && (
               <div
                 ref={pageMenuRef}
-                className="thumb-menu file-menu pdf-page-menu"
+                className="thumb-menu file-menu pdf-page-menu ui-motion-pop"
+                data-state={pageMenuPresence.dataState}
+                data-origin={menuOrigin(renderedPageMenu.x, renderedPageMenu.y)}
+                aria-hidden={pageMenuPresence.closing || undefined}
                 role="menu"
-                style={{ left: pageMenu.x, top: pageMenu.y }}
+                style={{ left: renderedPageMenu.x, top: renderedPageMenu.y }}
               >
                 {[false, true].map((hand) => (
                   <button
@@ -11619,11 +12047,14 @@ export default function App() {
                 ))}
               </div>
             )}
-            {thumbMenu && (
+            {thumbMenuPresence.present && renderedThumbMenu && (
               <div
                 ref={thumbMenuRef}
-                className="thumb-menu file-menu"
-                style={{ left: thumbMenu.x, top: thumbMenu.y }}
+                className="thumb-menu file-menu ui-motion-pop"
+                data-state={thumbMenuPresence.dataState}
+                data-origin={menuOrigin(renderedThumbMenu.x, renderedThumbMenu.y)}
+                aria-hidden={thumbMenuPresence.closing || undefined}
+                style={{ left: renderedThumbMenu.x, top: renderedThumbMenu.y }}
               >
                 {!menuInGap && (
                   <>
@@ -11680,19 +12111,22 @@ export default function App() {
                 </button>
               </div>
             )}
-            {formMenu && (
+            {formMenuPresence.present && renderedFormMenu && (
               <div
                 ref={formMenuRef}
-                className="thumb-menu file-menu"
-                style={{ left: formMenu.x, top: formMenu.y }}
+                className="thumb-menu file-menu ui-motion-pop"
+                data-state={formMenuPresence.dataState}
+                data-origin={menuOrigin(renderedFormMenu.x, renderedFormMenu.y)}
+                aria-hidden={formMenuPresence.closing || undefined}
+                style={{ left: renderedFormMenu.x, top: renderedFormMenu.y }}
               >
-                {formMenu.fieldId && (
+                {renderedFormMenu.fieldId && (
                   <>
                     <button
                       disabled={selectedFormFieldIds.length !== 1}
                       onClick={() => {
                         setFormMenu(null)
-                        setSelectedFormFieldId(formMenu.fieldId)
+                        setSelectedFormFieldId(renderedFormMenu.fieldId)
                       }}
                     >
                       {t('formDesignProperties')}
@@ -11719,12 +12153,12 @@ export default function App() {
                   disabled={formClipboardRef.current.length === 0}
                   onClick={() => {
                     setFormMenu(null)
-                    pasteFormFields(formMenu.pageIndex)
+                    pasteFormFields(renderedFormMenu.pageIndex)
                   }}
                 >
                   {t('formDesignPaste')}
                 </button>
-                {formMenu.fieldId && (
+                {renderedFormMenu.fieldId && (
                   <>
                     <div className="thumb-menu-sep" />
                     {arrangeItems.map(([how, label, min]) => (
@@ -11752,16 +12186,22 @@ export default function App() {
                 )}
               </div>
             )}
-            {stampDlg && (
-              <StampDialog t={t} onCancel={() => setStampDlg(false)} onApply={applyStamps} />
+            {stampDlgPresence.present && (
+              <StampDialog
+                t={t}
+                dataState={stampDlgPresence.dataState}
+                onCancel={() => setStampDlg(false)}
+                onApply={applyStamps}
+              />
             )}
-            {linkDraft && (
+            {linkDraftPresence.present && renderedLinkDraft && (
               <LinkDialog
                 t={t}
                 pageCount={pageCount}
+                dataState={linkDraftPresence.dataState}
                 onCancel={() => setLinkDraft(null)}
                 onApply={(target) => {
-                  const draft = linkDraft
+                  const draft = renderedLinkDraft
                   setLinkDraft(null)
                   if (!draft) return
                   applyEditOps([
@@ -11780,29 +12220,31 @@ export default function App() {
                 }}
               />
             )}
-            {imageDialog?.kind === 'crop' && (
+            {cropImgPresence.present && renderedCropImg && (
               <CropDialog
                 t={t}
-                image={imageDialog.image}
+                dataState={cropImgPresence.dataState}
+                image={renderedCropImg.image}
                 onCancel={() => setImageDialog(null)}
                 onApply={(png, crop) => {
                   setImageDialog(null)
-                  commitBaked(imageDialog.target, png, crop)
+                  commitBaked(renderedCropImg.target, png, crop)
                 }}
               />
             )}
-            {imageDialog?.kind === 'cutout' && (
+            {cutoutImgPresence.present && renderedCutoutImg && (
               <CutoutDialog
                 t={t}
-                image={imageDialog.image}
+                dataState={cutoutImgPresence.dataState}
+                image={renderedCutoutImg.image}
                 onCancel={() => setImageDialog(null)}
                 onApply={(png) => {
                   setImageDialog(null)
-                  commitBaked(imageDialog.target, png)
+                  commitBaked(renderedCutoutImg.target, png)
                 }}
               />
             )}
-            {propsDlg && (
+            {propsDlgPresence.present && (
               <PropertiesDialog
                 doc={doc}
                 fileName={fileName}
@@ -11811,6 +12253,7 @@ export default function App() {
                 pending={metadata}
                 readOnly={readOnly}
                 t={t}
+                dataState={propsDlgPresence.dataState}
                 onCancel={() => setPropsDlg(false)}
                 onApply={(meta) => {
                   setPropsDlg(false)
@@ -11818,9 +12261,10 @@ export default function App() {
                 }}
               />
             )}
-            {protectionDlg && (
+            {protectionDlgPresence.present && (
               <ProtectionDialog
                 t={t}
+                dataState={protectionDlgPresence.dataState}
                 hasPassword={encryption !== null || documentEncrypted}
                 permissions={
                   encryption?.permissions ?? {
@@ -11835,17 +12279,19 @@ export default function App() {
                 onClose={() => setProtectionDlg(false)}
               />
             )}
-            {batesDlg && (
+            {batesDlgPresence.present && (
               <BatesDialog
                 t={t}
+                dataState={batesDlgPresence.dataState}
                 pageCount={pageCount}
                 onApply={applyBates}
                 onClose={() => setBatesDlg(false)}
               />
             )}
-            {measureScaleDlg && (
+            {measureScaleDlgPresence.present && (
               <MeasureScaleDialog
                 t={t}
+                dataState={measureScaleDlgPresence.dataState}
                 drawnPts={measureDrawnPts}
                 onApply={(unitsPerPt, unit) => {
                   measureScaleRef.current = { unitsPerPt, unit }
@@ -11874,9 +12320,10 @@ export default function App() {
                 }}
               />
             )}
-            {certSignDlg && (
+            {certSignDlgPresence.present && (
               <CertSignDialog
                 t={t}
+                dataState={certSignDlgPresence.dataState}
                 filePath={filePath}
                 pageCount={pageCount}
                 currentPage={currentPage}
@@ -11885,18 +12332,20 @@ export default function App() {
                 onSigned={(path) => void adoptSignedFile(path)}
               />
             )}
-            {signaturesDlg && (
+            {signaturesDlgPresence.present && (
               <SignaturesDialog
                 t={t}
+                dataState={signaturesDlgPresence.dataState}
                 signatures={digitalSignatures}
                 onClose={() => setSignaturesDlg(false)}
                 onGoToPage={(pageIndex) => scrollToPage(pageIndex + 1)}
               />
             )}
-            {signDlg && (
+            {signDlgPresence.present && (
               <SignatureDialog
                 color={drawColor}
                 t={t}
+                dataState={signDlgPresence.dataState}
                 onCancel={() => {
                   setSignDlg(false)
                   setSignatureTarget(null)
@@ -11908,16 +12357,17 @@ export default function App() {
                 }}
               />
             )}
-            {staticTextDialog && (
+            {staticTextDialogPresence.present && (
               <div
-                className="pdf-modal-mask"
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={staticTextDialogPresence.dataState}
                 onClick={() => {
                   setStaticTextDialog(false)
                   setStaticTextEditTarget(null)
                   setTextInsertEditId(null)
                 }}
               >
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">
                     {t(
                       staticTextPurpose === 'insert'
@@ -11950,7 +12400,10 @@ export default function App() {
                     />
                   </label>
                   <div className="pdf-field-grid">
-                    <div ref={staticColorFieldRef} className="pdf-field pdf-color-field">
+                    <div
+                      ref={staticColorFieldRef}
+                      className="pdf-field pdf-color-field pdf-color-well-wrap"
+                    >
                       <span>{t('formTextColor')}</span>
                       <button
                         type="button"
@@ -11964,8 +12417,10 @@ export default function App() {
                         />
                         <span>{staticTextColor.toUpperCase()}</span>
                       </button>
-                      {staticTextColorOpen && (
+                      {staticTextColorPresence.present && (
                         <ColorPickerPopover
+                          className="pdf-color-well-pop"
+                          dataState={staticTextColorPresence.dataState}
                           value={staticTextColor}
                           onPick={setStaticTextColor}
                           onClose={() => setStaticTextColorOpen(false)}
@@ -12009,9 +12464,13 @@ export default function App() {
                 </div>
               </div>
             )}
-            {extractDlg && (
-              <div className="pdf-modal-mask" onClick={() => setExtractDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            {extractDlgPresence.present && (
+              <div
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={extractDlgPresence.dataState}
+                onClick={() => setExtractDlg(false)}
+              >
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">{t('extractRangeTitle')}</div>
                   <input
                     className={`pdf-modal-input${extractInvalid ? ' invalid' : ''}`}
@@ -12038,9 +12497,13 @@ export default function App() {
                 </div>
               </div>
             )}
-            {splitDlg && (
-              <div className="pdf-modal-mask" onClick={() => setSplitDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            {splitDlgPresence.present && (
+              <div
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={splitDlgPresence.dataState}
+                onClick={() => setSplitDlg(false)}
+              >
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">{t('splitDlgTitle')}</div>
                   <input
                     className={`pdf-modal-input${splitInvalid ? ' invalid' : ''}`}
@@ -12068,9 +12531,13 @@ export default function App() {
               </div>
             )}
             <PrintDialog print={print} />
-            {mergePagesDlg && (
-              <div className="pdf-modal-mask" onClick={() => setMergePagesDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            {mergePagesDlgPresence.present && (
+              <div
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={mergePagesDlgPresence.dataState}
+                onClick={() => setMergePagesDlg(false)}
+              >
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">{t('mergePages')}</div>
                   <div className="pdf-modal-hint">{t('mergePagesHint', { total: pageCount })}</div>
                   <label className="pdf-modal-row">
@@ -12129,9 +12596,13 @@ export default function App() {
                 </div>
               </div>
             )}
-            {replaceDlg && (
-              <div className="pdf-modal-mask" onClick={() => setReplaceDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            {replaceDlgPresence.present && (
+              <div
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={replaceDlgPresence.dataState}
+                onClick={() => setReplaceDlg(false)}
+              >
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">{t('replacePages')}</div>
                   <input
                     className={`pdf-modal-input${replaceInvalid ? ' invalid' : ''}`}
@@ -12158,9 +12629,13 @@ export default function App() {
                 </div>
               </div>
             )}
-            {pageSizeDlg && (
-              <div className="pdf-modal-mask" onClick={() => setPageSizeDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            {pageSizeDlgPresence.present && (
+              <div
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={pageSizeDlgPresence.dataState}
+                onClick={() => setPageSizeDlg(false)}
+              >
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">{t('pageSize')}</div>
                   <div className="pdf-modal-hint">{t('pageSizeHint', { total: pageCount })}</div>
                   <div className="pdf-modal-actions merge-pages-options">
@@ -12193,9 +12668,13 @@ export default function App() {
                 </div>
               </div>
             )}
-            {splitPagesDlg && (
-              <div className="pdf-modal-mask" onClick={() => setSplitPagesDlg(false)}>
-                <div className="pdf-modal" onClick={(e) => e.stopPropagation()}>
+            {splitPagesDlgPresence.present && (
+              <div
+                className="pdf-modal-mask ui-motion-backdrop"
+                data-state={splitPagesDlgPresence.dataState}
+                onClick={() => setSplitPagesDlg(false)}
+              >
+                <div className="pdf-modal ui-motion-modal" onClick={(e) => e.stopPropagation()}>
                   <div className="pdf-modal-title">{t('splitPages')}</div>
                   <div className="pdf-modal-hint">{t('splitPagesHint', { total: pageCount })}</div>
                   <div className="pdf-modal-actions merge-pages-options">
@@ -12213,11 +12692,12 @@ export default function App() {
                 </div>
               </div>
             )}
-            {pageCropDlg && (
+            {pageCropDlgPresence.present && renderedPageCropDlg && (
               <CropDialog
                 t={t}
+                dataState={pageCropDlgPresence.dataState}
                 title={t('cropPages')}
-                image={pageCropDlg.png}
+                image={renderedPageCropDlg.png}
                 extraFooter={
                   <label className="pdf-modal-check">
                     <input

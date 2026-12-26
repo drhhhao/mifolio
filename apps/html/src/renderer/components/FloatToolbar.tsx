@@ -1,6 +1,6 @@
-import { memo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { Ref } from 'react'
-import { useDismissablePopover } from '@mifolio/ui'
+import { useDismissablePopover, usePresence, useSpringActiveGlide } from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import type { ComputedSnapshot } from '../preview/inspector-protocol'
 import { ColorPop } from './ColorField'
@@ -36,8 +36,11 @@ export type StyleEdit = (styles: Record<string, string | null>) => void
 
 interface Props {
   barRef?: Ref<HTMLDivElement>
+  sid?: number
   left: number
   top: number
+  below?: boolean
+  dataState?: 'open' | 'closing'
   computed: ComputedSnapshot
   /** live pokes not yet written to the source; newer than the snapshot, which round-trips through the frame */
   pending: Record<string, string | null>
@@ -71,10 +74,61 @@ function TextTools(p: Props) {
   const { t } = useI18n()
   const [colorOpen, setColorOpen] = useState(false)
   const [colorTarget, setColorTarget] = useState<'text' | 'background'>('text')
+  const colorPopPresence = usePresence(colorOpen)
   const colorRef = useRef<HTMLSpanElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
+  const colorTabsRef = useRef<HTMLDivElement>(null)
+  const colorTabIndicatorRef = useRef<HTMLSpanElement>(null)
+  const alignTrackRef = useRef<HTMLDivElement>(null)
+  const alignIndicatorRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    setColorOpen(false)
+  }, [p.sid])
+  useEffect(() => {
+    if (p.dataState === 'closing') setColorOpen(false)
+  }, [p.dataState])
   useDismissablePopover(colorOpen, () => setColorOpen(false), {
     inside: () => [colorRef.current, popRef.current],
+  })
+
+  const findColorTab = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('button[data-tab-key]')
+    for (const el of items) {
+      if (el.dataset.tabKey === key) return el
+    }
+    return null
+  }, [])
+
+  const findAlignBtn = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.hx-float-btn[data-align-key]')
+    for (const el of items) {
+      if (el.dataset.alignKey === key) return el
+    }
+    return null
+  }, [])
+
+  const activeTextAlign = ['left', 'center', 'right', 'justify'].includes(p.computed.textAlign)
+    ? p.computed.textAlign
+    : null
+
+  useSpringActiveGlide({
+    containerRef: colorTabsRef,
+    indicatorRef: colorTabIndicatorRef,
+    activeKey: colorPopPresence.present ? colorTarget : null,
+    findElement: findColorTab,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
+
+  useSpringActiveGlide({
+    containerRef: alignTrackRef,
+    indicatorRef: alignIndicatorRef,
+    activeKey: activeTextAlign,
+    findElement: findAlignBtn,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
   })
   const bold = Number(p.computed.fontWeight) >= 600
   const italic = p.computed.fontStyle === 'italic'
@@ -140,8 +194,9 @@ function TextTools(p: Props) {
         >
           <span className="hx-float-dot" style={{ background: p.computed.color || '#000' }} />
         </button>
-        {colorOpen && (
+        {colorPopPresence.present && (
           <ColorPop
+            dataState={colorPopPresence.dataState}
             popRef={popRef}
             track={`${p.left}:${p.top}`}
             anchor={colorRef.current}
@@ -154,12 +209,18 @@ function TextTools(p: Props) {
             }
             onClose={() => setColorOpen(false)}
           >
-            <div className="hx-color-tabs" role="tablist">
+            <div className="hx-color-tabs" role="tablist" ref={colorTabsRef}>
+              <span
+                className="hx-color-tab-indicator"
+                ref={colorTabIndicatorRef}
+                aria-hidden="true"
+              />
               {(['text', 'background'] as const).map((target) => (
                 <button
                   key={target}
                   type="button"
                   role="tab"
+                  data-tab-key={target}
                   className={colorTarget === target ? 'on' : ''}
                   aria-selected={colorTarget === target}
                   onClick={() => setColorTarget(target)}
@@ -172,27 +233,31 @@ function TextTools(p: Props) {
         )}
       </span>
       <span className="hx-float-sep" />
-      {(
-        [
-          ['left', 'alignLeft', IconAlignLeft],
-          ['center', 'alignCenter', IconAlignCenter],
-          ['right', 'alignRight', IconAlignRight],
-          ['justify', 'alignJustify', IconAlignJustify],
-        ] as const
-      ).map(([value, key, Icon]) => (
-        <button
-          key={value}
-          type="button"
-          className={`hx-float-btn${p.computed.textAlign === value ? ' on' : ''}`}
-          data-tip={t(key)}
-          aria-label={t(key)}
-          aria-pressed={p.computed.textAlign === value}
-          onMouseDown={stop}
-          onClick={() => p.onStyle({ 'text-align': value })}
-        >
-          <Icon size={16} />
-        </button>
-      ))}
+      <div className="hx-float-seg" ref={alignTrackRef}>
+        <span className="hx-float-seg-indicator" ref={alignIndicatorRef} aria-hidden="true" />
+        {(
+          [
+            ['left', 'alignLeft', IconAlignLeft],
+            ['center', 'alignCenter', IconAlignCenter],
+            ['right', 'alignRight', IconAlignRight],
+            ['justify', 'alignJustify', IconAlignJustify],
+          ] as const
+        ).map(([value, key, Icon]) => (
+          <button
+            key={value}
+            type="button"
+            data-align-key={value}
+            className={`hx-float-btn${p.computed.textAlign === value ? ' on' : ''}`}
+            data-tip={t(key)}
+            aria-label={t(key)}
+            aria-pressed={p.computed.textAlign === value}
+            onMouseDown={stop}
+            onClick={() => p.onStyle({ 'text-align': value })}
+          >
+            <Icon size={16} />
+          </button>
+        ))}
+      </div>
       <span className="hx-float-sep" />
     </>
   )
@@ -209,6 +274,26 @@ function ImageTools(p: Props) {
     inline('margin-left', p.computed.marginLeft),
     inline('margin-right', p.computed.marginRight),
   )
+  const alignTrackRef = useRef<HTMLDivElement>(null)
+  const alignIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findAlignBtn = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.hx-float-btn[data-align-key]')
+    for (const el of items) {
+      if (el.dataset.alignKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: alignTrackRef,
+    indicatorRef: alignIndicatorRef,
+    activeKey: align,
+    findElement: findAlignBtn,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
   const buttons = [
     ['imageFlipH', IconFlipH, () => p.onStyle(transformStyles(flipImage(current, 'h')))],
     ['imageFlipV', IconFlipV, () => p.onStyle(transformStyles(flipImage(current, 'v')))],
@@ -266,26 +351,30 @@ function ImageTools(p: Props) {
         </button>
       ))}
       <span className="hx-float-sep" />
-      {(
-        [
-          ['left', 'alignLeft', IconAlignLeft],
-          ['center', 'alignCenter', IconAlignCenter],
-          ['right', 'alignRight', IconAlignRight],
-        ] as const
-      ).map(([value, key, Icon]) => (
-        <button
-          key={value}
-          type="button"
-          className={`hx-float-btn${align === value ? ' on' : ''}`}
-          data-tip={t(key)}
-          aria-label={t(key)}
-          aria-pressed={align === value}
-          onMouseDown={stop}
-          onClick={() => p.onStyle(imageAlignStyles(value))}
-        >
-          <Icon size={16} />
-        </button>
-      ))}
+      <div className="hx-float-seg" ref={alignTrackRef}>
+        <span className="hx-float-seg-indicator" ref={alignIndicatorRef} aria-hidden="true" />
+        {(
+          [
+            ['left', 'alignLeft', IconAlignLeft],
+            ['center', 'alignCenter', IconAlignCenter],
+            ['right', 'alignRight', IconAlignRight],
+          ] as const
+        ).map(([value, key, Icon]) => (
+          <button
+            key={value}
+            type="button"
+            data-align-key={value}
+            className={`hx-float-btn${align === value ? ' on' : ''}`}
+            data-tip={t(key)}
+            aria-label={t(key)}
+            aria-pressed={align === value}
+            onMouseDown={stop}
+            onClick={() => p.onStyle(imageAlignStyles(value))}
+          >
+            <Icon size={16} />
+          </button>
+        ))}
+      </div>
       <span className="hx-float-sep" />
     </>
   )
@@ -294,79 +383,101 @@ function ImageTools(p: Props) {
 /** floating toolbar over the selected preview element (MaxGen / AI Design style) */
 export const FloatToolbar = memo(function FloatToolbar(p: Props) {
   const { t } = useI18n()
+  const [gliding, setGliding] = useState(false)
+  const state = p.dataState ?? 'open'
+
+  // Snap to the initial selection coordinates on first paint, then enable light damped
+  // coordinate gliding (160ms var(--ease-damped)) while already visible.
+  useEffect(() => {
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => setGliding(true))
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+    }
+  }, [])
 
   return (
     <div
-      ref={p.barRef}
-      className="hx-float"
-      style={{ left: p.left, top: p.top }}
-      role="toolbar"
-      aria-label={t('elementToolbar')}
-      onMouseDown={(e) => e.stopPropagation()}
+      className={`hx-float-pos${gliding && state !== 'closing' ? ' is-gliding' : ''}`}
+      style={{ transform: `translate3d(${p.left}px, ${p.top}px, 0)` }}
     >
-      {p.tag === 'img' ? <ImageTools {...p} /> : <TextTools {...p} />}
-      {p.canEditText && (
+      <div
+        ref={p.barRef}
+        className="hx-float ui-motion-pop"
+        data-placement={p.below ? 'below' : 'above'}
+        data-state={state}
+        aria-hidden={state === 'closing' || undefined}
+        role="toolbar"
+        aria-label={t('elementToolbar')}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        {p.tag === 'img' ? <ImageTools {...p} /> : <TextTools {...p} />}
+        {p.canEditText && (
+          <button
+            type="button"
+            className="hx-float-btn text"
+            onMouseDown={stop}
+            onClick={p.onEditText}
+          >
+            {t('editText')}
+          </button>
+        )}
         <button
           type="button"
-          className="hx-float-btn text"
+          className="hx-float-btn"
+          data-tip={t('elementMoveUp')}
+          aria-label={t('elementMoveUp')}
           onMouseDown={stop}
-          onClick={p.onEditText}
+          onClick={() => p.onMove(-1)}
         >
-          {t('editText')}
+          <IconMoveUp size={16} />
         </button>
-      )}
-      <button
-        type="button"
-        className="hx-float-btn"
-        data-tip={t('elementMoveUp')}
-        aria-label={t('elementMoveUp')}
-        onMouseDown={stop}
-        onClick={() => p.onMove(-1)}
-      >
-        <IconMoveUp size={16} />
-      </button>
-      <button
-        type="button"
-        className="hx-float-btn"
-        data-tip={t('elementMoveDown')}
-        aria-label={t('elementMoveDown')}
-        onMouseDown={stop}
-        onClick={() => p.onMove(1)}
-      >
-        <IconMoveDown size={16} />
-      </button>
-      <button
-        type="button"
-        className="hx-float-btn"
-        data-tip={t('elementDuplicate')}
-        aria-label={t('elementDuplicate')}
-        onMouseDown={stop}
-        onClick={p.onDuplicate}
-      >
-        <IconCopy size={16} />
-      </button>
-      <button
-        type="button"
-        className="hx-float-btn danger"
-        data-tip={t('elementDelete')}
-        aria-label={t('elementDelete')}
-        onMouseDown={stop}
-        onClick={p.onDelete}
-      >
-        <IconTrash size={16} />
-      </button>
-      <span className="hx-float-sep" />
-      <button
-        type="button"
-        className={`hx-float-btn${p.panelOpen ? ' on' : ''}`}
-        data-tip={t('stylePanel')}
-        aria-label={t('stylePanel')}
-        aria-pressed={p.panelOpen}
-        onMouseDown={stop}
-        onClick={p.onTogglePanel}
-      >
-        <IconSliders size={16} />
-      </button>
+        <button
+          type="button"
+          className="hx-float-btn"
+          data-tip={t('elementMoveDown')}
+          aria-label={t('elementMoveDown')}
+          onMouseDown={stop}
+          onClick={() => p.onMove(1)}
+        >
+          <IconMoveDown size={16} />
+        </button>
+        <button
+          type="button"
+          className="hx-float-btn"
+          data-tip={t('elementDuplicate')}
+          aria-label={t('elementDuplicate')}
+          onMouseDown={stop}
+          onClick={p.onDuplicate}
+        >
+          <IconCopy size={16} />
+        </button>
+        <button
+          type="button"
+          className="hx-float-btn danger"
+          data-tip={t('elementDelete')}
+          aria-label={t('elementDelete')}
+          onMouseDown={stop}
+          onClick={p.onDelete}
+        >
+          <IconTrash size={16} />
+        </button>
+        <span className="hx-float-sep" />
+        <button
+          type="button"
+          className={`hx-float-btn${p.panelOpen ? ' on' : ''}`}
+          data-tip={t('stylePanel')}
+          aria-label={t('stylePanel')}
+          aria-pressed={p.panelOpen}
+          onMouseDown={stop}
+          onClick={p.onTogglePanel}
+        >
+          <IconSliders size={16} />
+        </button>
+      </div>
     </div>
   )
 })

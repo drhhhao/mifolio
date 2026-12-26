@@ -93,6 +93,8 @@ body.vib .home {
 }
 
 .home-global-nav-track {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   max-width: 100%;
@@ -104,7 +106,39 @@ body.vib .home {
   border: 1px solid var(--border);
 }
 
+/* Plan A sliding indicators for segmented pill tracks on Home.
+ * Z-index stack: hover(0) < active(1) < pill buttons(2). */
+.home-seg-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, width, opacity;
+  contain: layout style;
+}
+
+.home-seg-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
 .home-global-nav-pill {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -121,13 +155,16 @@ body.vib .home {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .home-global-nav-pill:hover {
   color: var(--text-primary);
+}
+
+.home-global-nav-pill:not(.active):active {
+  transform: scale(0.975);
 }
 
 .home-global-nav-pill.active {
@@ -135,6 +172,11 @@ body.vib .home {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+}
+
+.home-global-nav-track.is-seg-gliding .home-global-nav-pill.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .home-global-nav-count {
@@ -733,6 +775,8 @@ body.vib .home {
 
 /* Orbit segmented capsule track for the recents filter bar */
 .recents-toolbar .filter-pills {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   height: 32px;
@@ -752,6 +796,8 @@ body.vib .home {
 }
 
 .recents-toolbar .filter-pill {
+  position: relative;
+  z-index: 2;
   height: 24px;
   line-height: 24px;
   padding: 0 11px;
@@ -760,13 +806,16 @@ body.vib .home {
   display: inline-block;
   color: var(--text-secondary);
   transition:
-    background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .recents-toolbar .filter-pill:hover {
   color: var(--text-primary);
+}
+
+.recents-toolbar .filter-pill:not(.active):active {
+  transform: scale(0.975);
 }
 
 .recents-toolbar .filter-pill.active {
@@ -774,6 +823,11 @@ body.vib .home {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+}
+
+.recents-toolbar .filter-pills.is-seg-gliding .filter-pill.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 /* Starred view: type filters, then the group filters after a hairline */
@@ -786,25 +840,38 @@ body.vib .home {
   max-width: 100%;
 }
 
-/* hairline between the type filters and the group filters */
-.toolbar-filters .filter-pills + .filter-pills {
-  margin-inline-start: 12px;
-  padding-inline-start: 12px;
-  border-inline-start: 1px solid var(--border);
+/* Sibling hairline separating the type filter track from the group filter track */
+.toolbar-filters-divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 18px;
+  margin-inline: 10px;
+  background: var(--border);
 }
 
 /* group list inside the move-to-group modal (visual language of .picker-tree) */
-.group-picker-list {
+.group-picker-list-wrap {
+  position: relative;
+  isolation: isolate;
   margin: 14px 0 0;
   padding: 4px;
-  list-style: none;
   max-height: 200px;
   overflow-y: auto;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
 }
 
+.group-picker-list {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .group-picker-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -819,10 +886,21 @@ body.vib .home {
   color: var(--text);
   text-align: left;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .group-picker-row:hover {
   background: var(--bg-hover);
+}
+
+.group-picker-list-wrap.has-picker-hover .group-picker-row:hover {
+  background: transparent;
+}
+
+.group-picker-row:active {
+  transform: scale(0.988);
 }
 
 .group-picker-name {
@@ -882,6 +960,7 @@ body.vib .home {
   gap: 8px;
   /* keeps the toolbar the same height as the 40px filter pills it replaces */
   min-height: 40px;
+  animation: home-pop-in var(--dur-pop, 200ms) var(--ease-damped) backwards;
 }
 
 /* matches .selection-action's text (14px, body text color) */
@@ -906,12 +985,17 @@ body.vib .home {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    border-color var(--transition-fast);
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .selection-action:hover {
   background: var(--hover);
   border-color: var(--border-strong);
+}
+
+.selection-action:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .selection-action.danger {
@@ -1012,6 +1096,19 @@ body.vib .home {
   border-radius: 4px;
   background: var(--surface);
   cursor: pointer;
+  transition:
+    border-color var(--dur-fast, 150ms) var(--ease-damped),
+    background-color var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    box-shadow var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.col-check input:hover {
+  border-color: var(--border-hover);
+}
+
+.col-check input:active {
+  transform: scale(0.9);
 }
 
 .col-check input:checked {
@@ -1019,6 +1116,19 @@ body.vib .home {
   background: var(--accent)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' stroke='%23fff' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / 10px 10px no-repeat;
+  animation: home-check-pop 220ms var(--ease-spring-pop);
+}
+
+@keyframes home-check-pop {
+  0% {
+    transform: scale(0.86);
+  }
+  55% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* checkboxes are always visible (mock: every row shows its checkbox) */
@@ -1058,10 +1168,42 @@ body.vib .home {
   background: none;
   color: var(--icon-muted);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.star-btn svg {
+  transition: transform var(--dur-fast, 150ms) var(--ease-spring-pop);
 }
 
 .star-btn:hover {
   background: var(--bg-hover-subtle);
+}
+
+.star-btn:hover svg {
+  transform: scale(1.08);
+}
+
+.star-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
+.star-btn.is-bouncing svg {
+  animation: home-star-pop 280ms var(--ease-spring-pop);
+}
+
+@keyframes home-star-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  50% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .recent-item:hover .star-btn,
@@ -1134,7 +1276,10 @@ body.vib .home {
   background: none;
   color: var(--text-muted);
   cursor: pointer;
-  transition: background 0.1s;
+  transition:
+    background 0.1s,
+    color 0.1s,
+    transform 110ms var(--ease-damped);
 }
 
 .more-btn:hover,
@@ -1143,12 +1288,20 @@ body.vib .home {
   color: var(--text);
 }
 
+.more-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .row-menu {
   position: fixed;
   position-anchor: --row-actions;
   top: calc(anchor(bottom) + 6px);
-  right: anchor(right);
-  position-try-fallbacks: flip-block, --row-menu-viewport;
+  inset-inline-end: anchor(end);
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline,
+    --row-menu-viewport;
   position-visibility: anchors-visible;
   z-index: 20;
   box-sizing: border-box;
@@ -1160,7 +1313,17 @@ body.vib .home {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
   box-shadow: var(--shadow-menu);
-  animation: menu-in 0.1s ease;
+  transform-origin: top right;
+  animation: home-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .row-menu {
+  transform-origin: top left;
+}
+
+.row-menu[data-state='closing'] {
+  pointer-events: none;
+  animation: home-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 /* If neither side fits, keep the menu inside the viewport and scroll its items. */
@@ -1169,10 +1332,70 @@ body.vib .home {
   bottom: auto;
 }
 
-@keyframes menu-in {
+@keyframes home-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translate3d(0, calc(-1 * var(--pop-offset-y, 6px)), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes home-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.96);
+  }
+}
+
+@keyframes home-overlay-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(5px);
+  }
+}
+
+@keyframes home-overlay-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(5px);
+  }
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+}
+
+@keyframes home-modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(var(--modal-scale-from, 0.96));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes home-modal-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(var(--modal-scale-from, 0.96));
   }
 }
 
@@ -1265,6 +1488,12 @@ body.vib .home {
   justify-content: center;
   background: var(--overlay-bg);
   backdrop-filter: blur(5px);
+  animation: home-overlay-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.modal-overlay[data-state='closing'] {
+  pointer-events: none;
+  animation: home-overlay-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .modal {
@@ -1275,7 +1504,11 @@ body.vib .home {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-16);
   box-shadow: var(--shadow-modal);
-  animation: menu-in 0.12s ease;
+  animation: home-modal-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.modal-overlay[data-state='closing'] .modal {
+  animation: home-modal-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .modal h3 {
@@ -1550,7 +1783,64 @@ body.vib .home {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
   box-shadow: var(--shadow-menu);
-  animation: menu-in 0.1s ease;
+  transform-origin: top left;
+  animation: home-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.folder-menu[data-state='closing'] {
+  pointer-events: none;
+  animation: home-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+}
+
+/* Bidirectional Grid 0fr <-> 1fr tree accordion for FolderPicker & Home folder tree */
+.home-tree-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 200ms var(--ease-exit),
+    opacity 150ms ease-out;
+}
+
+.home-tree-accordion.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--dur-expand, 240ms) var(--ease-damped),
+    opacity 200ms var(--ease-damped);
+}
+
+.home-tree-accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+  transform: translate3d(0, -4px, 0);
+  transition: transform 200ms var(--ease-exit);
+}
+
+.home-tree-accordion.is-open > .home-tree-accordion-inner {
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+.home-tree-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-expand, 240ms) var(--ease-spring-pop);
+}
+
+.home-tree-chevron.is-open {
+  transform: rotate(90deg);
+}
+
+[dir='rtl'] .home-tree-chevron {
+  transform: rotate(180deg);
+}
+
+[dir='rtl'] .home-tree-chevron.is-open {
+  transform: rotate(90deg);
 }
 
 .folder-menu button {
@@ -1617,11 +1907,46 @@ body.vib .home {
 }
 
 .picker-tree {
+  position: relative;
+  isolation: isolate;
   height: 280px;
   overflow-y: auto;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   padding: 4px;
+}
+
+/* Plan A hover pill (z-index: 0) & active card (z-index: 1) under picker rows (z-index: 2) */
+.picker-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, height, opacity;
+  contain: layout style;
+}
+
+.picker-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, height;
+  contain: layout style;
+}
+
+.picker-tree-content {
+  position: relative;
+  z-index: 2;
 }
 
 .picker-tree ul {
@@ -1631,6 +1956,8 @@ body.vib .home {
 }
 
 .picker-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1639,14 +1966,29 @@ body.vib .home {
   border-radius: 6px;
   cursor: pointer;
   user-select: none;
+  transition:
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .picker-row:hover {
   background: var(--bg-hover);
 }
 
+.picker-tree.has-picker-hover .picker-row:not(.active):not(.disabled):hover {
+  background: transparent;
+}
+
+.picker-row:not(.active):not(.disabled):active {
+  transform: scale(0.988);
+}
+
 .picker-row.active {
   background: var(--accent-soft);
+}
+
+.picker-tree.is-picker-gliding .picker-row.active {
+  background: transparent;
 }
 
 .picker-row.disabled {
@@ -1944,7 +2286,7 @@ body.vib .home {
 
 .cloud-sort-menu {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: calc(100% + 6px);
   min-width: 150px;
   background: var(--surface);
@@ -1953,6 +2295,17 @@ body.vib .home {
   box-shadow: var(--shadow-menu);
   padding: 4px;
   z-index: 5;
+  transform-origin: top right;
+  animation: home-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .cloud-sort-menu {
+  transform-origin: top left;
+}
+
+.cloud-sort-menu[data-state='closing'] {
+  pointer-events: none;
+  animation: home-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .cloud-sort-menu button {
@@ -2086,6 +2439,13 @@ body.vib .home {
   letter-spacing: inherit;
   color: inherit;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.cloud-col-sort-btn svg {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
 }
 
 .cloud-col-sort-btn:hover {
@@ -2190,10 +2550,17 @@ body.vib .home {
   border-radius: 10px;
   color: var(--text);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .cloud-refresh-btn:hover:not(:disabled) {
   background: var(--surface-subtle);
+}
+
+.cloud-refresh-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .cloud-refresh-btn.syncing svg {
@@ -2220,6 +2587,11 @@ body.vib .home {
   backdrop-filter: blur(5px);
   /* never intercepts events — the drop must land on the page underneath */
   pointer-events: none;
+  animation: home-overlay-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.home-drop-overlay[data-state='closing'] {
+  animation: home-overlay-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .home-drop-card {
@@ -2234,7 +2606,11 @@ body.vib .home {
   border-radius: var(--radius-16);
   box-shadow: var(--shadow-modal);
   color: var(--accent);
-  animation: menu-in 0.12s ease;
+  animation: home-modal-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.home-drop-overlay[data-state='closing'] .home-drop-card {
+  animation: home-modal-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .home-drop-card h2 {
@@ -2383,9 +2759,16 @@ body.vib .home {
   background: var(--hover);
   color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 .file-search-clear:hover {
   color: var(--text);
+}
+.file-search-clear:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 /* "Jev semantic reranking ›" after the result count: a quiet text link */

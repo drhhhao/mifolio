@@ -13,6 +13,9 @@ import {
 import type { RangeBounds } from '@mifolio/xlsx-gateway/domain/cell-address'
 
 import { useI18n } from './i18n/locale'
+import { usePresence } from '@mifolio/ui'
+import { SheetsChevron, SheetsCollapse } from './SheetsMotion'
+import { SpringTabTrack } from './SpringTabTrack'
 import {
   buildFindAllRows,
   buildFormatReplacePatch,
@@ -230,6 +233,7 @@ export function FindReplacePanel({
   const liveSearchTimer = useRef<number | null>(null)
 
   const revealed = state.revealed
+  const presence = usePresence(revealed)
   const replaceTab = state.replaceRevealed
   const hasFindFormat = hasFormatFilter(findFormat)
   const hasReplaceFormat = hasFormatFilter(replaceFormat)
@@ -539,7 +543,7 @@ export function FindReplacePanel({
     }
   }
 
-  if (!revealed) return null
+  if (!presence.present) return null
 
   const findDisabled = state.inputtingFindString.trim() === '' && !hasFindFormat
   const queryPending = !hasFindFormat && hasUncommittedQuery(state)
@@ -571,7 +575,9 @@ export function FindReplacePanel({
   return (
     <div
       ref={panelRef}
-      className="find-replace-panel"
+      className="find-replace-panel ui-motion-modal"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
       role="dialog"
       aria-label={t('dlgFrTitle')}
       style={position ? { left: position.x, top: position.y, right: 'auto' } : undefined}
@@ -588,10 +594,19 @@ export function FindReplacePanel({
           ×
         </button>
       </header>
-      <div className="dialog-tabs" role="tablist">
+      <SpringTabTrack
+        className="dialog-tabs"
+        role="tablist"
+        activeKey={replaceTab ? 'replace' : 'find'}
+        axis="x"
+        activePreset="segmented"
+        hoverPreset="tabHover"
+        skipSelector=".active"
+      >
         <button
           type="button"
           role="tab"
+          data-spring-key="find"
           aria-selected={!replaceTab}
           className={replaceTab ? '' : 'active'}
           onClick={showFindTab}
@@ -601,13 +616,14 @@ export function FindReplacePanel({
         <button
           type="button"
           role="tab"
+          data-spring-key="replace"
           aria-selected={replaceTab}
           className={replaceTab ? 'active' : ''}
           onClick={showReplaceTab}
         >
           {t('dlgFrTabReplace')}
         </button>
-      </div>
+      </SpringTabTrack>
       <div className="fr-grid">
         <label>
           {t('dlgFrFindWhat')}
@@ -644,6 +660,7 @@ export function FindReplacePanel({
             aria-expanded={showFindFormatEditor}
             onClick={() => setShowFindFormatEditor((prev) => !prev)}
           >
+            <SheetsChevron open={showFindFormatEditor} />
             Format…
           </button>
           {hasFindFormat && (
@@ -660,7 +677,7 @@ export function FindReplacePanel({
             </button>
           )}
         </div>
-        {showFindFormatEditor && (
+        <SheetsCollapse open={showFindFormatEditor}>
           <FormatFilterEditor
             title="Find Format"
             value={findFormat}
@@ -670,7 +687,7 @@ export function FindReplacePanel({
               setFormatCursor(-1)
             }}
           />
-        )}
+        </SheetsCollapse>
 
         {replaceTab && (
           <>
@@ -706,6 +723,7 @@ export function FindReplacePanel({
                 aria-expanded={showReplaceFormatEditor}
                 onClick={() => setShowReplaceFormatEditor((prev) => !prev)}
               >
+                <SheetsChevron open={showReplaceFormatEditor} />
                 Format…
               </button>
               {hasReplaceFormat && (
@@ -718,13 +736,13 @@ export function FindReplacePanel({
                 </button>
               )}
             </div>
-            {showReplaceFormatEditor && (
+            <SheetsCollapse open={showReplaceFormatEditor}>
               <FormatFilterEditor
                 title="Replace Format"
                 value={replaceFormat}
                 onChange={setReplaceFormat}
               />
-            )}
+            </SheetsCollapse>
           </>
         )}
 
@@ -828,48 +846,50 @@ export function FindReplacePanel({
           {t('dlgClose')}
         </button>
       </div>
-      {showResults && results && (
-        <div
-          className="fr-results"
-          tabIndex={0}
-          aria-label="Find All results (press Ctrl+A to select all matching cells)"
-          onKeyDown={handleResultsKeyDown}
-        >
-          <table>
-            <thead>
-              <tr>
-                <th>{t('dlgFrResultSheet')}</th>
-                <th>{t('dlgFrResultCell')}</th>
-                <th>{t('dlgFrResultValue')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.rows.map((row) => (
-                <tr
-                  key={`${row.sheetId}:${row.address}`}
-                  className={allRowsSelected ? 'selected' : ''}
-                  onClick={() => {
-                    setAllRowsSelected(false)
-                    onJumpTo(row.sheetId, row.bounds)
-                  }}
-                >
-                  <td>{row.sheetName}</td>
-                  <td>{row.address}</td>
-                  <td>{row.content}</td>
+      <SheetsCollapse open={Boolean(showResults && results)}>
+        {results && (
+          <div
+            className="fr-results"
+            tabIndex={0}
+            aria-label="Find All results (press Ctrl+A to select all matching cells)"
+            onKeyDown={handleResultsKeyDown}
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th>{t('dlgFrResultSheet')}</th>
+                  <th>{t('dlgFrResultCell')}</th>
+                  <th>{t('dlgFrResultValue')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="fr-results-count">
-            {results.total > results.rows.length
-              ? t('dlgFrResultsTruncated', {
-                  shown: String(results.rows.length),
-                  count: String(results.total),
-                })
-              : t('dlgFrResultsCount', { count: String(results.total) })}
+              </thead>
+              <tbody>
+                {results.rows.map((row) => (
+                  <tr
+                    key={`${row.sheetId}:${row.address}`}
+                    className={allRowsSelected ? 'selected' : ''}
+                    onClick={() => {
+                      setAllRowsSelected(false)
+                      onJumpTo(row.sheetId, row.bounds)
+                    }}
+                  >
+                    <td>{row.sheetName}</td>
+                    <td>{row.address}</td>
+                    <td>{row.content}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="fr-results-count">
+              {results.total > results.rows.length
+                ? t('dlgFrResultsTruncated', {
+                    shown: String(results.rows.length),
+                    count: String(results.total),
+                  })
+                : t('dlgFrResultsCount', { count: String(results.total) })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </SheetsCollapse>
     </div>
   )
 }

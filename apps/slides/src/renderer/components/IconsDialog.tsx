@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react'
 import { useI18n } from '../i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SpringTrack } from './SpringTrack'
 import './IconsDialog.css'
 
 export const SLIDE_ICON_CATEGORIES = [
@@ -533,7 +534,22 @@ export function IconsDialog({ single, onInsert, onClose }: IconsDialogProps) {
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="slides-icons-body">
-            <div className="slides-icons-categories" role="tablist" aria-orientation="vertical">
+            <SpringTrack
+              className="slides-icons-categories"
+              role="tablist"
+              aria-orientation="vertical"
+              activeKey={searching ? null : category}
+              axis="y"
+              preset="treeActive"
+              hoverPreset="treeHover"
+              keyAttr="data-category"
+              itemSelector="button[role='tab']"
+              skipSelector=".active"
+              indicatorClassName="spring-active-cat"
+              hoverClassName="spring-hover-cat"
+              accentClassName="spring-accent-bar spring-accent-cat"
+              accentInsetPx={5}
+            >
               {SLIDE_ICON_CATEGORIES.map((id) => (
                 <button
                   key={id}
@@ -550,7 +566,7 @@ export function IconsDialog({ single, onInsert, onClose }: IconsDialogProps) {
                   {SLIDE_ICON_CATEGORY_NAMES[id]}
                 </button>
               ))}
-            </div>
+            </SpringTrack>
             <div
               className="slides-icons-grid"
               role="listbox"

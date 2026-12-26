@@ -14,6 +14,7 @@ import { absoluteDate, authorInitials, authorInk } from '../editor/comment-card'
 import { revWhen } from '../editor/margin-annotations'
 import { commentImageFromFile } from '../review-actions'
 import { IconCheck, IconComment, IconPicture } from './icons'
+import { MotionChevron, SmoothCollapse, useDocsPresence } from './motion-helpers'
 
 /** the composer's thumbnail and the card's picture, as a displayable URL */
 const commentImageSrc = (image: CommentImage): string => `data:${image.mime};base64,${image.base64}`
@@ -121,6 +122,13 @@ export const CommentsPanel = memo(function CommentsPanel({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState('')
   const [menuId, setMenuId] = useState<string | null>(null)
+  const [lastMenuId, setLastMenuId] = useState<string | null>(null)
+  const menuPresence = useDocsPresence(menuId !== null)
+  const shownMenuId = menuId ?? (menuPresence.present ? lastMenuId : null)
+  const openMenuFor = (id: string | null) => {
+    if (id !== null) setLastMenuId(id)
+    setMenuId(id)
+  }
   // Word: resolved comments are collapsed/hidden by default
   const [showResolved, setShowResolved] = useState(false)
 
@@ -276,13 +284,15 @@ export const CommentsPanel = memo(function CommentsPanel({
           aria-label={t('appMoreActions')}
           aria-haspopup="menu"
           aria-expanded={menuId === c.id}
-          onClick={() => setMenuId((v) => (v === c.id ? null : c.id))}
+          onClick={() => openMenuFor(menuId === c.id ? null : c.id)}
         >
           ⋯
         </button>
-        {menuId === c.id && (
+        {shownMenuId === c.id && menuPresence.present && (
           <div
-            className="comment-menu"
+            className="comment-menu ui-motion-pop"
+            data-origin="top-right"
+            data-state={menuId === c.id ? 'open' : menuPresence.dataState}
             role="menu"
             ref={(el) => el?.scrollIntoView?.({ block: 'nearest' })}
           >
@@ -291,7 +301,7 @@ export const CommentsPanel = memo(function CommentsPanel({
               role="menuitem"
               className="comment-card-edit"
               onClick={() => {
-                setMenuId(null)
+                openMenuFor(null)
                 startEdit(c)
               }}
             >
@@ -302,7 +312,7 @@ export const CommentsPanel = memo(function CommentsPanel({
               role="menuitem"
               className="comment-card-del"
               onClick={() => {
-                setMenuId(null)
+                openMenuFor(null)
                 cancelEditIn(deleteIds)
                 onDelete(c.id)
               }}
@@ -463,11 +473,18 @@ export const CommentsPanel = memo(function CommentsPanel({
         {openThreads.map(renderThread)}
         {resolvedThreads.length > 0 && (
           <div className="comments-resolved-group">
-            <button className="comments-resolved-toggle" onClick={() => setShowResolved((v) => !v)}>
-              <span className={`comments-resolved-caret ${showResolved ? 'open' : ''}`}>▸</span>
+            <button
+              type="button"
+              className="comments-resolved-toggle"
+              aria-expanded={showResolved}
+              onClick={() => setShowResolved((v) => !v)}
+            >
+              <MotionChevron open={showResolved} size={11} className="comments-resolved-caret" />
               {t('appResolvedComments', { n: resolvedThreads.length })}
             </button>
-            {showResolved && resolvedThreads.map(renderThread)}
+            <SmoothCollapse open={showResolved} innerClassName="comments-resolved-list">
+              {resolvedThreads.map(renderThread)}
+            </SmoothCollapse>
           </div>
         )}
         {comments.length === 0 && !composing && (

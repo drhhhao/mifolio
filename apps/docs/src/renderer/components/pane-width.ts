@@ -1,16 +1,24 @@
 import { useState, type PointerEvent as ReactPointerEvent } from 'react'
 
 /** Resizable side-pane width persisted in localStorage; drag the returned handler's element to resize */
-export function usePaneWidth(key: string, fallback: number, min: number, max: number) {
-  const [width, setWidth] = useState(() => {
+export function readPaneWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
     const n = Number(localStorage.getItem(key))
     return n >= min && n <= max ? n : fallback
-  })
+  } catch {
+    return fallback
+  }
+}
+
+export function usePaneWidth(key: string, fallback: number, min: number, max: number) {
+  const [width, setWidth] = useState(() => readPaneWidth(key, fallback, min, max))
+  const [resizing, setResizing] = useState(false)
   const onResizeStart = (e: ReactPointerEvent<HTMLDivElement>) => {
     const startX = e.clientX
     const startW = width
     const el = e.currentTarget
     el.setPointerCapture(e.pointerId)
+    setResizing(true)
     let next = startW
     const move = (ev: PointerEvent) => {
       next = Math.min(max, Math.max(min, startW + ev.clientX - startX))
@@ -19,12 +27,15 @@ export function usePaneWidth(key: string, fallback: number, min: number, max: nu
     const up = () => {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      setResizing(false)
       localStorage.setItem(key, String(next))
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
   }
-  return { width, onResizeStart }
+  return { width, resizing, onResizeStart }
 }
 
 export type LeftPane = 'nav' | null

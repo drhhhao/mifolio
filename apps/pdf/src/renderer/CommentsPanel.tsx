@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { useSpringHoverTrack } from '@mifolio/ui'
 import type { NoteThreadItem } from './note-threads'
 import type { TFunc } from './i18n/locale'
 
@@ -99,8 +100,20 @@ export function CommentsPanel({
 }): ReactElement {
   const [query, setQuery] = useState('')
   const shown = useMemo(() => filterCommentEntries(entries, query), [entries, query])
+  const listRef = useRef<HTMLDivElement>(null)
+  const hoverIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  useSpringHoverTrack({
+    containerRef: listRef,
+    indicatorRef: hoverIndicatorRef,
+    itemSelector: '.pdf-comment-row',
+    axis: 'y',
+    preset: 'treeHover',
+  })
+
   return (
-    <div className="pdf-comments" role="list" aria-label={t('commentsPanel')}>
+    <div className="pdf-comments" role="list" aria-label={t('commentsPanel')} ref={listRef}>
+      <span className="pdf-list-hover-indicator" ref={hoverIndicatorRef} aria-hidden="true" />
       <input
         className="pdf-comments-filter"
         type="search"

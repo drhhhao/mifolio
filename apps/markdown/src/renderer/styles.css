@@ -222,6 +222,7 @@ select {
 /* ---- v3 Orbit Segmented Capsule Track (shared across Ribbon, Sidebar, Dialog) ---- */
 
 .md-seg-track {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 28px;
@@ -232,7 +233,27 @@ select {
   gap: 2px;
 }
 
+.md-seg-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.md-seg-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .md-seg-item {
+  position: relative;
+  z-index: 2;
   height: 20px;
   padding-inline: 10px;
   border: none;
@@ -250,8 +271,7 @@ select {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    color var(--transition-fast);
 }
 
 .md-seg-item:hover:not(:disabled):not(.active) {
@@ -259,11 +279,22 @@ select {
   background: var(--hover);
 }
 
+.md-seg-item:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .md-seg-item.active {
   background: var(--tab-active);
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  /* Instant background/shadow handoff with .md-seg-indicator on settle */
+  transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.md-seg-track.is-seg-gliding .md-seg-item.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .md-seg-item:disabled {
@@ -789,6 +820,10 @@ html.markdown-graph-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.ribbon-tabs .qa-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
 .ribbon-tabs .qa-btn:disabled {
   color: var(--text-tertiary);
   opacity: 0.45;
@@ -816,7 +851,7 @@ html.markdown-graph-open .ribbon-tabs {
   background: var(--border-strong);
   position: relative;
   flex-shrink: 0;
-  transition: background var(--transition-fast);
+  transition: background 200ms var(--ease-damped);
 }
 
 .autosave-knob::after {
@@ -826,9 +861,16 @@ html.markdown-graph-open .ribbon-tabs {
   inset-inline-start: 2px;
   width: 11px;
   height: 11px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--md-switch-thumb);
-  transition: inset-inline-start var(--transition-fast);
+  box-shadow: var(--shadow-pill);
+  transition:
+    inset-inline-start 280ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.autosave-toggle:active .autosave-knob::after {
+  width: 14px;
 }
 
 .autosave-toggle.on .autosave-knob {
@@ -837,6 +879,10 @@ html.markdown-graph-open .ribbon-tabs {
 
 .autosave-toggle.on .autosave-knob::after {
   inset-inline-start: 13px;
+}
+
+.autosave-toggle.on:active .autosave-knob::after {
+  inset-inline-start: 10px;
 }
 
 .autosave-text {
@@ -852,7 +898,7 @@ html.markdown-graph-open .ribbon-tabs {
   height: 40px;
   min-height: 40px;
   margin: 4px 14px 8px;
-  padding-inline: 8px 34px;
+  padding-inline: 8px 12px;
   border-radius: var(--radius-11);
   background: var(--surface-glass);
   border: 1px solid var(--border);
@@ -860,6 +906,13 @@ html.markdown-graph-open .ribbon-tabs {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+.ribbon-collapsible.ribbon-collapsed.ribbon-peeking .ribbon-body,
+.ribbon-collapsible.ribbon-collapsed.ribbon-peek-closing .ribbon-body {
+  margin: 4px 14px 8px;
+  inset-inline: 0;
+  border: 1px solid var(--border-strong);
 }
 
 .ribbon-body::-webkit-scrollbar {
@@ -914,12 +967,17 @@ html.markdown-graph-open .ribbon-tabs {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .ribbon-body .rb-btn:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.ribbon-body .rb-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .ribbon-body .rb-btn:disabled {
@@ -1014,7 +1072,10 @@ html.markdown-graph-open .ribbon-tabs {
   position-anchor: --rb-link-anchor;
   top: calc(anchor(bottom) + 6px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
   z-index: var(--z-popover);
   display: flex;
@@ -1075,10 +1136,14 @@ html.markdown-graph-open .ribbon-tabs {
   position-anchor: --md-theme-wrap;
   top: calc(anchor(bottom) + 6px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
   z-index: var(--z-popover);
   min-width: 196px;
+  max-width: calc(100vw - 16px);
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -1134,22 +1199,8 @@ html.markdown-graph-open .ribbon-tabs {
 
 .ribbon > .ribbon-edge-end:dir(ltr),
 .ribbon > .ribbon-edge-start:dir(rtl) {
-  width: 58px;
-  padding-right: 28px;
-}
-
-.ribbon > .ribbon-collapse-btn {
-  bottom: calc(anchor(bottom) + 10px);
-  right: calc(anchor(right) + 6px);
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-6);
-  color: var(--text-tertiary);
-}
-
-.ribbon > .ribbon-collapse-btn:hover {
-  background: var(--hover);
-  color: var(--text-primary);
+  width: 38px;
+  padding-right: 4px;
 }
 
 /* Responsive ribbon-fit ladder (pinned by tests/ribbon-fit.test.ts) */
@@ -1254,17 +1305,44 @@ html.markdown-graph-open .ribbon-tabs {
   min-width: 0;
 }
 
-/* Left 3-pane sidebar (Outline / Backlinks / Tags) */
+/* Left 3-pane sidebar (Outline / Backlinks / Tags) with smooth horizontal squeeze */
+.md-side-drawer {
+  display: flex;
+  min-height: 0;
+  align-self: stretch;
+}
+
+.md-side-shell,
 .md-outline,
 .md-backlinks {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 220px;
+  width: var(--ui-drawer-width, 220px);
+  height: 100%;
   min-height: 0;
   background: var(--sidebar-bg);
   border-inline-end: 1px solid var(--border);
   overflow: hidden;
+}
+
+.md-side-pane-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  animation: md-pane-fade var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+@keyframes md-pane-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
 }
 
 .md-side-switcher {
@@ -1330,12 +1408,37 @@ html.markdown-graph-open .ribbon-tabs {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .md-backlinks-refresh:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.md-backlinks-refresh:active {
+  transform: scale(var(--motion-press-scale));
+}
+
+.md-backlinks-refresh-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.md-backlinks-refresh-glyph.is-spinning {
+  animation: md-refresh-spin 420ms var(--ease-damped);
+}
+
+@keyframes md-refresh-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .md-outline-empty,
@@ -1347,6 +1450,7 @@ html.markdown-graph-open .ribbon-tabs {
 
 /* Outline Tree */
 .md-outline-list {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 4px 8px 12px;
@@ -1355,8 +1459,55 @@ html.markdown-graph-open .ribbon-tabs {
   gap: 2px;
 }
 
+.md-outline-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--hover);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, height, opacity;
+  contain: layout style;
+}
+
+.md-outline-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-8);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, height, box-shadow;
+  contain: layout style;
+}
+
+.md-outline-active-indicator.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
+.md-outline-active-accent {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 11px;
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  will-change: transform, height;
+  contain: layout style;
+}
+
 .md-outline-item {
   position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1374,7 +1525,8 @@ html.markdown-graph-open .ribbon-tabs {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .md-outline-item.md-ol-h1 {
@@ -1426,11 +1578,31 @@ html.markdown-graph-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.md-outline-list.has-hover-indicator .md-outline-item:hover:not(.active) {
+  background: transparent;
+}
+
+.md-outline-item:active {
+  transform: scale(0.985);
+}
+
 .md-outline-item.active {
   background: var(--tab-active);
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-tab);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.md-outline-list.is-outline-gliding .md-outline-item.active {
+  background: transparent;
+  box-shadow: none;
+}
+
+.md-outline-list.is-outline-gliding .md-outline-item.active::after {
+  opacity: 0;
 }
 
 .md-outline-item.active::after {
@@ -1471,6 +1643,15 @@ html.markdown-graph-open .ribbon-tabs {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.md-outline-resizer.is-hidden {
+  width: 0;
+  margin-inline: 0;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
 }
 
 .md-outline-resizer::after {
@@ -1480,13 +1661,18 @@ html.markdown-graph-open .ribbon-tabs {
   border-radius: 2px;
   background: var(--border-strong);
   opacity: 0;
-  transition: opacity var(--transition-fast);
+  transform: scaleY(0.75);
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    background-color var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped);
 }
 
 .md-outline-resizer:hover::after,
 .md-outline-resizer.dragging::after {
-  opacity: 0.85;
+  opacity: 0.9;
   background: var(--accent);
+  transform: scaleY(1);
 }
 
 /* Backlinks & Tags Lists */
@@ -1552,8 +1738,7 @@ html.markdown-graph-open .ribbon-tabs {
 .md-tag-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   padding: 6px 8px;
   border: none;
@@ -1576,11 +1761,61 @@ html.markdown-graph-open .ribbon-tabs {
   font-weight: 600;
 }
 
+.md-tag-chev {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition:
+    transform var(--dur-expand, 240ms) var(--ease-damped),
+    color var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.md-tag-chev.is-open {
+  transform: rotate(90deg);
+  color: var(--text-primary);
+}
+
 .md-tag-count {
+  margin-inline-start: auto;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 10.5px;
   color: var(--text-tertiary);
+}
+
+/* Shared Grid 0fr <-> 1fr bidirectional accordion collapse (TagsPane & GraphView) */
+.md-acc-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    grid-template-rows 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+.md-acc-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.md-acc-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+  transform: translate3d(0, -4px, 0);
+  transition: transform 200ms var(--ease-exit);
+}
+
+.md-acc-collapse.is-open > .md-acc-collapse-inner {
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 .md-tags-notes {
@@ -1605,6 +1840,9 @@ html.markdown-graph-open .ribbon-tabs {
   color: var(--text-secondary);
   text-align: start;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .md-tag-note-item:hover {
@@ -1616,6 +1854,12 @@ html.markdown-graph-open .ribbon-tabs {
  * FrontmatterPanel (Collapsible YAML Property Pills + Verbatim Raw Editor)
  * ========================================================================== */
 
+.fm-reveal,
+.fm-reveal-inner {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .fm-panel {
   margin-bottom: 18px;
   padding: 8px 10px;
@@ -1624,7 +1868,6 @@ html.markdown-graph-open .ribbon-tabs {
   background: var(--surface-subtle);
   display: flex;
   flex-direction: column;
-  gap: 7px;
   min-width: 0;
   max-width: 100%;
 }
@@ -1650,11 +1893,50 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 .fm-chevron {
-  transition: transform var(--transition-fast);
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 .fm-chevron.collapsed {
   transform: rotate(-90deg);
+}
+
+.fm-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  min-width: 0;
+  max-width: 100%;
+  transition:
+    grid-template-rows 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+.fm-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    grid-template-rows var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.fm-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  transform: translate3d(0, -4px, 0);
+  transition: transform 200ms var(--ease-exit);
+}
+
+.fm-collapse.is-open > .fm-collapse-inner {
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 .fm-head-right {
@@ -1689,11 +1971,16 @@ html.markdown-graph-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.fm-edit-toggle:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .fm-pills {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 6px;
+  padding-top: 7px;
   min-width: 0;
   max-width: 100%;
   cursor: pointer;
@@ -1767,6 +2054,7 @@ html.markdown-graph-open .ribbon-tabs {
 .fm-textarea {
   display: block;
   width: 100%;
+  margin-top: 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius-6);
   background: var(--input-bg);
@@ -1786,6 +2074,10 @@ html.markdown-graph-open .ribbon-tabs {
 /* ==========================================================================
  * Standalone External Conflict Banner (.disk-notice)
  * ========================================================================== */
+
+.disk-notice-wrap {
+  flex-shrink: 0;
+}
 
 .disk-notice {
   display: flex;
@@ -1817,7 +2109,13 @@ html.markdown-graph-open .ribbon-tabs {
   border: 1px solid var(--conflict-border);
   border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.disk-notice button:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .disk-notice button:hover {
@@ -1956,13 +2254,34 @@ html.markdown-graph-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
-.md-diagram-collapsed pre {
-  position: absolute;
-  width: 1px;
-  height: 1px;
+.md-diagram-source-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.md-diagram-source-inner {
   overflow: hidden;
-  clip-path: inset(50%);
+  min-height: 0;
+  transform: none;
+  transition: transform var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+.md-diagram-collapsed .md-diagram-source-wrap {
+  grid-template-rows: 0fr;
   opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit);
+}
+
+.md-diagram-collapsed .md-diagram-source-inner {
+  transform: translate3d(0, -4px, 0);
+  transition: transform 200ms var(--ease-exit);
 }
 
 .md-diagram-preview {
@@ -1974,6 +2293,7 @@ html.markdown-graph-open .ribbon-tabs {
   text-align: center;
   cursor: text;
   overflow-x: auto;
+  transition: margin-top var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 .md-diagram:not(.md-diagram-collapsed) .md-diagram-preview {
@@ -2109,8 +2429,13 @@ html.markdown-graph-open .ribbon-tabs {
 }
 
 /* Floating TableMenu */
-.table-menu {
+.table-menu-anchor {
+  position: fixed;
   z-index: var(--z-popover);
+  transform: translateX(-100%);
+}
+
+.table-menu {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -2146,6 +2471,10 @@ html.markdown-graph-open .ribbon-tabs {
   color: var(--text-primary);
 }
 
+.tm-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .tm-btn.active {
   background: var(--active-bg);
   color: var(--text-primary);
@@ -2174,6 +2503,33 @@ html.markdown-graph-open .ribbon-tabs {
   display: flex;
   align-items: center;
   gap: 2px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate3d(-4px, 0, 0);
+  transition:
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    transform var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear var(--dur-exit, 140ms);
+}
+
+.md-block-gutter[data-state='open'] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.md-block-gutter.is-tracking[data-state='open'] {
+  transition:
+    top 90ms var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
 }
 
 .md-gutter-btn {
@@ -2191,12 +2547,17 @@ html.markdown-graph-open .ribbon-tabs {
   padding: 0;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .md-gutter-btn:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.md-gutter-btn:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .md-gutter-grip {
@@ -2212,6 +2573,18 @@ html.markdown-graph-open .ribbon-tabs {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+}
+
+.md-block-menu[data-state='open'] {
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.md-block-menu[data-state='closing'] {
+  animation: ui-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .md-block-menu-item {
@@ -2291,6 +2664,23 @@ div.tiptap-mathematics-render {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  --ui-pop-x: 0px;
+  --ui-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+}
+
+.md-math-pop[data-placement='top'] {
+  --ui-pop-y: var(--pop-offset-y, 6px);
+  transform-origin: bottom left;
+}
+
+.md-math-pop[data-state='open'] {
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.md-math-pop[data-state='closing'] {
+  animation: ui-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .md-math-input {
@@ -2364,18 +2754,37 @@ div.tiptap-mathematics-render {
  * Source View (<textarea>) & PlainTextEditor (CodeMirror 6 .txt / .json)
  * ========================================================================== */
 
+.md-surface-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .editor-scroll.source-off {
   display: none;
 }
 
+.editor-scroll.source-returning .doc-page {
+  animation: md-view-enter 200ms var(--ease-damped);
+}
+
 .source-pane {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  flex: 1;
   min-height: 0;
   padding: 14px 24px 0;
   background: var(--editor-ambient), var(--canvas-bg);
   overflow: hidden;
+}
+
+.source-pane[data-state='closing'] {
+  pointer-events: none;
+  animation: md-view-exit var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .source-sheet {
@@ -2392,6 +2801,124 @@ div.tiptap-mathematics-render {
   background: var(--md-cm-bg);
   box-shadow: var(--shadow-paper);
   overflow: hidden;
+  animation: md-view-enter 200ms var(--ease-damped);
+}
+
+@keyframes md-view-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes md-view-exit {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-sheet,
+  .source-pane[data-state='closing'],
+  .editor-scroll.source-returning .doc-page,
+  .graph-overlay,
+  .graph-overlay[data-state='closing'],
+  .md-side-pane-body,
+  .image-host-fields,
+  .md-backlinks-refresh-glyph.is-spinning,
+  .md-block-menu[data-state='open'],
+  .md-block-menu[data-state='closing'],
+  .md-math-pop[data-state='open'],
+  .md-math-pop[data-state='closing'] {
+    animation: none !important;
+  }
+
+  .autosave-knob,
+  .autosave-knob::after,
+  .md-seg-item,
+  .md-outline-hover-indicator,
+  .md-outline-item,
+  .md-outline-resizer,
+  .md-outline-resizer::after,
+  .md-backlinks-refresh,
+  .md-tag-chev,
+  .md-acc-collapse,
+  .md-acc-collapse-inner,
+  .fm-chevron,
+  .fm-collapse,
+  .fm-collapse-inner,
+  .fm-edit-toggle,
+  .md-diagram-source-wrap,
+  .md-diagram-source-inner,
+  .md-diagram-preview,
+  .md-block-gutter,
+  .md-block-gutter[data-state='open'],
+  .md-block-gutter.is-tracking[data-state='open'],
+  .md-gutter-btn,
+  .tm-btn,
+  .disk-notice button,
+  .zoom-btn,
+  .zoom-value,
+  .zoom-slider::-webkit-slider-thumb,
+  .image-host-close,
+  .image-host-btn,
+  .graph-close,
+  .graph-legend-close,
+  .graph-legend-pill,
+  .graph-hover-card,
+  .graph-hover-card.is-tracking,
+  .graph-seg-btn,
+  .graph-switch,
+  .graph-switch::after,
+  .graph-hud-btn,
+  .graph-hud-fit,
+  .graph-acc-chev,
+  .graph-back-btn,
+  .graph-open-btn,
+  .ribbon-body .rb-btn,
+  .ribbon-tabs .qa-btn {
+    transition: none !important;
+  }
+
+  .md-seg-item:active,
+  .md-outline-item:active,
+  .md-backlinks-refresh:active,
+  .fm-edit-toggle:active,
+  .md-gutter-btn:active,
+  .tm-btn:active,
+  .disk-notice button:active,
+  .zoom-btn:active,
+  .zoom-value:active,
+  .zoom-slider:hover::-webkit-slider-thumb,
+  .zoom-slider:active::-webkit-slider-thumb,
+  .image-host-close:active,
+  .image-host-btn:active,
+  .graph-close:active,
+  .graph-legend-close:active,
+  .graph-legend-pill:active,
+  .graph-seg-btn:active,
+  .graph-hud-btn:active,
+  .graph-hud-fit:active,
+  .graph-back-btn:active,
+  .graph-open-btn:active,
+  .ribbon-body .rb-btn:active,
+  .ribbon-tabs .qa-btn:active,
+  .md-acc-collapse-inner,
+  .fm-collapse-inner,
+  .md-diagram-source-inner,
+  .md-block-gutter,
+  .graph-hover-card {
+    transform: none !important;
+  }
 }
 
 .source-head {
@@ -2537,7 +3064,8 @@ div.tiptap-mathematics-render {
   line-height: 1;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .zoom-btn:hover:not(:disabled) {
@@ -2547,6 +3075,7 @@ div.tiptap-mathematics-render {
 
 .zoom-btn:active:not(:disabled) {
   background: var(--pressed);
+  transform: scale(var(--motion-press-scale));
 }
 
 .zoom-btn:disabled {
@@ -2602,6 +3131,18 @@ div.tiptap-mathematics-render {
   border: none;
   background: var(--zoom-knob);
   box-shadow: var(--shadow-pill);
+  transition:
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    box-shadow var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.zoom-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: var(--shadow-float);
+}
+
+.zoom-slider:active::-webkit-slider-thumb {
+  transform: scale(0.92);
 }
 
 .zoom-value {
@@ -2617,10 +3158,17 @@ div.tiptap-mathematics-render {
   font-variant-numeric: tabular-nums;
   text-align: end;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .zoom-value:hover {
   background: var(--hover);
+}
+
+.zoom-value:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 /* ==========================================================================
@@ -2688,8 +3236,16 @@ div.tiptap-mathematics-render {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.image-host-backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: var(--overlay-bg);
   backdrop-filter: blur(4px);
+  pointer-events: none;
 }
 
 .image-host-dialog {
@@ -2740,11 +3296,19 @@ div.tiptap-mathematics-render {
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .image-host-close:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.image-host-close:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .image-host-body {
@@ -2753,6 +3317,13 @@ div.tiptap-mathematics-render {
   display: flex;
   flex-direction: column;
   gap: 9px;
+}
+
+.image-host-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  animation: md-pane-fade var(--dur-fast, 150ms) var(--ease-damped);
 }
 
 .image-host-row {
@@ -2822,12 +3393,17 @@ div.tiptap-mathematics-render {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .image-host-btn:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.image-host-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .image-host-btn-primary {
@@ -2866,6 +3442,12 @@ div.tiptap-mathematics-render {
   display: flex;
   flex-direction: column;
   background: var(--bg-content);
+  animation: md-view-enter var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.graph-overlay[data-state='closing'] {
+  animation: md-view-exit var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 [data-theme='dark'] .graph-overlay {
@@ -2944,12 +3526,17 @@ div.tiptap-mathematics-render {
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .graph-close:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.graph-close:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .graph-body {
@@ -3074,6 +3661,11 @@ div.tiptap-mathematics-render {
   color: var(--text-primary);
 }
 
+.graph-hud-btn:active,
+.graph-hud-fit:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .graph-hud-pct {
   padding-inline: 4px;
   min-width: 34px;
@@ -3128,11 +3720,19 @@ div.tiptap-mathematics-render {
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .graph-legend-close:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.graph-legend-close:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .graph-legend-row {
@@ -3176,10 +3776,18 @@ div.tiptap-mathematics-render {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .graph-legend-pill:hover {
   color: var(--text-primary);
+}
+
+.graph-legend-pill:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .graph-switch {
@@ -3192,7 +3800,7 @@ div.tiptap-mathematics-render {
   background: var(--border-strong);
   position: relative;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition: background 200ms var(--ease-damped);
 }
 
 .graph-switch::after {
@@ -3202,9 +3810,16 @@ div.tiptap-mathematics-render {
   top: 2px;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--surface);
-  transition: transform var(--transition-fast);
+  box-shadow: var(--shadow-pill);
+  transition:
+    inset-inline-start 280ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.graph-switch:active::after {
+  width: 15px;
 }
 
 .graph-switch.is-on {
@@ -3212,7 +3827,11 @@ div.tiptap-mathematics-render {
 }
 
 .graph-switch.is-on::after {
-  transform: translateX(12px);
+  inset-inline-start: 14px;
+}
+
+.graph-switch.is-on:active::after {
+  inset-inline-start: 11px;
 }
 
 /* High-contrast floating hover card anchored to hovered node */
@@ -3228,6 +3847,38 @@ div.tiptap-mathematics-render {
   backdrop-filter: blur(14px);
   border: 1px solid var(--border-strong);
   box-shadow: var(--graph-card-shadow);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, 4px, 0) scale(var(--pop-scale-from, 0.95));
+  transform-origin: bottom center;
+  transition:
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    transform var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear var(--dur-exit, 140ms);
+}
+
+.graph-hover-card[data-placement='bottom'] {
+  transform: translate3d(0, -4px, 0) scale(var(--pop-scale-from, 0.95));
+  transform-origin: top center;
+}
+
+.graph-hover-card[data-visible='true'] {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-pop, 200ms) var(--ease-spring-pop),
+    visibility 0s linear 0s;
+}
+
+.graph-hover-card.is-tracking[data-visible='true'] {
+  transition:
+    left 120ms var(--ease-damped),
+    top 120ms var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-pop, 200ms) var(--ease-spring-pop),
+    visibility 0s linear 0s;
 }
 
 .graph-hc-title-row {
@@ -3336,6 +3987,7 @@ div.tiptap-mathematics-render {
 }
 
 .graph-seg {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
@@ -3345,7 +3997,27 @@ div.tiptap-mathematics-render {
   border: 1px solid var(--border);
 }
 
+.graph-seg-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-6);
+  background: var(--graph-seg-bg);
+  box-shadow: var(--graph-seg-shadow);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.graph-seg-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .graph-seg-btn {
+  position: relative;
+  z-index: 2;
   height: 26px;
   border: none;
   border-radius: var(--radius-6);
@@ -3361,11 +4033,16 @@ div.tiptap-mathematics-render {
   gap: 5px;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .graph-seg-btn:hover {
   color: var(--text-primary);
+}
+
+.graph-seg-btn:active {
+  transform: scale(0.97);
 }
 
 .graph-seg-btn.is-on {
@@ -3373,6 +4050,14 @@ div.tiptap-mathematics-render {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--graph-seg-shadow);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.graph-seg.is-seg-gliding .graph-seg-btn.is-on {
+  background: transparent;
+  box-shadow: none;
 }
 
 .graph-seg-btn em {
@@ -3434,7 +4119,9 @@ div.tiptap-mathematics-render {
   align-items: center;
   justify-content: center;
   color: var(--text-tertiary);
-  transition: transform var(--transition-fast);
+  transition:
+    transform var(--dur-expand, 240ms) var(--ease-damped),
+    color var(--dur-fast, 150ms) var(--ease-damped);
 }
 
 .graph-acc.is-open > .graph-acc-h .graph-acc-chev {
@@ -3773,11 +4460,19 @@ div.tiptap-mathematics-render {
   align-items: center;
   gap: 5px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .graph-back-btn:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.graph-back-btn:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .graph-grp-tag {
@@ -3866,11 +4561,17 @@ div.tiptap-mathematics-render {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .graph-open-btn:hover {
   background: var(--hover);
+}
+
+.graph-open-btn:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .graph-side-stats {

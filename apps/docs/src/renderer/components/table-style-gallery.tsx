@@ -181,6 +181,7 @@ export function TableStyleGallery({
   look,
   activeStyleId,
   open,
+  closing = false,
   onOpenChange,
   onPick,
 }: {
@@ -189,6 +190,7 @@ export function TableStyleGallery({
   look: TableLook
   activeStyleId: string | null
   open: boolean
+  closing?: boolean
   onOpenChange: (open: boolean) => void
   /** a style id, or null to clear the table's style */
   onPick: (styleId: string | null) => void
@@ -292,11 +294,11 @@ export function TableStyleGallery({
           <IconCaret size={10} />
         </button>
         <button
-          className={`tbl-gallery-step tbl-gallery-more${open ? ' active' : ''}`}
+          className={`tbl-gallery-step tbl-gallery-more${open && !closing ? ' active' : ''}`}
           aria-label={t('ribbonTableStylesMore')}
           data-tip={t('ribbonTableStylesMore')}
-          aria-expanded={open}
-          onClick={() => onOpenChange(!open)}
+          aria-expanded={open && !closing}
+          onClick={() => onOpenChange(!(open && !closing))}
         >
           <IconCaret size={10} />
         </button>

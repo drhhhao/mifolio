@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { formatNumber, type CustomNumberingLevel } from '@mifolio/docx-engine'
 import { useI18n, type StringKey } from '../i18n/locale'
 import {
@@ -143,12 +144,21 @@ export function BulletsNumberingDialog({
         }}
       >
         <h2>{t('ribbonBnTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={String(tab)}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {LIST_TABS.map((entry, i) => (
             <button
               key={entry.kind}
               type="button"
               role="tab"
+              data-spring-key={String(i)}
               aria-selected={tab === i}
               className={tab === i ? 'active' : ''}
               onClick={() => {
@@ -162,13 +172,14 @@ export function BulletsNumberingDialog({
           <button
             type="button"
             role="tab"
+            data-spring-key={String(STYLES_TAB)}
             aria-selected={onStyles}
             className={onStyles ? 'active' : ''}
             onClick={() => setTab(STYLES_TAB)}
           >
             {t('ribbonBnListStyles')}
           </button>
-        </div>
+        </SpringTrack>
         <div className="bn-styles" hidden={!onStyles}>
           <div className="bn-styles-col">
             <div className="doc-dialog-caption">{t('ribbonPbStyle')}</div>

@@ -5,6 +5,7 @@ import type { FluentIcon } from '@fluentui/react-icons'
 import { ICON_CATALOG } from './icon-catalog'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SpringTabTrack } from './SpringTabTrack'
 
 /// Excel's Insert → Icons: a categorized, searchable gallery. Icons are
 /// vector components on screen; picking one rasterizes it to a transparent
@@ -111,17 +112,27 @@ export function IconsDialog({
           </div>
         </div>
         {trimmed === '' && (
-          <nav className="dialog-tabs">
+          <SpringTabTrack
+            as="nav"
+            className="dialog-tabs"
+            activeKey={String(categoryIndex)}
+            axis="x"
+            activePreset="segmented"
+            hoverPreset="tabHover"
+            skipSelector=".active"
+          >
             {ICON_CATALOG.map((category, index) => (
               <button
                 key={category.labelKey}
+                type="button"
+                data-spring-key={String(index)}
                 className={index === categoryIndex ? 'active' : ''}
                 onClick={() => setCategoryIndex(index)}
               >
                 {t(category.labelKey)}
               </button>
             ))}
-          </nav>
+          </SpringTabTrack>
         )}
         <section className="dialog-body">
           <div className="icons-grid" style={{ color }}>

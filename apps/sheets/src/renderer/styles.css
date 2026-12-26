@@ -521,7 +521,14 @@ textarea:disabled {
  * all under .dialog-backdrop (z-index: 40) — and "dialogs always dismiss the
  * popover first" covers only dialogs opened FROM a popover, not popovers
  * opened INSIDE a dialog. */
-.excel-header:has(.menu-select-drop, .sheets-color-pop, .table-style-panel) {
+.excel-header:has(
+  .menu-select-drop,
+  .sheets-color-pop,
+  .table-style-panel,
+  .file-menu,
+  .ribbon-group.ribbon-collapsed[data-group-open],
+  .gs-dd-pop
+) {
   z-index: 1500;
 }
 
@@ -1728,7 +1735,7 @@ html.mifolio-popover-open .ribbon-tabs {
    left/top are set inline against the trigger's viewport rect */
 .sheets-color-pop-portal {
   position: fixed;
-  z-index: 960;
+  z-index: 1050;
 }
 
 /* plain color-well trigger (dialog / task-pane color pickers); the current
@@ -1797,7 +1804,8 @@ html.mifolio-popover-open .ribbon-tabs {
   gap: 2px;
 }
 
-.excel-header:not(.ribbon-compact) .ribbon-tight .inline-tools > button:not(.labeled) {
+.excel-header:not(.ribbon-compact) .ribbon-tight .inline-tools > button:not(.labeled),
+.excel-header:not(.ribbon-compact) .ribbon-tight .inline-tools .align-seg-track > button {
   width: 24px;
   min-width: 24px;
 }
@@ -1904,8 +1912,11 @@ html.mifolio-popover-open .ribbon-tabs {
   position-anchor: --menu-select;
   top: calc(anchor(bottom) + 5px);
   left: anchor(left);
-  /* near the right window edge, right-align to the trigger */
-  position-try-fallbacks: flip-inline;
+  /* flip above or right-align near viewport edges */
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   /* trigger scrolled out of the ribbon → hide the panel with it */
   position-visibility: anchors-visible;
   z-index: 1000;
@@ -1913,8 +1924,10 @@ html.mifolio-popover-open .ribbon-tabs {
   flex-direction: column;
   gap: 1px;
   min-width: 152px;
-  max-height: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: min(320px, calc(100vh - 100px));
   overflow-y: auto;
+  box-sizing: border-box;
   padding: 5px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -2090,11 +2103,22 @@ button.check-item:hover {
   display: grid;
   grid-template-columns: var(--copilot-width, 360px) minmax(0, 1fr);
   min-height: 0;
-  transition: grid-template-columns 180ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: grid-template-columns var(--dur-expand, 240ms) var(--ease-damped);
+}
+
+/* Horizontal flex workspace holding the spreadsheet + right task-pane dock so
+ * docked right sidebars smoothly squeeze and release the Univer canvas. */
+.sheet-workspace {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
 }
 
 /* formula-bar row + spreadsheet */
 .sheet-main {
+  flex: 1 1 0;
   display: grid;
   /* workbook / status bar */
   grid-template-rows: minmax(0, 1fr) auto;
@@ -2107,6 +2131,90 @@ button.check-item:hover {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+.sheets-right-dock {
+  display: flex;
+  flex: 0 0 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.sheets-right-drawer {
+  flex: 0 0 0px;
+  width: 0px;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  will-change: width, flex-basis, opacity;
+  transition:
+    width 200ms var(--ease-exit),
+    flex-basis 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
+}
+
+.sheets-right-drawer[data-open='true'] {
+  flex: 0 0 var(--sheets-drawer-w, 280px);
+  width: var(--sheets-drawer-w, 280px);
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    width var(--dur-expand, 240ms) var(--ease-damped),
+    flex-basis var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    visibility 0s linear 0s;
+}
+
+.sheets-right-drawer-inner {
+  box-sizing: border-box;
+  width: var(--sheets-drawer-w, 280px);
+  min-width: var(--sheets-drawer-w, 280px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Docked task panes inside .sheets-right-dock sit flush alongside the grid
+ * instead of floating over right-hand cells. Standalone mounts (e.g. unit
+ * tests) keep their original rules intact. */
+.sheets-right-dock .chart-format-pane,
+.sheets-right-dock .pivot-fields-pane,
+.sheets-right-dock .threaded-comments-pane,
+.sheets-right-dock .note-pictures-pane,
+.sheets-right-dock .watch-window {
+  position: static;
+  inset: auto;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.sheets-right-dock .slicer-stack {
+  position: static;
+  inset: auto;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  padding: 10px;
+  box-sizing: border-box;
+  border-inline-start: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  pointer-events: auto;
+}
+
+.sheets-right-dock .slicer-panel {
+  width: 100%;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
 }
 
 .workbook-area {
@@ -2142,6 +2250,11 @@ button.check-item:hover {
   border-radius: var(--radius-16);
   background: var(--surface);
   box-shadow: var(--top-highlight), var(--shadow-modal);
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.workbook-opening-screen[data-state='closing'] .workbook-opening-card {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .workbook-opening-bar {
@@ -2308,10 +2421,18 @@ button.check-item:hover {
   height: 20px;
   border-radius: 3px;
   line-height: 1;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .zoom-btn:hover {
   background: var(--sheets-statusbar-hover);
+}
+
+.zoom-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .zoom-slider {
@@ -2331,6 +2452,14 @@ button.check-item:hover {
   height: 20px;
   border-radius: 3px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.zoom-value:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .zoom-value:hover,
@@ -3244,15 +3373,28 @@ textarea:focus {
   line-height: 1;
   box-shadow: var(--sheets-shadow-menu);
   cursor: pointer;
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-pop, 200ms) var(--ease-spring-pop),
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 
 .shape-delete-button:not([data-ready='true']) {
   visibility: hidden;
+  opacity: 0;
+  transform: scale(0.86);
 }
 
 .shape-delete-button:hover {
   color: var(--sheets-content-danger);
   background: var(--hover);
+}
+
+.shape-delete-button:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 /* Body-level clone shown while moving a visual: escapes the float
@@ -3324,6 +3466,16 @@ textarea:focus {
   color: var(--text-muted);
   cursor: default;
   appearance: none;
+  animation: ui-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.data-validation-dropdown-button:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .univer-z-10:has(.data-validation-dropdown-button),
@@ -3367,6 +3519,7 @@ textarea:focus {
   height: 100%;
   box-sizing: border-box;
   padding: 4px;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
   overflow: hidden;
   border: 1px solid var(--sheets-validation-prompt-border);
   background: var(--sheets-validation-prompt-bg);
@@ -4059,6 +4212,12 @@ textarea:focus {
   place-items: center;
   background: var(--overlay-bg);
   backdrop-filter: blur(6px);
+  animation: ui-modal-backdrop-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.dialog-backdrop[data-state='closing'] {
+  animation: ui-modal-backdrop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .format-cells-dialog {
@@ -4082,6 +4241,13 @@ textarea:focus {
   background: var(--surface);
   color: var(--text-primary);
   box-shadow: var(--top-highlight), var(--shadow-modal);
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.dialog-backdrop[data-state='closing'] .format-cells-dialog,
+.format-cells-dialog[data-state='closing'] {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .encrypted-workbook-password-dialog {
@@ -4144,7 +4310,35 @@ textarea:focus {
   color: var(--text-primary);
 }
 
+/* Shared Plan A spring-damped indicator primitives (hover: 0, active: 1 < items: 2) */
+.sheets-spring-hover,
+.sheets-spring-active {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+  opacity: 0;
+  box-sizing: border-box;
+  contain: layout style;
+}
+
+.sheets-spring-hover {
+  z-index: 0;
+  background: var(--hover);
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, width, height, opacity;
+}
+
+.sheets-spring-active {
+  z-index: 1;
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  will-change: transform, width, height;
+}
+
 .dialog-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -4155,6 +4349,8 @@ textarea:focus {
 }
 
 .dialog-tabs button {
+  position: relative;
+  z-index: 2;
   border: 0;
   border-radius: var(--radius-pill);
   padding: 4px 11px;
@@ -4164,14 +4360,20 @@ textarea:focus {
   font-weight: 500;
   white-space: nowrap;
   transition:
-    background var(--transition-fast),
-    color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .dialog-tabs button:hover:not(.active) {
   color: var(--text-primary);
+}
+
+.dialog-tabs:not(.has-hover-indicator) button:hover:not(.active) {
   background: var(--hover);
+}
+
+.dialog-tabs button:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .dialog-tabs button.active {
@@ -4179,6 +4381,15 @@ textarea:focus {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  /* Zero-flash handoff: background and shadow swap atomically on settle */
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.dialog-tabs.is-indicator-gliding button.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .dialog-body {
@@ -4329,6 +4540,7 @@ textarea:focus {
 }
 
 .numfmt-cats {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -4338,7 +4550,20 @@ textarea:focus {
   align-self: start;
 }
 
+.numfmt-cats .numfmt-cats-hover-indicator {
+  border-radius: var(--radius-small);
+  background: var(--surface-hover);
+}
+
+.numfmt-cats .numfmt-cats-active-indicator {
+  border-radius: var(--radius-small);
+  background: var(--accent);
+  box-shadow: none;
+}
+
 .numfmt-cats button {
+  position: relative;
+  z-index: 2;
   border: 0;
   padding: 4px 8px;
   background: transparent;
@@ -4349,15 +4574,29 @@ textarea:focus {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
-.numfmt-cats button:hover:not(.active) {
+.numfmt-cats:not(.has-hover-indicator) button:hover:not(.active) {
   background: var(--surface-hover);
+}
+
+.numfmt-cats button:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .numfmt-cats button.active {
   background: var(--accent);
   color: var(--sheets-on-accent);
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.numfmt-cats.is-indicator-gliding button.active {
+  background: transparent;
 }
 
 .numfmt-body {
@@ -4861,6 +5100,18 @@ textarea:focus {
   height: 18px;
   border: 1px solid var(--border);
   border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform 110ms var(--ease-damped),
+    outline-color 140ms var(--ease-damped);
+}
+
+.icons-colors button:hover:not(:disabled) {
+  transform: scale(1.1);
+}
+
+.icons-colors button:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .icons-colors button.active {
@@ -5699,10 +5950,22 @@ textarea:focus {
   color: var(--text);
 }
 
-/* View > Formula Bar toggle: an app-level setting (not in the file), hiding
-   Univer's formula-bar row; the flex workbench reflows the grid below. */
+/* View > Formula Bar toggle: smooth height collapse so the Univer flex
+   workbench reflows the grid cleanly without a hard jump. */
 #univer-container.formula-bar-hidden [data-u-comp='formula-bar'] {
-  display: none;
+  height: 0 !important;
+  min-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-bottom-width: 0 !important;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    height 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit),
+    visibility 0s linear 200ms;
 }
 
 /* ── Shared dropdown (@mifolio/ui gs-dd) app sizing ──────────────────────
@@ -6105,13 +6368,16 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   position-anchor: --table-style-gallery;
   top: calc(anchor(bottom) + 5px);
   left: anchor(left);
-  /* flip to right-aligned when near the right window edge */
-  position-try-fallbacks: flip-inline;
+  /* flip above or right-align near viewport edges */
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
   z-index: 1000;
   width: 520px;
   max-width: calc(100vw - 16px);
-  max-height: 60vh;
+  max-height: min(60vh, calc(100vh - 100px));
   overflow: auto;
   padding: 8px 10px 10px;
   border: 1px solid var(--border);
@@ -6933,11 +7199,17 @@ body > div:has([data-u-comp='find-replace-dialog']) {
 .pivot-chip > button {
   flex: none;
   width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   border-inline-start: 1px solid var(--border-subtle);
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
 }
 .pivot-chip > button:hover {
   background: var(--hover);
@@ -6959,6 +7231,28 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   box-shadow: var(--top-highlight), var(--shadow-menu);
   pointer-events: none;
 }
+@keyframes sheets-pivot-menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-100%, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-100%, 0, 0) scale(1);
+  }
+}
+@keyframes sheets-pivot-menu-out {
+  from {
+    opacity: 1;
+    transform: translate3d(-100%, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-100%, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+}
 .pivot-chip-menu {
   position: fixed;
   z-index: 1000;
@@ -6971,7 +7265,13 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   border-radius: var(--radius-11);
   background: var(--surface);
   box-shadow: var(--top-highlight), var(--shadow-menu);
-  transform: translateX(-100%);
+  transform: translate3d(-100%, 0, 0);
+  transform-origin: top right;
+  animation: sheets-pivot-menu-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+.pivot-chip-menu[data-state='closing'] {
+  animation: sheets-pivot-menu-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 .pivot-chip-menu button {
   padding: 5px 10px;
@@ -7036,10 +7336,25 @@ body > div:has([data-u-comp='find-replace-dialog']) {
   background: var(--surface-hover);
 }
 
-.chart-menu-caret {
+.chart-menu-caret,
+.sheet-tab-menu-caret {
   margin-left: 12px;
   font-size: 10px;
   opacity: 0.7;
+  transition:
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.chart-menu-sub.open > button .chart-menu-caret,
+.chart-menu-sub > button:hover .chart-menu-caret,
+.sheet-tab-menu-sub > [aria-expanded='true'] .sheet-tab-menu-caret {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.sheet-tab-menu-sub.flip > [aria-expanded='true'] .sheet-tab-menu-caret {
+  transform: translateX(-2px);
 }
 
 .chart-menu-child {
@@ -7369,16 +7684,58 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   opacity: 0.45;
 }
 
-.streamed-filter-tabs button {
-  flex: 1;
+.streamed-filter-tabs {
+  position: relative;
   margin-block: 8px;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
 }
 
-.streamed-filter-tabs button[aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+.streamed-filter-tabs button {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  margin-block: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.streamed-filter-tabs button:hover:not([aria-pressed='true']):not(:disabled) {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.streamed-filter-tabs:not(.has-hover-indicator)
+  button:hover:not([aria-pressed='true']):not(:disabled) {
+  background: var(--hover);
+}
+
+.streamed-filter-tabs button:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
+.streamed-filter-tabs button[aria-pressed='true'],
+.streamed-filter-tabs button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--tab-active);
+  border-color: transparent;
   color: var(--accent-text);
   font-weight: 600;
+  box-shadow: var(--shadow-pill);
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.streamed-filter-tabs.is-indicator-gliding button[aria-pressed='true'] {
+  background: transparent;
+  box-shadow: none;
 }
 
 .streamed-filter-search,
@@ -7637,16 +7994,83 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   position-anchor: --ribbon-group;
   top: calc(anchor(bottom) + 5px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  position-visibility: anchors-visible;
   z-index: 1000;
   display: flex;
   align-items: center;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
   height: 76px;
   padding: 5px 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
   background: var(--surface);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  transform-origin: top left;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.ribbon .ribbon-group.ribbon-collapsed[data-group-state='closing'] > .ribbon-group-content {
+  animation: ui-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* Unified 180-deg smooth rotation for every dropdown/split/gallery CaretIcon */
+.chev {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+[aria-expanded='true'] .chev,
+.ribbon-tool:has(> .menu-select-cover > .cover-select[aria-expanded='true']) .chev,
+.styles-row:has(> .menu-select-cover > .cover-select[aria-expanded='true']) .chev,
+.split-large-caret:has(> .menu-select-cover > .cover-select[aria-expanded='true']) .chev,
+.ribbon-group[data-group-open]:not([data-group-state='closing']) > .ribbon-group-fold .chev {
+  transform: rotate(180deg);
+}
+
+.ribbon-group-launcher {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.ribbon-group-launcher:hover {
+  background: var(--hover) !important;
+  color: var(--text-primary) !important;
+}
+
+.ribbon-group-launcher:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.color-well {
+  transition:
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.color-well:hover:not(:disabled) {
+  border-color: var(--border-hover);
+}
+
+.color-well:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.table-style-swatch {
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.table-style-swatch:active {
+  transform: scale(0.96);
 }
 
 /* ---- Sheet tab bar in Excel's order: ‹ › | tabs | + ----
@@ -7696,6 +8120,7 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 .excel-header .ribbon-tabs {
+  position: relative;
   height: 40px;
   min-height: 40px;
   padding: 6px 12px 4px;
@@ -7767,15 +8192,29 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   width: 28px;
   height: 15px;
   border-radius: var(--radius-pill);
+  transition: background 200ms var(--ease-damped);
 }
 
 .excel-header .ribbon-tabs .autosave-knob::after {
   width: 11px;
   height: 11px;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-pill);
+  transition:
+    left 280ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.excel-header .ribbon-tabs .autosave-toggle:active .autosave-knob::after {
+  width: 14px;
 }
 
 .excel-header .ribbon-tabs .autosave-toggle.on .autosave-knob::after {
   left: 15px;
+}
+
+.excel-header .ribbon-tabs .autosave-toggle.on:active .autosave-knob::after {
+  left: 12px;
 }
 
 .excel-header .ribbon-tabs .autosave-text {
@@ -7791,11 +8230,68 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 }
 
 /* Orbit capsule segmented Ribbon tabs (kept as direct children of .ribbon-tabs
- * for 100% E2E selector compatibility) */
+ * for 100% E2E selector compatibility; track backdrop + indicators are
+ * pointer-events:none spans strictly beneath z-index:2 tab buttons). */
+.excel-header .ribbon-tabs .ribbon-tabs-track-bg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  box-sizing: border-box;
+}
+
+.excel-header .ribbon-tabs .ribbon-tab-hover-indicator,
+.excel-header .ribbon-tabs .ribbon-tab-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-sizing: border-box;
+  contain: layout style;
+}
+
+.excel-header .ribbon-tabs .ribbon-tab-hover-indicator {
+  z-index: 0;
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, width, opacity;
+}
+
+.excel-header .ribbon-tabs .ribbon-tab-hover-indicator::before {
+  content: '';
+  position: absolute;
+  inset: 2.5px 2px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+}
+
+.excel-header .ribbon-tabs .ribbon-tab-active-indicator {
+  z-index: 1;
+  will-change: transform, width;
+}
+
+.excel-header .ribbon-tabs .ribbon-tab-active-indicator::before {
+  content: '';
+  position: absolute;
+  inset: 2.5px 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+}
+
+.excel-header .ribbon-tabs .ribbon-tab-active-indicator.is-contextual::before {
+  border-color: var(--accent-border);
+}
+
 .excel-header .ribbon-tabs > button:not(.qa-btn) {
   position: relative;
-  isolation: isolate;
-  z-index: 0;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7803,16 +8299,16 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   padding: 0 10px;
   margin: 0;
   border: 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--seg-track-bg);
+  border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  transition: color var(--transition-fast);
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .excel-header .ribbon-tabs > button:not(.qa-btn)::before {
@@ -7823,40 +8319,29 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   border: 1px solid transparent;
   background: transparent;
   z-index: -1;
-  transition:
-    background var(--transition-fast),
-    border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
+  transition: none;
 }
 
 .excel-header .ribbon-tabs > button:not(.qa-btn):first-of-type {
-  border-start-start-radius: var(--radius-pill);
-  border-end-start-radius: var(--radius-pill);
-  border-inline-start: 1px solid var(--border);
   padding-inline-start: 12px;
 }
 
-.excel-header .ribbon-tabs > button:not(.qa-btn):first-of-type::before {
-  inset-inline-start: 3px;
-}
-
 .excel-header .ribbon-tabs > button:not(.qa-btn):last-of-type {
-  border-start-end-radius: var(--radius-pill);
-  border-end-end-radius: var(--radius-pill);
-  border-inline-end: 1px solid var(--border);
   padding-inline-end: 12px;
-}
-
-.excel-header .ribbon-tabs > button:not(.qa-btn):last-of-type::before {
-  inset-inline-end: 3px;
 }
 
 .excel-header .ribbon-tabs > button:not(.qa-btn):hover:not(.active) {
   color: var(--text-primary);
 }
 
-.excel-header .ribbon-tabs > button:not(.qa-btn):hover:not(.active)::before {
+.excel-header
+  .ribbon-tabs:not(.has-hover-indicator)
+  > button:not(.qa-btn):hover:not(.active)::before {
   background: var(--hover);
+}
+
+.excel-header .ribbon-tabs > button:not(.qa-btn):active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .excel-header .ribbon-tabs > button:not(.qa-btn).active {
@@ -7867,6 +8352,12 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
 .excel-header .ribbon-tabs > button:not(.qa-btn).active::before {
   background: var(--tab-active);
   box-shadow: var(--shadow-pill);
+}
+
+.excel-header .ribbon-tabs.is-indicator-gliding > button:not(.qa-btn).active::before {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .excel-header .ribbon-tabs > button:not(.qa-btn).active::after {
@@ -7891,6 +8382,12 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   background: var(--tab-active);
   border-color: var(--accent-border);
   box-shadow: var(--shadow-pill);
+}
+
+.excel-header .ribbon-tabs.is-indicator-gliding > button:not(.qa-btn).contextual.active::before {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* CommandSearchBox & status alignment in tab row */
@@ -8164,8 +8661,118 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   justify-content: flex-start;
 }
 
-.excel-header:not(.ribbon-compact) .ribbon-rows > .alignment-tools > button:nth-child(3) {
+.excel-header:not(.ribbon-compact) .ribbon-rows > .alignment-tools > .align-seg-track {
   margin-right: auto;
+}
+
+/* Compact segmented sub-tracks for Home V-Align and H-Align groups */
+.excel-header .inline-tools .align-seg-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 28px;
+  padding: 2px;
+  box-sizing: border-box;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-6);
+  background: var(--seg-track-bg);
+}
+
+/* Override base `.inline-tools span` sizing/hover so spring indicators stay
+ * pure pointer-events:none overlays beneath z-index:2 buttons. */
+.excel-header .inline-tools .align-seg-track > .sheets-spring-hover,
+.excel-header .inline-tools .align-seg-track > .sheets-spring-active {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.excel-header .inline-tools .align-seg-track > .sheets-spring-hover:hover,
+.excel-header .inline-tools .align-seg-track > .sheets-spring-active:hover {
+  background: var(--hover);
+}
+
+.excel-header .inline-tools .align-seg-track > .align-seg-active-indicator,
+.excel-header .inline-tools .align-seg-track > .align-seg-active-indicator:hover {
+  background: var(--tab-active);
+  box-shadow: var(--shadow-tab);
+}
+
+.excel-header .inline-tools .align-seg-track > button {
+  position: relative;
+  z-index: 2;
+  height: 22px;
+  min-width: 24px;
+  border-radius: 4px;
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.excel-header .inline-tools .align-seg-track.has-hover-indicator > button:not(.is-active):hover {
+  background: transparent;
+}
+
+.excel-header .inline-tools .align-seg-track > button.is-active,
+.excel-header .inline-tools .align-seg-track > button.is-active:hover {
+  background: var(--tab-active);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-tab);
+}
+
+.excel-header .inline-tools .align-seg-track.is-indicator-gliding > button.is-active,
+.excel-header .inline-tools .align-seg-track.is-indicator-gliding > button.is-active:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Plan A tactile press feedback on ribbon controls (QAT, File, small & large buttons) */
+.ribbon-tabs .qa-btn,
+.excel-header .ribbon-tabs .gs-qat button,
+.excel-header .inline-tools button,
+.excel-header .tool-stack button,
+.excel-header .ribbon .styles-row.as-button,
+.excel-header .chart-grid button,
+.excel-header .ribbon-tool.as-button:not(.large) {
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.excel-header .ribbon-tab-file {
+  transition:
+    background 140ms var(--ease-damped),
+    border-color 140ms var(--ease-damped),
+    box-shadow 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-tabs .qa-btn:active:not(:disabled),
+.excel-header .ribbon-tabs .gs-qat button:active:not(:disabled),
+.excel-header .ribbon-tab-file:active:not(:disabled),
+.excel-header .inline-tools button:active:not(:disabled),
+.excel-header .tool-stack button:active:not(:disabled),
+.excel-header .ribbon .styles-row.as-button:active:not(:disabled),
+.excel-header .chart-grid button:active:not(:disabled),
+.excel-header .ribbon-tool.as-button:not(.large):active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
+.excel-header .ribbon-tool.large.as-button .tool-icon-row {
+  transition:
+    background 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.excel-header .ribbon-tool.large.as-button:active:not(:disabled) .tool-icon-row {
+  transform: scale(var(--motion-press-scale));
 }
 
 .excel-header:not(.ribbon-compact) .ribbon-rows > .inline-tools > .menu-select:has(> .font-name) {
@@ -8370,6 +8977,14 @@ body:has(.note-pictures-pane) .threaded-comments-pane {
   background: var(--sheets-formula-bg);
   border-bottom: 1px solid var(--sheets-formula-border);
   color: var(--sheets-formula-text);
+  overflow: hidden;
+  transition:
+    height var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+#univer-container [data-u-comp='formula-bar'] .univer-w-5.univer-cursor-pointer svg {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
 }
 
 #univer-container [data-u-comp='formula-bar'] input {
@@ -8392,6 +9007,13 @@ html.univer-dark [data-u-context-menu-submenu] {
 .univer-popup > section > div,
 [data-u-context-menu-submenu] > div {
   border-radius: var(--radius-11);
+  transform-origin: top left;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[data-u-context-menu-submenu] > div {
+  --ui-pop-x: calc(var(--pop-offset-x, 6px) * -1);
+  --ui-pop-y: 0px;
 }
 
 /* ---- Dual Bottom Bar: Upper 28px Sheet Tabs strip + Lower 28px StatusBar ---- */
@@ -8418,13 +9040,19 @@ html.univer-dark [data-u-context-menu-submenu] {
   line-height: 22px;
   color: var(--text-secondary);
   transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
+    background 140ms var(--ease-damped),
+    color 140ms var(--ease-damped),
+    box-shadow 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 #univer-container footer [data-u-comp='slide-tab-item']:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+#univer-container footer [data-u-comp='slide-tab-item']:not(:has([contenteditable='true'])):active {
+  transform: scale(0.96);
 }
 
 #univer-container footer [data-u-comp='slide-tab-item'][aria-selected='true'] {
@@ -8472,6 +9100,7 @@ html.univer-dark [data-u-context-menu-submenu] {
 }
 
 .status-bar .view-switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -8482,7 +9111,18 @@ html.univer-dark [data-u-context-menu-submenu] {
   background: var(--seg-track-bg);
 }
 
+.status-bar .view-switch .view-switch-hover-indicator {
+  border-radius: 4px;
+}
+
+.status-bar .view-switch .view-switch-active-indicator {
+  border-radius: 4px;
+  box-shadow: var(--shadow-tab);
+}
+
 .status-bar .view-btn {
+  position: relative;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8491,19 +9131,34 @@ html.univer-dark [data-u-context-menu-submenu] {
   border-radius: 4px;
   color: var(--text-tertiary);
   transition:
-    background var(--transition-fast),
-    color var(--transition-fast);
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .status-bar .view-btn:hover {
-  background: var(--hover);
   color: var(--text-primary);
+}
+
+.status-bar .view-switch:not(.has-hover-indicator) .view-btn:hover {
+  background: var(--hover);
+}
+
+.status-bar .view-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .status-bar .view-btn[aria-checked='true'] {
   background: var(--tab-active);
   color: var(--text-primary);
   box-shadow: var(--shadow-tab);
+  transition:
+    color 140ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.status-bar .view-switch.is-indicator-gliding .view-btn[aria-checked='true'] {
+  background: transparent;
+  box-shadow: none;
 }
 
 .status-bar .zoom-btn {
@@ -8725,4 +9380,113 @@ html.univer-dark [data-u-context-menu-submenu] {
 .excel-header:not(.ribbon-compact) .ribbon-captionless > .ribbon-group:not(:first-child)::before {
   flex: 0 0 8px;
   min-width: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheets-spring-hover,
+  .sheets-spring-active,
+  .sheets-right-drawer,
+  .sheets-right-drawer[data-open='true'],
+  .chev,
+  .chart-menu-caret,
+  .sheet-tab-menu-caret,
+  .ribbon-group-launcher,
+  .color-well,
+  .table-style-swatch,
+  .shape-delete-button,
+  .data-validation-dropdown-button,
+  .zoom-btn,
+  .zoom-value,
+  .fc-angle-dial-hand,
+  .fc-angle-dial-text,
+  .fc-angle-dial-dot,
+  .fc-border-diagram line,
+  .fc-vertical-toggle,
+  .fc-border-preset-btn,
+  .fc-border-edge-btn,
+  .fc-fill-mode-btn,
+  .fc-custom-template-btn,
+  .lfp-chip-btn,
+  .lfp-color-swatch-btn,
+  .fr-format-btn,
+  .cs-btn,
+  #univer-container [data-u-comp='formula-bar'],
+  #univer-container.formula-bar-hidden [data-u-comp='formula-bar'],
+  #univer-container [data-u-comp='formula-bar'] .univer-w-5.univer-cursor-pointer svg,
+  .excel-header .ribbon-tabs .ribbon-tab-hover-indicator,
+  .excel-header .ribbon-tabs .ribbon-tab-active-indicator,
+  .excel-header .ribbon-tabs > button:not(.qa-btn),
+  .ribbon-tabs .qa-btn,
+  .excel-header .ribbon-tabs .gs-qat button,
+  .excel-header .ribbon-tab-file,
+  .excel-header .inline-tools button,
+  .excel-header .inline-tools .align-seg-track > button,
+  .excel-header .tool-stack button,
+  .excel-header .ribbon .styles-row.as-button,
+  .excel-header .chart-grid button,
+  .excel-header .ribbon-tool.as-button:not(.large),
+  .excel-header .ribbon-tool.large.as-button .tool-icon-row,
+  .status-bar .view-btn,
+  .dialog-tabs button,
+  .numfmt-cats button,
+  .icons-colors button,
+  .streamed-filter-tabs button,
+  #univer-container footer [data-u-comp='slide-tab-item'] {
+    transition: none !important;
+  }
+
+  .dialog-backdrop,
+  .dialog-backdrop[data-state='closing'],
+  .format-cells-dialog,
+  .dialog-backdrop[data-state='closing'] .format-cells-dialog,
+  .format-cells-dialog[data-state='closing'],
+  .workbook-opening-card,
+  .workbook-opening-screen[data-state='closing'] .workbook-opening-card,
+  .pivot-chip-menu,
+  .pivot-chip-menu[data-state='closing'],
+  .sheets-right-dock .slicer-panel,
+  .data-validation-dropdown-button,
+  .data-validation-input-message,
+  .ribbon .ribbon-group.ribbon-collapsed[data-group-open] > .ribbon-group-content,
+  .ribbon .ribbon-group.ribbon-collapsed[data-group-state='closing'] > .ribbon-group-content,
+  .univer-popup > section > div,
+  [data-u-context-menu-submenu] > div {
+    animation: none !important;
+  }
+
+  .excel-header .ribbon-tabs > button:not(.qa-btn):active:not(:disabled),
+  .ribbon-tabs .qa-btn:active:not(:disabled),
+  .excel-header .ribbon-tabs .gs-qat button:active:not(:disabled),
+  .excel-header .ribbon-tab-file:active:not(:disabled),
+  .excel-header .inline-tools button:active:not(:disabled),
+  .excel-header .tool-stack button:active:not(:disabled),
+  .excel-header .ribbon .styles-row.as-button:active:not(:disabled),
+  .excel-header .chart-grid button:active:not(:disabled),
+  .excel-header .ribbon-tool.as-button:not(.large):active:not(:disabled),
+  .excel-header .ribbon-tool.large.as-button:active:not(:disabled) .tool-icon-row,
+  .status-bar .view-btn:active:not(:disabled),
+  .dialog-tabs button:active:not(:disabled),
+  .numfmt-cats button:active:not(:disabled),
+  .icons-colors button:hover:not(:disabled),
+  .icons-colors button:active:not(:disabled),
+  .streamed-filter-tabs button:active:not(:disabled),
+  .shape-delete-button:active,
+  .data-validation-dropdown-button:active,
+  .ribbon-group-launcher:active,
+  .color-well:active:not(:disabled),
+  .table-style-swatch:active,
+  .zoom-btn:active,
+  .zoom-value:active,
+  .fc-vertical-toggle:active,
+  .fc-border-preset-btn:active,
+  .fc-border-edge-btn:active,
+  .fc-fill-mode-btn:active,
+  .fc-custom-template-btn:active,
+  .lfp-chip-btn:active:not(:disabled),
+  .lfp-color-swatch-btn:active,
+  .fr-format-btn:active,
+  .cs-btn:active:not(:disabled),
+  #univer-container footer [data-u-comp='slide-tab-item']:active {
+    transform: none !important;
+  }
 }

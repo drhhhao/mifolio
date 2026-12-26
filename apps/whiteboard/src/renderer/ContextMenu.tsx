@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { Point } from '../shared/board'
 import { Icon, type IconName } from './icons'
-import { menuPlace, rowChosen } from './context-menu'
+import { menuOrigin, menuPlace, rowChosen, type MenuOrigin } from './context-menu'
 
 export interface MenuItem {
   key: string
@@ -17,29 +17,29 @@ export function ContextMenu({
   sections,
   label,
   close,
+  dataState = 'open',
 }: {
   at: Point
   sections: MenuItem[][]
   label: string
   close(): void
+  dataState?: 'open' | 'closing'
 }) {
   const menu = useRef<HTMLDivElement>(null)
   const [place, setPlace] = useState(at)
+  const [origin, setOrigin] = useState<MenuOrigin>('top-left')
   // the lift of the long-press that opened the menu can arrive as a click on a row under the finger
   const pressed = useRef(false)
   useLayoutEffect(() => {
     const element = menu.current
     const room = element?.offsetParent
     if (!element || !room) return
-    setPlace(
-      menuPlace(
-        at,
-        { width: element.offsetWidth, height: element.offsetHeight },
-        { width: room.clientWidth, height: room.clientHeight },
-      ),
-    )
-    element.focus()
-  }, [at])
+    const size = { width: element.offsetWidth, height: element.offsetHeight }
+    const nextPlace = menuPlace(at, size, { width: room.clientWidth, height: room.clientHeight })
+    setPlace(nextPlace)
+    setOrigin(menuOrigin(at, nextPlace, size))
+    if (dataState !== 'closing') element.focus()
+  }, [at, dataState])
 
   function step(event: KeyboardEvent<HTMLDivElement>) {
     const forward = event.key === 'ArrowDown' || event.key === 'Home'
@@ -65,7 +65,10 @@ export function ContextMenu({
 
   return (
     <div
-      className="panel context-menu"
+      className="panel context-menu ui-motion-pop"
+      data-state={dataState}
+      data-origin={origin}
+      aria-hidden={dataState === 'closing' || undefined}
       role="menu"
       aria-label={label}
       tabIndex={-1}

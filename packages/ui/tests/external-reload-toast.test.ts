@@ -106,6 +106,10 @@ describe('ExternalReloadToast i18n', () => {
     })
 
     expect(onAck).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('.external-reload-toast')?.getAttribute('data-state')).toBe('closing')
+    act(() => {
+      vi.advanceTimersByTime(140)
+    })
     expect(host.querySelector('.external-reload-toast')).toBeNull()
     vi.useRealTimers()
   })

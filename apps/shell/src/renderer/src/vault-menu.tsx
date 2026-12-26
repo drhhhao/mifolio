@@ -62,16 +62,51 @@ type FlatRow =
   | { key: string; kind: 'root'; rootPath: string }
   | { key: string; kind: 'add' }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+const POPUP_EXIT_MS = 135
+
 function VaultMenuApp() {
   const [state, setState] = useState<VaultMenuState | null>(null)
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const [contextKey, setContextKey] = useState<string | null>(null)
+  const [closing, setClosing] = useState(false)
+  const closeTimerRef = React.useRef<number | null>(null)
+
+  const clearCloseTimer = React.useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }, [])
+
+  const dismissAnimated = React.useCallback(() => {
+    if (closing) return
+    if (prefersReducedMotion()) {
+      window.aiOfficeVaultMenu.dismiss()
+      return
+    }
+    setClosing(true)
+    clearCloseTimer()
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null
+      window.aiOfficeVaultMenu.dismiss()
+    }, POPUP_EXIT_MS)
+  }, [closing, clearCloseTimer])
 
   useEffect(() => {
     let alive = true
     const onState = (next: VaultMenuState) => {
       if (!alive) return
+      clearCloseTimer()
       applyDocumentTheme(next)
+      setClosing(false)
       setState(next)
       setActiveKey(null)
       setContextKey(null)
@@ -85,10 +120,11 @@ function VaultMenuApp() {
     })
     return () => {
       alive = false
+      clearCloseTimer()
       offState()
       offCtx()
     }
-  }, [])
+  }, [clearCloseTimer])
 
   useEffect(() => {
     if (!state) return
@@ -102,9 +138,10 @@ function VaultMenuApp() {
       { key: '__add__', kind: 'add' },
     ]
     const onKeyDown = (event: KeyboardEvent) => {
+      if (closing) return
       if (event.key === 'Escape') {
         event.preventDefault()
-        window.aiOfficeVaultMenu.dismiss()
+        dismissAnimated()
         return
       }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -141,7 +178,7 @@ function VaultMenuApp() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [state, activeKey])
+  }, [state, activeKey, closing, dismissAnimated])
 
   if (!state) return null
 
@@ -159,12 +196,14 @@ function VaultMenuApp() {
     <div
       className="vault-menu-shell"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) window.aiOfficeVaultMenu.dismiss()
+        if (event.target === event.currentTarget) dismissAnimated()
       }}
     >
       <div
         key={state.nonce}
         className="vault-menu-card"
+        data-state={closing ? 'closing' : 'open'}
+        aria-hidden={closing || undefined}
         role="menu"
         aria-label={state.allLabel}
         onMouseLeave={() => {

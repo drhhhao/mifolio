@@ -12,6 +12,7 @@ import { animPaneLines, movableAnimRows, pickAnimLine, type AnimLineOf } from '.
 import { animClassOf, animGalleryKind } from '../animation-play'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { IconSidebarCollapse } from './icons'
+import { CollapseChevron, PresenceWrap, usePresenceValue } from './PresenceSlot'
 import {
   AnimationEffectOptionsDialog,
   type AnimationEffectOptionsPatch,
@@ -222,6 +223,10 @@ export function AnimationPane({
   const [dragOver, setDragOver] = useState<{ idx: number; pos: 'before' | 'after' } | null>(null)
   const [optionsRow, setOptionsRow] = useState<number | null>(null)
   const [ctxMenu, setCtxMenu] = useState<{ row: number; x: number; y: number } | null>(null)
+  const ctxPresence = usePresenceValue(ctxMenu)
+  const optionsPresence = usePresenceValue(
+    optionsRow != null && items[optionsRow] ? { row: optionsRow, item: items[optionsRow]! } : null,
+  )
   const [dragPreview, setDragPreview] = useState<{
     row: number
     delayMs: number
@@ -247,6 +252,7 @@ export function AnimationPane({
 
   const timeline = computeTimelineLayout(effectiveItems)
   const lines = animPaneLines(effectiveItems, open)
+  const collapsedGroups = animPaneLines(effectiveItems, new Set())
   const lineOf: AnimLineOf = (row) => lines.find((l) => row >= l.from && row <= l.to)
   const stuck = (i: number, dir: -1 | 1) =>
     movableAnimRows({ animations: items, selAnims: selected }, i, dir, lineOf).length === 0
@@ -324,7 +330,167 @@ export function AnimationPane({
     window.addEventListener('pointerup', onUpPtr)
   }
 
-  const optionsItem = optionsRow != null ? items[optionsRow] : undefined
+  const renderAnimRow = (
+    i: number,
+    line: { from: number; to: number; key?: string; open?: boolean },
+  ) => {
+    const it = effectiveItems[i]!
+    const bar = timeline.bars[i]!
+    const cls = animClassOf(it.effect)
+    const folded = line.to > line.from
+    const picked = selected.some((r) => r >= line.from && r <= line.to)
+    const isOverBefore = dragOver?.idx === i && dragOver.pos === 'before'
+    const isOverAfter = dragOver?.idx === i && dragOver.pos === 'after'
+    return (
+      <React.Fragment key={i}>
+        {heads[i] && (
+          <div className="anim-trigger-head">
+            {t('ribbonAnimTriggerOf', { name: it.triggerName ?? '' })}
+          </div>
+        )}
+        <div
+          className={`anim-row anim-row-shell anim-${cls} ${picked ? 'selected' : ''} ${dragFrom === i ? 'dragging' : ''} ${isOverBefore ? 'drag-over-before' : ''} ${isOverAfter ? 'drag-over-after' : ''}`}
+          data-anim-rows={line.to - line.from + 1}
+          data-anim-index={i}
+          draggable
+          onDragStart={(e) => {
+            setDragFrom(i)
+            e.dataTransfer?.setData('text/plain', String(i))
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+          }}
+          onDragOver={(e) => {
+            e.preventDefault()
+            if (dragFrom == null || dragFrom === i) return
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+            const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+            setDragOver({ idx: i, pos })
+          }}
+          onDragLeave={() => {
+            setDragOver((cur) => (cur?.idx === i ? null : cur))
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            const fromRaw = dragFrom ?? Number(e.dataTransfer?.getData('text/plain') ?? NaN)
+            setDragFrom(null)
+            setDragOver(null)
+            if (Number.isFinite(fromRaw) && fromRaw !== i) {
+              handleDropReorder(fromRaw, i)
+            }
+          }}
+          onDragEnd={() => {
+            setDragFrom(null)
+            setDragOver(null)
+          }}
+          onClick={(e) =>
+            onSelect(
+              pickAnimLine(selected, line, {
+                range: e.shiftKey,
+                toggle: e.metaKey || e.ctrlKey,
+              }),
+            )
+          }
+          onDoubleClick={() => setOptionsRow(i)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            onSelect(pickAnimLine(selected, line, {}))
+            setCtxMenu({ row: i, x: e.clientX, y: e.clientY })
+          }}
+          data-tip={`${t(TRIGGER_KEY[it.trigger])} · ${t('paneAnimSeconds', { sec: (it.durationMs / 1000).toFixed(2) })}${it.delayMs ? ` · ${t('paneAnimDelaySeconds', { sec: (it.delayMs / 1000).toFixed(2) })}` : ''}`}
+        >
+          <div className="anim-row-top">
+            {line.key ? (
+              <button
+                className={`anim-row-twisty${line.open ? ' open' : ''}`}
+                aria-expanded={!!line.open}
+                aria-label={t(line.open ? 'paneAnimHideSteps' : 'paneAnimShowSteps')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggle(line.key!)
+                }}
+              >
+                <CollapseChevron size={10} />
+              </button>
+            ) : (
+              <span className="anim-row-twisty" aria-hidden="true" />
+            )}
+            <span className="anim-row-no">{stepNos[i] || ''}</span>
+            <span className="anim-row-trigger" data-tip={t(TRIGGER_KEY[it.trigger])}>
+              {TRIGGER_GLYPH[it.trigger]}
+            </span>
+            <span className="anim-row-main">
+              <span className="anim-row-effect">{labelForItem(it)}</span>
+              <span className="anim-row-target">
+                {it.targetName}
+                {!folded &&
+                  it.paragraph != null &&
+                  ` · ${t('paneAnimParaN', { n: it.paragraph + 1 })}`}
+              </span>
+            </span>
+            <span className="anim-row-actions" onClick={(e) => e.stopPropagation()}>
+              <button
+                data-testid={`anim-options-btn-${i}`}
+                data-tip="Effect Options…"
+                aria-label="Effect Options"
+                onClick={() => setOptionsRow(i)}
+              >
+                ⋯
+              </button>
+              <button
+                disabled={stuck(i, -1)}
+                data-tip={t('paneMoveUp')}
+                aria-label={t('paneMoveUp')}
+                onClick={() => onMove(i, -1, lineOf)}
+              >
+                ▲
+              </button>
+              <button
+                disabled={stuck(i, 1)}
+                data-tip={t('paneMoveDown')}
+                aria-label={t('paneMoveDown')}
+                onClick={() => onMove(i, 1, lineOf)}
+              >
+                ▼
+              </button>
+              <button
+                data-tip={t('paneAnimDelete')}
+                aria-label={t('paneAnimDelete')}
+                onClick={() => onDelete(i, lineOf)}
+              >
+                ✕
+              </button>
+            </span>
+          </div>
+
+          <div
+            className="anim-timeline-track"
+            data-testid={`anim-timeline-track-${i}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              className={`anim-timeline-bar anim-bar-${cls}`}
+              data-testid={`anim-timeline-bar-${i}`}
+              style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%` }}
+              title={`${bar.startSec.toFixed(2)}s – ${bar.endSec.toFixed(2)}s`}
+              onPointerDown={(e) => startBarDrag(e, i, 'body')}
+            >
+              <span
+                className="anim-timeline-handle"
+                data-timeline-handle="left"
+                data-testid={`anim-timeline-left-${i}`}
+                onPointerDown={(e) => startBarDrag(e, i, 'left')}
+              />
+              <span
+                className="anim-timeline-handle"
+                data-timeline-handle="right"
+                data-testid={`anim-timeline-right-${i}`}
+                onPointerDown={(e) => startBarDrag(e, i, 'right')}
+              />
+            </div>
+          </div>
+        </div>
+      </React.Fragment>
+    )
+  }
 
   return (
     <aside
@@ -375,213 +541,93 @@ export function AnimationPane({
             <p className="comments-empty-sub">{t('paneAnimEmptySub')}</p>
           </div>
         )}
-        {lines.map((line) => {
-          const i = line.from
-          const it = effectiveItems[i]!
-          const bar = timeline.bars[i]!
-          const cls = animClassOf(it.effect)
-          const folded = line.to > line.from
-          const picked = selected.some((r) => r >= line.from && r <= line.to)
-          const isOverBefore = dragOver?.idx === i && dragOver.pos === 'before'
-          const isOverAfter = dragOver?.idx === i && dragOver.pos === 'after'
+        {collapsedGroups.map((group) => {
+          if (!group.key || group.to === group.from) {
+            return renderAnimRow(group.from, group)
+          }
+          const isOpen = open.has(group.key)
+          const headLine = isOpen
+            ? { from: group.from, to: group.from, key: group.key, open: true }
+            : { from: group.from, to: group.to, key: group.key, open: false }
+          const childIndices: number[] = []
+          for (let k = group.from + 1; k <= group.to; k++) childIndices.push(k)
           return (
-            <React.Fragment key={i}>
-              {heads[i] && (
-                <div className="anim-trigger-head">
-                  {t('ribbonAnimTriggerOf', { name: it.triggerName ?? '' })}
-                </div>
-              )}
+            <div key={group.key} className="anim-group">
+              {renderAnimRow(group.from, headLine)}
               <div
-                className={`anim-row anim-row-shell anim-${cls} ${picked ? 'selected' : ''} ${dragFrom === i ? 'dragging' : ''} ${isOverBefore ? 'drag-over-before' : ''} ${isOverAfter ? 'drag-over-after' : ''}`}
-                data-anim-rows={line.to - line.from + 1}
-                data-anim-index={i}
-                draggable
-                onDragStart={(e) => {
-                  setDragFrom(i)
-                  e.dataTransfer?.setData('text/plain', String(i))
-                  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault()
-                  if (dragFrom == null || dragFrom === i) return
-                  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-                  const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
-                  setDragOver({ idx: i, pos })
-                }}
-                onDragLeave={() => {
-                  setDragOver((cur) => (cur?.idx === i ? null : cur))
-                }}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const fromRaw = dragFrom ?? Number(e.dataTransfer?.getData('text/plain') ?? NaN)
-                  setDragFrom(null)
-                  setDragOver(null)
-                  if (Number.isFinite(fromRaw) && fromRaw !== i) {
-                    handleDropReorder(fromRaw, i)
-                  }
-                }}
-                onDragEnd={() => {
-                  setDragFrom(null)
-                  setDragOver(null)
-                }}
-                onClick={(e) =>
-                  onSelect(
-                    pickAnimLine(selected, line, {
-                      range: e.shiftKey,
-                      toggle: e.metaKey || e.ctrlKey,
-                    }),
-                  )
-                }
-                onDoubleClick={() => setOptionsRow(i)}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  onSelect(pickAnimLine(selected, line, {}))
-                  setCtxMenu({ row: i, x: e.clientX, y: e.clientY })
-                }}
-                data-tip={`${t(TRIGGER_KEY[it.trigger])} · ${t('paneAnimSeconds', { sec: (it.durationMs / 1000).toFixed(2) })}${it.delayMs ? ` · ${t('paneAnimDelaySeconds', { sec: (it.delayMs / 1000).toFixed(2) })}` : ''}`}
+                className="anim-group-children ui-motion-collapse"
+                data-open={isOpen ? 'true' : 'false'}
+                aria-hidden={!isOpen || undefined}
+                inert={!isOpen ? true : undefined}
               >
-                <div className="anim-row-top">
-                  {line.key ? (
-                    <button
-                      className={`anim-row-twisty${line.open ? ' open' : ''}`}
-                      aria-expanded={!!line.open}
-                      aria-label={t(line.open ? 'paneAnimHideSteps' : 'paneAnimShowSteps')}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        toggle(line.key!)
-                      }}
-                    >
-                      ▸
-                    </button>
-                  ) : (
-                    <span className="anim-row-twisty" aria-hidden />
-                  )}
-                  <span className="anim-row-no">{stepNos[i] || ''}</span>
-                  <span className="anim-row-trigger" data-tip={t(TRIGGER_KEY[it.trigger])}>
-                    {TRIGGER_GLYPH[it.trigger]}
-                  </span>
-                  <span className="anim-row-main">
-                    <span className="anim-row-effect">{labelForItem(it)}</span>
-                    <span className="anim-row-target">
-                      {it.targetName}
-                      {!folded &&
-                        it.paragraph != null &&
-                        ` · ${t('paneAnimParaN', { n: it.paragraph + 1 })}`}
-                    </span>
-                  </span>
-                  <span className="anim-row-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      data-testid={`anim-options-btn-${i}`}
-                      data-tip="Effect Options…"
-                      aria-label="Effect Options"
-                      onClick={() => setOptionsRow(i)}
-                    >
-                      ⋯
-                    </button>
-                    <button
-                      disabled={stuck(i, -1)}
-                      data-tip={t('paneMoveUp')}
-                      aria-label={t('paneMoveUp')}
-                      onClick={() => onMove(i, -1, lineOf)}
-                    >
-                      ▲
-                    </button>
-                    <button
-                      disabled={stuck(i, 1)}
-                      data-tip={t('paneMoveDown')}
-                      aria-label={t('paneMoveDown')}
-                      onClick={() => onMove(i, 1, lineOf)}
-                    >
-                      ▼
-                    </button>
-                    <button
-                      data-tip={t('paneAnimDelete')}
-                      aria-label={t('paneAnimDelete')}
-                      onClick={() => onDelete(i, lineOf)}
-                    >
-                      ✕
-                    </button>
-                  </span>
-                </div>
-
-                <div
-                  className="anim-timeline-track"
-                  data-testid={`anim-timeline-track-${i}`}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div
-                    className={`anim-timeline-bar anim-bar-${cls}`}
-                    data-testid={`anim-timeline-bar-${i}`}
-                    style={{ left: `${bar.leftPct}%`, width: `${bar.widthPct}%` }}
-                    title={`${bar.startSec.toFixed(2)}s – ${bar.endSec.toFixed(2)}s`}
-                    onPointerDown={(e) => startBarDrag(e, i, 'body')}
-                  >
-                    <span
-                      className="anim-timeline-handle"
-                      data-timeline-handle="left"
-                      data-testid={`anim-timeline-left-${i}`}
-                      onPointerDown={(e) => startBarDrag(e, i, 'left')}
-                    />
-                    <span
-                      className="anim-timeline-handle"
-                      data-timeline-handle="right"
-                      data-testid={`anim-timeline-right-${i}`}
-                      onPointerDown={(e) => startBarDrag(e, i, 'right')}
-                    />
-                  </div>
+                <div className="ui-motion-collapse-inner">
+                  {childIndices.map((idx) => renderAnimRow(idx, { from: idx, to: idx }))}
                 </div>
               </div>
-            </React.Fragment>
+            </div>
           )
         })}
       </div>
 
-      {ctxMenu && (
-        <div
-          className="anim-row-context"
-          data-testid="anim-row-context"
-          style={{
-            left: Math.max(8, Math.min(ctxMenu.x, window.innerWidth - 180)),
-            top: Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 160)),
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <button
-            type="button"
-            data-testid="anim-ctx-effect-options"
-            onClick={() => {
-              const r = ctxMenu.row
-              setCtxMenu(null)
-              setOptionsRow(r)
-            }}
-          >
-            Effect Options…
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const r = ctxMenu.row
-              setCtxMenu(null)
-              onDelete(r, lineOf)
-            }}
-          >
-            {t('paneAnimDelete')}
-          </button>
-        </div>
-      )}
+      {ctxPresence.present &&
+        ctxPresence.value &&
+        (() => {
+          const menu = ctxPresence.value
+          const left = Math.max(8, Math.min(menu.x, window.innerWidth - 180))
+          const top = Math.max(8, Math.min(menu.y, window.innerHeight - 160))
+          const origin = `${top < menu.y - 8 ? 'bottom' : 'top'}-${left < menu.x - 8 ? 'right' : 'left'}`
+          return (
+            <div
+              className="anim-row-context"
+              data-testid="anim-row-context"
+              data-origin={origin}
+              data-state={ctxPresence.dataState}
+              aria-hidden={ctxPresence.closing || undefined}
+              style={{ left, top }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <button
+                type="button"
+                data-testid="anim-ctx-effect-options"
+                onClick={() => {
+                  const r = menu.row
+                  setCtxMenu(null)
+                  setOptionsRow(r)
+                }}
+              >
+                Effect Options…
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const r = menu.row
+                  setCtxMenu(null)
+                  onDelete(r, lineOf)
+                }}
+              >
+                {t('paneAnimDelete')}
+              </button>
+            </div>
+          )
+        })()}
 
-      {optionsRow != null && optionsItem && (
-        <AnimationEffectOptionsDialog
-          item={optionsItem}
-          effectLabel={labelForItem(optionsItem)}
-          onSave={(patch) => {
-            const r = optionsRow
-            setOptionsRow(null)
-            onEffectOptions?.(r, patch)
-          }}
-          onClose={() => setOptionsRow(null)}
-        />
-      )}
+      <PresenceWrap
+        open={optionsRow != null && !!items[optionsRow]}
+        className="slides-modal-presence"
+      >
+        {optionsPresence.value && (
+          <AnimationEffectOptionsDialog
+            item={optionsPresence.value.item}
+            effectLabel={labelForItem(optionsPresence.value.item)}
+            onSave={(patch) => {
+              const r = optionsPresence.value!.row
+              setOptionsRow(null)
+              onEffectOptions?.(r, patch)
+            }}
+            onClose={() => setOptionsRow(null)}
+          />
+        )}
+      </PresenceWrap>
     </aside>
   )
 }

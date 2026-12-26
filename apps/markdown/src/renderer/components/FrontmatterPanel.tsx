@@ -104,50 +104,53 @@ export function FrontmatterPanel({ value, onChange, readOnly }: Props) {
         </div>
       </div>
 
-      {!collapsed && !showTextarea && (
-        <div
-          className="fm-pills"
-          onClick={() => {
-            if (!readOnly) setEditing(true)
-          }}
-        >
-          {entries.map((entry, idx) => {
-            const isList = entry.values.length > 1
-            return (
-              <span
-                className={`fm-pill${isList ? ' fm-pill-list' : ''}`}
-                key={`${entry.key}-${idx}`}
-              >
-                <span className="fm-k">{entry.key}</span>
-                {entry.values.length > 0 && (
-                  <span className="fm-values">
-                    {entry.values.map((val, vi) => (
-                      <span
-                        className={entry.isTag ? 'fm-tag' : isList ? 'fm-v fm-v-item' : 'fm-v'}
-                        key={vi}
-                      >
-                        {entry.isTag && !val.startsWith('#') ? `#${val}` : val}
+      <div className={`fm-collapse${!collapsed ? ' is-open' : ''}`} aria-hidden={collapsed}>
+        <div className="fm-collapse-inner">
+          {!showTextarea ? (
+            <div
+              className="fm-pills"
+              onClick={() => {
+                if (!readOnly) setEditing(true)
+              }}
+            >
+              {entries.map((entry, idx) => {
+                const isList = entry.values.length > 1
+                return (
+                  <span
+                    className={`fm-pill${isList ? ' fm-pill-list' : ''}`}
+                    key={`${entry.key}-${idx}`}
+                  >
+                    <span className="fm-k">{entry.key}</span>
+                    {entry.values.length > 0 && (
+                      <span className="fm-values">
+                        {entry.values.map((val, vi) => (
+                          <span
+                            className={entry.isTag ? 'fm-tag' : isList ? 'fm-v fm-v-item' : 'fm-v'}
+                            key={vi}
+                          >
+                            {entry.isTag && !val.startsWith('#') ? `#${val}` : val}
+                          </span>
+                        ))}
                       </span>
-                    ))}
+                    )}
                   </span>
-                )}
-              </span>
-            )
-          })}
+                )
+              })}
+            </div>
+          ) : (
+            <textarea
+              className="fm-textarea"
+              value={value}
+              rows={rows}
+              spellCheck={false}
+              readOnly={readOnly}
+              tabIndex={collapsed ? -1 : undefined}
+              placeholder="key: value"
+              onChange={(e) => onChange(e.target.value)}
+            />
+          )}
         </div>
-      )}
-
-      {!collapsed && showTextarea && (
-        <textarea
-          className="fm-textarea"
-          value={value}
-          rows={rows}
-          spellCheck={false}
-          readOnly={readOnly}
-          placeholder="key: value"
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
+      </div>
     </div>
   )
 }

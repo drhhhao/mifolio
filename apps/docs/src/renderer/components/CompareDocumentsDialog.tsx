@@ -13,6 +13,7 @@ import {
   type CompareTarget,
 } from '../compare-request'
 import { useI18n, type StringKey } from '../i18n/locale'
+import { MotionCaret, SmoothCollapse } from './motion-helpers'
 import { useModalKeys } from './modal-keys'
 
 type PickedFile = Extract<CompareSide, { kind: 'file' }>
@@ -287,9 +288,10 @@ export function CompareDocumentsDialog({
             aria-expanded={expanded}
             onClick={() => setExpanded((on) => !on)}
           >
-            {t('ribbonGroupHfOptions')} {expanded ? '▴' : '▾'}
+            <span>{t('ribbonGroupHfOptions')}</span>
+            <MotionCaret open={expanded} size={9} />
           </button>
-          {expanded && (
+          <SmoothCollapse open={expanded}>
             <div className="cmp-options">
               <fieldset>
                 <legend>{t('ribbonCmpDlgSettings')}</legend>
@@ -351,7 +353,7 @@ export function CompareDocumentsDialog({
                 ) && <p className="cmp-reason">{t('ribbonCmpDlgTargetReason')}</p>}
               </fieldset>
             </div>
-          )}
+          </SmoothCollapse>
           <div className="modal-actions">
             <button type="button" onClick={onClose}>
               {t('ribbonCancel')}

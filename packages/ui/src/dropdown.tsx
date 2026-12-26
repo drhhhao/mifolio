@@ -11,7 +11,9 @@
  * size the control via `className` on the wrapper.
  */
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useFixedPopoverClamp } from './popover-clamp'
 import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
+import { usePresence } from './use-presence'
 
 export interface DropdownOption<K extends string = string> {
   readonly value: K
@@ -88,6 +90,7 @@ export function Dropdown<K extends string>({
   readonly searchPlaceholder?: string
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const [active, setActive] = useState(0)
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -107,6 +110,9 @@ export function Dropdown<K extends string>({
   useDismissablePopover(open, () => setOpen(false), { inside: () => [wrapRef.current] })
   // the list is the innermost layer of whatever menu or panel holds it
   useEscapeLayer(open, () => setOpen(false))
+  // Keep fixed CSS-anchored dropdowns inside the viewport everywhere (ribbons,
+  // scrollable sidebars, modals, and status bars).
+  useFixedPopoverClamp(popRef, open)
   useEffect(() => {
     if (!open) return
     // optional chaining on the call: jsdom elements have no scrollIntoView
@@ -213,12 +219,14 @@ export function Dropdown<K extends string>({
           </svg>
         </span>
       </button>
-      {open && (
+      {presence.present && (
         <div
           ref={popRef}
           className={`gs-dd-pop${searchPlaceholder ? ' has-search' : ''}`}
           role="listbox"
           id={listId}
+          data-state={presence.dataState}
+          aria-hidden={presence.closing || undefined}
         >
           {searchPlaceholder && (
             <input

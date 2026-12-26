@@ -242,6 +242,10 @@ button {
   color: var(--text-primary);
 }
 
+.qa-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
+}
+
 .qa-btn:disabled {
   opacity: 0.42;
   cursor: default;
@@ -257,6 +261,7 @@ button {
 
 /* ── Orbit capsule segmented 7-tab strip (5 resident + 2 contextual form pills) ── */
 .ribbon-tab-track {
+  position: relative;
   display: inline-flex;
   align-items: center;
   height: 30px;
@@ -270,11 +275,45 @@ button {
   scrollbar-width: none;
 }
 
+.ribbon-tab-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, width, opacity;
+  contain: layout style;
+}
+
+.ribbon-tab-active-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.ribbon-tab-active-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .ribbon-tab-track::-webkit-scrollbar {
   display: none;
 }
 
 .ribbon-tab-sep {
+  position: relative;
+  z-index: 2;
   width: 1px;
   height: 14px;
   background: var(--border-strong);
@@ -284,6 +323,7 @@ button {
 
 .ribbon-tab {
   position: relative;
+  z-index: 2;
   height: 22px;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
@@ -302,7 +342,7 @@ button {
     background var(--transition-fast),
     color var(--transition-fast),
     border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .ribbon-tab:hover {
@@ -310,11 +350,29 @@ button {
   color: var(--text-primary);
 }
 
+.ribbon-tab-track.has-hover-indicator .ribbon-tab:hover:not(.active):not(.ribbon-tab-context) {
+  background: transparent;
+}
+
+.ribbon-tab:active {
+  transform: scale(0.97);
+}
+
 .ribbon-tab.active {
   background: var(--tab-active);
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  transition:
+    color 160ms var(--ease-damped),
+    border-color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-tab-track.is-tab-gliding .ribbon-tab.active,
+.ribbon-tab-track.is-tab-gliding .ribbon-tab.ribbon-tab-context.active {
+  background: transparent;
+  box-shadow: none;
 }
 
 .ribbon-tab.ribbon-tab-context {
@@ -335,6 +393,10 @@ button {
   border-color: var(--accent-border);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  transition:
+    color 160ms var(--ease-damped),
+    border-color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .ribbon-body {
@@ -398,6 +460,45 @@ button {
   margin: 8px 6px;
 }
 
+.rb-tool-track {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: inherit;
+}
+
+.rb-tool-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, height;
+  contain: layout style;
+}
+
+.rb-tool-track-armed .rb-tool-indicator {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+.rb-tool-track-neutral .rb-tool-indicator {
+  background: var(--active-bg);
+}
+
+.rb-tool-track > .rb-big {
+  position: relative;
+  z-index: 2;
+}
+
+.rb-tool-track.is-tool-gliding > .rb-big.active .rb-big-icon,
+.rb-tool-track.is-tool-gliding > .rb-big.armed .rb-big-icon {
+  background: transparent;
+  box-shadow: none;
+}
+
 .rb-big {
   display: flex;
   flex-direction: column;
@@ -413,6 +514,11 @@ button {
   color: var(--text);
   flex-shrink: 0;
   white-space: nowrap;
+  transition: transform 110ms var(--ease-damped);
+}
+
+.rb-big:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .rb-big-icon {
@@ -612,10 +718,18 @@ button {
   cursor: pointer;
   color: var(--text-primary);
   padding: 0 5px;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .rb-icon:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.rb-icon:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .tb-page-input {
@@ -711,7 +825,7 @@ button {
 
 .thumb-menu {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-popover);
   min-width: 176px;
   background: var(--surface-glass);
   backdrop-filter: blur(12px);
@@ -752,11 +866,89 @@ button {
   background: var(--border-subtle);
 }
 
+@keyframes pdf-pop-center-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, var(--pdf-pop-y, 6px), 0) scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes pdf-pop-center-out {
+  from {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-50%, var(--pdf-pop-y, 6px), 0) scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+@keyframes pdf-margin-in {
+  from {
+    width: 0;
+    flex-basis: 0;
+    margin-inline-start: -16px;
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+  to {
+    width: var(--pdf-note-margin-w, 260px);
+    flex-basis: var(--pdf-note-margin-w, 260px);
+    margin-inline-start: 0;
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pdf-margin-out {
+  from {
+    width: var(--pdf-note-margin-w, 260px);
+    flex-basis: var(--pdf-note-margin-w, 260px);
+    margin-inline-start: 0;
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    width: 0;
+    flex-basis: 0;
+    margin-inline-start: -16px;
+    opacity: 0;
+    transform: translate3d(10px, 0, 0);
+  }
+}
+
+@keyframes pdf-side-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-4px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pdf-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
 /* ── Markup floating pill bar for selected text ── */
 
 .pdf-sel-popup {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-popover);
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -767,7 +959,18 @@ button {
   border-radius: var(--radius-pill);
   box-shadow: var(--top-highlight), var(--shadow-menu);
   transform: translateX(-50%);
+  transform-origin: bottom center;
   user-select: none;
+  --pdf-pop-y: 6px;
+  animation: pdf-pop-center-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+  transition:
+    left 160ms var(--ease-damped),
+    top 160ms var(--ease-damped);
+}
+
+.pdf-sel-popup[data-state='closing'] {
+  animation: pdf-pop-center-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .pdf-sel-popup button {
@@ -787,6 +990,10 @@ button {
 
 .pdf-sel-popup button:hover {
   background: var(--hover);
+}
+
+.pdf-sel-popup button:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 /* Word-style toggle state: the selection already carries this markup; clicking removes it */
@@ -858,7 +1065,7 @@ button {
 
 .pdf-del-popup {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-popover);
   display: flex;
   align-items: center;
   gap: 2px;
@@ -869,7 +1076,18 @@ button {
   border-radius: var(--radius-11);
   box-shadow: var(--top-highlight), var(--shadow-menu);
   transform: translateX(-50%);
+  transform-origin: bottom center;
   user-select: none;
+  --pdf-pop-y: 6px;
+  animation: pdf-pop-center-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+  transition:
+    left 160ms var(--ease-damped),
+    top 160ms var(--ease-damped);
+}
+
+.pdf-del-popup[data-state='closing'] {
+  animation: pdf-pop-center-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .pdf-del-popup button {
@@ -921,6 +1139,7 @@ button {
   top: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
+  transform-origin: top center;
   display: flex;
   gap: 2px;
   padding: 4px;
@@ -929,16 +1148,45 @@ button {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-8);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  --pdf-pop-y: -6px;
+  animation: pdf-pop-center-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.pdf-opacity-menu[data-placement='above'] {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom center;
+  --pdf-pop-y: 6px;
+}
+
+.pdf-opacity-menu[data-state='closing'] {
+  animation: pdf-pop-center-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 /* ── Transient toasts (delete undo / general notice / OCR progress) ── */
+
+.pdf-toast-wrap {
+  display: contents;
+}
+
+.pdf-toast-wrap > .pdf-toast {
+  --ui-toast-tx: -50%;
+  --ui-toast-y: 10px;
+  animation: ui-toast-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.pdf-toast-wrap[data-state='closing'] > .pdf-toast {
+  animation: ui-toast-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
 
 .pdf-toast {
   position: fixed;
   left: 50%;
   bottom: 36px;
   transform: translateX(-50%);
-  z-index: 60;
+  z-index: var(--z-toast);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1182,14 +1430,29 @@ button {
   background: var(--canvas-bg);
 }
 
+.pdf-side-drawer {
+  align-self: stretch;
+  background: var(--sidebar-bg);
+}
+
+.pdf-side-drawer-inner {
+  display: flex;
+  flex-direction: column;
+  border-inline-end: 1px solid var(--border);
+}
+
+.pdf-side-panel-enter {
+  animation: pdf-side-panel-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
+}
+
 .pdf-thumbs {
-  /* width set inline (drag-resizable, persisted) */
-  width: 150px;
-  flex-shrink: 0;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 10px;
   background: var(--sidebar-bg);
-  border-inline-end: 1px solid var(--border);
   user-select: none;
 }
 
@@ -1198,12 +1461,33 @@ button {
  * same pattern as slides' .thumb-resizer */
 .pdf-side-resizer {
   position: relative;
-  width: 6px;
-  margin-inline-start: -3px;
+  width: 0;
+  margin-inline-start: 0;
   flex-shrink: 0;
   cursor: col-resize;
   z-index: 20;
   background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    width 200ms var(--ease-exit),
+    margin-inline-start 200ms var(--ease-exit),
+    opacity var(--dur-exit, 140ms) var(--ease-exit);
+}
+
+.pdf-side-resizer.is-open {
+  width: 6px;
+  margin-inline-start: -3px;
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    width var(--dur-expand, 240ms) var(--ease-damped),
+    margin-inline-start var(--dur-expand, 240ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.pdf-side-resizer.is-resizing {
+  transition: none;
 }
 
 .pdf-side-resizer::after {
@@ -1217,11 +1501,17 @@ button {
   border-radius: var(--radius-pill);
   background: var(--border-strong);
   opacity: 0;
-  transition: opacity var(--transition-fast);
+  transition:
+    opacity var(--transition-fast),
+    height var(--transition-fast),
+    background var(--transition-fast);
 }
 
-.pdf-side-resizer:hover::after {
+.pdf-side-resizer:hover::after,
+.pdf-side-resizer.is-resizing::after {
   opacity: 1;
+  height: 36px;
+  background: var(--accent);
 }
 
 .pdf-thumb {
@@ -1437,11 +1727,32 @@ button {
 
 /* All-document comments panel (sidebar pane, same chrome as the outline pane) */
 .pdf-comments {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 5px;
   padding: 6px 4px;
   overflow-y: auto;
+}
+
+.pdf-list-hover-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-6);
+  background: var(--hover);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, height, opacity;
+  contain: layout style;
+}
+
+.pdf-comments .pdf-list-hover-indicator {
+  border-radius: var(--radius-8);
+  background: var(--surface);
+  box-shadow: var(--shadow-tab);
 }
 
 .pdf-comments-filter {
@@ -1467,6 +1778,8 @@ button {
 }
 
 .pdf-comment-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-start;
   gap: 7px;
@@ -1481,13 +1794,23 @@ button {
   transition:
     background var(--transition-fast),
     border-color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .pdf-comment-row:hover {
   background: var(--surface);
   border-color: var(--border);
   box-shadow: var(--shadow-tab);
+}
+
+.pdf-comments.has-hover-indicator .pdf-comment-row:hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.pdf-comment-row:active {
+  transform: scale(0.985);
 }
 
 .pdf-comment-page {
@@ -1536,6 +1859,7 @@ button {
 }
 
 .pdf-outline {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1543,8 +1867,12 @@ button {
 }
 
 .pdf-outline-item {
+  position: relative;
+  z-index: 2;
   flex-shrink: 0;
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   width: 100%;
   border: none;
   background: none;
@@ -1556,13 +1884,63 @@ button {
   border-radius: var(--radius-6);
   cursor: pointer;
   overflow: hidden;
+  transition:
+    background var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.pdf-outline-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: background var(--transition-fast);
+}
+
+.pdf-outline-chev-hit {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.pdf-outline-chev-hit:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.pdf-outline-chev-spacer {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+}
+
+.pdf-outline-children > .ui-motion-collapse-inner {
+  display: flex;
+  flex-direction: column;
 }
 
 .pdf-outline-item:hover {
   background: var(--hover);
+}
+
+.pdf-outline.has-hover-indicator .pdf-outline-item:hover:not([aria-current='true']) {
+  background: transparent;
+}
+
+.pdf-outline-item:active {
+  transform: scale(0.985);
 }
 
 .pdf-outline-item[aria-current='true'] {
@@ -1708,12 +2086,17 @@ button {
   cursor: pointer;
   transition:
     color var(--transition-fast),
-    background var(--transition-fast);
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .pdf-pwd-eye:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.pdf-pwd-eye:active {
+  transform: translateY(-50%) scale(var(--motion-press-scale));
 }
 
 .pdf-pwd-eye:focus-visible {
@@ -1728,6 +2111,7 @@ button {
   margin-top: 6px;
   font-size: 12px;
   color: var(--color-error);
+  animation: ui-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
 }
 
 .pdf-pwd-error svg {
@@ -1753,15 +2137,32 @@ button {
 
 /* ── Generic modal dialog shell (22 dialogs, v3 radius-16 + optical top highlight) ── */
 
+/* Keep backdrop-filter on ::before rather than the mask itself (and pin the
+ * mask to position: fixed) so descendants with position: fixed (color pickers,
+ * Dropdowns inside all 22 modals) always position against the viewport. */
 .pdf-modal-mask {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 50;
-  background: var(--pdf-mask-bg);
-  backdrop-filter: blur(5px);
+  z-index: var(--z-modal);
   display: flex;
   align-items: flex-start;
   justify-content: center;
+  animation: ui-modal-backdrop-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.pdf-modal-mask::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--pdf-mask-bg);
+  backdrop-filter: blur(5px);
+  pointer-events: none;
+}
+
+.pdf-modal-mask[data-state='closing'] {
+  animation: ui-modal-backdrop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .pdf-modal {
@@ -1777,6 +2178,12 @@ button {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.pdf-modal-mask[data-state='closing'] .pdf-modal {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .pdf-modal-title {
@@ -2067,6 +2474,7 @@ button {
 
 /* Size / Poster / Multiple / Booklet: Orbit segmented strip */
 .pdf-print-modes {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
@@ -2076,7 +2484,27 @@ button {
   border: 1px solid var(--border);
 }
 
+.pdf-print-mode-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-6);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.pdf-print-mode-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .pdf-print-mode {
+  position: relative;
+  z-index: 2;
   height: 28px;
   border: 1px solid transparent;
   border-radius: var(--radius-6);
@@ -2088,12 +2516,16 @@ button {
   transition:
     background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .pdf-print-mode:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.pdf-print-mode:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .pdf-print-mode.active {
@@ -2102,6 +2534,15 @@ button {
   color: var(--text-primary);
   box-shadow: var(--shadow-pill);
   font-weight: 600;
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.pdf-print-modes.is-seg-gliding .pdf-print-mode.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .pdf-print-disclosure {
@@ -2118,12 +2559,20 @@ button {
 }
 
 .pdf-print-caret {
-  display: inline-block;
-  transition: transform 0.12s ease;
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
 }
 
 .pdf-print-caret.open {
   transform: rotate(90deg);
+}
+
+.pdf-print-collapse-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .pdf-print-save {
@@ -2679,6 +3128,9 @@ button {
   font-size: 12px;
   color: var(--text-primary);
   cursor: default;
+  transition:
+    left 160ms var(--ease-damped),
+    top 160ms var(--ease-damped);
 }
 
 .pdf-formdesign-props label {
@@ -2866,10 +3318,31 @@ button {
 
 /* ── WPS-style comments margin: cards beside the page, leader lines to their pins ── */
 
+/* Smooth horizontal squeeze slot for WPS-style comments margin: keeps overflow
+ * visible so .pdf-note-lead lines can cross over into the page while smoothly
+ * animating width, margin offset, and opacity when toggled. */
+.pdf-note-margin-slot {
+  flex: 0 0 var(--pdf-note-margin-w, 260px);
+  width: var(--pdf-note-margin-w, 260px);
+  align-self: stretch;
+  overflow: visible;
+  pointer-events: none;
+  animation: pdf-margin-in var(--dur-expand, 240ms) var(--ease-damped) backwards;
+}
+
+.pdf-note-margin-slot[data-state='closing'] {
+  animation: pdf-margin-out 200ms var(--ease-exit) both;
+}
+
+.pdf-note-margin-slot[data-state='closing'] .pdf-note-card {
+  pointer-events: none;
+}
+
 .pdf-note-margin {
   position: relative;
   z-index: 6;
   flex-shrink: 0;
+  height: 100%;
   align-self: stretch;
   /* Only the cards themselves are interactive; the column must not block page clicks */
   pointer-events: none;
@@ -2900,8 +3373,9 @@ button {
   font-size: 12px;
   pointer-events: auto;
   cursor: pointer;
+  animation: pdf-card-in 180ms var(--ease-damped) backwards;
   transition:
-    top 0.16s ease,
+    top 180ms var(--ease-damped),
     border-color var(--transition-fast),
     box-shadow var(--transition-fast);
 }
@@ -2962,6 +3436,7 @@ button {
   overflow: hidden;
   max-height: 150px;
   padding: 0 0 6px;
+  transition: max-height var(--dur-expand, 240ms) var(--ease-damped);
 }
 
 .pdf-note-card-active .pdf-note-thread {
@@ -3407,7 +3882,9 @@ button {
   word-break: break-word;
 }
 
-/* Style bar: font size + text color, floats above the run being edited */
+/* Style bar: font size + text color, floats above the run being edited.
+ * Opaque surface (no backdrop-filter) so it does not create a containing block
+ * that constrains the position: fixed font dropdown inside it. */
 .pdf-textedit-bar {
   position: absolute;
   bottom: 100%;
@@ -3419,10 +3896,12 @@ button {
   padding: 5px 8px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-8);
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
+  background: var(--surface);
   box-shadow: var(--top-highlight), var(--shadow-menu);
   white-space: nowrap;
+  transform-origin: bottom left;
+  --ui-pop-y: 6px;
+  animation: ui-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
 }
 
 .pdf-textedit-sizenum {
@@ -3470,6 +3949,10 @@ button {
 
 .pdf-textedit-toggle:hover {
   background: var(--hover);
+}
+
+.pdf-textedit-toggle:active {
+  transform: scale(var(--motion-press-scale));
 }
 
 .pdf-textedit-toggle.active {
@@ -3877,6 +4360,7 @@ button {
 /* ── Signature dialog ── */
 
 .pdf-sign-tabs {
+  position: relative;
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
@@ -3887,7 +4371,27 @@ button {
   border: 1px solid var(--border);
 }
 
+.pdf-sign-tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, box-shadow;
+  contain: layout style;
+}
+
+.pdf-sign-tab-indicator.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
 .pdf-sign-tab {
+  position: relative;
+  z-index: 2;
   height: 24px;
   padding: 0 12px;
   border: 1px solid transparent;
@@ -3900,12 +4404,16 @@ button {
   transition:
     background var(--transition-fast),
     color var(--transition-fast),
-    box-shadow var(--transition-fast);
+    transform 110ms var(--ease-damped);
 }
 
 .pdf-sign-tab:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.pdf-sign-tab:active {
+  transform: scale(0.97);
 }
 
 .pdf-sign-tab.active {
@@ -3914,6 +4422,15 @@ button {
   color: var(--text-primary);
   font-weight: 600;
   box-shadow: var(--shadow-pill);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.pdf-sign-tabs.is-seg-gliding .pdf-sign-tab.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .pdf-sign-pad {
@@ -3950,6 +4467,14 @@ button {
   font-size: 26px;
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.pdf-sign-fontcard:active {
+  transform: scale(0.98);
 }
 
 .pdf-sign-fontcard.active {
@@ -4090,6 +4615,14 @@ button {
 .rb-caret {
   flex-shrink: 0;
   display: block;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.rb-big.active .rb-caret,
+.rb-big[aria-expanded='true'] .rb-caret,
+.rb-highlight-caret.active .rb-caret,
+.rb-highlight-caret[aria-expanded='true'] .rb-caret {
+  transform: rotate(180deg);
 }
 
 .rb-big-icon .rb-caret {
@@ -4142,6 +4675,14 @@ button {
   background: transparent;
   color: var(--text-dim);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.rb-highlight-caret:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .rb-highlight-caret:hover:not(:disabled),
@@ -4161,9 +4702,13 @@ button {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 6px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  max-width: calc(100vw - 16px);
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
   background: var(--surface-glass);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-strong);
@@ -4253,9 +4798,13 @@ button {
   top: calc(anchor(bottom) + 6px);
   left: anchor(left);
   right: auto;
-  position-try-fallbacks: flip-block, flip-inline;
+  max-width: calc(100vw - 16px);
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
 }
 
 /* Shared color picker anchored to a ribbon trigger: the .rb-drop rules give it
@@ -4665,9 +5214,38 @@ button {
   color: var(--text-secondary);
 }
 
-.pdf-sig-chain > summary {
+.pdf-sig-chain-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  margin-inline-start: -6px;
+  border-radius: var(--radius-6);
   cursor: pointer;
-  margin-bottom: 6px;
+  user-select: none;
+  color: var(--text-secondary);
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.pdf-sig-chain-summary:hover {
+  background: var(--hover);
+  color: var(--text-primary);
+}
+
+.pdf-sig-chain-summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.pdf-sig-chain-chev {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+}
+
+.pdf-sig-chain-body {
+  padding-top: 6px;
 }
 
 .pdf-sig-chain .pdf-prop-table + .pdf-prop-table {
@@ -4895,6 +5473,24 @@ button {
   align-items: center;
   padding-top: 5px;
   padding-bottom: 5px;
+}
+
+/* Smooth damped ribbon collapse override: beats .ribbon:not(.ribbon-compact) .ribbon-body
+ * and .ribbon-compact .ribbon-body so the band smoothly collapses/expands without snapping. */
+.ribbon.ribbon-collapsed:not(.ribbon-peeking):not(.ribbon-peek-closing) .ribbon-body {
+  height: 0;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+  box-shadow: none;
 }
 
 /* ---- tab row (Orbit capsule metrics) ---- */
@@ -5404,4 +6000,74 @@ button {
 
 .copilot .ai-panel-header {
   border-bottom-color: var(--toolbar-hairline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon-tab-hover-indicator,
+  .ribbon-tab,
+  .rb-big,
+  .rb-icon,
+  .rb-caret,
+  .rb-highlight-caret,
+  .qa-btn,
+  .pdf-list-hover-indicator,
+  .pdf-comment-row,
+  .pdf-outline-item,
+  .pdf-outline-chev-hit,
+  .pdf-print-mode,
+  .pdf-print-caret,
+  .pdf-sign-tab,
+  .pdf-sign-fontcard,
+  .pdf-sel-popup,
+  .pdf-sel-popup button,
+  .pdf-del-popup,
+  .pdf-textedit-toggle,
+  .pdf-side-resizer,
+  .pdf-side-resizer::after,
+  .pdf-note-card,
+  .pdf-note-thread,
+  .pdf-formdesign-props,
+  .pdf-pwd-eye {
+    transition: none;
+  }
+
+  .pdf-sel-popup,
+  .pdf-sel-popup[data-state='closing'],
+  .pdf-del-popup,
+  .pdf-del-popup[data-state='closing'],
+  .pdf-opacity-menu,
+  .pdf-opacity-menu[data-state='closing'],
+  .pdf-toast-wrap > .pdf-toast,
+  .pdf-toast-wrap[data-state='closing'] > .pdf-toast,
+  .pdf-modal-mask,
+  .pdf-modal-mask[data-state='closing'],
+  .pdf-modal,
+  .pdf-modal-mask[data-state='closing'] .pdf-modal,
+  .pdf-note-margin-slot,
+  .pdf-note-margin-slot[data-state='closing'],
+  .pdf-side-panel-enter,
+  .pdf-note-card,
+  .pdf-textedit-bar,
+  .pdf-pwd-error {
+    animation: none;
+  }
+
+  .ribbon-tab:active,
+  .rb-big:active,
+  .rb-icon:active,
+  .rb-highlight-caret:active,
+  .qa-btn:active,
+  .pdf-comment-row:active,
+  .pdf-outline-item:active,
+  .pdf-print-mode:active,
+  .pdf-sign-tab:active,
+  .pdf-sign-fontcard:active,
+  .pdf-sel-popup button:active,
+  .pdf-textedit-toggle:active {
+    transform: none;
+  }
+
+  .pdf-pwd-eye:active {
+    transform: translateY(-50%);
+  }
 }

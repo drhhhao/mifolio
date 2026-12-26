@@ -1,5 +1,6 @@
 /** Insert › Action Settings…: what a click on the object, or the pointer over it, does in the show */
 import { useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { Dropdown } from '@mifolio/ui'
 import type {
   ActionFilePick,
@@ -14,6 +15,7 @@ import type { CustomShow } from '../slideshow-utils'
 import { fileLinkName } from '../show-object-actions'
 import { transitionSoundLabel } from '../transition-sounds'
 import { useModalDialog } from './modal-dialog'
+import { PresenceWrap } from './PresenceSlot'
 
 type Event = 'click' | 'hover'
 type NamedAction = Extract<LinkTargetOp, { kind: 'action' }>['action']
@@ -300,14 +302,32 @@ export function ActionSettingsDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId}>{t('ribbonActionSettings')}</h2>
-        <div className="dlg-tabs" role="tablist">
-          <button role="tab" aria-selected={tab === 'click'} onClick={() => setTab('click')}>
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector="button[role='tab']"
+          skipSelector="[aria-selected='true']"
+        >
+          <button
+            role="tab"
+            data-spring-key="click"
+            aria-selected={tab === 'click'}
+            onClick={() => setTab('click')}
+          >
             {t('ribbonActionMouseClick')}
           </button>
-          <button role="tab" aria-selected={tab === 'hover'} onClick={() => setTab('hover')}>
+          <button
+            role="tab"
+            data-spring-key="hover"
+            aria-selected={tab === 'hover'}
+            onClick={() => setTab('hover')}
+          >
             {t('ribbonActionMouseOver')}
           </button>
-        </div>
+        </SpringTrack>
         <label className="dlg-radio">
           <input
             type="radio"
@@ -438,30 +458,32 @@ export function ActionSettingsDialog({
           </button>
         </div>
       </div>
-      {pickingSlide && (
-        <div onClick={(e) => e.stopPropagation()}>
-          <LinkToSlideDialog
-            titles={pickingSlide.slides ?? []}
-            initial={side.pres?.target === pickingSlide.target ? (side.pres.slide ?? 1) : 1}
-            onPick={(slide) => {
-              const title = pickingSlide.slides?.[slide - 1]
-              const slideId = pickingSlide.slideIds?.[slide - 1]
-              setPickingSlide(null)
-              patch({
-                choice: 'presentation',
-                pres: {
-                  target: pickingSlide.target,
-                  slide,
-                  ...(title ? { title } : {}),
-                  ...(slideId ? { slideId } : {}),
-                },
-              })
-            }}
-            onClose={() => setPickingSlide(null)}
-          />
-        </div>
-      )}
-      {pickingShow && (
+      <PresenceWrap open={!!pickingSlide} className="slides-modal-presence">
+        {pickingSlide && (
+          <div onClick={(e) => e.stopPropagation()}>
+            <LinkToSlideDialog
+              titles={pickingSlide.slides ?? []}
+              initial={side.pres?.target === pickingSlide.target ? (side.pres.slide ?? 1) : 1}
+              onPick={(slide) => {
+                const title = pickingSlide.slides?.[slide - 1]
+                const slideId = pickingSlide.slideIds?.[slide - 1]
+                setPickingSlide(null)
+                patch({
+                  choice: 'presentation',
+                  pres: {
+                    target: pickingSlide.target,
+                    slide,
+                    ...(title ? { title } : {}),
+                    ...(slideId ? { slideId } : {}),
+                  },
+                })
+              }}
+              onClose={() => setPickingSlide(null)}
+            />
+          </div>
+        )}
+      </PresenceWrap>
+      <PresenceWrap open={pickingShow} className="slides-modal-presence">
         <div onClick={(e) => e.stopPropagation()}>
           <LinkToCustomShowDialog
             shows={shows}
@@ -474,7 +496,7 @@ export function ActionSettingsDialog({
             onClose={() => setPickingShow(false)}
           />
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
 }

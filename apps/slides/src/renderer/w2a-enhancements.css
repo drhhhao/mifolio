@@ -19,6 +19,19 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   box-shadow: var(--top-highlight), var(--shadow-pill);
+  transform-origin: top left;
+  animation: ui-pop-in var(--dur-fast, 150ms) var(--ease-spring-pop) backwards;
+}
+
+.canvas-transform-hud[data-state='closing'] {
+  animation: ui-pop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-transform-hud,
+  .canvas-transform-hud[data-state='closing'] {
+    animation: none;
+  }
 }
 
 /* Crop mode outer full-image corner scale handles */

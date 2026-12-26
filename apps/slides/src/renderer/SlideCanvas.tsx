@@ -23,6 +23,7 @@ import {
   Path,
 } from 'react-konva'
 import type Konva from 'konva'
+import { usePresenceValue } from './components/PresenceSlot'
 import type {
   RenderSlide,
   RenderNode,
@@ -1297,6 +1298,7 @@ export function SlideCanvas({
   const [snapOff, setSnapOff] = useState(false)
   // Floating Live Transform HUD (drag X,Y / resize W x H / rotate angle)
   const [transformHud, setTransformHud] = useState<TransformHudState | null>(null)
+  const hudPresence = usePresenceValue(transformHud)
   // Space+drag and middle-mouse canvas panning
   const [spacePan, setSpacePan] = useState(false)
   const [isPanning, setIsPanning] = useState(false)
@@ -1698,7 +1700,9 @@ export function SlideCanvas({
             d.ctrl = e.evt.ctrlKey
             // Within 3 screen px still counts as a click; don't show the preview yet
             if (Math.hypot(d.x2 - d.x1, d.y2 - d.y1) * zoom > 3)
-              setDrawPreview(resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift, d.ctrl))
+              setDrawPreview(
+                resolveDrawRect(drawMode.kind, d.x1, d.y1, d.x2, d.y2, d.shift, d.ctrl),
+              )
             return
           }
         }}
@@ -2288,14 +2292,15 @@ export function SlideCanvas({
           )}
         </Layer>
       </Stage>
-      {transformHud && (
+      {hudPresence.present && hudPresence.value && (
         <div
           className="canvas-transform-hud"
+          data-state={hudPresence.dataState}
           role="status"
           aria-live="off"
-          style={{ left: transformHud.clientX + 14, top: transformHud.clientY + 18 }}
+          style={{ left: hudPresence.value.clientX + 14, top: hudPresence.value.clientY + 18 }}
         >
-          {formatTransformHud(transformHud)}
+          {formatTransformHud(hudPresence.value)}
         </div>
       )}
     </>

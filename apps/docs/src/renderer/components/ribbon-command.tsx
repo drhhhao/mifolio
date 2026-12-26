@@ -166,6 +166,7 @@ export function RbCommand({
   return (
     <button
       className={`rb-icon ${command.pressed ? 'active' : ''}`}
+      data-spring-key={cmd}
       disabled={command.disabled}
       data-tip={tip}
       aria-label={tip}

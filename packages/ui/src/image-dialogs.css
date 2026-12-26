@@ -10,6 +10,12 @@
   justify-content: center;
   background: var(--overlay-bg);
   backdrop-filter: blur(4px);
+  animation: gs-imgdlg-mask-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.gs-imgdlg-mask[data-state='closing'] {
+  animation: gs-imgdlg-mask-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .gs-imgdlg {
@@ -30,6 +36,51 @@
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: var(--text-body);
+  animation: gs-imgdlg-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.gs-imgdlg-mask[data-state='closing'] .gs-imgdlg {
+  animation: gs-imgdlg-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
+}
+
+@keyframes gs-imgdlg-mask-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gs-imgdlg-mask-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes gs-imgdlg-card-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(var(--modal-scale-from, 0.96));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-imgdlg-card-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(var(--modal-scale-from, 0.96));
+  }
 }
 
 .gs-imgdlg-title {
@@ -120,6 +171,12 @@
   border: 1.5px solid var(--accent);
   border-radius: 3px;
   background: var(--surface);
+  transition: transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.gs-imgdlg-handle:hover,
+.gs-imgdlg-handle:focus-visible {
+  transform: scale(1.18);
 }
 
 .gs-imgdlg-handle:focus-visible {
@@ -150,12 +207,17 @@
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    border-color var(--transition-fast);
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gs-imgdlg-btn:hover:not(:disabled) {
   background: var(--hover);
   border-color: var(--border-strong);
+}
+
+.gs-imgdlg-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale));
 }
 
 .gs-imgdlg-btn:disabled {
@@ -171,4 +233,18 @@
 
 .gs-imgdlg-btn.primary:hover:not(:disabled) {
   background: var(--color-btn-primary-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-imgdlg-mask,
+  .gs-imgdlg-mask[data-state='closing'],
+  .gs-imgdlg,
+  .gs-imgdlg-mask[data-state='closing'] .gs-imgdlg {
+    animation: none;
+  }
+
+  .gs-imgdlg-btn,
+  .gs-imgdlg-handle {
+    transition: none;
+  }
 }

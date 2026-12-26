@@ -72,6 +72,7 @@ export function McpServerSection({ t }: { t: TFunc }) {
   const [saving, setSaving] = useState(false)
   const [background, setBackground] = useState(false)
   const [logging, setLogging] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [logs, setLogs] = useState<string[]>([])
   const logViewRef = useRef<HTMLPreElement | null>(null)
 
@@ -223,73 +224,102 @@ export function McpServerSection({ t }: { t: TFunc }) {
         <pre className="set-code">{mcpConfigExample(port)}</pre>
       </div>
 
-      <details className="set-intg-details set-mcp-advanced">
-        <summary>{t('intgMcpHttpAdvanced')}</summary>
-        <Field
-          label={t('setMcpUrlHttp')}
-          value={url('mcp')}
-          action={<CopyTextButton t={t} text={url('mcp')} />}
-        />
-        <Field
-          label={t('setMcpUrlSse')}
-          value={url('sse')}
-          action={<CopyTextButton t={t} text={url('sse')} />}
-        />
-        <Field
-          label={t('setMcpHealth')}
-          value={url('health')}
-          action={<CopyTextButton t={t} text={url('health')} />}
-        />
-        <div className="set-field set-field-top">
-          <div className="set-field-text">
-            <div className="set-field-stack">
-              <div className="set-field-label">{t('setMcpLog')}</div>
-              <div className="set-field-desc">{t('setMcpLogDesc')}</div>
+      <div className={`set-intg-details set-mcp-advanced${advancedOpen ? ' is-open' : ''}`}>
+        <button
+          type="button"
+          className="set-intg-summary"
+          aria-expanded={advancedOpen}
+          onClick={() => setAdvancedOpen((v) => !v)}
+        >
+          <span>{t('intgMcpHttpAdvanced')}</span>
+          <span className={`set-intg-chevron${advancedOpen ? ' is-open' : ''}`} aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M4.2 2.5 8 6 4.2 9.5"
+                stroke="currentColor"
+                strokeWidth="1.45"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+        </button>
+        <div
+          className={`set-intg-accordion${advancedOpen ? ' is-open' : ''}`}
+          aria-hidden={!advancedOpen}
+          inert={!advancedOpen}
+        >
+          <div className="set-intg-accordion-inner">
+            <Field
+              label={t('setMcpUrlHttp')}
+              value={url('mcp')}
+              action={<CopyTextButton t={t} text={url('mcp')} />}
+            />
+            <Field
+              label={t('setMcpUrlSse')}
+              value={url('sse')}
+              action={<CopyTextButton t={t} text={url('sse')} />}
+            />
+            <Field
+              label={t('setMcpHealth')}
+              value={url('health')}
+              action={<CopyTextButton t={t} text={url('health')} />}
+            />
+            <div className="set-field set-field-top">
+              <div className="set-field-text">
+                <div className="set-field-stack">
+                  <div className="set-field-label">{t('setMcpLog')}</div>
+                  <div className="set-field-desc">{t('setMcpLogDesc')}</div>
+                </div>
+              </div>
+              <button
+                className="set-switch"
+                role="switch"
+                aria-checked={logging}
+                aria-label={t('setMcpLog')}
+                disabled={saving}
+                onClick={() => apply({ logging: !logging })}
+              />
             </div>
+            {logging && (
+              <div className="set-config-block">
+                <div className="set-config-head">
+                  <div className="set-field-stack">
+                    <div className="set-field-label">{t('setMcpLogFile')}</div>
+                    <div className="set-field-desc">mcp-log.txt</div>
+                  </div>
+                  <div className="set-btn-row">
+                    <button className="set-btn" onClick={fetchLogs}>
+                      {t('setMcpLogRefresh')}
+                    </button>
+                    <button
+                      className="set-btn"
+                      onClick={() => void window.aiOffice.openMcpLogFile?.()}
+                    >
+                      {t('setMcpLogOpen')}
+                    </button>
+                    <button
+                      className="set-btn"
+                      onClick={() => {
+                        void window.aiOffice.clearMcpLogs?.().then(fetchLogs)
+                      }}
+                    >
+                      {t('setMcpLogClear')}
+                    </button>
+                  </div>
+                </div>
+                <pre ref={logViewRef} className="set-code set-log">
+                  {logs.length > 0 ? (
+                    logs.join('\n')
+                  ) : (
+                    <span className="set-log-empty">{t('setMcpLogEmpty')}</span>
+                  )}
+                </pre>
+              </div>
+            )}
           </div>
-          <button
-            className="set-switch"
-            role="switch"
-            aria-checked={logging}
-            aria-label={t('setMcpLog')}
-            disabled={saving}
-            onClick={() => apply({ logging: !logging })}
-          />
         </div>
-        {logging && (
-          <div className="set-config-block">
-            <div className="set-config-head">
-              <div className="set-field-stack">
-                <div className="set-field-label">{t('setMcpLogFile')}</div>
-                <div className="set-field-desc">mcp-log.txt</div>
-              </div>
-              <div className="set-btn-row">
-                <button className="set-btn" onClick={fetchLogs}>
-                  {t('setMcpLogRefresh')}
-                </button>
-                <button className="set-btn" onClick={() => void window.aiOffice.openMcpLogFile?.()}>
-                  {t('setMcpLogOpen')}
-                </button>
-                <button
-                  className="set-btn"
-                  onClick={() => {
-                    void window.aiOffice.clearMcpLogs?.().then(fetchLogs)
-                  }}
-                >
-                  {t('setMcpLogClear')}
-                </button>
-              </div>
-            </div>
-            <pre ref={logViewRef} className="set-code set-log">
-              {logs.length > 0 ? (
-                logs.join('\n')
-              ) : (
-                <span className="set-log-empty">{t('setMcpLogEmpty')}</span>
-              )}
-            </pre>
-          </div>
-        )}
-      </details>
+      </div>
     </div>
   )
 }

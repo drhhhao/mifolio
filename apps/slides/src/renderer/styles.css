@@ -382,10 +382,10 @@ button {
 .autosave-knob {
   width: 26px;
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   background: var(--border-strong);
   position: relative;
-  transition: background 0.15s;
+  transition: background 200ms var(--ease-damped);
 }
 
 .autosave-knob::after {
@@ -395,9 +395,16 @@ button {
   left: 2px;
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--slides-knob-dot);
-  transition: left 0.15s;
+  box-shadow: var(--shadow-pill);
+  transition:
+    left 280ms var(--ease-spring-knob),
+    width 160ms var(--ease-damped);
+}
+
+.autosave-toggle:active .autosave-knob::after {
+  width: 13px;
 }
 
 .autosave-toggle.on .autosave-knob {
@@ -406,6 +413,10 @@ button {
 
 .autosave-toggle.on .autosave-knob::after {
   left: 14px;
+}
+
+.autosave-toggle.on:active .autosave-knob::after {
+  left: 11px;
 }
 
 .autosave-text {
@@ -3144,13 +3155,22 @@ body.vib .slide-list {
 /* Focus popover, anchored under the 射线/矩形 style tile */
 .fp-dirwrap {
   position: relative;
+  anchor-name: --fp-dir-wrap;
+  anchor-scope: --fp-dir-wrap;
 }
 
 .fp-dir-pop {
-  position: absolute;
-  top: 30px;
-  right: 0;
-  z-index: 30;
+  position: fixed;
+  position-anchor: --fp-dir-wrap;
+  top: calc(anchor(bottom) + 4px);
+  right: anchor(right);
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  position-visibility: anchors-visible;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
   display: flex;
   gap: 6px;
   padding: 8px;
@@ -3276,11 +3296,17 @@ body.vib .slide-list {
   position-anchor: --fp-shadowgal;
   top: calc(anchor(bottom) + 2px);
   right: anchor(right);
-  position-try-fallbacks: flip-block;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 80;
+  z-index: var(--z-popover);
   box-sizing: border-box;
   width: 176px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -3550,9 +3576,15 @@ body.vib .slide-list {
   position-anchor: --fp-color-well;
   top: calc(anchor(bottom) + 4px);
   right: anchor(right);
-  position-try-fallbacks: flip-block;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 80;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
 }
 
 /* Format-background pane: fill-type buttons wrap their two-word labels */
@@ -4020,9 +4052,15 @@ body.vib .slide-list {
   position-anchor: --rb-drop-wrap;
   top: calc(anchor(bottom) + 6px);
   left: anchor(left);
-  position-try-fallbacks: flip-inline;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   position-visibility: anchors-visible;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
 }
 
 .rb-swatch {
@@ -4590,7 +4628,7 @@ button.selection-pane-twisty.open {
 }
 .rb-submenu {
   position: fixed;
-  z-index: 61;
+  z-index: calc(var(--z-popover) + 1);
   max-width: calc(100vw - 8px);
   overflow-y: auto;
   background: var(--surface);
@@ -5145,7 +5183,7 @@ button.anim-row-twisty.open {
 /* Gradient/texture hover flyout: fixed so it escapes the menu's overflow clip */
 .rb-fill-menu .rbf-flyout {
   position: fixed;
-  z-index: 70;
+  z-index: calc(var(--z-popover) + 1);
   padding: 10px;
   background: var(--surface);
   border: 1px solid var(--border-strong);
@@ -8509,7 +8547,11 @@ body.show-curtain::after {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  z-index: 60;
+  z-index: var(--z-popover);
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  box-sizing: border-box;
   padding: 6px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;
@@ -10809,4 +10851,1332 @@ body.show-curtain::after {
 
 .mini-color-none:hover {
   background: var(--hover);
+}
+
+/* ==========================================================================
+ * Plan A ("Paper & Ink Damped" + magnetic detent) spring indicators & tactile
+ * press feedback for tabs, segmented tracks, vertical rails, and toggles.
+ * ========================================================================== */
+
+.spring-track {
+  position: relative;
+  isolation: isolate;
+}
+
+.spring-hover-pill,
+.spring-hover-row,
+.spring-hover-cat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: var(--hover);
+  border-radius: var(--radius-pill);
+  transition: opacity 110ms var(--ease-damped);
+  will-change: transform, width, height, opacity;
+  contain: layout style;
+}
+
+.spring-hover-icon {
+  border-radius: var(--radius-6);
+  background: var(--toolbar-hover);
+}
+
+.spring-hover-fp {
+  border-radius: var(--radius-6);
+}
+
+.spring-hover-row,
+.spring-hover-cat {
+  border-radius: var(--radius-8);
+}
+
+.spring-active-pill,
+.spring-active-row,
+.spring-active-cat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  will-change: transform, width, height, box-shadow;
+  contain: layout style;
+}
+
+.spring-active-pill {
+  border-radius: var(--radius-pill);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+}
+
+.spring-active-pill.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
+.spring-active-icon {
+  border-radius: var(--radius-6);
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.spring-active-icon.is-moving {
+  box-shadow: var(--shadow-pill);
+}
+
+.spring-active-fp {
+  border-radius: var(--radius-6);
+  background: var(--tab-active);
+  box-shadow: var(--shadow-pill);
+}
+
+.spring-active-row {
+  border-radius: var(--radius-8);
+  background: var(--tab-active);
+  border: 1px solid var(--accent-border);
+  box-shadow: var(--shadow-pill);
+}
+
+.spring-active-row.is-moving {
+  box-shadow: var(--shadow-float);
+}
+
+.spring-active-cat {
+  border-radius: var(--radius-8);
+  background: var(--accent-soft);
+}
+
+.spring-accent-bar {
+  position: absolute;
+  top: 0;
+  inset-inline-start: 8px;
+  width: 2.5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  will-change: transform, height;
+  contain: layout style;
+}
+
+.spring-accent-cat {
+  inset-inline-start: 0;
+}
+
+/* Status bar 3-way view pill track (keeping .status-play-btn outside) */
+.status-view-switcher {
+  gap: 4px;
+}
+
+.status-view-pill-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1.5px;
+  border-radius: var(--radius-pill);
+  background: var(--seg-track-bg);
+  border: 1px solid var(--border);
+}
+
+.status-view-pill-track .status-view-btn {
+  position: relative;
+  z-index: 2;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.status-view-pill-track .status-view-btn.on {
+  background: var(--tab-active);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-pill);
+  transition: color 160ms var(--ease-damped);
+}
+
+/* FormatPane / FormatBackgroundPane single-row segmented groups */
+.fp-seg-row,
+.fp-seg-inline {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-8);
+  background: var(--seg-track-bg);
+}
+
+.fp-seg-row {
+  display: flex;
+  width: 100%;
+}
+
+.fp-seg-inline {
+  flex: 1;
+}
+
+.fp-seg-row .fp-btn,
+.fp-seg-inline .fp-btn {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  border: 0;
+  border-radius: var(--radius-6);
+  background: transparent;
+  color: var(--text-secondary);
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.fp-seg-row .fp-btn:hover:not(:disabled),
+.fp-seg-inline .fp-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: transparent;
+}
+
+.fp-seg-row .fp-btn.active,
+.fp-seg-inline .fp-btn.active {
+  background: var(--tab-active);
+  color: var(--accent-text);
+  font-weight: 600;
+  box-shadow: var(--shadow-pill);
+  border-color: transparent;
+  transition: color 160ms var(--ease-damped);
+}
+
+/* Ribbon Home 4-way alignment track */
+.rb-align-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+/* Stacking-context safety: interactive items strictly above indicators (z: 2) */
+.ribbon-seg-track .ribbon-tab,
+.ribbon-ctx-track .ribbon-tab-context,
+.fp-tabs .fp-tab,
+.fp-subtabs .fp-subtab,
+.outline-pane .outline-item,
+.rb-align-track .rb-icon,
+.modal .dlg-tabs button {
+  position: relative;
+  z-index: 2;
+}
+
+/* Resting accent bar on active outline item (mirrors .spring-accent-bar) */
+.outline-pane .outline-item.active::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+/* Zero-flash handoff: settled active items never transition background/shadow */
+.ribbon-seg-track .ribbon-tab,
+.ribbon-ctx-track .ribbon-tab-context,
+.fp-tabs .fp-tab,
+.fp-subtabs .fp-subtab,
+.outline-pane .outline-item,
+.modal .dlg-tabs button {
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-seg-track .ribbon-tab.active,
+.ribbon-ctx-track .ribbon-tab-context.active,
+.fp-tabs .fp-tab.active,
+.fp-subtabs .fp-subtab.active,
+.outline-pane .outline-item.active,
+.ribbon-body .rb-align-track .rb-icon.active,
+.modal .dlg-tabs button[aria-selected='true'] {
+  transition: color 160ms var(--ease-damped);
+}
+
+/* Suppress native hover fill while spring hover capsule is tracking */
+.ribbon-seg-track.has-hover-indicator .ribbon-tab:not(.active):hover,
+.ribbon-ctx-track.has-hover-indicator .ribbon-tab-context:not(.active):hover,
+.fp-tabs.has-hover-indicator .fp-tab:not(.active):hover,
+.fp-subtabs.has-hover-indicator .fp-subtab:not(.active):hover,
+.outline-pane.has-hover-indicator .outline-item:not(.active):hover,
+.status-view-pill-track.has-hover-indicator .status-view-btn:not(.on):hover,
+.fp-seg-row.has-hover-indicator .fp-btn:not(.active):hover:not(:disabled),
+.fp-seg-inline.has-hover-indicator .fp-btn:not(.active):hover:not(:disabled),
+.ribbon-body .rb-align-track.has-hover-indicator .rb-icon:not(.active):hover:not(:disabled),
+.modal .dlg-tabs.has-hover-indicator button:not([aria-selected='true']):hover {
+  background: transparent;
+}
+
+/* Hide native active fill/shadow/border atomically while gliding */
+.ribbon-seg-track.is-indicator-gliding .ribbon-tab.active,
+.ribbon-ctx-track.is-indicator-gliding .ribbon-tab-context.active,
+.fp-tabs.is-indicator-gliding .fp-tab.active,
+.fp-subtabs.is-indicator-gliding .fp-subtab.active,
+.outline-pane.is-indicator-gliding .outline-item.active,
+.status-view-pill-track.is-indicator-gliding .status-view-btn.on,
+.fp-seg-row.is-indicator-gliding .fp-btn.active,
+.fp-seg-inline.is-indicator-gliding .fp-btn.active,
+.ribbon-body .rb-align-track.is-indicator-gliding .rb-icon.active,
+.ribbon-body .rb-align-track.is-indicator-gliding .rb-icon.active:hover:not(:disabled),
+.modal .dlg-tabs.is-indicator-gliding button[aria-selected='true'] {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.outline-pane.is-indicator-gliding .outline-item.active::before {
+  opacity: 0;
+}
+
+/* Tactile press feedback on tabs, ribbon buttons, thumbnails, and master tools */
+.ribbon-seg-track .ribbon-tab:not(.active):active:not(:disabled),
+.ribbon-ctx-track .ribbon-tab-context:not(.active):active:not(:disabled),
+.fp-tabs .fp-tab:not(.active):active:not(:disabled),
+.fp-subtabs .fp-subtab:not(.active):active:not(:disabled),
+.status-view-pill-track .status-view-btn:not(.on):active:not(:disabled),
+.fp-seg-row .fp-btn:not(.active):active:not(:disabled),
+.fp-seg-inline .fp-btn:not(.active):active:not(:disabled),
+.modal .dlg-tabs button:not([aria-selected='true']):active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.outline-pane .outline-item:not(.active):active,
+.slide-list .thumb:not(.dragging):active {
+  transform: scale(0.985);
+}
+
+.slide-list .thumb {
+  transition:
+    border-color 150ms var(--ease-damped),
+    box-shadow 150ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-body .rb-big:not(:disabled),
+.ribbon-body .rb-small:not(:disabled),
+.ribbon-body .rb-icon:not(:disabled),
+.ribbon-body .ink-pen-slot:not(:disabled),
+.ribbon-tab-file:not(:disabled),
+.status-play-btn:not(:disabled),
+.fp-btn:not(:disabled),
+.master-tool:not(:disabled),
+.master-handout-picks button:not(:disabled) {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-body .rb-align-track .rb-icon:not(:disabled) {
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
+}
+
+.ribbon-body .rb-big:not(:disabled):active,
+.ribbon-body .rb-small:not(:disabled):active,
+.ribbon-body .rb-icon:not(:disabled):active,
+.ribbon-body .ink-pen-slot:not(:disabled):active,
+.ribbon-tab-file:not(:disabled):active,
+.status-play-btn:not(:disabled):active,
+.fp-btn:not(:disabled):active,
+.master-tool:not(:disabled):active,
+.master-handout-picks button:not(:disabled):active {
+  transform: scale(var(--motion-press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spring-hover-pill,
+  .spring-hover-row,
+  .spring-hover-cat,
+  .ribbon-seg-track .ribbon-tab,
+  .ribbon-ctx-track .ribbon-tab-context,
+  .fp-tabs .fp-tab,
+  .fp-subtabs .fp-subtab,
+  .outline-pane .outline-item,
+  .slide-list .thumb,
+  .status-view-pill-track .status-view-btn,
+  .fp-seg-row .fp-btn,
+  .fp-seg-inline .fp-btn,
+  .modal .dlg-tabs button,
+  .ribbon-body .rb-big,
+  .ribbon-body .rb-small,
+  .ribbon-body .rb-icon,
+  .ribbon-body .ink-pen-slot,
+  .ribbon-tab-file,
+  .status-play-btn,
+  .fp-btn,
+  .master-tool,
+  .master-handout-picks button {
+    transition: none;
+  }
+
+  .ribbon-seg-track .ribbon-tab:active,
+  .ribbon-ctx-track .ribbon-tab-context:active,
+  .fp-tabs .fp-tab:active,
+  .fp-subtabs .fp-subtab:active,
+  .outline-pane .outline-item:active,
+  .slide-list .thumb:active,
+  .status-view-pill-track .status-view-btn:active,
+  .fp-seg-row .fp-btn:active,
+  .fp-seg-inline .fp-btn:active,
+  .modal .dlg-tabs button:active,
+  .ribbon-body .rb-big:active,
+  .ribbon-body .rb-small:active,
+  .ribbon-body .rb-icon:active,
+  .ribbon-body .ink-pen-slot:active,
+  .ribbon-tab-file:active,
+  .status-play-btn:active,
+  .fp-btn:active,
+  .master-tool:active,
+  .master-handout-picks button:active {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+ * Smooth Damped (Plan A) Full UX Motion System (C01–C12 + Smooth Squeeze)
+ * ========================================================================== */
+
+.slides-presence-wrap,
+.slides-modal-presence {
+  display: contents;
+}
+
+/* ── Focus 1 · Smooth Squeeze Sidebars, Bottom Notes & Right Inspector Drawer ── */
+
+.slides-left-drawer,
+.slides-right-drawer {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.slides-left-drawer-inner,
+.slides-right-drawer-inner,
+.slides-pane-fill {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.slides-left-drawer-inner .slide-list,
+.slides-left-drawer-inner .outline-pane,
+.slides-right-drawer-inner .format-pane,
+.slides-right-drawer-inner .comments-pane {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+@keyframes slides-pane-fade-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.slides-pane-fade {
+  animation: slides-pane-fade-in var(--dur-fast, 150ms) var(--ease-damped) backwards;
+}
+
+/* Splitter handle highlight feedback */
+.thumb-resizer {
+  position: relative;
+  transition: background var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.thumb-resizer::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.thumb-resizer:hover::after,
+.thumb-resizer.dragging::after {
+  opacity: 0.65;
+}
+
+.notes-drawer {
+  width: 100%;
+}
+
+.notes-drawer .notes-pane {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.notes-resize-handle::after {
+  transition:
+    background var(--dur-fast, 150ms) var(--ease-damped),
+    width var(--dur-fast, 150ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.notes-resize-handle:hover::after,
+.notes-resize-handle.dragging::after {
+  width: 44px;
+  background: var(--accent);
+  opacity: 0.9;
+}
+
+/* Ribbon Collapse / Peek flush alignment with @mifolio/ui ribbon-collapse.css */
+.ribbon.ribbon-collapsed.ribbon-peeking .ribbon-body,
+.ribbon.ribbon-collapsed.ribbon-peek-closing .ribbon-body {
+  margin: 0;
+  border-top-width: 0;
+  border-radius: 0 0 var(--radius-11) var(--radius-11);
+}
+
+/* ── Dedicated pop keyframes ending in `transform: none` so `position: fixed`
+ * descendants (.rb-drop::before, .rb-submenu, .rbf-flyout, .ctx-submenu) keep
+ * viewport anchoring cleanly once enter settles. ── */
+
+@keyframes slides-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(
+        var(--slides-pop-x, 0px),
+        var(--slides-pop-y, calc(var(--pop-offset-y, 6px) * -1)),
+        0
+      )
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slides-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(
+        var(--slides-pop-x, 0px),
+        var(--slides-pop-y, calc(var(--pop-offset-y, 6px) * -1)),
+        0
+      )
+      scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+@keyframes slides-tail-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slides-top-pill-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, -8px, 0) scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes slides-top-pill-out {
+  from {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-50%, -6px, 0) scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+@keyframes slides-action-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  28% {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.01);
+  }
+}
+
+@keyframes slides-m3d-handle-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* ── C01 / C02 · Dropdowns, SplitButtons, Galleries, Color/Shadow Pickers & Flyouts ── */
+
+.rb-drop,
+.rb-color-pop,
+.file-menu,
+.master-tool-drop,
+.mini-color-pop,
+.fp-color-pop,
+.fp-shadowgal-pop,
+.fp-dir-pop {
+  --slides-pop-x: 0px;
+  --slides-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.fp-color-pop,
+.fp-shadowgal-pop,
+.fp-dir-pop {
+  transform-origin: top right;
+}
+
+.rb-drop:not(.rb-menu-scroll)::before {
+  animation: slides-tail-in 100ms ease-out 170ms backwards;
+}
+
+.slides-presence-wrap[data-state='closing'] > .rb-drop:not(.rb-menu-scroll)::before,
+.rb-drop[data-state='closing']:not(.rb-menu-scroll)::before {
+  opacity: 0;
+  animation: none;
+  transition: opacity 50ms ease-out;
+}
+
+.rb-drop[data-state='closing'],
+.rb-color-pop[data-state='closing'],
+.file-menu[data-state='closing'],
+.master-tool-drop[data-state='closing'],
+.mini-color-pop[data-state='closing'],
+.fp-color-pop[data-state='closing'],
+.fp-shadowgal-pop[data-state='closing'],
+.fp-dir-pop[data-state='closing'],
+.slides-presence-wrap[data-state='closing'] > .rb-drop,
+.slides-presence-wrap[data-state='closing'] > .rb-color-pop,
+.slides-presence-wrap[data-state='closing'] > .file-menu,
+.slides-presence-wrap[data-state='closing'] > .master-tool-drop,
+.slides-presence-wrap[data-state='closing'] > .mini-color-pop {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+/* Cascading submenus & ShapeFill flyout (side slide) */
+.rb-submenu,
+.rb-fill-menu .rbf-flyout,
+.ctx-menu.ctx-submenu {
+  --slides-pop-x: calc(var(--pop-offset-x, 6px) * -1);
+  --slides-pop-y: 0px;
+  transform-origin: left top;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.rb-submenu[data-placement='left'],
+.rb-fill-menu .rbf-flyout[data-placement='left'],
+.ctx-menu.ctx-submenu[data-placement='left'] {
+  --slides-pop-x: var(--pop-offset-x, 6px);
+  --slides-pop-y: 0px;
+  transform-origin: right top;
+}
+
+.rb-submenu[data-state='closing'],
+.rb-fill-menu .rbf-flyout[data-state='closing'],
+.ctx-menu.ctx-submenu[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.rb-sub-caret,
+.rbf-sub-caret,
+.ctx-sub-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.rb-sub-trigger:hover:not(:disabled) .rb-sub-caret,
+.rb-sub-trigger.rb-sub-open .rb-sub-caret,
+.rbf-row-sub:hover .rbf-sub-caret,
+.rbf-row-sub.rbf-row-sub-open .rbf-sub-caret,
+.ctx-item:hover:not(:disabled) .ctx-sub-caret,
+.ctx-item.ctx-sub-open .ctx-sub-caret {
+  transform: translateX(2px);
+}
+
+/* All Caret 180° smooth rotations (including ShadowPresetPicker / ReflectionPresetPicker fix) */
+.rb-caret,
+.fp-color-well-caret,
+.fp-shadowgal-btn .gs-dd-caret,
+.paste-floater-caret,
+.master-tool-caret,
+.master-switch::after {
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.rb-drop-wrap:has(> .rb-drop, > .rb-color-pop, > .slides-presence-wrap[data-state='open'])
+  > button
+  .rb-caret,
+.rb-drop-wrap:has(> .rb-drop, > .rb-color-pop, > .slides-presence-wrap[data-state='open'])
+  .rb-caret-hit
+  .rb-caret,
+.rb-drop-wrap:has(> .rb-drop, > .rb-color-pop, > .slides-presence-wrap[data-state='open'])
+  .rb-size-caret
+  .rb-caret,
+.rb-drop-wrap:has(> .rb-drop, > .rb-color-pop, > .slides-presence-wrap[data-state='open'])
+  .rb-clip-caret
+  .rb-caret,
+.rb-drop-wrap:has(> .rb-drop, > .rb-color-pop, > .slides-presence-wrap[data-state='open'])
+  .ink-pen-caret
+  .rb-caret,
+[aria-expanded='true'] > .rb-caret,
+.fp-color-well[aria-expanded='true'] .fp-color-well-caret,
+.fp-shadowgal-btn[aria-expanded='true'] .gs-dd-caret,
+.paste-floater-btn[aria-expanded='true'] .paste-floater-caret,
+.master-tool[aria-expanded='true'] .master-tool-caret,
+.master-switch[aria-expanded='true']::after {
+  transform: rotate(180deg);
+}
+
+/* Menu items, 8x10 table picker cells & gallery tile hover micro-transitions */
+.rb-menu button,
+.master-switch-menu button,
+.anim-row-context button,
+.rb-table-custom,
+.fp-galopt,
+.mini-color-none,
+.variant-card {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.rb-table-cell {
+  transition:
+    background var(--dur-fast, 150ms) var(--ease-damped),
+    border-color var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.rb-table-cell.on {
+  transform: scale(1.06);
+}
+
+.rb-swatch,
+.ctx-swatch,
+.mini-color-swatch,
+.fp-gpreset,
+.presenter .pv-pen-color {
+  transition:
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    outline-color var(--dur-fast, 150ms) var(--ease-damped),
+    box-shadow var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.rb-swatch:hover,
+.ctx-swatch:hover,
+.mini-color-swatch:hover,
+.presenter .pv-pen-color:hover {
+  transform: scale(1.1);
+}
+
+.rb-swatch:active,
+.ctx-swatch:active,
+.mini-color-swatch:active,
+.presenter .pv-pen-color:active {
+  transform: scale(0.92);
+}
+
+.rb-shape-cell {
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.rb-shape-cell:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+/* ── C03 · Context Menus (Quadrant-Aware Origin + Bidirectional Exit) ── */
+
+.ctx-menu:not(.ctx-submenu),
+.anim-row-context {
+  --slides-pop-x: 0px;
+  --slides-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.ctx-menu[data-origin='top-left'],
+.anim-row-context[data-origin='top-left'] {
+  --slides-pop-x: 0px;
+  --slides-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top left;
+}
+
+.ctx-menu[data-origin='top-right'],
+.anim-row-context[data-origin='top-right'] {
+  --slides-pop-x: 0px;
+  --slides-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top right;
+}
+
+.ctx-menu[data-origin='bottom-left'],
+.anim-row-context[data-origin='bottom-left'] {
+  --slides-pop-x: 0px;
+  --slides-pop-y: var(--pop-offset-y, 6px);
+  transform-origin: bottom left;
+}
+
+.ctx-menu[data-origin='bottom-right'],
+.anim-row-context[data-origin='bottom-right'] {
+  --slides-pop-x: 0px;
+  --slides-pop-y: var(--pop-offset-y, 6px);
+  transform-origin: bottom right;
+}
+
+.ctx-menu:not(.ctx-submenu)[data-state='closing'],
+.anim-row-context[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+/* ── C04 / C05 · Accordions & Tree Nodes (Grid 0fr <-> 1fr + SVG Chevron 90°) ── */
+
+.fp-body > .fp-acc-group:first-child > .fp-sec {
+  margin-top: 5.6px;
+}
+
+.fp-sec-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.fp-sec[aria-expanded='true'] .fp-sec-caret {
+  transform: rotate(90deg);
+}
+
+.section-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.section-arrow.open {
+  transform: rotate(90deg);
+}
+
+.section-header {
+  transition: background var(--transition-fast);
+}
+
+button.anim-row-twisty,
+button.selection-pane-twisty {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+button.anim-row-twisty.open,
+button.selection-pane-twisty.open {
+  transform: rotate(90deg);
+}
+
+/* ── C08 · Floating Controls, Overlays, Recording Bar & ActionFlash ── */
+
+.smartart-pane {
+  --slides-pop-x: calc(var(--pop-offset-x, 6px) * -1);
+  --slides-pop-y: 0px;
+  transform-origin: right top;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.smartart-pane[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.paste-floater-btn {
+  --slides-pop-x: 0px;
+  --slides-pop-y: 6px;
+  transform-origin: bottom right;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.paste-floater-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.paste-floater-btn[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.paste-floater-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.slideshow .ss-record,
+.slideshow .ss-rehearse {
+  animation: slides-top-pill-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.slideshow .ss-record[data-state='closing'],
+.slideshow .ss-rehearse[data-state='closing'] {
+  animation: slides-top-pill-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.ss-action-flash {
+  animation: slides-action-flash 220ms var(--ease-damped) forwards;
+}
+
+.ruler-bubble {
+  transform-origin: top left;
+  animation: slides-pop-in var(--dur-fast, 150ms) var(--ease-spring-pop) backwards;
+}
+
+.ruler-bubble[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+}
+
+.m3d-turn-handle {
+  animation: slides-m3d-handle-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+  transition:
+    transform var(--dur-fast, 150ms) var(--ease-damped),
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.m3d-turn-handle:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  border-color: var(--accent);
+}
+
+.m3d-turn.turning .m3d-turn-handle {
+  transform: translate(-50%, -50%) scale(0.95);
+}
+
+.find-panel,
+.spelling-panel {
+  --slides-pop-x: 0px;
+  --slides-pop-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top right;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.find-panel[data-state='closing'],
+.spelling-panel[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.presenter .pv-pen-colors {
+  --slides-pop-x: calc(var(--pop-offset-x, 6px) * -1);
+  --slides-pop-y: 0px;
+  transform-origin: left center;
+  animation: slides-pop-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+.presenter .pv-pen-colors[data-state='closing'] {
+  animation: slides-pop-out var(--dur-exit, 140ms) var(--ease-exit) forwards;
+  pointer-events: none;
+}
+
+.slideshow .ss-black,
+.slideshow .ss-white,
+.presenter .pv-black,
+.presenter .pv-white {
+  animation: ui-fade-in 180ms var(--ease-damped) backwards;
+}
+
+.reading-bar button,
+.reading-view-live > .reading-exit {
+  transition:
+    background var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.reading-bar button:active:not(:disabled),
+.reading-view-live > .reading-exit:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+/* ── C09 · SpringTrack styles for Master Handout Picks & Chart Legend Track ── */
+
+.rb-legend-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-8);
+  background: var(--seg-track-bg);
+}
+
+.rb-legend-track .rb-icon {
+  position: relative;
+  z-index: 1;
+}
+
+.rb-legend-track.has-hover-indicator .rb-icon:not(.active):hover:not(:disabled) {
+  background: transparent;
+}
+
+.rb-legend-track.is-indicator-gliding .rb-icon.active,
+.rb-legend-track.is-indicator-gliding .rb-icon.active:hover:not(:disabled) {
+  background: transparent;
+  box-shadow: none;
+}
+
+.master-handout-picks button {
+  position: relative;
+  z-index: 1;
+}
+
+.spring-active-master {
+  border-radius: 4px;
+  background: var(--slides-on-accent-bg);
+  pointer-events: none;
+}
+
+.spring-hover-master {
+  border-radius: 4px;
+  background: var(--slides-on-accent-hover);
+  pointer-events: none;
+}
+
+.master-handout-picks.has-hover-indicator button:not(.active):hover:not(:disabled) {
+  background: transparent;
+}
+
+.master-handout-picks.is-indicator-gliding button.active {
+  background: transparent;
+}
+
+/* ── C10 · All 39 Modal Dialogs + ReorderObjectsView ── */
+
+.modal-backdrop,
+.reorder-view {
+  animation: ui-modal-backdrop-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.modal,
+.reorder-view-card {
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.slides-modal-presence[data-state='closing'] .modal-backdrop,
+.slides-modal-presence[data-state='closing'] .reorder-view {
+  animation: ui-modal-backdrop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.slides-modal-presence[data-state='closing'] .modal,
+.slides-modal-presence[data-state='closing'] .reorder-view-card {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+/* ── C12 · Checkboxes, Angle Dial, Gradient Stops & Status Zoom Micro-feedback ── */
+
+.rb-check-box {
+  transition:
+    background var(--dur-fast, 150ms) var(--ease-damped),
+    border-color var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.rb-check:active:not(:disabled) .rb-check-box {
+  transform: scale(0.9);
+}
+
+.rb-check-mark {
+  opacity: 0;
+  transform: scale(0.65);
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  transition:
+    opacity var(--dur-fast, 150ms) var(--ease-damped),
+    transform var(--dur-pop, 200ms) var(--ease-spring-pop),
+    stroke-dashoffset 180ms var(--ease-damped);
+}
+
+.rb-check.on .rb-check-mark {
+  opacity: 1;
+  transform: scale(1);
+  stroke-dashoffset: 0;
+}
+
+.fp-dial {
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.fp-dial:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.fp-dial:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.fp-dial-dot {
+  transition: transform var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.fp-dial.dragging .fp-dial-dot {
+  transition: none;
+}
+
+.fp-gstop {
+  transition:
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    border-color var(--dur-fast, 150ms) var(--ease-damped),
+    box-shadow var(--dur-fast, 150ms) var(--ease-damped);
+}
+
+.fp-gstop:hover {
+  transform: translateX(-50%) scale(1.12);
+}
+
+.zoom-btn,
+.zoom-value,
+.status-fit-btn {
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.zoom-btn:active,
+.zoom-value:active,
+.status-fit-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+.zoom-slider::-webkit-slider-thumb {
+  transition:
+    transform var(--dur-micro, 110ms) var(--ease-damped),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.zoom-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+.zoom-slider::-webkit-slider-thumb:active {
+  transform: scale(1.06);
+}
+
+/* ── Full Accessibility Reduced-Motion Downgrade ── */
+
+@media (prefers-reduced-motion: reduce) {
+  .slides-pane-fade,
+  .rb-drop,
+  .rb-drop:not(.rb-menu-scroll)::before,
+  .rb-drop[data-state='closing'],
+  .rb-color-pop,
+  .rb-color-pop[data-state='closing'],
+  .file-menu,
+  .file-menu[data-state='closing'],
+  .master-tool-drop,
+  .master-tool-drop[data-state='closing'],
+  .mini-color-pop,
+  .mini-color-pop[data-state='closing'],
+  .fp-color-pop,
+  .fp-color-pop[data-state='closing'],
+  .fp-shadowgal-pop,
+  .fp-shadowgal-pop[data-state='closing'],
+  .fp-dir-pop,
+  .fp-dir-pop[data-state='closing'],
+  .rb-submenu,
+  .rb-submenu[data-state='closing'],
+  .rb-fill-menu .rbf-flyout,
+  .rb-fill-menu .rbf-flyout[data-state='closing'],
+  .ctx-menu,
+  .ctx-menu[data-state='closing'],
+  .ctx-menu.ctx-submenu,
+  .ctx-menu.ctx-submenu[data-state='closing'],
+  .anim-row-context,
+  .anim-row-context[data-state='closing'],
+  .smartart-pane,
+  .smartart-pane[data-state='closing'],
+  .paste-floater-btn,
+  .paste-floater-btn[data-state='closing'],
+  .slideshow .ss-record,
+  .slideshow .ss-record[data-state='closing'],
+  .slideshow .ss-rehearse,
+  .slideshow .ss-rehearse[data-state='closing'],
+  .ss-action-flash,
+  .ruler-bubble,
+  .ruler-bubble[data-state='closing'],
+  .m3d-turn-handle,
+  .find-panel,
+  .find-panel[data-state='closing'],
+  .spelling-panel,
+  .spelling-panel[data-state='closing'],
+  .presenter .pv-pen-colors,
+  .presenter .pv-pen-colors[data-state='closing'],
+  .slideshow .ss-black,
+  .slideshow .ss-white,
+  .presenter .pv-black,
+  .presenter .pv-white,
+  .modal-backdrop,
+  .modal,
+  .reorder-view,
+  .reorder-view-card,
+  .slides-modal-presence[data-state='closing'] .modal-backdrop,
+  .slides-modal-presence[data-state='closing'] .modal,
+  .slides-modal-presence[data-state='closing'] .reorder-view,
+  .slides-modal-presence[data-state='closing'] .reorder-view-card,
+  .slides-presence-wrap[data-state='closing'] > .rb-drop,
+  .slides-presence-wrap[data-state='closing'] > .rb-color-pop,
+  .slides-presence-wrap[data-state='closing'] > .file-menu,
+  .slides-presence-wrap[data-state='closing'] > .master-tool-drop,
+  .slides-presence-wrap[data-state='closing'] > .mini-color-pop {
+    animation: none !important;
+  }
+
+  .thumb-resizer,
+  .thumb-resizer::after,
+  .notes-resize-handle::after,
+  .rb-sub-caret,
+  .rbf-sub-caret,
+  .ctx-sub-caret,
+  .rb-caret,
+  .fp-color-well-caret,
+  .fp-shadowgal-btn .gs-dd-caret,
+  .paste-floater-caret,
+  .master-tool-caret,
+  .master-switch::after,
+  .rb-menu button,
+  .master-switch-menu button,
+  .anim-row-context button,
+  .rb-table-custom,
+  .fp-galopt,
+  .mini-color-none,
+  .variant-card,
+  .rb-table-cell,
+  .rb-swatch,
+  .ctx-swatch,
+  .mini-color-swatch,
+  .fp-gpreset,
+  .presenter .pv-pen-color,
+  .rb-shape-cell,
+  .fp-sec-caret,
+  .section-arrow,
+  .section-header,
+  button.anim-row-twisty,
+  button.selection-pane-twisty,
+  .paste-floater-btn,
+  .m3d-turn-handle,
+  .reading-bar button,
+  .reading-view-live > .reading-exit,
+  .rb-check-box,
+  .rb-check-mark,
+  .fp-dial,
+  .fp-dial-dot,
+  .fp-gstop,
+  .zoom-btn,
+  .zoom-value,
+  .status-fit-btn,
+  .zoom-slider::-webkit-slider-thumb {
+    transition: none !important;
+  }
+
+  .rb-table-cell.on,
+  .rb-swatch:hover,
+  .rb-swatch:active,
+  .ctx-swatch:hover,
+  .ctx-swatch:active,
+  .mini-color-swatch:hover,
+  .mini-color-swatch:active,
+  .presenter .pv-pen-color:hover,
+  .presenter .pv-pen-color:active,
+  .rb-shape-cell:active,
+  .paste-floater-btn:active,
+  .reading-bar button:active,
+  .reading-view-live > .reading-exit:active,
+  .rb-check:active .rb-check-box,
+  .fp-dial:active,
+  .zoom-btn:active,
+  .zoom-value:active,
+  .status-fit-btn:active,
+  .zoom-slider::-webkit-slider-thumb:hover,
+  .zoom-slider::-webkit-slider-thumb:active,
+  .rb-sub-trigger:hover .rb-sub-caret,
+  .rb-sub-trigger.rb-sub-open .rb-sub-caret,
+  .rbf-row-sub:hover .rbf-sub-caret,
+  .rbf-row-sub.rbf-row-sub-open .rbf-sub-caret,
+  .ctx-item:hover .ctx-sub-caret,
+  .ctx-item.ctx-sub-open .ctx-sub-caret {
+    transform: none;
+  }
+
+  .m3d-turn-handle:hover,
+  .m3d-turn.turning .m3d-turn-handle {
+    transform: translate(-50%, -50%);
+  }
+
+  .fp-gstop:hover {
+    transform: translate(-50%, -50%);
+  }
 }

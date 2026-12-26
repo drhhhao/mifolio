@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode, WheelEvent as ReactWheelEvent } from 'react'
 import type { Lang } from '@mifolio/i18n'
 import { useImageViewerFocus } from './image-viewer-focus'
+import { useSpringActiveGlide } from './spring-indicator'
 import { IMAGE_VIEWER_TITLES } from './strings-image-viewer'
 
 /** marks the control the viewer focuses on open and restores focus to after Esc */
@@ -53,6 +54,7 @@ export function ImageViewer({
   onClose,
   onSave,
   lang = 'en',
+  dataState = 'open',
 }: {
   src: string
   alt?: string
@@ -61,6 +63,8 @@ export function ImageViewer({
   onSave?: () => void
   /** language of the dialog's accessible name */
   lang?: Lang
+  /** Lifecycle animation state when driven by `usePresence` (`'open' | 'closing'`). */
+  dataState?: 'open' | 'closing'
 }) {
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null)
   const [scale, setScale] = useState(1)
@@ -69,6 +73,27 @@ export function ImageViewer({
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const imgRef = useRef<HTMLImageElement>(null)
+  const modeGroupRef = useRef<HTMLSpanElement>(null)
+  const modeIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const activeModeKey = fit ? 'fit' : scale === 1 ? '1:1' : null
+  const findModeBtn = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const btns = container.querySelectorAll<HTMLElement>('.gs-imgview-btn[data-imgview-mode]')
+    for (const btn of btns) {
+      if (btn.dataset.imgviewMode === key) return btn
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: modeGroupRef,
+    indicatorRef: modeIndicatorRef,
+    activeKey: activeModeKey,
+    findElement: findModeBtn,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-mode-gliding',
+  })
 
   // a cached (data:) picture can be complete before React attaches onLoad
   const measure = useCallback(() => {
@@ -162,7 +187,7 @@ export function ImageViewer({
     onClick: () => void,
     icon: ReactNode,
     active = false,
-    extra: { 'data-imgview-close'?: true } = {},
+    extra: { 'data-imgview-close'?: true; 'data-imgview-mode'?: '1:1' | 'fit' } = {},
   ) => (
     <button
       type="button"
@@ -182,6 +207,8 @@ export function ImageViewer({
       role="dialog"
       aria-modal="true"
       aria-label={IMAGE_VIEWER_TITLES[lang]}
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
       tabIndex={-1}
       ref={focus.ref}
       onKeyDown={focus.onKeyDown}
@@ -210,23 +237,28 @@ export function ImageViewer({
           </Svg>,
         )}
         <span className="gs-imgview-sep" />
-        {button(
-          labels.actualSize,
-          () => {
-            setOffset({ x: 0, y: 0 })
-            zoomTo(1)
-          },
-          <span className="gs-imgview-11">1:1</span>,
-          !fit && scale === 1,
-        )}
-        {button(
-          labels.fitToWindow,
-          () => setFit(true),
-          <Svg>
-            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
-          </Svg>,
-          fit,
-        )}
+        <span ref={modeGroupRef} className="gs-imgview-mode-group">
+          <span ref={modeIndicatorRef} className="gs-imgview-mode-indicator" aria-hidden="true" />
+          {button(
+            labels.actualSize,
+            () => {
+              setOffset({ x: 0, y: 0 })
+              zoomTo(1)
+            },
+            <span className="gs-imgview-11">1:1</span>,
+            !fit && scale === 1,
+            { 'data-imgview-mode': '1:1' },
+          )}
+          {button(
+            labels.fitToWindow,
+            () => setFit(true),
+            <Svg>
+              <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+            </Svg>,
+            fit,
+            { 'data-imgview-mode': 'fit' },
+          )}
+        </span>
         {onSave && (
           <>
             <span className="gs-imgview-sep" />

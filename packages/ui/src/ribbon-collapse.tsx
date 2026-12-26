@@ -19,6 +19,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useDismissablePopover, useEscapeLayer } from './popover-dismiss'
+import { usePresence } from './use-presence'
 
 const IS_MAC = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac')
 
@@ -240,6 +241,8 @@ export function useRibbonCollapse(
 
   // Peek overlay dismissal: Escape, outside clicks, window blur, and command execution.
   const peekActive = collapsed && peeking
+  const peekPresence = usePresence(peekActive)
+  const peekClosing = collapsed && !peekActive && peekPresence.closing
   useDismissablePopover(peekActive, closePeek, { inside: () => [rootRef.current] })
   useEscapeLayer(peekActive, closePeek)
 
@@ -295,7 +298,7 @@ export function useRibbonCollapse(
 
   const rootClass = `ribbon-collapsible${collapsed ? ' ribbon-collapsed' : ''}${
     peekActive ? ' ribbon-peeking' : ''
-  }${density === 'compact' ? ' ribbon-compact' : ''}`
+  }${peekClosing ? ' ribbon-peek-closing' : ''}${density === 'compact' ? ' ribbon-compact' : ''}`
   return {
     collapsed,
     density,
@@ -352,6 +355,7 @@ export function RibbonCollapseButton({ state, label }: { state: RibbonCollapse; 
     <button
       type="button"
       className="ribbon-collapse-btn"
+      aria-expanded={!state.collapsed}
       data-tip={tip}
       aria-label={tip}
       onMouseDown={(e) => e.preventDefault()}
@@ -370,12 +374,41 @@ export function RibbonExpandButton({ state, label }: { state: RibbonCollapse; la
     <button
       type="button"
       className="ribbon-expand-btn"
+      aria-expanded={!state.collapsed}
       data-tip={tip}
       aria-label={tip}
       onMouseDown={(e) => e.preventDefault()}
       onClick={state.toggle}
     >
       <ChevronDown />
+    </button>
+  )
+}
+
+/** Single persistent toggle button whose chevron smoothly rotates 180° between expanded and collapsed states. */
+export function RibbonToggleButton({
+  state,
+  collapseLabel,
+  expandLabel,
+  className,
+}: {
+  state: RibbonCollapse
+  collapseLabel: string
+  expandLabel: string
+  className?: string
+}) {
+  const tip = `${state.collapsed ? expandLabel : collapseLabel} (${RIBBON_TOGGLE_SHORTCUT})`
+  return (
+    <button
+      type="button"
+      className={`ribbon-toggle-btn${state.collapsed ? ' is-collapsed' : ''}${className ? ` ${className}` : ''}`}
+      aria-expanded={!state.collapsed}
+      data-tip={tip}
+      aria-label={tip}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={state.toggle}
+    >
+      <ChevronUp />
     </button>
   )
 }

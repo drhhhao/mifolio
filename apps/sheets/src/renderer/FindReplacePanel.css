@@ -32,6 +32,9 @@
 }
 
 .fr-format-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 4px 10px;
   font-size: 11px;
   font-weight: 500;
@@ -40,10 +43,18 @@
   background: var(--ghost-bg);
   color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .fr-format-btn:hover {
   background: var(--hover);
+}
+
+.fr-format-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .fr-format-editor {

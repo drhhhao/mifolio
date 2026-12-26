@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { Dropdown } from '@mifolio/ui'
+import { Dropdown, usePresence } from '@mifolio/ui'
 import type {
   PivotAggregation,
   PivotShowDataAs,
@@ -8,6 +8,8 @@ import type {
 
 import { useI18n, type StringKey, type TFunc } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { CaretIcon } from './ribbon-icons'
+import { useLastValue } from './SheetsMotion'
 import {
   PIVOT_AREAS,
   areaLength,
@@ -174,6 +176,8 @@ export function PivotFieldPane({
   const paneRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const menuPresence = usePresence(menu !== null)
+  const shownMenu = useLastValue(menu)
   const [settings, setSettings] = useState<SettingsTarget | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
@@ -338,12 +342,17 @@ export function PivotFieldPane({
           type="button"
           aria-label={t('dlgPivotFieldMenu', { name: label })}
           aria-haspopup="menu"
+          aria-expanded={menu?.ref.area === ref.area && menu?.ref.index === ref.index}
           onClick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect()
-            setMenu({ ref, x: rect.right, y: rect.bottom })
+            setMenu((current) =>
+              current?.ref.area === ref.area && current.ref.index === ref.index
+                ? null
+                : { ref, x: rect.right, y: rect.bottom },
+            )
           }}
         >
-          ▾
+          <CaretIcon />
         </button>
       </div>
     )
@@ -432,21 +441,37 @@ export function PivotFieldPane({
           {drag.label}
         </div>
       )}
-      {menu && (
-        <div className="pivot-chip-menu" role="menu" style={{ left: menu.x, top: menu.y }}>
-          {menuItems(menu.ref).map((item, index) => (
-            <button
-              key={index}
-              type="button"
-              role="menuitem"
-              disabled={item.disabled}
-              onClick={() => runMenu(menu.ref, item.onPick)}
+      {menuPresence.present &&
+        shownMenu &&
+        (() => {
+          const items = menuItems(shownMenu.ref)
+          const estW = 216
+          const estH = items.length * 29 + 14
+          const left = Math.max(estW + 8, Math.min(shownMenu.x, window.innerWidth - 8))
+          const top = Math.max(8, Math.min(shownMenu.y, window.innerHeight - estH - 8))
+          return (
+            <div
+              className="pivot-chip-menu"
+              data-state={menuPresence.dataState}
+              data-origin={top < shownMenu.y - 8 ? 'bottom-right' : 'top-right'}
+              aria-hidden={menuPresence.closing || undefined}
+              role="menu"
+              style={{ left, top }}
             >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
+              {items.map((item, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => runMenu(shownMenu.ref, item.onPick)}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )
+        })()}
       {settings &&
         (settings.area === 'values' ? (
           <ValueFieldSettingsDialog

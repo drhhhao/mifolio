@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { SpringTrack } from './SpringTrack'
 import type { ParaBorderLine, SectionSettings } from '@mifolio/docx-engine'
 import { NONE } from '../../shared/commands'
 import {
@@ -19,6 +20,7 @@ import { fontFamiliesFor, systemFamiliesBesidesCandidates } from '../font-list'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useSystemFontFamilies } from '../system-fonts'
 import { useModalKeys } from './modal-keys'
+import { MotionCaret, SmoothCollapse } from './motion-helpers'
 import { PageBorderDialog, type PageBorderDraft, type PageBorderScope } from './PageBorderDialog'
 
 type Tab = 'borders' | 'page' | 'shading'
@@ -321,12 +323,21 @@ export function BordersShadingDialog({
   }
 
   const tabRow = (
-    <div className="bs-tabs" role="tablist">
+    <SpringTrack
+      className="bs-tabs"
+      role="tablist"
+      activeKey={tab}
+      preset="segmented"
+      hoverPreset="tabHover"
+      indicatorClassName="spring-active-underline"
+      hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+    >
       {TABS.map(({ id, label }) => (
         <button
           key={id}
           type="button"
           role="tab"
+          data-spring-key={id}
           aria-selected={tab === id}
           className={tab === id ? 'active' : ''}
           disabled={id === 'page' && !section}
@@ -335,7 +346,7 @@ export function BordersShadingDialog({
           {t(label)}
         </button>
       ))}
-    </div>
+    </SpringTrack>
   )
 
   /** OK on any tab takes what the Borders and Shading tabs hold with it, as Word's one OK does */
@@ -578,9 +589,10 @@ export function BordersShadingDialog({
                 disabled={onText || !styled}
                 onClick={() => setOptions((v) => !v)}
               >
-                {t('ribbonPbOptions')}
+                <span>{t('ribbonPbOptions')}</span>
+                <MotionCaret open={options && !onText && styled} size={8} />
               </button>
-              {options && !onText && styled && (
+              <SmoothCollapse open={options && !onText && styled}>
                 <div className="pb-options">
                   <p className="modal-desc">{t('ribbonLnFromText')}</p>
                   <div className="pb-margin-grid">
@@ -611,7 +623,7 @@ export function BordersShadingDialog({
                     ))}
                   </div>
                 </div>
-              )}
+              </SmoothCollapse>
             </fieldset>
           </div>
         ) : (

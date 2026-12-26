@@ -45,9 +45,14 @@ function dragHandlePlugin(editor: Editor): Plugin {
     view(view) {
       const container = view.dom.parentElement
 
+      const isReducedMotion = () =>
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
       const handle = document.createElement('div')
       handle.className = 'md-block-gutter'
-      handle.style.display = 'none'
+      handle.dataset.state = 'closed'
       handle.setAttribute('contenteditable', 'false')
 
       const plus = document.createElement('button')
@@ -70,6 +75,7 @@ function dragHandlePlugin(editor: Editor): Plugin {
       const menu = document.createElement('div')
       menu.className = 'md-block-menu'
       menu.style.display = 'none'
+      menu.dataset.state = 'closed'
 
       const previousContainerPosition = container?.style.position ?? ''
       const setContainerPosition = Boolean(container && !container.style.position)
@@ -80,9 +86,21 @@ function dragHandlePlugin(editor: Editor): Plugin {
 
       let hoverPos: number | null = null
       let menuPos: number | null = null
+      let handleVisible = false
+      let menuOpen = false
+      let menuCloseTimer: number | null = null
+
+      const clearMenuCloseTimer = () => {
+        if (menuCloseTimer !== null) {
+          window.clearTimeout(menuCloseTimer)
+          menuCloseTimer = null
+        }
+      }
 
       const hideHandle = () => {
-        handle.style.display = 'none'
+        handleVisible = false
+        handle.classList.remove('is-tracking')
+        handle.dataset.state = 'closed'
         hoverPos = null
       }
 
@@ -92,11 +110,29 @@ function dragHandlePlugin(editor: Editor): Plugin {
       // installer's own close) funnels through hideMenu.
       let offDismiss: (() => void) | null = null
 
-      const hideMenu = () => {
-        menu.style.display = 'none'
+      const hideMenu = (immediate = false) => {
+        clearMenuCloseTimer()
+        menuOpen = false
         menuPos = null
         offDismiss?.()
         offDismiss = null
+        if (menu.style.display === 'none') {
+          menu.dataset.state = 'closed'
+          return
+        }
+        if (immediate || isReducedMotion()) {
+          menu.style.display = 'none'
+          menu.dataset.state = 'closed'
+          return
+        }
+        menu.dataset.state = 'closing'
+        menuCloseTimer = window.setTimeout(() => {
+          menuCloseTimer = null
+          if (!menuOpen) {
+            menu.style.display = 'none'
+            menu.dataset.state = 'closed'
+          }
+        }, 140)
       }
 
       const onMouseMove = (event: MouseEvent) => {
@@ -114,7 +150,9 @@ function dragHandlePlugin(editor: Editor): Plugin {
         // gutter is scaled exactly once with the rest of the page.
         const scale = container.offsetWidth ? containerRect.width / container.offsetWidth : 1
         hoverPos = pos
-        handle.style.display = 'flex'
+        handle.classList.toggle('is-tracking', handleVisible)
+        handleVisible = true
+        handle.dataset.state = 'open'
         handle.style.top = `${(blockRect.top - containerRect.top) / scale + container.scrollTop + 2}px`
         handle.style.left = `${Math.max(0, (blockRect.left - containerRect.left) / scale - 52)}px`
       }
@@ -188,6 +226,8 @@ function dragHandlePlugin(editor: Editor): Plugin {
 
       const openMenu = () => {
         if (hoverPos === null || !container) return
+        clearMenuCloseTimer()
+        menuOpen = true
         menuPos = hoverPos
         menu.replaceChildren(
           ...MENU_ITEMS.map((item) => {
@@ -203,8 +243,30 @@ function dragHandlePlugin(editor: Editor): Plugin {
           }),
         )
         menu.style.display = 'block'
-        menu.style.top = `${parseFloat(handle.style.top) + 26}px`
-        menu.style.left = handle.style.left
+        menu.dataset.state = 'open'
+        const handleTop = parseFloat(handle.style.top) || 0
+        const handleLeft = parseFloat(handle.style.left) || 0
+        menu.style.top = `${handleTop + 26}px`
+        menu.style.left = `${handleLeft}px`
+        // Clamp against the viewport (accounting for CSS zoom on container) so
+        // clicking near the bottom or side edge never clips the block menu.
+        const containerRect = container.getBoundingClientRect()
+        const scale = container.offsetWidth ? containerRect.width / container.offsetWidth : 1
+        const menuRect = menu.getBoundingClientRect()
+        const pad = 8
+        if (menuRect.bottom > window.innerHeight - pad) {
+          const flippedTop = handleTop - menu.offsetHeight - 4
+          menu.style.top = `${Math.max(0, flippedTop)}px`
+        }
+        const shiftedRect = menu.getBoundingClientRect()
+        let dx = 0
+        if (shiftedRect.right > window.innerWidth - pad) {
+          dx = window.innerWidth - pad - shiftedRect.right
+        }
+        if (shiftedRect.left + dx < pad) {
+          dx = pad - shiftedRect.left
+        }
+        if (dx) menu.style.left = `${handleLeft + dx / scale}px`
         // presses inside the menu or the gutter are the popover's own; anything
         // else closes it. Hiding the gutter too matches the old outside-press
         // behavior — the editor's mousemove re-syncs it on the next hover.
@@ -218,7 +280,7 @@ function dragHandlePlugin(editor: Editor): Plugin {
       }
 
       const onGripClick = () => {
-        if (menu.style.display === 'block') hideMenu()
+        if (menuOpen) hideMenu()
         else openMenu()
       }
 
@@ -240,7 +302,7 @@ function dragHandlePlugin(editor: Editor): Plugin {
         cancelHide()
         hideTimer = window.setTimeout(() => {
           hideTimer = null
-          if (menu.style.display !== 'block') hideHandle()
+          if (!menuOpen) hideHandle()
         }, 250)
       }
 
@@ -263,7 +325,7 @@ function dragHandlePlugin(editor: Editor): Plugin {
         },
         destroy() {
           cancelHide()
-          hideMenu() // also tears down the popover-dismiss listeners
+          hideMenu(true) // also tears down the popover-dismiss listeners and timers
           view.dom.removeEventListener('mousemove', onMouseMove)
           view.dom.removeEventListener('mouseenter', cancelHide)
           view.dom.removeEventListener('mouseleave', scheduleHide)

@@ -28,6 +28,7 @@ import {
   type InsertDropKey,
   type RibbonPanelKey,
 } from './ribbon-shared'
+import { PresenceWrap } from './PresenceSlot'
 
 const COLOR_GROUPS = ['primary', 'colorful', 1, 2, 3, 4, 5, 6] as const
 
@@ -174,11 +175,11 @@ export function RibbonSmartArtTab({
         </span>
         <span>{label}</span>
       </button>
-      {insertDrop === key && (
+      <PresenceWrap open={insertDrop === key}>
         <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
           {content}
         </div>
-      )}
+      </PresenceWrap>
     </div>
   )
   const small = (
@@ -357,7 +358,7 @@ export function RibbonSmartArtTab({
               <span>{t('ribbonSmartArtBranchLayout')}</span>
               <RbCaret />
             </button>
-            {insertDrop === 'saBranch' && (
+            <PresenceWrap open={insertDrop === 'saBranch'}>
               <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
                 <div className="rb-menu" role="menu">
                   {BRANCHES.map(([branch, key]) => (
@@ -372,7 +373,7 @@ export function RibbonSmartArtTab({
                   ))}
                 </div>
               </div>
-            )}
+            </PresenceWrap>
           </div>
         </div>
       </Group>
@@ -395,13 +396,13 @@ export function RibbonSmartArtTab({
           >
             <RbCaret />
           </button>
-          {insertDrop === 'saLayouts' && (
+          <PresenceWrap open={insertDrop === 'saLayouts'}>
             <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
               <div className="rb-menu rb-menu-wide">
                 {layouts.map((def) => layoutButton(def, true))}
               </div>
             </div>
-          )}
+          </PresenceWrap>
         </div>
       </Group>
       <div className="ribbon-sep" />
@@ -491,13 +492,13 @@ export function RibbonSmartArtTab({
           >
             <RbCaret />
           </button>
-          {insertDrop === 'saStyles' && (
+          <PresenceWrap open={insertDrop === 'saStyles'}>
             <div className="rb-drop" onMouseDown={(e) => e.stopPropagation()}>
               <div className="rb-menu rb-menu-wide">
                 {DGM_QUICK_STYLES.map((q) => styleButton(q, true))}
               </div>
             </div>
-          )}
+          </PresenceWrap>
         </div>
       </Group>
       <div className="ribbon-sep" />

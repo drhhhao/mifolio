@@ -2,6 +2,7 @@
  * v3 Chrome tokens only — no raw hex or rgb() values. */
 
 .gs-mini-toolbar {
+  --gs-mt-offset-y: var(--pop-offset-y, 6px);
   position: fixed;
   z-index: var(--z-popover);
   display: flex;
@@ -10,14 +11,67 @@
   padding: 5px 6px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-11);
-  background: var(--surface-glass);
-  backdrop-filter: blur(12px);
   color: var(--text-primary);
   box-shadow: var(--top-highlight), var(--shadow-menu);
   font-family: var(--font-sans, inherit);
   font-size: 12px;
   user-select: none;
+  transform-origin: bottom center;
   transition: opacity 90ms ease-out;
+  animation: gs-mini-toolbar-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+/* Paint the glass backdrop on a ::before layer instead of directly on
+ * .gs-mini-toolbar so backdrop-filter does not create a containing block
+ * that traps position: fixed dropdowns or color pickers hosted inside it. */
+.gs-mini-toolbar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface-glass);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+}
+
+.gs-mini-toolbar[data-placement='below'] {
+  --gs-mt-offset-y: calc(var(--pop-offset-y, 6px) * -1);
+  transform-origin: top center;
+}
+
+.gs-mini-toolbar.is-tracking {
+  transition:
+    opacity 90ms ease-out,
+    left 160ms var(--ease-damped),
+    top 160ms var(--ease-damped);
+}
+
+.gs-mini-toolbar[data-state='closing'] {
+  animation: gs-mini-toolbar-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes gs-mini-toolbar-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, var(--gs-mt-offset-y, 6px), 0) scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-mini-toolbar-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, var(--gs-mt-offset-y, 6px), 0) scale(var(--pop-scale-from, 0.95));
+  }
 }
 
 .gs-mini-toolbar-row {
@@ -56,7 +110,8 @@
   white-space: nowrap;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gs-mini-toolbar-btn:hover:not(:disabled) {
@@ -66,6 +121,21 @@
 
 .gs-mini-toolbar-btn:active:not(:disabled) {
   background: var(--pressed);
+  transform: scale(var(--motion-press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-mini-toolbar,
+  .gs-mini-toolbar[data-state='closing'] {
+    animation: none;
+  }
+
+  .gs-mini-toolbar,
+  .gs-mini-toolbar.is-tracking,
+  .gs-mini-toolbar-btn,
+  .gs-mini-toolbar-caret {
+    transition: none;
+  }
 }
 
 .gs-mini-toolbar-btn:focus-visible {
@@ -107,6 +177,11 @@
   align-items: center;
   color: var(--text-tertiary);
   margin-inline-start: 1px;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
+}
+
+.gs-mini-toolbar-btn[aria-expanded='true'] .gs-mini-toolbar-caret {
+  transform: rotate(180deg);
 }
 
 .gs-mini-toolbar-custom {

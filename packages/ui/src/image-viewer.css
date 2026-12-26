@@ -12,6 +12,12 @@
   background: var(--overlay-bg);
   backdrop-filter: blur(4px);
   -webkit-app-region: no-drag;
+  animation: gs-imgview-mask-in var(--dur-modal, 230ms) ease-out backwards;
+}
+
+.gs-imgview-mask[data-state='closing'] {
+  animation: gs-imgview-mask-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
 }
 
 .gs-imgview-img {
@@ -21,6 +27,11 @@
   cursor: grab;
   user-select: none;
   box-shadow: var(--shadow-modal);
+  animation: gs-imgview-img-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.gs-imgview-mask[data-state='closing'] .gs-imgview-img {
+  animation: gs-imgview-mask-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .gs-imgview-img.dragging {
@@ -42,9 +53,93 @@
   backdrop-filter: blur(12px);
   color: var(--text-primary);
   box-shadow: var(--top-highlight), var(--shadow-menu);
+  transform-origin: top right;
+  animation: gs-imgview-bar-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .gs-imgview-bar {
+  transform-origin: top left;
+}
+
+.gs-imgview-mask[data-state='closing'] .gs-imgview-bar {
+  animation: gs-imgview-bar-out var(--dur-exit, 140ms) var(--ease-exit) both;
+}
+
+@keyframes gs-imgview-mask-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gs-imgview-mask-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes gs-imgview-img-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gs-imgview-bar-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gs-imgview-bar-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+}
+
+.gs-imgview-mode-group {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.gs-imgview-mode-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border-radius: var(--radius-6);
+  background: var(--accent-soft);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, width;
+  contain: layout style;
 }
 
 .gs-imgview-btn {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -59,7 +154,8 @@
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    color var(--transition-fast);
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gs-imgview-btn:hover {
@@ -67,9 +163,36 @@
   color: var(--text-primary);
 }
 
+.gs-imgview-btn:active {
+  transform: scale(var(--motion-press-scale));
+}
+
 .gs-imgview-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
+  /* Instant background handoff with .gs-imgview-mode-indicator on settle */
+  transition:
+    color var(--transition-fast),
+    transform 110ms var(--ease-damped);
+}
+
+.gs-imgview-mode-group.is-mode-gliding .gs-imgview-btn.active {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-imgview-mask,
+  .gs-imgview-mask[data-state='closing'],
+  .gs-imgview-img,
+  .gs-imgview-mask[data-state='closing'] .gs-imgview-img,
+  .gs-imgview-bar,
+  .gs-imgview-mask[data-state='closing'] .gs-imgview-bar {
+    animation: none;
+  }
+
+  .gs-imgview-btn {
+    transition: none;
+  }
 }
 
 .gs-imgview-11 {

@@ -234,29 +234,34 @@ function NoteCard({
           </div>
         ))}
       </div>
-      {active && !readOnly && (
-        <div className="pdf-note-reply-box">
-          <textarea
-            rows={2}
-            value={text}
-            placeholder={t('noteReplyPlaceholder')}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
-              else if (e.key === 'Escape') {
-                e.stopPropagation()
-                onClose()
-              }
-            }}
-          />
-          <button
-            type="button"
-            className="pdf-modal-btn primary pdf-note-reply-send"
-            disabled={!text.trim()}
-            onClick={submit}
-          >
-            {t('noteReply')}
-          </button>
+      {!readOnly && (
+        <div className={`ui-motion-collapse${active ? ' is-open' : ''}`}>
+          <div className="ui-motion-collapse-inner">
+            <div className="pdf-note-reply-box">
+              <textarea
+                rows={2}
+                value={text}
+                disabled={!active}
+                placeholder={t('noteReplyPlaceholder')}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit()
+                  else if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    onClose()
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="pdf-modal-btn primary pdf-note-reply-send"
+                disabled={!active || !text.trim()}
+                onClick={submit}
+              >
+                {t('noteReply')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -34,7 +34,7 @@
 .style-dialog-format-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 500;
@@ -43,6 +43,14 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-6);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.style-dialog-format-btn:active {
+  transform: scale(0.97);
 }
 
 .style-dialog-format-btn:hover {
@@ -57,6 +65,8 @@
 }
 
 .style-dialog-format-tab {
+  position: relative;
+  z-index: 2;
   padding: 4px 10px;
   font-size: 12px;
   color: var(--text-secondary);
@@ -64,11 +74,22 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   cursor: pointer;
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .style-dialog-format-tab:hover {
   background: var(--hover);
   color: var(--text-primary);
+}
+
+.style-dialog-format-menu.has-hover-indicator .style-dialog-format-tab:not(.is-active):hover {
+  background: transparent;
+}
+
+.style-dialog-format-tab:not(.is-active):active {
+  transform: scale(0.97);
 }
 
 .style-dialog-format-tab.is-active {
@@ -77,6 +98,23 @@
   border-color: var(--border-strong);
   box-shadow: var(--top-highlight), var(--shadow-pill);
   font-weight: 600;
+  transition: color 160ms var(--ease-damped);
+}
+
+.style-dialog-format-menu.is-indicator-gliding .style-dialog-format-tab.is-active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .style-dialog-format-tab {
+    transition: none;
+  }
+
+  .style-dialog-format-tab:active {
+    transform: none;
+  }
 }
 
 .style-dialog-subpanel {

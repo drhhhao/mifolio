@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type MutableRefObject, type ReactNode } f
 import type { SectionSettings } from '@mifolio/docx-engine'
 import { useI18n, type StringKey } from '../i18n/locale'
 import { useModalKeys } from './modal-keys'
+import { MotionCaret, SmoothCollapse } from './motion-helpers'
 import {
   pageBorderArtStripStyle,
   pageBorderLineCss,
@@ -597,9 +598,10 @@ export function PageBorderDialog({
               aria-expanded={options}
               onClick={() => setOptions((v) => !v)}
             >
-              {t('ribbonPbOptions')}
+              <span>{t('ribbonPbOptions')}</span>
+              <MotionCaret open={options} size={8} />
             </button>
-            {options && (
+            <SmoothCollapse open={options}>
               <div className="pb-options">
                 <div className="pb-margin-grid">
                   {SIDES.map((side) => (
@@ -646,7 +648,7 @@ export function PageBorderDialog({
                   {t('ribbonPbAlwaysFront')}
                 </label>
               </div>
-            )}
+            </SmoothCollapse>
           </fieldset>
         </div>
         <div className="modal-actions">

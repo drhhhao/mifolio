@@ -11,6 +11,7 @@ export function ProtectionDialog({
   t,
   hasPassword,
   permissions,
+  dataState,
   onApply,
   onRemove,
   onClose,
@@ -19,6 +20,7 @@ export function ProtectionDialog({
   /** whether the document on disk is currently password-protected */
   hasPassword: boolean
   permissions: PdfPermissions
+  dataState?: 'open' | 'closing'
   onApply: (result: {
     userPassword: string
     ownerPassword: string
@@ -57,9 +59,9 @@ export function ProtectionDialog({
   )
 
   return (
-    <div className="pdf-modal-mask" onClick={onClose}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onClose}>
       <div
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('protectTitle')}

@@ -1,5 +1,6 @@
-import { useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { A11yIssue } from '../editor/a11y-checker'
+import { MotionChevron, SmoothCollapse } from './motion-helpers'
 import './AccessibilityCheckerPane.css'
 
 export interface AccessibilityCheckerPaneProps {
@@ -40,6 +41,19 @@ export function AccessibilityCheckerPane({
   const [warningsOpen, setWarningsOpen] = useState(true)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draftValue, setDraftValue] = useState('')
+  const [refreshSpin, setRefreshSpin] = useState(false)
+  const spinTimerRef = useRef<number | null>(null)
+
+  const handleRefresh = () => {
+    if (!onRefresh) return
+    setRefreshSpin(false)
+    if (spinTimerRef.current !== null) window.clearTimeout(spinTimerRef.current)
+    requestAnimationFrame(() => {
+      setRefreshSpin(true)
+      spinTimerRef.current = window.setTimeout(() => setRefreshSpin(false), 380)
+    })
+    onRefresh()
+  }
 
   const errors = issues.filter((i) => i.severity === 'error')
   const warnings = issues.filter((i) => i.severity === 'warning')
@@ -156,12 +170,14 @@ export function AccessibilityCheckerPane({
           {onRefresh && (
             <button
               type="button"
-              className="a11y-icon-btn"
+              className={`a11y-icon-btn a11y-refresh-btn${refreshSpin ? ' is-spinning' : ''}`}
               title="Re-check document"
               aria-label="Re-check document"
-              onClick={onRefresh}
+              onClick={handleRefresh}
             >
-              ↻
+              <span className="a11y-refresh-glyph" aria-hidden="true">
+                ↻
+              </span>
             </button>
           )}
           <button
@@ -209,10 +225,15 @@ export function AccessibilityCheckerPane({
               aria-expanded={errorsOpen}
               onClick={() => setErrorsOpen((v) => !v)}
             >
-              <span>{errorsOpen ? '▾' : '▸'} Errors</span>
+              <span className="a11y-group-label">
+                <MotionChevron open={errorsOpen} size={11} />
+                <span>Errors</span>
+              </span>
               <span className="a11y-group-count">{errors.length}</span>
             </button>
-            {errorsOpen && errors.map(renderIssueCard)}
+            <SmoothCollapse open={errorsOpen} innerClassName="a11y-group-list">
+              {errors.map(renderIssueCard)}
+            </SmoothCollapse>
           </section>
         )}
 
@@ -224,10 +245,15 @@ export function AccessibilityCheckerPane({
               aria-expanded={warningsOpen}
               onClick={() => setWarningsOpen((v) => !v)}
             >
-              <span>{warningsOpen ? '▾' : '▸'} Warnings</span>
+              <span className="a11y-group-label">
+                <MotionChevron open={warningsOpen} size={11} />
+                <span>Warnings</span>
+              </span>
               <span className="a11y-group-count">{warnings.length}</span>
             </button>
-            {warningsOpen && warnings.map(renderIssueCard)}
+            <SmoothCollapse open={warningsOpen} innerClassName="a11y-group-list">
+              {warnings.map(renderIssueCard)}
+            </SmoothCollapse>
           </section>
         )}
       </div>

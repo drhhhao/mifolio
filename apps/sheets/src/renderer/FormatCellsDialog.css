@@ -55,6 +55,9 @@
 
 .fc-angle-dial-dot {
   fill: var(--text-tertiary);
+  transition:
+    fill var(--dur-fast, 150ms) var(--ease-damped),
+    r var(--dur-fast, 150ms) var(--ease-damped);
 }
 
 .fc-angle-dial-dot.active {
@@ -65,12 +68,14 @@
   stroke: var(--accent);
   stroke-width: 2;
   stroke-linecap: round;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
 }
 
 .fc-angle-dial-text {
   fill: var(--text);
   font-size: 11px;
   font-weight: 600;
+  transition: transform var(--dur-pop, 200ms) var(--ease-damped);
 }
 
 .fc-angle-spinner {
@@ -95,6 +100,19 @@
   background: var(--ghost-bg);
   color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.fc-vertical-toggle:hover {
+  background: var(--hover);
+}
+
+.fc-vertical-toggle:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .fc-vertical-toggle.active {
@@ -159,10 +177,18 @@
   background: var(--ghost-bg);
   color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .fc-border-preset-btn:hover {
   background: var(--hover);
+}
+
+.fc-border-preset-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .fc-border-diagram-wrap {
@@ -179,6 +205,13 @@
   border-radius: var(--radius-11);
   background: var(--input-bg);
   cursor: pointer;
+}
+
+.fc-border-diagram line {
+  transition:
+    stroke var(--dur-fast, 150ms) var(--ease-damped),
+    stroke-width var(--dur-fast, 150ms) var(--ease-damped),
+    opacity var(--dur-fast, 150ms) var(--ease-damped);
 }
 
 .fc-border-guide {
@@ -216,10 +249,19 @@
   background: var(--ghost-bg);
   color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .fc-border-edge-btn:hover {
   background: var(--hover);
+}
+
+.fc-border-edge-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .fc-border-edge-btn.active {
@@ -243,6 +285,19 @@
   background: var(--ghost-bg);
   color: var(--text-primary);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.fc-fill-mode-btn:hover {
+  background: var(--hover);
+}
+
+.fc-fill-mode-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .fc-fill-mode-btn.active {
@@ -283,6 +338,14 @@
   border: none;
   border-radius: var(--radius-6);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.fc-custom-template-btn:active {
+  transform: scale(0.985);
 }
 
 .fc-custom-template-btn:hover {

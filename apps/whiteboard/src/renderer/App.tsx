@@ -16,6 +16,9 @@ import {
   publishViewState,
   useAutoSavePref,
   useDismissablePopover,
+  usePresence,
+  useSpringActiveGlide,
+  useSpringHoverTrack,
 } from '@mifolio/ui'
 import {
   textOf,
@@ -139,6 +142,7 @@ const tools = [
   ['comment', 'C', 'toolComment'],
 ] as const
 type Tool = (typeof tools)[number][0] | ShapeName
+const RAIL_TOOL_KEYS: ReadonlySet<string> = new Set(tools.map(([key]) => key))
 type Panel =
   | 'comments'
   | 'find'
@@ -165,6 +169,16 @@ const findScopes = [
 const STAYS: ReadonlySet<Panel> = new Set(['map', 'style', 'arrange', 'link'])
 type Grid = 'dots' | 'lines' | 'none'
 
+function popoverMotionProps(p: Panel): {
+  'data-origin'?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+  'data-placement'?: 'right'
+} {
+  if (p === 'templates' || p === 'shapes') return { 'data-placement': 'right' }
+  if (p === 'preferences') return { 'data-origin': 'bottom-left' }
+  if (p === 'find' || p === 'help') return { 'data-origin': 'bottom-right' }
+  return { 'data-origin': 'top-right' }
+}
+
 /**
  * Where the selection bar goes, in workspace pixels: under the selection, on its left edge,
  * kept inside the window and clear of the palettes around it (the tool rail, the header row,
@@ -175,17 +189,18 @@ function barPlace(
   selection: { left: number; top: number; bottom: number },
   bar: { width: number; height: number },
   board: { width: number; height: number },
-) {
+): { left: number; top: number; placement: 'below' | 'above' } {
   const minLeft = 60
   const maxLeft = board.width - 8 - bar.width
   const minTop = 64
   const maxTop = board.height - 56 - bar.height
   const under = selection.bottom + 14
   const over = selection.top - 36 - bar.height
+  const below = under <= maxTop
   return {
     left: Math.max(minLeft, Math.min(maxLeft, selection.left)),
-    top:
-      under <= maxTop ? Math.max(minTop, under) : over >= minTop ? Math.min(over, maxTop) : maxTop,
+    top: below ? Math.max(minTop, under) : over >= minTop ? Math.min(over, maxTop) : maxTop,
+    placement: below || over < minTop ? 'below' : 'above',
   }
 }
 
@@ -379,6 +394,8 @@ function Button({
   kbd,
   place,
   opens,
+  toolKey,
+  toolActive,
 }: {
   icon: IconName
   label: string
@@ -394,6 +411,10 @@ function Button({
   place?: 'right'
   /** the panel this button opens and closes */
   opens?: Panel
+  /** key for spring sliding-indicator tracking */
+  toolKey?: string
+  /** marks the active drawing tool on the rail without affecting popover aria-pressed state */
+  toolActive?: boolean
 }) {
   return (
     <button
@@ -403,6 +424,8 @@ function Button({
       data-tip-kbd={kbd ?? (keys ? chord(keys) : undefined)}
       data-tip-place={place}
       data-opens={opens}
+      data-tool-key={toolKey}
+      data-tool-active={toolActive ? 'true' : undefined}
       aria-label={label}
       onClick={action}
       aria-pressed={pressed}
@@ -425,6 +448,13 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
   const [savedRevision, setSavedRevision] = useState(initial.dirty ? -1 : 0)
   const [hasSaved, setHasSaved] = useState(Boolean(initial.path))
   const [externalReloadedAt, setExternalReloadedAt] = useState<number | null>(null)
+  const toolRailRef = useRef<HTMLDivElement>(null)
+  const toolHoverRef = useRef<HTMLSpanElement>(null)
+  const toolIndicatorRef = useRef<HTMLSpanElement>(null)
+  const findScopesRef = useRef<HTMLDivElement>(null)
+  const findScopeIndicatorRef = useRef<HTMLSpanElement>(null)
+  const routeTrackRef = useRef<HTMLDivElement>(null)
+  const routeIndicatorRef = useRef<HTMLSpanElement>(null)
   // the board's file, when it has one: what an export is named after
   const [filePath, setFilePath] = useState(initial.path)
   const dirty = revisionOf(board) !== savedRevision
@@ -442,11 +472,17 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
   const [editing, setEditing] = useState<Edit>()
   const [panel, setPanel] = useState<Panel>()
   const popup = useRef<HTMLElement>(null)
+  const [present, setPresent] = useState(false)
+  const activePopover: Panel | undefined =
+    panel && !STAYS.has(panel) && !present ? panel : undefined
+  const activeInspector: Panel | undefined =
+    panel && STAYS.has(panel) && !present ? panel : undefined
+  const inspectorOpen = activeInspector !== undefined
   // a press outside a menu panel closes it (as does leaving the window); a press on the
   // button that opened it is left to that button, which closes it itself. Other lit buttons
   // (the tool in hand, an arrow's route) are outside it like the rest of the board
-  useDismissablePopover(panel !== undefined && !STAYS.has(panel), () => setPanel(undefined), {
-    inside: () => [popup.current, ...document.querySelectorAll(`[data-opens="${panel}"]`)],
+  useDismissablePopover(activePopover !== undefined, () => setPanel(undefined), {
+    inside: () => [popup.current, ...document.querySelectorAll(`[data-opens="${activePopover}"]`)],
   })
   // the selection bar as laid out: where it may sit depends on how wide it turns out
   const [barSize, setBarSize] = useState({ width: 375, height: 39 })
@@ -476,7 +512,6 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
   const [grid, setGrid] = useState<Grid>('dots')
   const [snap, setSnap] = useState(false)
   const [space, setSpace] = useState(false)
-  const [present, setPresent] = useState(false)
   const [timerEnd, setTimerEnd] = useState<number>()
   const [remaining, setRemaining] = useState(0)
   const [error, setError] = useState('')
@@ -1812,14 +1847,6 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
     more: t('panelMore'),
     help: t('panelHelp'),
   }
-  // Find and Comments read the same list, but they are two panels: Comments is the list of
-  // comments and nothing else; Find is the search, with its box and its filters
-  const listing = panel === 'find' || panel === 'comments'
-  const heading = !panel
-    ? ''
-    : listing
-      ? t(panel === 'comments' ? 'panelComments' : 'panelFind')
-      : panelTitle[panel]
   const allLocked = selected.every((item) => item.locked)
   const linkable = selected.filter((item) => !item.locked)
   // the address the panel opens on: the one of the object the menu was opened on, else the first
@@ -1991,1047 +2018,1375 @@ export function App({ initial, api }: { initial: Snapshot; api: WhiteboardApi })
           },
         ],
       ]
-  return (
-    <main className={`whiteboard${present ? ' presenting' : ''}`}>
-      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
-      <header className="board-header">
-        <div className="header-actions">
-          <label className={`autosave-toggle${autoSave ? ' on' : ''}`} data-tip={t('autoSaveTip')}>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={autoSave}
-              onChange={(event) => setAutoSave(event.target.checked)}
-            />
-            <span className="autosave-knob" />
-            <span className="autosave-text">{t('autoSave')}</span>
-          </label>
+  const findToolButton = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.icon-button[data-tool-key]')
+    for (const el of items) {
+      if (el.dataset.toolKey === key) return el
+    }
+    return null
+  }, [])
 
-          <Button
-            icon="download"
-            label={panelTitle.export}
-            opens="export"
-            action={() => togglePanel('export')}
-            pressed={panel === 'export'}
-          />
-          <Button
-            icon="more"
-            label={panelTitle.more}
-            opens="more"
-            action={() => togglePanel('more')}
-            pressed={panel === 'more'}
-          />
-          {/* the bar spells the save state out only when it needs acting on (a failed autosave),
+  const findScopeButton = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.find-scope[data-scope-key]')
+    for (const el of items) {
+      if (el.dataset.scopeKey === key) return el
+    }
+    return null
+  }, [])
+
+  const railActiveKey = RAIL_TOOL_KEYS.has(tool) ? tool : 'shapes'
+  useSpringActiveGlide({
+    containerRef: toolRailRef,
+    indicatorRef: toolIndicatorRef,
+    activeKey: !present ? railActiveKey : null,
+    findElement: findToolButton,
+    axis: 'y',
+    preset: 'ribbon',
+    glidingClass: 'is-tool-gliding',
+  })
+
+  useSpringHoverTrack({
+    containerRef: toolRailRef,
+    indicatorRef: toolHoverRef,
+    itemSelector: '.icon-button[data-tool-key]',
+    skipSelector: '[aria-pressed="true"], [data-tool-active="true"]',
+    axis: 'y',
+    preset: 'treeHover',
+  })
+
+  useSpringActiveGlide({
+    containerRef: findScopesRef,
+    indicatorRef: findScopeIndicatorRef,
+    activeKey: activePopover === 'find' ? scope : null,
+    findElement: findScopeButton,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
+
+  const showSelectionBar = Boolean(selectedBox && !editing && !preview && !present)
+  const hasArrowSelected = showSelectionBar && selected.some((item) => item.type === 'arrow')
+  const activeRouteKey = hasArrowSelected
+    ? ((['straight', 'elbow', 'curved'] as const).find((route) =>
+        selected.every((item) => item.type !== 'arrow' || (item.route ?? 'straight') === route),
+      ) ?? null)
+    : null
+
+  useSpringActiveGlide({
+    containerRef: routeTrackRef,
+    indicatorRef: routeIndicatorRef,
+    activeKey: activeRouteKey,
+    findElement: findToolButton,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
+
+  // Bidirectional presence lifecycles for popovers, docked inspector drawer, floating bar,
+  // context menu, timer badge, presentation exit button, drop hint, and status banners.
+  const popoverPresence = usePresence(activePopover !== undefined)
+  const lastPopoverRef = useRef<Panel | undefined>(undefined)
+  if (activePopover) lastPopoverRef.current = activePopover
+  const renderedPopover =
+    activePopover ?? (popoverPresence.present ? lastPopoverRef.current : undefined)
+  const popoverListing = renderedPopover === 'find' || renderedPopover === 'comments'
+  const popoverHeading = !renderedPopover
+    ? ''
+    : popoverListing
+      ? t(renderedPopover === 'comments' ? 'panelComments' : 'panelFind')
+      : panelTitle[renderedPopover]
+
+  const inspectorPresence = usePresence(inspectorOpen, 200)
+  const lastInspectorRef = useRef<Panel | undefined>(undefined)
+  if (activeInspector) lastInspectorRef.current = activeInspector
+  const renderedInspector =
+    activeInspector ?? (inspectorPresence.present ? lastInspectorRef.current : undefined)
+
+  const lastLineJumpOnRef = useRef<'top' | 'horizontal' | 'vertical'>('top')
+  if (board.lineJumps) lastLineJumpOnRef.current = board.lineJumps.on ?? 'top'
+  const lastAngleRef = useRef(0)
+  if (angled) lastAngleRef.current = Math.round(turnOf(angled) * 10) / 10
+
+  const timerBadgePresence = usePresence(timerEnd !== undefined)
+  const lastTimerTextRef = useRef('0:00')
+  if (timerEnd !== undefined) {
+    lastTimerTextRef.current = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
+  }
+
+  const exitPresentPresence = usePresence(present)
+
+  const menuOpen = Boolean(menu && !present)
+  const menuPresence = usePresence(menuOpen)
+  const lastMenuRef = useRef<{ at: Point; sections: MenuItem[][] } | undefined>(undefined)
+  if (menuOpen && menu) {
+    lastMenuRef.current = { at: menu.at, sections: menuSections }
+  }
+  const renderedMenu =
+    menuOpen && menu
+      ? { at: menu.at, sections: menuSections }
+      : menuPresence.present
+        ? lastMenuRef.current
+        : undefined
+
+  const selectionBarPresence = usePresence(showSelectionBar)
+  const currentBarPos =
+    showSelectionBar && selectedBox
+      ? barPlace(
+          {
+            left: selectedBox.x * camera.zoom + camera.x,
+            top: selectedBox.y * camera.zoom + camera.y,
+            bottom: (selectedBox.y + selectedBox.height) * camera.zoom + camera.y,
+          },
+          barSize,
+          {
+            width: surface.current?.clientWidth ?? 900,
+            height: surface.current?.clientHeight ?? 700,
+          },
+        )
+      : undefined
+  const prevBarRef = useRef<{
+    open: boolean
+    camera: Camera
+    pos: { left: number; top: number; placement: 'below' | 'above' }
+    hasArrow: boolean
+    arrowRoute: 'straight' | 'elbow' | 'curved' | undefined
+    hasPool: boolean
+    canRemoveLane: boolean
+    canStyle: boolean
+    allLocked: boolean
+  }>({
+    open: false,
+    camera,
+    pos: { left: 60, top: 64, placement: 'below' },
+    hasArrow: false,
+    arrowRoute: undefined,
+    hasPool: false,
+    canRemoveLane: false,
+    canStyle: false,
+    allLocked: false,
+  })
+  const sameCamera =
+    prevBarRef.current.camera.x === camera.x &&
+    prevBarRef.current.camera.y === camera.y &&
+    prevBarRef.current.camera.zoom === camera.zoom
+  const barGliding = showSelectionBar && prevBarRef.current.open && sameCamera
+  const barPos = currentBarPos ?? prevBarRef.current.pos
+  const currentArrowRoute = (['straight', 'elbow', 'curved'] as const).find(
+    (route) =>
+      hasArrowSelected &&
+      selected.every((item) => item.type !== 'arrow' || (item.route ?? 'straight') === route),
+  )
+  const barMeta = showSelectionBar
+    ? {
+        hasArrow: hasArrowSelected,
+        arrowRoute: currentArrowRoute,
+        hasPool: Boolean(pool),
+        canRemoveLane: Boolean(pool && poolLanes(shapes, pool).length >= 2),
+        canStyle: styleable(selected),
+        allLocked,
+      }
+    : prevBarRef.current
+  useEffect(() => {
+    prevBarRef.current = {
+      open: showSelectionBar,
+      camera,
+      pos: barPos,
+      hasArrow: barMeta.hasArrow,
+      arrowRoute: barMeta.arrowRoute,
+      hasPool: barMeta.hasPool,
+      canRemoveLane: barMeta.canRemoveLane,
+      canStyle: barMeta.canStyle,
+      allLocked: barMeta.allLocked,
+    }
+  })
+
+  const dropPresence = usePresence(dragging)
+
+  const activeBanner = error
+    ? { kind: 'error' as const, text: error }
+    : importNotes.length > 0
+      ? {
+          kind: 'notice' as const,
+          text: t('visioSimplified', {
+            details: importNotes
+              .map((note) => t(VISIO_NOTE[note.kind], { n: note.count }))
+              .join(t('visioNoteSeparator')),
+          }),
+        }
+      : undefined
+  const bannerPresence = usePresence(Boolean(activeBanner))
+  const lastBannerRef = useRef<{ kind: 'error' | 'notice'; text: string } | undefined>(undefined)
+  if (activeBanner) lastBannerRef.current = activeBanner
+  const renderedBanner =
+    activeBanner ?? (bannerPresence.present ? lastBannerRef.current : undefined)
+
+  return (
+    <main
+      className={`whiteboard${present ? ' presenting' : ''}${inspectorOpen ? ' inspector-open' : ''}`}
+    >
+      <ExternalReloadToast reloadedAt={externalReloadedAt} lang={lang} />
+      <div className="whiteboard-body">
+        <div className="whiteboard-main">
+          <header className="board-header" aria-hidden={present || undefined} inert={present}>
+            <div className="header-actions">
+              <label
+                className={`autosave-toggle${autoSave ? ' on' : ''}`}
+                data-tip={t('autoSaveTip')}
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={autoSave}
+                  onChange={(event) => setAutoSave(event.target.checked)}
+                />
+                <span className="autosave-knob" />
+                <span className="autosave-text">{t('autoSave')}</span>
+              </label>
+
+              <Button
+                icon="download"
+                label={panelTitle.export}
+                opens="export"
+                action={() => togglePanel('export')}
+                pressed={panel === 'export'}
+              />
+              <Button
+                icon="more"
+                label={panelTitle.more}
+                opens="more"
+                action={() => togglePanel('more')}
+                pressed={panel === 'more'}
+              />
+              {/* the bar spells the save state out only when it needs acting on (a failed autosave),
               beside the button that fixes it; the everyday wordings are announced, not drawn,
               as in Docs, Sheets and Slides */}
-          <span className={`save-state${dirty && autoSaveFailed ? ' failed' : ''}`} role="status">
-            {dirty
-              ? t(autoSaveFailed ? 'statusAutoSaveFailed' : 'statusUnsaved')
-              : hasSaved
-                ? t('statusSaved')
-                : t('statusNotSaved')}
-          </span>
-          <button className="primary" onClick={() => void save()}>
-            <Icon name="save" />
-            {t('save')}
-          </button>
-        </div>
-      </header>
-      <div
-        className={`workspace grid-${grid}${dragging ? ' dragging' : ''}`}
-        style={{
-          backgroundSize: `${24 * camera.zoom}px ${24 * camera.zoom}px`,
-          backgroundPosition: `${camera.x}px ${camera.y}px`,
-        }}
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes('Files')) {
-            event.preventDefault()
-            setDragging(true)
-          }
-        }}
-        onDragLeave={(event) => {
-          if (
-            !(event.relatedTarget instanceof Node) ||
-            !event.currentTarget.contains(event.relatedTarget)
-          )
-            setDragging(false)
-        }}
-        onDrop={(event) => {
-          event.preventDefault()
-          setDragging(false)
-          const point = worldPoint(screenPoint(event.clientX, event.clientY), camera)
-          // one after another, so they land in the order they were dropped
-          void Array.from(event.dataTransfer.files).reduce(
-            (done, file, index) =>
-              done.then(() =>
-                insertFile(file, { x: point.x + 24 * index, y: point.y + 24 * index }),
-              ),
-            Promise.resolve(),
-          )
-        }}
-      >
-        <svg
-          className={`canvas cursor-${space ? 'hand' : tool}`}
-          ref={surface}
-          tabIndex={0}
-          aria-label={t('canvasLabel')}
-          onPointerDown={pointerStart}
-          onPointerMove={pointerMove}
-          onPointerUp={(event) => pointerEnd(event)}
-          onPointerCancel={(event) => pointerEnd(event, true)}
-          onLostPointerCapture={(event) => pointerEnd(event, true)}
-          onContextMenu={openMenu}
-        >
-          <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
-            <g ref={scene}>
-              {shapes.map((shape) => (
-                <ShapeView
-                  key={shape.id}
-                  shape={shape}
-                  editing={editing?.target === shape.id}
-                  jumps={jumps.get(shape.id)}
-                />
-              ))}
-            </g>
-            {!present &&
-              selected.map((item) =>
-                item.type === 'arrow' ? (
-                  <polyline
-                    className="selection-line"
-                    key={item.id}
-                    points={item.points.map((p) => `${item.x + p.x},${item.y + p.y}`).join(' ')}
-                  />
-                ) : (
-                  <rect
-                    className="selection-box"
-                    key={item.id}
-                    transform={turned(item)}
-                    x={item.x - 3 / camera.zoom}
-                    y={item.y - 3 / camera.zoom}
-                    width={item.width + 6 / camera.zoom}
-                    height={item.height + 6 / camera.zoom}
-                  />
-                ),
-              )}
-            {connectHover &&
-              (() => {
-                const target = shapes.find((item) => item.id === connectHover)
-                return (
-                  target && (
-                    <rect
-                      className="connect-target"
-                      transform={turned(target)}
-                      x={target.x - 6 / camera.zoom}
-                      y={target.y - 6 / camera.zoom}
-                      width={target.width + 12 / camera.zoom}
-                      height={target.height + 12 / camera.zoom}
-                      rx={6 / camera.zoom}
-                    />
-                  )
-                )
-              })()}
-            {!present &&
-              shapes
-                .filter((item) => item.locked && selection.has(item.id))
-                .map((item) => (
-                  <path
-                    className="lock-mark"
-                    key={`lock-${item.id}`}
-                    transform={`${turned(item) ?? ''} translate(${item.x + item.width + 4 / camera.zoom} ${item.y - 18 / camera.zoom}) scale(${0.6 / camera.zoom})`}
-                    d="M6 11h12v9H6zm2 0V8a4 4 0 0 1 8 0v3"
-                  />
-                ))}
-            {shapes
-              .filter((item) => item.link)
-              .map((item) => (
-                <g
-                  className="link-mark"
-                  key={`link-${item.id}`}
-                  data-link={item.id}
-                  role="link"
-                  aria-label={t('linkOpen')}
-                  transform={`${turned(item) ?? ''} translate(${item.x + item.width + 4 / camera.zoom} ${item.y + 2 / camera.zoom}) scale(${0.75 / camera.zoom})`}
-                  onClick={() => api.openLink(item.link!)}
-                >
-                  <title>{item.link}</title>
-                  <circle cx={12} cy={12} r={13} />
-                  <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1m2 3.7a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
-                </g>
-              ))}
-            {selected.length === 1 &&
-              selected[0].type === 'arrow' &&
-              !selected[0].locked &&
-              !editing &&
-              !present &&
-              worldEnds(selected[0], shapes).map((point, index) => (
-                <circle
-                  key={index}
-                  className={`endpoint-handle${
-                    (
-                      index
-                        ? selected[0].type === 'arrow' && selected[0].to
-                        : selected[0].type === 'arrow' && selected[0].from
-                    )
-                      ? ' attached'
-                      : ''
-                  }`}
-                  data-endpoint={index ? 'end' : 'start'}
-                  cx={point.x}
-                  cy={point.y}
-                  r={6 / camera.zoom}
-                />
-              ))}
-            {selected.length === 1 &&
-              selected[0].type !== 'arrow' &&
-              !selected[0].locked &&
-              !editing &&
-              !present && (
-                <rect
-                  className="resize-handle"
-                  data-resize=""
-                  transform={turned(selected[0])}
-                  x={selected[0].x + selected[0].width - 3 / camera.zoom}
-                  y={selected[0].y + selected[0].height - 3 / camera.zoom}
-                  width={9 / camera.zoom}
-                  height={9 / camera.zoom}
-                />
-              )}
-            {turnHandle && !editing && !present && (
-              <g transform={turnHandle.transform}>
-                <line
-                  className="rotate-stem"
-                  x1={turnHandle.x}
-                  y1={turnHandle.y}
-                  x2={turnHandle.x}
-                  y2={turnHandle.y - 22 / camera.zoom}
-                />
-                <circle
-                  className="rotate-handle"
-                  data-rotate=""
-                  aria-label={t('rotate')}
-                  cx={turnHandle.x}
-                  cy={turnHandle.y - 22 / camera.zoom}
-                  r={5.5 / camera.zoom}
-                />
-              </g>
-            )}
-            {pool &&
-              !editing &&
-              !present &&
-              poolLanes(shapes, pool).map((lane) => (
-                <rect
-                  className="resize-handle"
-                  key={`size-${lane.id}`}
-                  data-resize=""
-                  data-lane={lane.id}
-                  x={lane.x + lane.width - 3 / camera.zoom}
-                  y={lane.y + lane.height - 3 / camera.zoom}
-                  width={9 / camera.zoom}
-                  height={9 / camera.zoom}
-                />
-              ))}
-            {marquee && <rect className="marquee" {...marquee} />}
-            {guides.map((guide, index) => (
-              <line className="guide" key={index} {...guide} />
-            ))}
-          </g>
-        </svg>
-        <div className="canvas-top chrome">
-          <div className="panel navigation" role="toolbar" aria-label={t('boardNav')}>
-            <Button
-              icon="comments"
-              label={panelTitle.comments}
-              opens="comments"
-              action={() => togglePanel('comments')}
-              pressed={panel === 'comments'}
-            />
-            <Button
-              icon="timer"
-              label={panelTitle.timer}
-              opens="timer"
-              action={() => togglePanel('timer')}
-              pressed={panel === 'timer'}
-            />
-            {timerEnd !== undefined && (
-              <button
-                className="timer-badge"
-                data-opens="timer"
-                onClick={() => togglePanel('timer')}
+              <span
+                className={`save-state${dirty && autoSaveFailed ? ' failed' : ''}`}
+                role="status"
               >
-                {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+                {dirty
+                  ? t(autoSaveFailed ? 'statusAutoSaveFailed' : 'statusUnsaved')
+                  : hasSaved
+                    ? t('statusSaved')
+                    : t('statusNotSaved')}
+              </span>
+              <button className="primary" onClick={() => void save()}>
+                <Icon name="save" />
+                {t('save')}
               </button>
-            )}
-            <Button icon="present" label={t('presentation')} action={fullFit} />
-          </div>
-        </div>
-        <div className="left-rail chrome">
-          <div className="panel tools" role="toolbar" aria-label={t('drawingTools')}>
-            {tools.map(([key, shortcut, name]) => (
-              <Button
-                key={key}
-                icon={key}
-                label={`${t(name)} (${shortcut})`}
-                tip={t(name)}
-                kbd={shortcut}
-                place="right"
-                action={() => chooseTool(key)}
-                pressed={tool === key}
-              />
-            ))}
-            <span className="divider" />
-            <Button
-              icon="templates"
-              label={panelTitle.templates}
-              place="right"
-              opens="templates"
-              action={() => togglePanel('templates')}
-              pressed={panel === 'templates'}
-            />
-            <Button
-              icon="shapes"
-              label={panelTitle.shapes}
-              place="right"
-              opens="shapes"
-              action={() => togglePanel('shapes')}
-              pressed={panel === 'shapes'}
-            />
-            <Button
-              icon="image"
-              label={t('addImage')}
-              place="right"
-              action={() => importInput.current?.click()}
-            />
-          </div>
-          <div className="panel history-tools" role="toolbar" aria-label={t('historyTools')}>
-            <Button
-              icon="undo"
-              label={t('undo')}
-              place="right"
-              action={() => undoRedo(false)}
-              disabled={!undo.current.length}
-            />
-            <Button
-              icon="redo"
-              label={t('redo')}
-              place="right"
-              action={() => undoRedo(true)}
-              disabled={!redo.current.length}
-            />
-          </div>
-        </div>
-        <div className="canvas-bottom chrome">
-          <span className="tool-hint">
-            {tool === 'select' ? t('hintSelect') : tool === 'hand' ? t('hintHand') : t('hintDraw')}
-          </span>
-          <div className="panel bottom-tools">
-            <div className="view-tools" role="toolbar" aria-label={t('boardNav')}>
-              {/* the grid is part of how the board is viewed (where Miro and Freeform keep it):
-                  one button at the bar's outer end, and everything about the grid, its look and
-                  snapping to it, in the panel it opens */}
-              <Button
-                icon="grid"
-                label={panelTitle.preferences}
-                opens="preferences"
-                action={() => togglePanel('preferences')}
-                pressed={panel === 'preferences'}
-              />
-              <Button
-                icon="jumps"
-                label={t('showLineJumps')}
-                pressed={jumpsShown}
-                action={toggleJumps}
-              />
-              <span className="divider" />
-              <Button
-                icon="search"
-                label={panelTitle.find}
-                opens="find"
-                action={() => togglePanel('find')}
-                pressed={panel === 'find'}
-              />
-              <Button
-                icon="map"
-                label={panelTitle.map}
-                opens="map"
-                action={() => togglePanel('map')}
-                pressed={panel === 'map'}
-              />
             </div>
-            <span className="divider" />
-            <div className="zoom-tools" role="toolbar" aria-label={t('zoom')}>
-              <Button icon="fit" label={t('fitScreen')} action={() => fit()} />
-              <span className="divider" />
-              <Button icon="minus" label={t('zoomOut')} action={() => stepZoom(-1)} />
-              <button
-                type="button"
-                className="zoom-label"
-                data-tip={t('resetZoom')}
-                onClick={() => setCamera((last) => zoomAt(last, center(), 1))}
-              >
-                {Math.round(camera.zoom * 100)}%
-              </button>
-              <Button icon="plus" label={t('zoomIn')} action={() => stepZoom(1)} />
-              <span className="divider" />
-              <Button
-                icon="help"
-                label={panelTitle.help}
-                opens="help"
-                action={() => togglePanel('help')}
-                pressed={panel === 'help'}
-              />
-            </div>
-          </div>
-        </div>
-        {present && (
-          <button className="primary exit-presentation" onClick={() => setPresent(false)}>
-            {t('exitPresentation')}
-          </button>
-        )}
-        {editor && (
-          <textarea
-            className={`text-editor ${editor.type === 'arrow' || editor.type === 'lane' ? 'label-editor' : 'in-place'}`}
-            autoFocus
-            maxLength={editor.type === 'arrow' ? 200 : 20000}
-            aria-label={t('editObjectText')}
-            style={
-              editor.type === 'arrow'
-                ? (() => {
-                    const at = midpoint(editor.points, editor.labelAt)
-                    const width = Math.max(120, 170 * camera.zoom)
-                    // a size the label carries is kept as is, so the words do not move
-                    const size = editor.fontSize
-                      ? editor.fontSize * camera.zoom
-                      : Math.max(12, 14 * camera.zoom)
-                    const lines = arrowLabelLines(
-                      editor.label ?? '',
-                      editor.fontSize ?? 14,
-                      editor.bold,
-                      editor.nowrap,
-                    )
-                    const height = Math.max(34, 34 * camera.zoom, lines * size * 1.35 + 18)
-                    return {
-                      left: (editor.x + at.x) * camera.zoom + camera.x - width / 2,
-                      top: (editor.y + at.y) * camera.zoom + camera.y - height / 2,
-                      width,
-                      height,
-                      fontSize: size,
-                    }
-                  })()
-                : editor.type === 'lane'
-                  ? laneEditorBox(editor, camera)
-                  : (() => {
-                      const at = editorBox(editor, textOf(editor) ?? '')
-                      const zoom = camera.zoom
-                      return {
-                        left: (editor.x + at.x) * zoom + camera.x,
-                        top: (editor.y + at.y) * zoom + camera.y,
-                        width: at.width * zoom,
-                        height: at.height * zoom,
-                        padding: `${at.top * zoom}px ${at.right * zoom}px 0 ${at.left * zoom}px`,
-                        fontSize: at.size * zoom,
-                        fontFamily,
-                        fontWeight: at.bold ? 600 : undefined,
-                        fontStyle: at.italic ? 'italic' : undefined,
-                        textAlign: at.align,
-                        color: at.color,
-                        ...(turnOf(editor)
-                          ? {
-                              transform: `rotate(${turnOf(editor)}deg)`,
-                              transformOrigin: `${(editor.width / 2 - at.x) * zoom}px ${(editor.height / 2 - at.y) * zoom}px`,
-                            }
-                          : {}),
-                      }
-                    })()
-            }
-            value={textOf(editor) ?? ''}
-            onChange={(event) =>
-              update({
-                ...current.current,
-                shapes: current.current.shapes.map((item) =>
-                  item.id === editor.id ? withText(item, event.target.value) : item,
-                ),
-              })
-            }
-            onBlur={() => stopEdit()}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.stopPropagation()
-                stopEdit(true)
-              }
-              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') stopEdit()
-            }}
-          />
-        )}
-        {selectedBox && !editing && !preview && !present && (
+          </header>
           <div
-            className="panel selection-tools chrome"
-            role="toolbar"
-            aria-label={t('selectionTools')}
-            ref={selectionBar}
-            style={barPlace(
-              {
-                left: selectedBox.x * camera.zoom + camera.x,
-                top: selectedBox.y * camera.zoom + camera.y,
-                bottom: (selectedBox.y + selectedBox.height) * camera.zoom + camera.y,
-              },
-              barSize,
-              {
-                width: surface.current?.clientWidth ?? 900,
-                height: surface.current?.clientHeight ?? 700,
-              },
-            )}
+            className={`workspace grid-${grid}${dragging ? ' dragging' : ''}`}
+            style={{
+              backgroundSize: `${24 * camera.zoom}px ${24 * camera.zoom}px`,
+              backgroundPosition: `${camera.x}px ${camera.y}px`,
+            }}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes('Files')) {
+                event.preventDefault()
+                setDragging(true)
+              }
+            }}
+            onDragLeave={(event) => {
+              if (
+                !(event.relatedTarget instanceof Node) ||
+                !event.currentTarget.contains(event.relatedTarget)
+              )
+                setDragging(false)
+            }}
+            onDrop={(event) => {
+              event.preventDefault()
+              setDragging(false)
+              const point = worldPoint(screenPoint(event.clientX, event.clientY), camera)
+              // one after another, so they land in the order they were dropped
+              void Array.from(event.dataTransfer.files).reduce(
+                (done, file, index) =>
+                  done.then(() =>
+                    insertFile(file, { x: point.x + 24 * index, y: point.y + 24 * index }),
+                  ),
+                Promise.resolve(),
+              )
+            }}
           >
-            {palette.map((color) => (
-              <button
-                className="color-chip"
-                key={color}
-                style={{ backgroundColor: color }}
-                title={color}
-                aria-label={color}
-                onClick={() =>
-                  commitShapes(
-                    current.current.shapes.map((item) =>
-                      selection.has(item.id) && !item.locked ? withColor(item, color) : item,
-                    ),
-                  )
-                }
-              />
-            ))}
-            {selected.some((item) => item.type === 'arrow') &&
-              (['straight', 'elbow', 'curved'] as const).map((route) => (
-                <Button
-                  key={route}
-                  icon={route}
-                  label={t(ROUTE_LABELS[route])}
-                  pressed={selected.every(
-                    (item) => item.type !== 'arrow' || (item.route ?? 'straight') === route,
-                  )}
-                  action={() => setRoute(route)}
-                />
-              ))}
-            {pool && (
-              <>
-                <Button icon="laneAdd" label={t('laneAdd')} action={() => changeLanes(true)} />
-                <Button
-                  icon="laneRemove"
-                  label={t('laneRemove')}
-                  action={() => changeLanes(false)}
-                  disabled={poolLanes(shapes, pool).length < 2}
-                />
-              </>
-            )}
-            <Button
-              icon="style"
-              label={panelTitle.style}
-              opens="style"
-              action={() => togglePanel('style')}
-              pressed={panel === 'style'}
-              disabled={!styleable(selected)}
-            />
-            <Button
-              icon="link"
-              label={panelTitle.link}
-              opens="link"
-              action={() => {
-                setLinkSource(undefined)
-                togglePanel('link')
-              }}
-              pressed={panel === 'link'}
-              disabled={allLocked}
-            />
-            <Button
-              icon="arrange"
-              label={panelTitle.arrange}
-              opens="arrange"
-              action={() => togglePanel('arrange')}
-              pressed={panel === 'arrange'}
-            />
-            <Button
-              icon={selected.every((item) => item.locked) ? 'unlock' : 'lock'}
-              label={selected.every((item) => item.locked) ? t('unlock') : t('lock')}
-              action={toggleLock}
-            />
-            <Button
-              icon="copy"
-              label={t('duplicateSelection')}
-              action={() => duplicate(copyScope())}
-            />
-            <Button icon="trash" label={t('deleteSelection')} action={removeSelection} />
-          </div>
-        )}
-        {menu && !present && (
-          <ContextMenu
-            key={`${menu.at.x},${menu.at.y}`}
-            at={menu.at}
-            sections={menuSections}
-            label={t('menuLabel')}
-            close={closeMenu}
-          />
-        )}
-        {panel && !present && (
-          <section className={`panel popup popup-${panel}`} aria-label={heading} ref={popup}>
-            <div className="panel-heading">
-              <strong>{heading}</strong>
-              {STAYS.has(panel) && (
-                <Button icon="close" label={t('closePanel')} action={() => setPanel(undefined)} />
-              )}
-            </div>
-            {/* Find opens on its search box, with the filters under it. Comments is a list first:
-                its box searches the comments only and takes no focus. It is there on an empty
-                board too, so the panel looks the same before and after the first comment */}
-            {listing && (
-              <>
-                <input
-                  type="search"
-                  autoFocus={panel === 'find'}
-                  aria-label={t('search')}
-                  value={query}
-                  placeholder={t('searchPlaceholder')}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                {panel === 'find' && (
-                  <div className="find-scopes" role="group" aria-label={t('panelFind')}>
-                    {findScopes.map(([key, label]) => (
-                      <button
-                        className="find-scope"
-                        type="button"
-                        key={key}
-                        aria-pressed={scope === key}
-                        onClick={() => setScope(key)}
-                      >
-                        {t(label)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            {panel === 'help' &&
-              tools.map(([key, shortcut, name]) => (
-                <button className="panel-row" key={key} onClick={() => chooseTool(key)}>
-                  <Icon name={key} />
-                  {t(name)}
-                  <kbd>{shortcut}</kbd>
-                </button>
-              ))}
-            {listing &&
-              (list.length ? (
-                list.slice(0, 150).map((item) => (
-                  <button
-                    className="panel-row"
-                    key={item.id}
-                    onClick={() => {
-                      fit([item])
-                      setSelection(withGroups(current.current.shapes, [item.id]))
-                      if (item.type === 'lane') activeLane.current = item.id
-                      setPanel(undefined)
-                    }}
-                  >
-                    {objectName(item)}
-                  </button>
-                ))
-              ) : (
-                <p>
-                  {t(
-                    panel !== 'comments'
-                      ? 'noMatches'
-                      : hasComments
-                        ? 'noCommentMatches'
-                        : 'noComments',
-                  )}
-                </p>
-              ))}
-            {panel === 'templates' && (
-              <>
-                <button className="panel-row" onClick={() => template('brainstorm')}>
-                  {t('tplBrainstorm')}
-                </button>
-                <button className="panel-row" onClick={() => template('kanban')}>
-                  {t('tplKanban')}
-                </button>
-                <button className="panel-row" onClick={() => template('retro')}>
-                  {t('tplRetro')}
-                </button>
-                <button className="panel-row" onClick={() => diagramTemplate('swimlane')}>
-                  {t('tplSwimlane')}
-                </button>
-                <button className="panel-row" onClick={() => diagramTemplate('orgchart')}>
-                  {t('tplOrgChart')}
-                </button>
-              </>
-            )}
-            {panel === 'shapes' &&
-              SHAPE_SECTIONS.map((section) => (
-                <div key={section.label} role="group" aria-label={t(section.label)}>
-                  <h3 className="shape-section">{t(section.label)}</h3>
-                  <div className="shape-grid">
-                    {section.shapes.map((name) => (
-                      <button
-                        className="icon-button"
-                        type="button"
-                        key={name}
-                        data-tip={t(LIBRARY[name].label)}
-                        aria-label={t(LIBRARY[name].label)}
-                        aria-pressed={tool === name}
-                        onClick={() => chooseTool(name)}
-                      >
-                        <ShapeIcon name={name} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            {panel === 'timer' && (
-              <>
-                <div className="timer-value">
-                  {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
-                </div>
-                {[1, 5, 10].map((minutes) => (
-                  <button
-                    className="panel-row"
-                    key={minutes}
-                    onClick={() => setTimerEnd(Date.now() + minutes * 60000)}
-                  >
-                    {t('timerMinutes', { n: minutes })}
-                  </button>
-                ))}
-                <button
-                  className="panel-row"
-                  onClick={() => {
-                    setTimerEnd(undefined)
-                    setRemaining(0)
-                  }}
-                >
-                  {t('reset')}
-                </button>
-              </>
-            )}
-            {panel === 'map' && (
-              <svg
-                className="mini-map"
-                viewBox={`${minimap.x - 32} ${minimap.y - 32} ${minimap.width + 64} ${minimap.height + 64}`}
-                onClick={(event) => {
-                  const matrix = event.currentTarget.getScreenCTM()
-                  if (!matrix) return
-                  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
-                    matrix.inverse(),
-                  )
-                  const middle = center()
-                  setCamera({
-                    ...camera,
-                    x: middle.x - point.x * camera.zoom,
-                    y: middle.y - point.y * camera.zoom,
-                  })
-                }}
-              >
-                {shapes.map((item) => (
-                  <rect
-                    key={item.id}
-                    transform={turned(item)}
-                    x={item.x}
-                    y={item.y}
-                    width={item.width}
-                    height={item.height}
-                    fill={item.color}
-                    stroke="var(--board-select)"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-                <rect
-                  x={-camera.x / camera.zoom}
-                  y={-camera.y / camera.zoom}
-                  width={(surface.current?.clientWidth ?? 1) / camera.zoom}
-                  height={(surface.current?.clientHeight ?? 1) / camera.zoom}
-                  className="selection-box"
-                />
-              </svg>
-            )}
-            {panel === 'preferences' && (
-              <>
-                <label className="setting-row">
-                  {t('grid')}
-                  <select value={grid} onChange={(event) => setGrid(event.target.value as Grid)}>
-                    <option value="dots">{t('gridDots')}</option>
-                    <option value="lines">{t('gridLines')}</option>
-                    <option value="none">{t('gridNone')}</option>
-                  </select>
-                </label>
-                <label className="setting-row">
-                  {t('snapToGrid')}
-                  <input
-                    type="checkbox"
-                    checked={snap}
-                    onChange={(event) => setSnap(event.target.checked)}
-                  />
-                </label>
-                {/* the board's own line jumps, kept with the board: every line follows them */}
-                <label className="setting-row">
-                  {t('lineJumps')}
-                  <select
-                    value={board.lineJumps?.style ?? 'none'}
-                    onChange={(event) => {
-                      const style = event.target.value
-                      setLineJumps(
-                        style === 'none'
-                          ? undefined
-                          : { ...board.lineJumps, style: style as JumpStyle, hidden: undefined },
-                      )
-                    }}
-                  >
-                    <option value="none">{t('jumpNone')}</option>
-                    {(Object.keys(JUMP_GLYPHS) as JumpStyle[]).map((style) => (
-                      <option key={style} value={style}>
-                        {JUMP_GLYPHS[style]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {board.lineJumps && (
-                  <label className="setting-row">
-                    {t('lineJumpsOn')}
-                    <select
-                      value={board.lineJumps.on ?? 'top'}
-                      onChange={(event) => {
-                        const on = event.target.value
-                        const { on: _on, ...rest } = board.lineJumps!
-                        setLineJumps(
-                          on === 'top' ? rest : { ...rest, on: on as 'horizontal' | 'vertical' },
-                        )
-                      }}
-                    >
-                      <option value="top">{t('jumpOnTop')}</option>
-                      <option value="horizontal">{t('jumpOnHorizontal')}</option>
-                      <option value="vertical">{t('jumpOnVertical')}</option>
-                    </select>
-                  </label>
-                )}
-              </>
-            )}
-            {panel === 'style' && (
-              <StylePanel
-                shapes={selected}
-                colors={palette}
-                apply={(patch) => arrange((items, ids) => restyle(items, ids, patch))}
-              />
-            )}
-            {panel === 'link' && (
-              <LinkPanel
-                key={linkAsked}
-                subject={`${linkable.map((item) => item.id).join(' ')}|${linked?.id ?? ''}`}
-                link={linked?.link}
-                mixed={linkable.some((item) => item.link !== linked?.link)}
-                apply={(link) => arrange((items, ids) => withLink(items, ids, link))}
-                open={api.openLink}
-              />
-            )}
-            {panel === 'arrange' && (
-              <>
-                <div className="arrange-grid" role="group" aria-label={t('alignHeading')}>
-                  {(
-                    [
-                      ['left', 'alignLeft'],
-                      ['center', 'alignCenter'],
-                      ['right', 'alignRight'],
-                      ['top', 'alignTop'],
-                      ['middle', 'alignMiddle'],
-                      ['bottom', 'alignBottom'],
-                    ] as const
-                  ).map(([edge, icon]) => (
-                    <Button
-                      key={edge}
-                      icon={icon}
-                      label={t(icon)}
-                      disabled={selection.size < 2}
-                      action={() => arrange((items, ids) => align(items, ids, edge as Align))}
+            <svg
+              className={`canvas cursor-${space ? 'hand' : tool}`}
+              ref={surface}
+              tabIndex={0}
+              aria-label={t('canvasLabel')}
+              onPointerDown={pointerStart}
+              onPointerMove={pointerMove}
+              onPointerUp={(event) => pointerEnd(event)}
+              onPointerCancel={(event) => pointerEnd(event, true)}
+              onLostPointerCapture={(event) => pointerEnd(event, true)}
+              onContextMenu={openMenu}
+            >
+              <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
+                <g ref={scene}>
+                  {shapes.map((shape) => (
+                    <ShapeView
+                      key={shape.id}
+                      shape={shape}
+                      editing={editing?.target === shape.id}
+                      jumps={jumps.get(shape.id)}
                     />
                   ))}
+                </g>
+                {!present &&
+                  selected.map((item) =>
+                    item.type === 'arrow' ? (
+                      <polyline
+                        className="selection-line"
+                        key={item.id}
+                        points={item.points.map((p) => `${item.x + p.x},${item.y + p.y}`).join(' ')}
+                      />
+                    ) : (
+                      <rect
+                        className="selection-box"
+                        key={item.id}
+                        transform={turned(item)}
+                        x={item.x - 3 / camera.zoom}
+                        y={item.y - 3 / camera.zoom}
+                        width={item.width + 6 / camera.zoom}
+                        height={item.height + 6 / camera.zoom}
+                      />
+                    ),
+                  )}
+                {connectHover &&
+                  (() => {
+                    const target = shapes.find((item) => item.id === connectHover)
+                    return (
+                      target && (
+                        <rect
+                          className="connect-target"
+                          transform={turned(target)}
+                          x={target.x - 6 / camera.zoom}
+                          y={target.y - 6 / camera.zoom}
+                          width={target.width + 12 / camera.zoom}
+                          height={target.height + 12 / camera.zoom}
+                          rx={6 / camera.zoom}
+                        />
+                      )
+                    )
+                  })()}
+                {!present &&
+                  shapes
+                    .filter((item) => item.locked && selection.has(item.id))
+                    .map((item) => (
+                      <path
+                        className="lock-mark"
+                        key={`lock-${item.id}`}
+                        transform={`${turned(item) ?? ''} translate(${item.x + item.width + 4 / camera.zoom} ${item.y - 18 / camera.zoom}) scale(${0.6 / camera.zoom})`}
+                        d="M6 11h12v9H6zm2 0V8a4 4 0 0 1 8 0v3"
+                      />
+                    ))}
+                {shapes
+                  .filter((item) => item.link)
+                  .map((item) => (
+                    <g
+                      className="link-mark"
+                      key={`link-${item.id}`}
+                      data-link={item.id}
+                      role="link"
+                      aria-label={t('linkOpen')}
+                      transform={`${turned(item) ?? ''} translate(${item.x + item.width + 4 / camera.zoom} ${item.y + 2 / camera.zoom}) scale(${0.75 / camera.zoom})`}
+                      onClick={() => api.openLink(item.link!)}
+                    >
+                      <title>{item.link}</title>
+                      <circle cx={12} cy={12} r={13} />
+                      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1m2 3.7a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+                    </g>
+                  ))}
+                {selected.length === 1 &&
+                  selected[0].type === 'arrow' &&
+                  !selected[0].locked &&
+                  !editing &&
+                  !present &&
+                  worldEnds(selected[0], shapes).map((point, index) => (
+                    <circle
+                      key={index}
+                      className={`endpoint-handle${
+                        (
+                          index
+                            ? selected[0].type === 'arrow' && selected[0].to
+                            : selected[0].type === 'arrow' && selected[0].from
+                        )
+                          ? ' attached'
+                          : ''
+                      }`}
+                      data-endpoint={index ? 'end' : 'start'}
+                      cx={point.x}
+                      cy={point.y}
+                      r={6 / camera.zoom}
+                    />
+                  ))}
+                {selected.length === 1 &&
+                  selected[0].type !== 'arrow' &&
+                  !selected[0].locked &&
+                  !editing &&
+                  !present && (
+                    <rect
+                      className="resize-handle"
+                      data-resize=""
+                      transform={turned(selected[0])}
+                      x={selected[0].x + selected[0].width - 3 / camera.zoom}
+                      y={selected[0].y + selected[0].height - 3 / camera.zoom}
+                      width={9 / camera.zoom}
+                      height={9 / camera.zoom}
+                    />
+                  )}
+                {turnHandle && !editing && !present && (
+                  <g transform={turnHandle.transform}>
+                    <line
+                      className="rotate-stem"
+                      x1={turnHandle.x}
+                      y1={turnHandle.y}
+                      x2={turnHandle.x}
+                      y2={turnHandle.y - 22 / camera.zoom}
+                    />
+                    <circle
+                      className="rotate-handle"
+                      data-rotate=""
+                      aria-label={t('rotate')}
+                      cx={turnHandle.x}
+                      cy={turnHandle.y - 22 / camera.zoom}
+                      r={5.5 / camera.zoom}
+                    />
+                  </g>
+                )}
+                {pool &&
+                  !editing &&
+                  !present &&
+                  poolLanes(shapes, pool).map((lane) => (
+                    <rect
+                      className="resize-handle"
+                      key={`size-${lane.id}`}
+                      data-resize=""
+                      data-lane={lane.id}
+                      x={lane.x + lane.width - 3 / camera.zoom}
+                      y={lane.y + lane.height - 3 / camera.zoom}
+                      width={9 / camera.zoom}
+                      height={9 / camera.zoom}
+                    />
+                  ))}
+                {marquee && <rect className="marquee" {...marquee} />}
+                {guides.map((guide, index) => (
+                  <line className="guide" key={index} {...guide} />
+                ))}
+              </g>
+            </svg>
+            <div className="canvas-top chrome" aria-hidden={present || undefined} inert={present}>
+              <div className="panel navigation" role="toolbar" aria-label={t('boardNav')}>
+                <Button
+                  icon="comments"
+                  label={panelTitle.comments}
+                  opens="comments"
+                  action={() => togglePanel('comments')}
+                  pressed={panel === 'comments'}
+                />
+                <Button
+                  icon="timer"
+                  label={panelTitle.timer}
+                  opens="timer"
+                  action={() => togglePanel('timer')}
+                  pressed={panel === 'timer'}
+                />
+                {timerBadgePresence.present && (
+                  <button
+                    className="timer-badge"
+                    data-opens="timer"
+                    data-state={timerBadgePresence.dataState}
+                    aria-hidden={timerBadgePresence.closing || undefined}
+                    onClick={() => togglePanel('timer')}
+                  >
+                    {lastTimerTextRef.current}
+                  </button>
+                )}
+                <Button icon="present" label={t('presentation')} action={fullFit} />
+              </div>
+            </div>
+            <div className="left-rail chrome" aria-hidden={present || undefined} inert={present}>
+              <div
+                className="panel tools"
+                role="toolbar"
+                aria-label={t('drawingTools')}
+                ref={toolRailRef}
+              >
+                <span className="tool-hover-indicator" ref={toolHoverRef} aria-hidden="true" />
+                <span className="tool-active-indicator" ref={toolIndicatorRef} aria-hidden="true" />
+                {tools.map(([key, shortcut, name]) => (
                   <Button
-                    icon="distributeH"
-                    label={t('distributeH')}
-                    disabled={selection.size < 3}
-                    action={() => arrange((items, ids) => distribute(items, ids, 'horizontal'))}
+                    key={key}
+                    toolKey={key}
+                    toolActive={tool === key}
+                    icon={key}
+                    label={`${t(name)} (${shortcut})`}
+                    tip={t(name)}
+                    kbd={shortcut}
+                    place="right"
+                    action={() => chooseTool(key)}
+                    pressed={tool === key}
+                  />
+                ))}
+                <span className="divider" />
+                <Button
+                  icon="templates"
+                  label={panelTitle.templates}
+                  place="right"
+                  opens="templates"
+                  action={() => togglePanel('templates')}
+                  pressed={panel === 'templates'}
+                />
+                <Button
+                  toolKey="shapes"
+                  toolActive={!RAIL_TOOL_KEYS.has(tool)}
+                  icon="shapes"
+                  label={panelTitle.shapes}
+                  place="right"
+                  opens="shapes"
+                  action={() => togglePanel('shapes')}
+                  pressed={panel === 'shapes'}
+                />
+                <Button
+                  icon="image"
+                  label={t('addImage')}
+                  place="right"
+                  action={() => importInput.current?.click()}
+                />
+              </div>
+              <div className="panel history-tools" role="toolbar" aria-label={t('historyTools')}>
+                <Button
+                  icon="undo"
+                  label={t('undo')}
+                  place="right"
+                  action={() => undoRedo(false)}
+                  disabled={!undo.current.length}
+                />
+                <Button
+                  icon="redo"
+                  label={t('redo')}
+                  place="right"
+                  action={() => undoRedo(true)}
+                  disabled={!redo.current.length}
+                />
+              </div>
+            </div>
+            <div
+              className="canvas-bottom chrome"
+              aria-hidden={present || undefined}
+              inert={present}
+            >
+              <span className="tool-hint">
+                {tool === 'select'
+                  ? t('hintSelect')
+                  : tool === 'hand'
+                    ? t('hintHand')
+                    : t('hintDraw')}
+              </span>
+              <div className="panel bottom-tools">
+                <div className="view-tools" role="toolbar" aria-label={t('boardNav')}>
+                  {/* the grid is part of how the board is viewed (where Miro and Freeform keep it):
+                  one button at the bar's outer end, and everything about the grid, its look and
+                  snapping to it, in the panel it opens */}
+                  <Button
+                    icon="grid"
+                    label={panelTitle.preferences}
+                    opens="preferences"
+                    action={() => togglePanel('preferences')}
+                    pressed={panel === 'preferences'}
                   />
                   <Button
-                    icon="distributeV"
-                    label={t('distributeV')}
-                    disabled={selection.size < 3}
-                    action={() => arrange((items, ids) => distribute(items, ids, 'vertical'))}
+                    icon="jumps"
+                    label={t('showLineJumps')}
+                    pressed={jumpsShown}
+                    action={toggleJumps}
+                  />
+                  <span className="divider" />
+                  <Button
+                    icon="search"
+                    label={panelTitle.find}
+                    opens="find"
+                    action={() => togglePanel('find')}
+                    pressed={panel === 'find'}
                   />
                   <Button
-                    icon="rotateLeft"
-                    label={t('rotateLeft')}
-                    disabled={!turnable(selected)}
-                    action={() => turn(-90)}
-                    keys="Shift+Alt+Left"
-                  />
-                  <Button
-                    icon="rotateRight"
-                    label={t('rotateRight')}
-                    disabled={!turnable(selected)}
-                    action={() => turn(90)}
-                    keys="Shift+Alt+Right"
+                    icon="map"
+                    label={panelTitle.map}
+                    opens="map"
+                    action={() => togglePanel('map')}
+                    pressed={panel === 'map'}
                   />
                 </div>
-                {angled && (
-                  <label className="setting-row">
-                    {t('rotation')}
-                    <input
-                      className="angle-field"
-                      type="number"
-                      min={-360}
-                      max={360}
-                      value={Math.round(turnOf(angled) * 10) / 10}
-                      onChange={(event) => {
-                        const angle = Number(event.target.value)
-                        if (event.target.value.trim() === '' || !(Math.abs(angle) <= 360)) return
-                        arrange((items, ids) =>
-                          items.map((item) =>
-                            ids.has(item.id) && !item.locked ? withTurn(item, angle) : item,
+                <span className="divider" />
+                <div className="zoom-tools" role="toolbar" aria-label={t('zoom')}>
+                  <Button icon="fit" label={t('fitScreen')} action={() => fit()} />
+                  <span className="divider" />
+                  <Button icon="minus" label={t('zoomOut')} action={() => stepZoom(-1)} />
+                  <button
+                    type="button"
+                    className="zoom-label"
+                    data-tip={t('resetZoom')}
+                    onClick={() => setCamera((last) => zoomAt(last, center(), 1))}
+                  >
+                    {Math.round(camera.zoom * 100)}%
+                  </button>
+                  <Button icon="plus" label={t('zoomIn')} action={() => stepZoom(1)} />
+                  <span className="divider" />
+                  <Button
+                    icon="help"
+                    label={panelTitle.help}
+                    opens="help"
+                    action={() => togglePanel('help')}
+                    pressed={panel === 'help'}
+                  />
+                </div>
+              </div>
+            </div>
+            {exitPresentPresence.present && (
+              <button
+                className="primary exit-presentation ui-motion-pop ui-motion-pop--up"
+                data-state={exitPresentPresence.dataState}
+                aria-hidden={exitPresentPresence.closing || undefined}
+                onClick={() => setPresent(false)}
+              >
+                {t('exitPresentation')}
+              </button>
+            )}
+            {editor && (
+              <textarea
+                className={`text-editor ${editor.type === 'arrow' || editor.type === 'lane' ? 'label-editor' : 'in-place'}`}
+                autoFocus
+                maxLength={editor.type === 'arrow' ? 200 : 20000}
+                aria-label={t('editObjectText')}
+                style={
+                  editor.type === 'arrow'
+                    ? (() => {
+                        const at = midpoint(editor.points, editor.labelAt)
+                        const width = Math.max(120, 170 * camera.zoom)
+                        // a size the label carries is kept as is, so the words do not move
+                        const size = editor.fontSize
+                          ? editor.fontSize * camera.zoom
+                          : Math.max(12, 14 * camera.zoom)
+                        const lines = arrowLabelLines(
+                          editor.label ?? '',
+                          editor.fontSize ?? 14,
+                          editor.bold,
+                          editor.nowrap,
+                        )
+                        const height = Math.max(34, 34 * camera.zoom, lines * size * 1.35 + 18)
+                        return {
+                          left: (editor.x + at.x) * camera.zoom + camera.x - width / 2,
+                          top: (editor.y + at.y) * camera.zoom + camera.y - height / 2,
+                          width,
+                          height,
+                          fontSize: size,
+                        }
+                      })()
+                    : editor.type === 'lane'
+                      ? laneEditorBox(editor, camera)
+                      : (() => {
+                          const at = editorBox(editor, textOf(editor) ?? '')
+                          const zoom = camera.zoom
+                          return {
+                            left: (editor.x + at.x) * zoom + camera.x,
+                            top: (editor.y + at.y) * zoom + camera.y,
+                            width: at.width * zoom,
+                            height: at.height * zoom,
+                            padding: `${at.top * zoom}px ${at.right * zoom}px 0 ${at.left * zoom}px`,
+                            fontSize: at.size * zoom,
+                            fontFamily,
+                            fontWeight: at.bold ? 600 : undefined,
+                            fontStyle: at.italic ? 'italic' : undefined,
+                            textAlign: at.align,
+                            color: at.color,
+                            ...(turnOf(editor)
+                              ? {
+                                  transform: `rotate(${turnOf(editor)}deg)`,
+                                  transformOrigin: `${(editor.width / 2 - at.x) * zoom}px ${(editor.height / 2 - at.y) * zoom}px`,
+                                }
+                              : {}),
+                          }
+                        })()
+                }
+                value={textOf(editor) ?? ''}
+                onChange={(event) =>
+                  update({
+                    ...current.current,
+                    shapes: current.current.shapes.map((item) =>
+                      item.id === editor.id ? withText(item, event.target.value) : item,
+                    ),
+                  })
+                }
+                onBlur={() => stopEdit()}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation()
+                    stopEdit(true)
+                  }
+                  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') stopEdit()
+                }}
+              />
+            )}
+            {selectionBarPresence.present && (
+              <div
+                className={`selection-tools-anchor${barGliding ? ' is-gliding' : ''}`}
+                style={{ transform: `translate3d(${barPos.left}px, ${barPos.top}px, 0)` }}
+              >
+                <div
+                  className="panel selection-tools chrome ui-motion-pop"
+                  data-state={selectionBarPresence.dataState}
+                  data-placement={barPos.placement}
+                  aria-hidden={selectionBarPresence.closing || undefined}
+                  role="toolbar"
+                  aria-label={t('selectionTools')}
+                  ref={selectionBar}
+                >
+                  {palette.map((color) => (
+                    <button
+                      className="color-chip"
+                      key={color}
+                      style={{ backgroundColor: color }}
+                      title={color}
+                      aria-label={color}
+                      onClick={() =>
+                        commitShapes(
+                          current.current.shapes.map((item) =>
+                            selection.has(item.id) && !item.locked ? withColor(item, color) : item,
                           ),
                         )
-                      }}
+                      }
                     />
-                  </label>
-                )}
-                {(
-                  [
-                    ['front', 'bringToFront', 'Shift+Cmd+]'],
-                    ['forward', 'bringForward', 'Cmd+]'],
-                    ['backward', 'sendBackward', 'Cmd+['],
-                    ['back', 'sendToBack', 'Shift+Cmd+['],
-                  ] as const
-                ).map(([layer, key, shortcut]) => (
-                  <button
-                    className="panel-row"
-                    key={layer}
-                    disabled={!selection.size}
-                    onClick={() => arrange((items, ids) => reorder(items, ids, layer))}
-                  >
-                    <Icon
-                      name={layer === 'front' || layer === 'forward' ? 'bringFront' : 'sendBack'}
-                    />
-                    {t(key)}
-                    <kbd>{chord(shortcut)}</kbd>
-                  </button>
-                ))}
-                <button
-                  className="panel-row"
-                  disabled={selection.size < 2}
-                  onClick={() => arrange((items, ids) => group(items, ids, crypto.randomUUID()))}
-                >
-                  <Icon name="group" />
-                  {t('group')}
-                  <kbd>{chord('Cmd+G')}</kbd>
-                </button>
-                <button
-                  className="panel-row"
-                  disabled={!selected.some((item) => item.group)}
-                  onClick={() => arrange(ungroup)}
-                >
-                  <Icon name="group" />
-                  {t('ungroup')}
-                  <kbd>{chord('Shift+Cmd+G')}</kbd>
-                </button>
-                <button className="panel-row" disabled={!selection.size} onClick={toggleLock}>
-                  <Icon name={selected.every((item) => item.locked) ? 'unlock' : 'lock'} />
-                  {selected.every((item) => item.locked) ? t('unlock') : t('lock')}
-                  <kbd>{chord('Shift+Cmd+L')}</kbd>
-                </button>
-                {(
-                  [
-                    [undefined, 'relayout', 'relayout'],
-                    ['down', 'relayoutDown', 'relayout'],
-                    ['right', 'relayoutRight', 'relayoutRight'],
-                  ] as const
-                ).map(([direction, key, icon]) => (
-                  <button
-                    className="panel-row"
-                    key={key}
-                    disabled={!board.shapes.some((s) => s.type === 'arrow' && s.from && s.to)}
-                    onClick={() => tidy(direction)}
-                  >
-                    <Icon name={icon} />
-                    {t(key)}
-                  </button>
-                ))}
-              </>
-            )}
-            {panel === 'export' && (
-              <>
-                <label className="setting-row">
-                  {t('exportSelected')}
-                  <input
-                    type="checkbox"
-                    checked={onlySelected && selection.size > 0}
-                    disabled={!selection.size}
-                    onChange={(event) => setOnlySelected(event.target.checked)}
+                  ))}
+                  {barMeta.hasArrow && (
+                    <div className="route-seg" ref={routeTrackRef}>
+                      <span
+                        className="route-seg-indicator"
+                        ref={routeIndicatorRef}
+                        aria-hidden="true"
+                      />
+                      {(['straight', 'elbow', 'curved'] as const).map((route) => (
+                        <Button
+                          key={route}
+                          toolKey={route}
+                          icon={route}
+                          label={t(ROUTE_LABELS[route])}
+                          pressed={barMeta.arrowRoute === route}
+                          action={() => setRoute(route)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {barMeta.hasPool && (
+                    <>
+                      <Button
+                        icon="laneAdd"
+                        label={t('laneAdd')}
+                        action={() => changeLanes(true)}
+                      />
+                      <Button
+                        icon="laneRemove"
+                        label={t('laneRemove')}
+                        action={() => changeLanes(false)}
+                        disabled={!barMeta.canRemoveLane}
+                      />
+                    </>
+                  )}
+                  <Button
+                    icon="style"
+                    label={panelTitle.style}
+                    opens="style"
+                    action={() => togglePanel('style')}
+                    pressed={panel === 'style'}
+                    disabled={!barMeta.canStyle}
                   />
-                </label>
-                <button className="panel-row" onClick={() => void exportBoard('png')}>
-                  {t('exportPng')}
-                </button>
-                <button className="panel-row" onClick={() => void exportBoard('svg')}>
-                  {t('exportSvg')}
-                </button>
-                <button className="panel-row" onClick={() => void exportBoard('pdf')}>
-                  {t('exportPdf')}
-                </button>
-                <button className="panel-row" onClick={() => void exportVisio()}>
-                  {t('exportVisio')}
-                </button>
-                {initial.insertTargets && (
+                  <Button
+                    icon="link"
+                    label={panelTitle.link}
+                    opens="link"
+                    action={() => {
+                      setLinkSource(undefined)
+                      togglePanel('link')
+                    }}
+                    pressed={panel === 'link'}
+                    disabled={barMeta.allLocked}
+                  />
+                  <Button
+                    icon="arrange"
+                    label={panelTitle.arrange}
+                    opens="arrange"
+                    action={() => togglePanel('arrange')}
+                    pressed={panel === 'arrange'}
+                  />
+                  <Button
+                    icon={barMeta.allLocked ? 'unlock' : 'lock'}
+                    label={barMeta.allLocked ? t('unlock') : t('lock')}
+                    action={toggleLock}
+                  />
+                  <Button
+                    icon="copy"
+                    label={t('duplicateSelection')}
+                    action={() => duplicate(copyScope())}
+                  />
+                  <Button icon="trash" label={t('deleteSelection')} action={removeSelection} />
+                </div>
+              </div>
+            )}
+            {menuPresence.present && renderedMenu && (
+              <ContextMenu
+                key={`${renderedMenu.at.x},${renderedMenu.at.y}`}
+                at={renderedMenu.at}
+                sections={renderedMenu.sections}
+                label={t('menuLabel')}
+                close={closeMenu}
+                dataState={menuPresence.dataState}
+              />
+            )}
+            {popoverPresence.present && renderedPopover && (
+              <section
+                key={renderedPopover}
+                className={`panel popup popup-${renderedPopover} ui-motion-pop`}
+                data-state={popoverPresence.dataState}
+                aria-hidden={popoverPresence.closing || undefined}
+                aria-label={popoverHeading}
+                ref={popup}
+                {...popoverMotionProps(renderedPopover)}
+              >
+                <div className="panel-heading">
+                  <strong>{popoverHeading}</strong>
+                </div>
+                {/* Find opens on its search box, with the filters under it. Comments is a list first:
+                its box searches the comments only and takes no focus. It is there on an empty
+                board too, so the panel looks the same before and after the first comment */}
+                {popoverListing && (
                   <>
-                    <button className="panel-row" onClick={() => void insertBoard('docs')}>
-                      {t('insertDocs')}
+                    <input
+                      type="search"
+                      autoFocus={renderedPopover === 'find' && !popoverPresence.closing}
+                      aria-label={t('search')}
+                      value={query}
+                      placeholder={t('searchPlaceholder')}
+                      onChange={(event) => setQuery(event.target.value)}
+                    />
+                    {renderedPopover === 'find' && (
+                      <div
+                        className="find-scopes"
+                        role="group"
+                        aria-label={t('panelFind')}
+                        ref={findScopesRef}
+                      >
+                        <span
+                          className="find-scope-indicator"
+                          ref={findScopeIndicatorRef}
+                          aria-hidden="true"
+                        />
+                        {findScopes.map(([key, label]) => (
+                          <button
+                            className="find-scope"
+                            type="button"
+                            key={key}
+                            data-scope-key={key}
+                            aria-pressed={scope === key}
+                            onClick={() => setScope(key)}
+                          >
+                            {t(label)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                {renderedPopover === 'help' &&
+                  tools.map(([key, shortcut, name]) => (
+                    <button className="panel-row" key={key} onClick={() => chooseTool(key)}>
+                      <Icon name={key} />
+                      {t(name)}
+                      <kbd>{shortcut}</kbd>
                     </button>
-                    <button className="panel-row" onClick={() => void insertBoard('slides')}>
-                      {t('insertSlides')}
+                  ))}
+                {popoverListing &&
+                  (list.length ? (
+                    list.slice(0, 150).map((item) => (
+                      <button
+                        className="panel-row"
+                        key={item.id}
+                        onClick={() => {
+                          fit([item])
+                          setSelection(withGroups(current.current.shapes, [item.id]))
+                          if (item.type === 'lane') activeLane.current = item.id
+                          setPanel(undefined)
+                        }}
+                      >
+                        {objectName(item)}
+                      </button>
+                    ))
+                  ) : (
+                    <p>
+                      {t(
+                        renderedPopover !== 'comments'
+                          ? 'noMatches'
+                          : hasComments
+                            ? 'noCommentMatches'
+                            : 'noComments',
+                      )}
+                    </p>
+                  ))}
+                {renderedPopover === 'templates' && (
+                  <>
+                    <button className="panel-row" onClick={() => template('brainstorm')}>
+                      {t('tplBrainstorm')}
+                    </button>
+                    <button className="panel-row" onClick={() => template('kanban')}>
+                      {t('tplKanban')}
+                    </button>
+                    <button className="panel-row" onClick={() => template('retro')}>
+                      {t('tplRetro')}
+                    </button>
+                    <button className="panel-row" onClick={() => diagramTemplate('swimlane')}>
+                      {t('tplSwimlane')}
+                    </button>
+                    <button className="panel-row" onClick={() => diagramTemplate('orgchart')}>
+                      {t('tplOrgChart')}
                     </button>
                   </>
                 )}
-              </>
+                {renderedPopover === 'shapes' &&
+                  SHAPE_SECTIONS.map((section) => (
+                    <div key={section.label} role="group" aria-label={t(section.label)}>
+                      <h3 className="shape-section">{t(section.label)}</h3>
+                      <div className="shape-grid">
+                        {section.shapes.map((name) => (
+                          <button
+                            className="icon-button"
+                            type="button"
+                            key={name}
+                            data-tip={t(LIBRARY[name].label)}
+                            aria-label={t(LIBRARY[name].label)}
+                            aria-pressed={tool === name}
+                            onClick={() => chooseTool(name)}
+                          >
+                            <ShapeIcon name={name} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                {renderedPopover === 'timer' && (
+                  <>
+                    <div className="timer-value">
+                      {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+                    </div>
+                    {[1, 5, 10].map((minutes) => (
+                      <button
+                        className="panel-row"
+                        key={minutes}
+                        onClick={() => setTimerEnd(Date.now() + minutes * 60000)}
+                      >
+                        {t('timerMinutes', { n: minutes })}
+                      </button>
+                    ))}
+                    <button
+                      className="panel-row"
+                      onClick={() => {
+                        setTimerEnd(undefined)
+                        setRemaining(0)
+                      }}
+                    >
+                      {t('reset')}
+                    </button>
+                  </>
+                )}
+                {renderedPopover === 'preferences' && (
+                  <>
+                    <label className="setting-row">
+                      {t('grid')}
+                      <select
+                        value={grid}
+                        onChange={(event) => setGrid(event.target.value as Grid)}
+                      >
+                        <option value="dots">{t('gridDots')}</option>
+                        <option value="lines">{t('gridLines')}</option>
+                        <option value="none">{t('gridNone')}</option>
+                      </select>
+                    </label>
+                    <label className="setting-row">
+                      {t('snapToGrid')}
+                      <input
+                        type="checkbox"
+                        checked={snap}
+                        onChange={(event) => setSnap(event.target.checked)}
+                      />
+                    </label>
+                    {/* the board's own line jumps, kept with the board: every line follows them */}
+                    <label className="setting-row">
+                      {t('lineJumps')}
+                      <select
+                        value={board.lineJumps?.style ?? 'none'}
+                        onChange={(event) => {
+                          const style = event.target.value
+                          setLineJumps(
+                            style === 'none'
+                              ? undefined
+                              : {
+                                  ...board.lineJumps,
+                                  style: style as JumpStyle,
+                                  hidden: undefined,
+                                },
+                          )
+                        }}
+                      >
+                        <option value="none">{t('jumpNone')}</option>
+                        {(Object.keys(JUMP_GLYPHS) as JumpStyle[]).map((style) => (
+                          <option key={style} value={style}>
+                            {JUMP_GLYPHS[style]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div
+                      className={`ui-motion-collapse${board.lineJumps ? ' is-open' : ''}`}
+                      data-open={board.lineJumps ? 'true' : 'false'}
+                      aria-hidden={!board.lineJumps || undefined}
+                      inert={!board.lineJumps}
+                    >
+                      <div className="ui-motion-collapse-inner">
+                        <label className="setting-row">
+                          {t('lineJumpsOn')}
+                          <select
+                            value={board.lineJumps?.on ?? lastLineJumpOnRef.current}
+                            onChange={(event) => {
+                              if (!board.lineJumps) return
+                              const on = event.target.value
+                              const { on: _on, ...rest } = board.lineJumps
+                              setLineJumps(
+                                on === 'top'
+                                  ? rest
+                                  : { ...rest, on: on as 'horizontal' | 'vertical' },
+                              )
+                            }}
+                          >
+                            <option value="top">{t('jumpOnTop')}</option>
+                            <option value="horizontal">{t('jumpOnHorizontal')}</option>
+                            <option value="vertical">{t('jumpOnVertical')}</option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+                  </>
+                )}
+                {renderedPopover === 'export' && (
+                  <>
+                    <label className="setting-row">
+                      {t('exportSelected')}
+                      <input
+                        type="checkbox"
+                        checked={onlySelected && selection.size > 0}
+                        disabled={!selection.size}
+                        onChange={(event) => setOnlySelected(event.target.checked)}
+                      />
+                    </label>
+                    <button className="panel-row" onClick={() => void exportBoard('png')}>
+                      {t('exportPng')}
+                    </button>
+                    <button className="panel-row" onClick={() => void exportBoard('svg')}>
+                      {t('exportSvg')}
+                    </button>
+                    <button className="panel-row" onClick={() => void exportBoard('pdf')}>
+                      {t('exportPdf')}
+                    </button>
+                    <button className="panel-row" onClick={() => void exportVisio()}>
+                      {t('exportVisio')}
+                    </button>
+                    {initial.insertTargets && (
+                      <>
+                        <button className="panel-row" onClick={() => void insertBoard('docs')}>
+                          {t('insertDocs')}
+                        </button>
+                        <button className="panel-row" onClick={() => void insertBoard('slides')}>
+                          {t('insertSlides')}
+                        </button>
+                      </>
+                    )}
+                  </>
+                )}
+                {renderedPopover === 'more' && (
+                  <>
+                    <button
+                      className="panel-row"
+                      onClick={() => {
+                        setPanel(undefined)
+                        void save(true)
+                      }}
+                    >
+                      {t('saveAs')}
+                    </button>
+                    <button
+                      className="panel-row"
+                      onClick={() => {
+                        setPanel(undefined)
+                        diagramInput.current?.click()
+                      }}
+                    >
+                      {t('importDiagram')}
+                    </button>
+                  </>
+                )}
+              </section>
             )}
-            {panel === 'more' && (
-              <>
-                <button
-                  className="panel-row"
-                  onClick={() => {
-                    setPanel(undefined)
-                    void save(true)
-                  }}
-                >
-                  {t('saveAs')}
-                </button>
-                <button
-                  className="panel-row"
-                  onClick={() => {
-                    setPanel(undefined)
-                    diagramInput.current?.click()
-                  }}
-                >
-                  {t('importDiagram')}
-                </button>
-              </>
+            {dropPresence.present && (
+              <div
+                className="drop-hint"
+                data-state={dropPresence.dataState}
+                aria-hidden={dropPresence.closing || undefined}
+              >
+                <span className="drop-hint-card">{t('dropImages')}</span>
+              </div>
             )}
-          </section>
-        )}
-        {dragging && <div className="drop-hint">{t('dropImages')}</div>}
-        {error && (
-          <div className="panel error-banner" role="alert">
-            {error}
-            <Button icon="close" label={t('dismiss')} action={() => setError('')} />
+            {bannerPresence.present && renderedBanner && (
+              <div
+                className={`panel error-banner ui-motion-toast ui-motion-toast--center${renderedBanner.kind === 'notice' ? ' notice' : ''}`}
+                data-state={bannerPresence.dataState}
+                aria-hidden={bannerPresence.closing || undefined}
+                role={renderedBanner.kind === 'error' ? 'alert' : 'status'}
+              >
+                {renderedBanner.text}
+                <Button
+                  icon="close"
+                  label={t('dismiss')}
+                  action={() =>
+                    renderedBanner.kind === 'error' ? setError('') : setImportNotes([])
+                  }
+                />
+              </div>
+            )}
           </div>
-        )}
-        {!error && importNotes.length > 0 && (
-          <div className="panel error-banner notice" role="status">
-            {t('visioSimplified', {
-              details: importNotes
-                .map((note) => t(VISIO_NOTE[note.kind], { n: note.count }))
-                .join(t('visioNoteSeparator')),
-            })}
-            <Button icon="close" label={t('dismiss')} action={() => setImportNotes([])} />
+        </div>
+        <aside
+          className={`inspector-drawer ui-motion-drawer${inspectorOpen ? ' is-open' : ''}`}
+          data-open={inspectorOpen ? 'true' : 'false'}
+          aria-hidden={!inspectorOpen || undefined}
+          inert={!inspectorOpen}
+        >
+          <div className="ui-motion-drawer-inner inspector-drawer-inner">
+            {renderedInspector && (
+              <section
+                className={`inspector-pane popup popup-${renderedInspector}`}
+                aria-label={panelTitle[renderedInspector]}
+              >
+                <div className="panel-heading inspector-heading">
+                  <strong>{panelTitle[renderedInspector]}</strong>
+                  <Button icon="close" label={t('closePanel')} action={() => setPanel(undefined)} />
+                </div>
+                <div className="inspector-content" key={renderedInspector}>
+                  {renderedInspector === 'map' && (
+                    <svg
+                      className="mini-map"
+                      viewBox={`${minimap.x - 32} ${minimap.y - 32} ${minimap.width + 64} ${minimap.height + 64}`}
+                      onClick={(event) => {
+                        const matrix = event.currentTarget.getScreenCTM()
+                        if (!matrix) return
+                        const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+                          matrix.inverse(),
+                        )
+                        const middle = center()
+                        setCamera({
+                          ...camera,
+                          x: middle.x - point.x * camera.zoom,
+                          y: middle.y - point.y * camera.zoom,
+                        })
+                      }}
+                    >
+                      {shapes.map((item) => (
+                        <rect
+                          key={item.id}
+                          transform={turned(item)}
+                          x={item.x}
+                          y={item.y}
+                          width={item.width}
+                          height={item.height}
+                          fill={item.color}
+                          stroke="var(--board-select)"
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      ))}
+                      <rect
+                        x={-camera.x / camera.zoom}
+                        y={-camera.y / camera.zoom}
+                        width={(surface.current?.clientWidth ?? 1) / camera.zoom}
+                        height={(surface.current?.clientHeight ?? 1) / camera.zoom}
+                        className="selection-box"
+                      />
+                    </svg>
+                  )}
+                  {renderedInspector === 'style' && (
+                    <StylePanel
+                      shapes={selected}
+                      colors={palette}
+                      apply={(patch) => arrange((items, ids) => restyle(items, ids, patch))}
+                    />
+                  )}
+                  {renderedInspector === 'link' && (
+                    <LinkPanel
+                      key={linkAsked}
+                      subject={`${linkable.map((item) => item.id).join(' ')}|${linked?.id ?? ''}`}
+                      link={linked?.link}
+                      mixed={linkable.some((item) => item.link !== linked?.link)}
+                      apply={(link) => arrange((items, ids) => withLink(items, ids, link))}
+                      open={api.openLink}
+                    />
+                  )}
+                  {renderedInspector === 'arrange' && (
+                    <>
+                      <div className="arrange-grid" role="group" aria-label={t('alignHeading')}>
+                        {(
+                          [
+                            ['left', 'alignLeft'],
+                            ['center', 'alignCenter'],
+                            ['right', 'alignRight'],
+                            ['top', 'alignTop'],
+                            ['middle', 'alignMiddle'],
+                            ['bottom', 'alignBottom'],
+                          ] as const
+                        ).map(([edge, icon]) => (
+                          <Button
+                            key={edge}
+                            icon={icon}
+                            label={t(icon)}
+                            disabled={selection.size < 2}
+                            action={() => arrange((items, ids) => align(items, ids, edge as Align))}
+                          />
+                        ))}
+                        <Button
+                          icon="distributeH"
+                          label={t('distributeH')}
+                          disabled={selection.size < 3}
+                          action={() =>
+                            arrange((items, ids) => distribute(items, ids, 'horizontal'))
+                          }
+                        />
+                        <Button
+                          icon="distributeV"
+                          label={t('distributeV')}
+                          disabled={selection.size < 3}
+                          action={() => arrange((items, ids) => distribute(items, ids, 'vertical'))}
+                        />
+                        <Button
+                          icon="rotateLeft"
+                          label={t('rotateLeft')}
+                          disabled={!turnable(selected)}
+                          action={() => turn(-90)}
+                          keys="Shift+Alt+Left"
+                        />
+                        <Button
+                          icon="rotateRight"
+                          label={t('rotateRight')}
+                          disabled={!turnable(selected)}
+                          action={() => turn(90)}
+                          keys="Shift+Alt+Right"
+                        />
+                      </div>
+                      <div
+                        className={`ui-motion-collapse${angled ? ' is-open' : ''}`}
+                        data-open={angled ? 'true' : 'false'}
+                        aria-hidden={!angled || undefined}
+                        inert={!angled}
+                      >
+                        <div className="ui-motion-collapse-inner">
+                          <label className="setting-row">
+                            {t('rotation')}
+                            <input
+                              className="angle-field"
+                              type="number"
+                              min={-360}
+                              max={360}
+                              value={
+                                angled ? Math.round(turnOf(angled) * 10) / 10 : lastAngleRef.current
+                              }
+                              onChange={(event) => {
+                                const angle = Number(event.target.value)
+                                if (event.target.value.trim() === '' || !(Math.abs(angle) <= 360))
+                                  return
+                                arrange((items, ids) =>
+                                  items.map((item) =>
+                                    ids.has(item.id) && !item.locked ? withTurn(item, angle) : item,
+                                  ),
+                                )
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      {(
+                        [
+                          ['front', 'bringToFront', 'Shift+Cmd+]'],
+                          ['forward', 'bringForward', 'Cmd+]'],
+                          ['backward', 'sendBackward', 'Cmd+['],
+                          ['back', 'sendToBack', 'Shift+Cmd+['],
+                        ] as const
+                      ).map(([layer, key, shortcut]) => (
+                        <button
+                          className="panel-row"
+                          key={layer}
+                          disabled={!selection.size}
+                          onClick={() => arrange((items, ids) => reorder(items, ids, layer))}
+                        >
+                          <Icon
+                            name={
+                              layer === 'front' || layer === 'forward' ? 'bringFront' : 'sendBack'
+                            }
+                          />
+                          {t(key)}
+                          <kbd>{chord(shortcut)}</kbd>
+                        </button>
+                      ))}
+                      <button
+                        className="panel-row"
+                        disabled={selection.size < 2}
+                        onClick={() =>
+                          arrange((items, ids) => group(items, ids, crypto.randomUUID()))
+                        }
+                      >
+                        <Icon name="group" />
+                        {t('group')}
+                        <kbd>{chord('Cmd+G')}</kbd>
+                      </button>
+                      <button
+                        className="panel-row"
+                        disabled={!selected.some((item) => item.group)}
+                        onClick={() => arrange(ungroup)}
+                      >
+                        <Icon name="group" />
+                        {t('ungroup')}
+                        <kbd>{chord('Shift+Cmd+G')}</kbd>
+                      </button>
+                      <button className="panel-row" disabled={!selection.size} onClick={toggleLock}>
+                        <Icon name={selected.every((item) => item.locked) ? 'unlock' : 'lock'} />
+                        {selected.every((item) => item.locked) ? t('unlock') : t('lock')}
+                        <kbd>{chord('Shift+Cmd+L')}</kbd>
+                      </button>
+                      {(
+                        [
+                          [undefined, 'relayout', 'relayout'],
+                          ['down', 'relayoutDown', 'relayout'],
+                          ['right', 'relayoutRight', 'relayoutRight'],
+                        ] as const
+                      ).map(([direction, key, icon]) => (
+                        <button
+                          className="panel-row"
+                          key={key}
+                          disabled={!board.shapes.some((s) => s.type === 'arrow' && s.from && s.to)}
+                          onClick={() => tidy(direction)}
+                        >
+                          <Icon name={icon} />
+                          {t(key)}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              </section>
+            )}
           </div>
-        )}
+        </aside>
       </div>
       <input
         type="file"

@@ -55,8 +55,8 @@ export function PasswordDialog({
   }, [show])
 
   return (
-    <div className="pdf-modal-mask pdf-pwd-mask">
-      <div className="pdf-modal pdf-pwd-dialog" role="dialog" aria-modal="true">
+    <div className="pdf-modal-mask pdf-pwd-mask ui-motion-backdrop">
+      <div className="pdf-modal pdf-pwd-dialog ui-motion-modal" role="dialog" aria-modal="true">
         <h2>{t('pwTitle')}</h2>
         <p className="pdf-pwd-desc">{t('pwBody', { name: fileName })}</p>
         <label className={`pdf-pwd-fld${wrong ? ' has-error' : ''}`}>

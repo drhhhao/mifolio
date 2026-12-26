@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, TransitionEvent } from 'react'
 import type { ExternalSyncSnapshot } from '../../../shared/external-sync-api'
 import type { FolderListing, FolderRoot } from '../../../shared/home-api'
-import { SIDEBAR_TRANSITION_MS, clampSidebarWidth } from '../../../shared/sidebar-api'
+import { clampSidebarWidth, sidebarTransitionDurationMs } from '../../../shared/sidebar-api'
 import type {
   SidebarMenuAction,
   SidebarPanel,
@@ -17,17 +17,21 @@ import { FilesPanel } from './FilesPanel'
 import { QuickSwitcherPanel } from './QuickSwitcherPanel'
 import { RibbonBar, getBaseName, getDirPath, isPathUnder, normalizePathKey } from './RibbonBar'
 import { SearchPanel } from './SearchPanel'
+import {
+  collectVisibleDirsToLoad,
+  parsePersistedExpandedDirs,
+  resolveToggleDirTransition,
+} from './tree-state'
 import './sidebar.css'
 
 const EXPANDED_DIRS_STORAGE_KEY = 'workspaceSidebar.expandedDirs'
 
 function readPersistedExpandedDirs(): Set<string> {
   try {
-    const raw = localStorage.getItem(EXPANDED_DIRS_STORAGE_KEY)
-    if (!raw) return new Set()
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return new Set()
-    return new Set(parsed.filter((v): v is string => typeof v === 'string'))
+    return parsePersistedExpandedDirs(
+      localStorage.getItem(EXPANDED_DIRS_STORAGE_KEY),
+      normalizePathKey,
+    )
   } catch {
     return new Set()
   }
@@ -49,6 +53,7 @@ interface WorkspaceSidebarProps {
   externalSync: ExternalSyncSnapshot
   rtl?: boolean
   homeActive?: boolean
+  homeSqueezing?: boolean
   onResizingChange?: (resizing: boolean) => void
   onPanelTransitionEnd?: (open: boolean) => void
 }
@@ -61,6 +66,7 @@ export function WorkspaceSidebar({
   externalSync,
   rtl = false,
   homeActive = true,
+  homeSqueezing,
   onResizingChange,
   onPanelTransitionEnd,
 }: WorkspaceSidebarProps) {
@@ -105,13 +111,55 @@ export function WorkspaceSidebar({
 
   const prevBeforeQuickRef = useRef<{ open: boolean; activePanel: SidebarPanel } | null>(null)
   const nonceRef = useRef(1)
+  const mountedRef = useRef(true)
+  const hasPersistedInitRef = useRef(false)
+  const loadSeqRef = useRef(new Map<string, number>())
+  const inFlightDirsRef = useRef(new Set<string>())
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!hasPersistedInitRef.current) {
+      hasPersistedInitRef.current = true
+      return
+    }
+    writePersistedExpandedDirs(expandedDirs)
+  }, [expandedDirs])
 
   const loadDir = useCallback((dir: string) => {
     if (!dir) return
-    void window.aiOffice.listFolder(dir).then((listing) => {
-      const key = normalizePathKey(dir)
-      setListings((prev) => ({ ...prev, [key]: listing }))
-    })
+    const key = normalizePathKey(dir)
+    const seq = (loadSeqRef.current.get(key) ?? 0) + 1
+    loadSeqRef.current.set(key, seq)
+    inFlightDirsRef.current.add(key)
+    void window.aiOffice
+      .listFolder(dir)
+      .then((listing) => {
+        if (loadSeqRef.current.get(key) === seq) {
+          inFlightDirsRef.current.delete(key)
+        }
+        if (!mountedRef.current || loadSeqRef.current.get(key) !== seq) return
+        setListings((prev) => ({ ...prev, [key]: listing }))
+      })
+      .catch(() => {
+        if (loadSeqRef.current.get(key) === seq) {
+          inFlightDirsRef.current.delete(key)
+        }
+        if (!mountedRef.current || loadSeqRef.current.get(key) !== seq) return
+        setListings((prev) =>
+          prev[key] ? prev : { ...prev, [key]: { dir, folders: [], files: [], missing: true } },
+        )
+      })
+      .finally(() => {
+        if (loadSeqRef.current.get(key) === seq) {
+          inFlightDirsRef.current.delete(key)
+        }
+      })
   }, [])
 
   const loadDirs = useCallback(
@@ -155,12 +203,9 @@ export function WorkspaceSidebar({
           // Expand first root if nothing was persisted yet
           if (expandedDirsRef.current.size === 0 && nextRoots[0]) {
             const firstKey = normalizePathKey(nextRoots[0].path)
-            setExpandedDirs((prev) => {
-              if (prev.size > 0) return prev
-              const next = new Set([firstKey])
-              writePersistedExpandedDirs(next)
-              return next
-            })
+            const next = new Set([firstKey])
+            expandedDirsRef.current = next
+            setExpandedDirs(next)
             dirsToLoad.push(nextRoots[0].path)
           }
           for (const r of nextRoots) {
@@ -179,35 +224,24 @@ export function WorkspaceSidebar({
     refreshRoots()
   }, [refreshRoots])
 
-  // Load directory contents whenever activeRootPath or expandedDirs changes
+  // Cascade-load visible expanded directory contents whenever roots, activeRootPath,
+  // expandedDirs, or parent listings change so persisted nested folders never remain
+  // unloaded until an unrelated click.
   useEffect(() => {
-    const dirsToEnsure: string[] = []
-    if (state.activeRootPath) {
-      dirsToEnsure.push(state.activeRootPath)
-    } else if (roots.length === 1) {
-      dirsToEnsure.push(roots[0].path)
-    }
-    // Check currently expanded dirs whose original paths are known from listings or roots
-    const knownPaths = new Map<string, string>()
-    for (const r of roots) knownPaths.set(normalizePathKey(r.path), r.path)
-    for (const listing of Object.values(listingsRef.current)) {
-      knownPaths.set(normalizePathKey(listing.dir), listing.dir)
-      for (const f of listing.folders) {
-        knownPaths.set(normalizePathKey(f.path), f.path)
-      }
-    }
-    for (const key of expandedDirs) {
-      if (!listingsRef.current[key]) {
-        const orig = knownPaths.get(key)
-        if (orig) dirsToEnsure.push(orig)
-      }
-    }
+    const dirsToEnsure = collectVisibleDirsToLoad(
+      roots,
+      state.activeRootPath,
+      expandedDirs,
+      listings,
+      normalizePathKey,
+    )
     for (const dir of dirsToEnsure) {
-      if (!listingsRef.current[normalizePathKey(dir)]) {
+      const key = normalizePathKey(dir)
+      if (!inFlightDirsRef.current.has(key)) {
         loadDir(dir)
       }
     }
-  }, [state.activeRootPath, roots, expandedDirs, loadDir])
+  }, [state.activeRootPath, roots, expandedDirs, listings, loadDir])
 
   // Live refresh when files/folders change on disk or via Home/TabBar
   useEffect(() => {
@@ -291,19 +325,20 @@ export function WorkspaceSidebar({
   const handleExpandDirs = useCallback(
     (dirs: string[]) => {
       if (dirs.length === 0) return
-      setExpandedDirs((prev) => {
-        const next = new Set(prev)
-        let changed = false
-        for (const d of dirs) {
-          const key = normalizePathKey(d)
-          if (!next.has(key)) {
-            next.add(key)
-            changed = true
-          }
+      const prev = expandedDirsRef.current
+      const next = new Set(prev)
+      let changed = false
+      for (const d of dirs) {
+        const key = normalizePathKey(d)
+        if (!next.has(key)) {
+          next.add(key)
+          changed = true
         }
-        if (changed) writePersistedExpandedDirs(next)
-        return changed ? next : prev
-      })
+      }
+      if (changed) {
+        expandedDirsRef.current = next
+        setExpandedDirs(next)
+      }
       loadDirs(dirs)
     },
     [loadDirs],
@@ -312,28 +347,28 @@ export function WorkspaceSidebar({
   const handleToggleDir = useCallback(
     (dir: string) => {
       const key = normalizePathKey(dir)
-      setExpandedDirs((prev) => {
-        const next = new Set(prev)
-        if (next.has(key)) {
-          next.delete(key)
-        } else {
-          next.add(key)
-          loadDir(dir)
-        }
-        writePersistedExpandedDirs(next)
-        return next
-      })
+      const transition = resolveToggleDirTransition(
+        expandedDirsRef.current,
+        key,
+        Boolean(listingsRef.current[key]),
+        inFlightDirsRef.current.has(key),
+      )
+      if (transition.changed && transition.next) {
+        expandedDirsRef.current = transition.next
+        setExpandedDirs(transition.next)
+      }
+      if (transition.shouldLoad) {
+        loadDir(dir)
+      }
     },
     [loadDir],
   )
 
   const handleCollapseAll = useCallback(() => {
-    setExpandedDirs((prev) => {
-      if (prev.size === 0) return prev
-      const next = new Set<string>()
-      writePersistedExpandedDirs(next)
-      return next
-    })
+    if (expandedDirsRef.current.size === 0) return
+    const next = new Set<string>()
+    expandedDirsRef.current = next
+    setExpandedDirs(next)
   }, [])
 
   // Subscribe to main-process keyboard shortcuts
@@ -522,9 +557,11 @@ export function WorkspaceSidebar({
     void window.aiOfficeSidebar?.openSettings()
   }, [])
 
-  // Track active Home-mode slide transitions so `.ws-panel-clip` clips while sliding
+  // Track active Home-mode slide transitions when not driven by AppFrame's
+  // synchronous `homeSqueezing` prop so `.ws-panel-clip` clips while sliding
   // and restores `overflow: visible` once docked (preserving the 7px resizer hit strip).
   useEffect(() => {
+    if (homeSqueezing !== undefined) return
     const prevOpen = prevOpenRef.current
     prevOpenRef.current = state.open
     if (!homeActive || resizing) {
@@ -540,12 +577,15 @@ export function WorkspaceSidebar({
       if (slideFallbackTimerRef.current !== null) {
         window.clearTimeout(slideFallbackTimerRef.current)
       }
-      slideFallbackTimerRef.current = window.setTimeout(() => {
-        slideFallbackTimerRef.current = null
-        setPanelSliding(false)
-      }, SIDEBAR_TRANSITION_MS + 40)
+      slideFallbackTimerRef.current = window.setTimeout(
+        () => {
+          slideFallbackTimerRef.current = null
+          setPanelSliding(false)
+        },
+        sidebarTransitionDurationMs(state.open) + 50,
+      )
     }
-  }, [state.open, homeActive, resizing])
+  }, [state.open, homeActive, homeSqueezing, resizing])
 
   useEffect(
     () => () => {
@@ -610,7 +650,12 @@ export function WorkspaceSidebar({
 
   const handlePanelTransitionEnd = useCallback(
     (event: TransitionEvent<HTMLDivElement>) => {
-      if (event.target !== event.currentTarget || event.propertyName !== 'opacity') return
+      if (
+        event.target !== event.currentTarget ||
+        (event.propertyName !== 'opacity' && event.propertyName !== 'width')
+      ) {
+        return
+      }
       if (slideFallbackTimerRef.current !== null) {
         window.clearTimeout(slideFallbackTimerRef.current)
         slideFallbackTimerRef.current = null
@@ -634,6 +679,8 @@ export function WorkspaceSidebar({
   const panelWidth = clampSidebarWidth(state.width)
   const panelVisuallyOpen = state.open
   const panelInert = !state.open
+  const effectivePanelSliding =
+    homeActive && !resizing && (homeSqueezing !== undefined ? homeSqueezing : panelSliding)
   // Only animate the stage cross-fade when switching panels while the sidebar
   // was ALREADY open; opening from closed uses the outer stage fade/drift.
   const animateStageSwitch =
@@ -660,11 +707,12 @@ export function WorkspaceSidebar({
       />
 
       <div
-        className={`ws-panel-clip${panelVisuallyOpen ? ' is-open' : ' is-closed'}${panelSliding ? ' is-sliding' : ''}`}
+        className={`ws-panel-clip${panelVisuallyOpen ? ' is-open' : ' is-closed'}${effectivePanelSliding ? ' is-sliding' : ''}`}
         style={clipStyle}
+        onTransitionEnd={handlePanelTransitionEnd}
       >
         <div
-          className={`ws-panel${panelVisuallyOpen ? ' is-open' : ' is-closed'}${panelSliding ? ' is-sliding' : ''}`}
+          className={`ws-panel${panelVisuallyOpen ? ' is-open' : ' is-closed'}${effectivePanelSliding ? ' is-sliding' : ''}`}
           aria-hidden={panelInert}
           inert={panelInert}
           onTransitionEnd={handlePanelTransitionEnd}

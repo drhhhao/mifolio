@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ribbonEdges } from '../src/ribbon-edge-scroll'
+import { computePopoverClampX, ribbonEdges } from '../src/ribbon-edge-scroll'
 
 describe('ribbonEdges', () => {
   it('shows no arrow while the band fits', () => {
@@ -26,5 +26,23 @@ describe('ribbonEdges', () => {
   it('reads a right-to-left band, whose scroll offset runs negative', () => {
     expect(ribbonEdges(-120, 1000, 1320)).toEqual({ start: true, end: true })
     expect(ribbonEdges(-320, 1000, 1320)).toEqual({ start: true, end: false })
+  })
+})
+
+describe('computePopoverClampX', () => {
+  it('returns 0 when the popover is already within viewport bounds', () => {
+    expect(computePopoverClampX(120, 220, 1000)).toBe(0)
+  })
+
+  it('shifts right when a scrolled ribbon trigger pushes the popover past the left edge', () => {
+    expect(computePopoverClampX(-22, 200, 1000)).toBe(30)
+  })
+
+  it('shifts left when the popover overflows the right viewport edge', () => {
+    expect(computePopoverClampX(850, 200, 1000)).toBe(-58)
+  })
+
+  it('keeps the left margin prioritized when viewport is narrower than popover', () => {
+    expect(computePopoverClampX(20, 400, 300)).toBe(-12)
   })
 })

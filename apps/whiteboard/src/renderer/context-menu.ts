@@ -18,11 +18,20 @@ export function menuSelection(
   return selection.has(hit) ? selection : withGroups(shapes, [hit])
 }
 
+export type MenuOrigin = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
 /** The menu's corner: at the pointer, pulled back inside the workspace when it would overflow. */
 export function menuPlace(at: Point, menu: Size, room: Size, margin = 8): Point {
   const fit = (start: number, length: number, limit: number) =>
     Math.max(margin, Math.min(start, limit - length - margin))
   return { x: fit(at.x, menu.width, room.width), y: fit(at.y, menu.height, room.height) }
+}
+
+/** Which corner the menu should scale from, matching the pointer's quadrant relative to the box. */
+export function menuOrigin(at: Point, place: Point, menu: Size): MenuOrigin {
+  const right = at.x > place.x + menu.width / 2
+  const bottom = at.y > place.y + menu.height / 2
+  return `${bottom ? 'bottom' : 'top'}-${right ? 'right' : 'left'}`
 }
 
 /** How far pasted objects move to sit centred on the pointer; a pool keeps its own spacing. */

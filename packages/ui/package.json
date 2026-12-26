@@ -15,6 +15,7 @@
     "./measurement": "./src/measurement.ts",
     "./use-measurement-unit": "./src/use-measurement-unit.ts",
     "./tokens.css": "./src/tokens.css",
+    "./motion.css": "./src/motion.css",
     "./screentip.css": "./src/screentip.css",
     "./color-picker.css": "./src/color-picker.css",
     "./dropdown.css": "./src/dropdown.css",

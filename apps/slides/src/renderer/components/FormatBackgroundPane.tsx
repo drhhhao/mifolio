@@ -11,6 +11,7 @@ import type { RenderSlide } from '@mifolio/pptx-render'
 import { useI18n } from '../i18n/locale'
 import { ColorWell } from './ColorWell'
 import { IconSidebarCollapse } from './icons'
+import { SpringTrack } from './SpringTrack'
 
 export interface GradientStop {
   pos: number
@@ -148,6 +149,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
 
   const dialTimer = useRef<number | null>(null)
   const stopDragged = useRef(false)
+  const [dialDragging, setDialDragging] = useState(false)
 
   useEffect(
     () => () => {
@@ -234,11 +236,13 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
       }
     }
 
+    setDialDragging(true)
     updateAngle(angleOf(e), false)
     const onMove = (ev: PointerEvent) => updateAngle(angleOf(ev), false)
     const onUp = () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      setDialDragging(false)
       updateAngle(pendingAngle, true)
     }
     window.addEventListener('pointermove', onMove)
@@ -314,8 +318,18 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
       ) : (
         <div className="fp-body">
           <div className="fp-section">{t('paneFormatFill')}</div>
-          <div className="fp-row">
+          <SpringTrack
+            className="fp-row fp-seg-row"
+            activeKey={mode}
+            preset="segmented"
+            hoverPreset="tabHover"
+            itemSelector=".fp-btn"
+            skipSelector=".active"
+            indicatorClassName="spring-active-pill spring-active-fp"
+            hoverClassName="spring-hover-pill spring-hover-fp"
+          >
             <button
+              data-spring-key="solid"
               className={`fp-btn fp-btn-wrap ${mode === 'solid' ? 'active' : ''}`}
               onClick={() => {
                 setPickedMode('solid')
@@ -325,6 +339,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
               {t('paneBgSolid')}
             </button>
             <button
+              data-spring-key="gradient"
               className={`fp-btn fp-btn-wrap ${mode === 'gradient' ? 'active' : ''}`}
               onClick={() => {
                 setPickedMode('gradient')
@@ -335,6 +350,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
               {t('paneBgGradient')}
             </button>
             <button
+              data-spring-key="image"
               className={`fp-btn fp-btn-wrap ${mode === 'image' ? 'active' : ''}`}
               onClick={() => {
                 setPickedMode('image')
@@ -343,7 +359,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
             >
               {t('paneBgImage')}
             </button>
-          </div>
+          </SpringTrack>
 
           {mode === 'solid' && (
             <div className="fp-row">
@@ -359,10 +375,26 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
             <>
               <div className="fp-prow">
                 <span>{t('paneGradientDir')}</span>
-                <div className="fp-btnrow">
+                <SpringTrack
+                  className="fp-btnrow fp-seg-inline"
+                  activeKey={
+                    gradRadial
+                      ? '◎'
+                      : (GRADIENT_DIRECTIONS.find(
+                          ([, deg, rad]) => !rad && Math.round(gradAngle) === deg,
+                        )?.[0] ?? null)
+                  }
+                  preset="segmented"
+                  hoverPreset="tabHover"
+                  itemSelector=".fp-btn"
+                  skipSelector=".active"
+                  indicatorClassName="spring-active-pill spring-active-fp"
+                  hoverClassName="spring-hover-pill spring-hover-fp"
+                >
                   {GRADIENT_DIRECTIONS.map(([label, angleDeg, radial]) => (
                     <button
                       key={label}
+                      data-spring-key={label}
                       type="button"
                       className={`fp-btn ${
                         (radial ? gradRadial : !gradRadial && Math.round(gradAngle) === angleDeg)
@@ -376,7 +408,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
                       {label}
                     </button>
                   ))}
-                </div>
+                </SpringTrack>
               </div>
 
               {!gradRadial && (
@@ -385,7 +417,7 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
                   <div className="fp-angle">
                     <button
                       type="button"
-                      className="fp-dial"
+                      className={`fp-dial${dialDragging ? ' dragging' : ''}`}
                       aria-label={t('paneGradientAngle')}
                       onPointerDown={onDialDown}
                     >
@@ -592,21 +624,33 @@ export function FormatBackgroundPane({ slide, onApply, onCollapse }: Props) {
                 >
                   {t('paneBgPickImage')}
                 </button>
-                {(
-                  [
-                    ['stretch', t('paneBgStretch')],
-                    ['tile', t('paneBgTile')],
-                  ] as const
-                ).map(([m, label]) => (
-                  <button
-                    key={m}
-                    className={`fp-btn ${bg?.kind === 'image' && imageMode === m ? 'active' : ''}`}
-                    disabled={bg?.kind !== 'image'}
-                    onClick={() => onApply({ kind: 'image', mode: m, pick: false })}
-                  >
-                    {label}
-                  </button>
-                ))}
+                <SpringTrack
+                  className="fp-seg-inline"
+                  activeKey={bg?.kind === 'image' ? imageMode : null}
+                  preset="segmented"
+                  hoverPreset="tabHover"
+                  itemSelector=".fp-btn"
+                  skipSelector=".active"
+                  indicatorClassName="spring-active-pill spring-active-fp"
+                  hoverClassName="spring-hover-pill spring-hover-fp"
+                >
+                  {(
+                    [
+                      ['stretch', t('paneBgStretch')],
+                      ['tile', t('paneBgTile')],
+                    ] as const
+                  ).map(([m, label]) => (
+                    <button
+                      key={m}
+                      data-spring-key={m}
+                      className={`fp-btn ${bg?.kind === 'image' && imageMode === m ? 'active' : ''}`}
+                      disabled={bg?.kind !== 'image'}
+                      onClick={() => onApply({ kind: 'image', mode: m, pick: false })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </SpringTrack>
               </div>
             </>
           )}

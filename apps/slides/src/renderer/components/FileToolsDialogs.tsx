@@ -4,6 +4,7 @@
  * Language…, AutoCorrect Options… and Translate….
  */
 import { useEffect, useRef, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import type {
   CustomPropertyKind,
   DeckPropertiesInfo,
@@ -268,13 +269,27 @@ export function PropertiesDialog({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal props-dlg" {...dialogProps} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('appPropsTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector="button[role='tab']"
+          skipSelector="[aria-selected='true']"
+        >
           {tabs.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            <button
+              key={id}
+              data-spring-key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+            >
               {t(label)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         <div role="tabpanel" hidden={tab !== 'general'} className="props-facts">
           {fact('appFileRenameName', fileName)}
           {props.file && fact('appPropsLocation', props.file.path)}
@@ -678,10 +693,19 @@ function ExceptionsDialog({
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId}>{t('appAcExceptionsTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector="button[role='tab']"
+          skipSelector="[aria-selected='true']"
+        >
           {(['firstLetter', 'initialCaps'] as const).map((id) => (
             <button
               key={id}
+              data-spring-key={id}
               role="tab"
               aria-selected={tab === id}
               onClick={() => {
@@ -692,7 +716,7 @@ function ExceptionsDialog({
               {t(id === 'firstLetter' ? 'appAcExFirstLetter' : 'appAcExInitialCaps')}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         <label className="ac-exception-word">
           {t(tab === 'firstLetter' ? 'appAcExDontCapitalizeAfter' : 'appAcExDontCorrect')}
           <input
@@ -799,13 +823,27 @@ export function AutoCorrectDialog({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal autocorrect-dlg" {...dialogProps} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('appAcTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          itemSelector="button[role='tab']"
+          skipSelector="[aria-selected='true']"
+        >
           {(['autocorrect', 'autoformat'] as const).map((id) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            <button
+              key={id}
+              data-spring-key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+            >
               {t(id === 'autocorrect' ? 'appAcTabAutoCorrect' : 'appAcTabAutoFormat')}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         <div role="tabpanel" hidden={tab !== 'autoformat'}>
           <p className="ac-heading">{t('appAcReplaceHeading')}</p>
           {AUTOFORMAT_RULES.map(check)}

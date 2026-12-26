@@ -40,6 +40,8 @@
 }
 
 .slides-icons-categories button {
+  position: relative;
+  z-index: 2;
   padding-block: 6px;
   padding-inline: 10px;
   border: none;
@@ -49,6 +51,9 @@
   font-size: 12.5px;
   text-align: start;
   cursor: pointer;
+  transition:
+    color 160ms var(--ease-damped),
+    transform 110ms var(--ease-damped);
 }
 
 .slides-icons-categories button:hover {
@@ -56,10 +61,33 @@
   color: var(--text-primary);
 }
 
+.slides-icons-categories.has-hover-indicator button:not(.active):hover {
+  background: transparent;
+}
+
+.slides-icons-categories button:not(.active):active {
+  transform: scale(0.988);
+}
+
 .slides-icons-categories button.active {
   background: var(--accent-soft);
   color: var(--accent-text);
   font-weight: 600;
+  transition: color 160ms var(--ease-damped);
+}
+
+.slides-icons-categories.is-indicator-gliding button.active {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slides-icons-categories button {
+    transition: none;
+  }
+
+  .slides-icons-categories button:active {
+    transform: none;
+  }
 }
 
 .slides-icons-grid {

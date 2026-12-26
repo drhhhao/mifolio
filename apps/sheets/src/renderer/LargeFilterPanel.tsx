@@ -32,6 +32,8 @@ import { largeFilterSelectValuesMessage } from './i18n/large-filter'
 import { t as appText } from './i18n/locale'
 import { formatNumberForDisplay } from './numfmt-fix'
 import { normalizeHexColor } from './selection-format'
+import { SheetsChevron, SheetsCollapse } from './SheetsMotion'
+import { SpringTabTrack } from './SpringTabTrack'
 import './LargeFilterPanel.css'
 
 const PANEL_KEY = 'FILTER_PANEL_POPUP'
@@ -103,18 +105,22 @@ export function FilterEnhancementsMenu({
           <button
             type="button"
             className={`lfp-chip-btn ${openSection === 'color' ? 'active' : ''}`}
+            aria-expanded={openSection === 'color'}
             disabled={busy}
             onClick={() => toggleSection('color')}
           >
+            <SheetsChevron open={openSection === 'color'} />
             Sort by Color
           </button>
         )}
         <button
           type="button"
           className={`lfp-chip-btn ${openSection === 'top10' ? 'active' : ''}`}
+          aria-expanded={openSection === 'top10'}
           disabled={busy}
           onClick={() => toggleSection('top10')}
         >
+          <SheetsChevron open={openSection === 'top10'} />
           Top 10…
         </button>
         <button
@@ -136,59 +142,63 @@ export function FilterEnhancementsMenu({
         <button
           type="button"
           className={`lfp-chip-btn ${openSection === 'date' ? 'active' : ''}`}
+          aria-expanded={openSection === 'date'}
           disabled={busy}
           onClick={() => toggleSection('date')}
         >
+          <SheetsChevron open={openSection === 'date'} />
           Date Filters…
         </button>
       </div>
 
-      {openSection === 'color' && hasColors && onSortByColor && (
-        <div className="lfp-subpanel" aria-label="Sort by Color">
-          {cellColors.length > 0 && (
-            <>
-              <span className="lfp-color-group-label">Cell Fill Color (On Top)</span>
-              <div className="lfp-color-swatches">
-                {cellColors.map((hex) => (
-                  <button
-                    key={`fill-${hex}`}
-                    type="button"
-                    className="lfp-color-swatch-btn"
-                    onClick={() =>
-                      onSortByColor({ kind: 'cellColor', color: hex, position: 'top' })
-                    }
-                  >
-                    <span className="lfp-color-dot" style={{ backgroundColor: hex }} />
-                    {hex}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {fontColors.length > 0 && (
-            <>
-              <span className="lfp-color-group-label">Font Color (On Top)</span>
-              <div className="lfp-color-swatches">
-                {fontColors.map((hex) => (
-                  <button
-                    key={`font-${hex}`}
-                    type="button"
-                    className="lfp-color-swatch-btn"
-                    onClick={() =>
-                      onSortByColor({ kind: 'fontColor', color: hex, position: 'top' })
-                    }
-                  >
-                    <span className="lfp-color-dot" style={{ backgroundColor: hex }} />
-                    {hex}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+      {hasColors && onSortByColor && (
+        <SheetsCollapse open={openSection === 'color'}>
+          <div className="lfp-subpanel" aria-label="Sort by Color">
+            {cellColors.length > 0 && (
+              <>
+                <span className="lfp-color-group-label">Cell Fill Color (On Top)</span>
+                <div className="lfp-color-swatches">
+                  {cellColors.map((hex) => (
+                    <button
+                      key={`fill-${hex}`}
+                      type="button"
+                      className="lfp-color-swatch-btn"
+                      onClick={() =>
+                        onSortByColor({ kind: 'cellColor', color: hex, position: 'top' })
+                      }
+                    >
+                      <span className="lfp-color-dot" style={{ backgroundColor: hex }} />
+                      {hex}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {fontColors.length > 0 && (
+              <>
+                <span className="lfp-color-group-label">Font Color (On Top)</span>
+                <div className="lfp-color-swatches">
+                  {fontColors.map((hex) => (
+                    <button
+                      key={`font-${hex}`}
+                      type="button"
+                      className="lfp-color-swatch-btn"
+                      onClick={() =>
+                        onSortByColor({ kind: 'fontColor', color: hex, position: 'top' })
+                      }
+                    >
+                      <span className="lfp-color-dot" style={{ backgroundColor: hex }} />
+                      {hex}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </SheetsCollapse>
       )}
 
-      {openSection === 'top10' && (
+      <SheetsCollapse open={openSection === 'top10'}>
         <div className="lfp-subpanel" aria-label="Top 10 AutoFilter">
           <div className="lfp-top10-controls">
             <select
@@ -227,9 +237,9 @@ export function FilterEnhancementsMenu({
             </button>
           </div>
         </div>
-      )}
+      </SheetsCollapse>
 
-      {openSection === 'date' && (
+      <SheetsCollapse open={openSection === 'date'}>
         <div className="lfp-subpanel" aria-label="Dynamic Date Filters">
           <div className="lfp-date-grid">
             {DYNAMIC_DATE_FILTER_OPTIONS.map((opt) => (
@@ -245,7 +255,7 @@ export function FilterEnhancementsMenu({
             ))}
           </div>
         </div>
-      )}
+      </SheetsCollapse>
     </div>
   )
 }
@@ -418,6 +428,7 @@ function ValuesPanel({
   const [result, setResult] = useState<{ query: string; offset: number; page: FilterPage }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [selectedBy, setSelectedBy] = useState<FilterBy>(FilterBy.VALUES)
   const mounted = useRef(true)
   const allBox = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -599,7 +610,7 @@ function ValuesPanel({
   return (
     <div
       data-u-comp="sheets-filter-panel"
-      className="streamed-filter-panel"
+      className="streamed-filter-panel ui-motion-pop"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation()
@@ -611,7 +622,16 @@ function ValuesPanel({
         components={components}
         sharedProps={{ range: model.getRange(), colIndex: column, onClose: close }}
       />
-      <div className="streamed-filter-tabs">
+      <SpringTabTrack
+        className="streamed-filter-tabs"
+        activeKey={String(selectedBy)}
+        axis="x"
+        activePreset="segmented"
+        hoverPreset="tabHover"
+        skipSelector="[aria-pressed='true']"
+        hoverClassName="streamed-filter-hover-indicator"
+        activeClassName="streamed-filter-active-indicator"
+      >
         {(
           [
             ['by-values', FilterBy.VALUES],
@@ -622,13 +642,17 @@ function ValuesPanel({
           <button
             key={key}
             type="button"
-            aria-pressed={value === FilterBy.VALUES}
-            onClick={() => void commands.executeCommand(CHANGE_BY, { filterBy: value })}
+            data-spring-key={String(value)}
+            aria-pressed={value === selectedBy}
+            onClick={() => {
+              setSelectedBy(value)
+              void commands.executeCommand(CHANGE_BY, { filterBy: value })
+            }}
           >
             {t(key)}
           </button>
         ))}
-      </div>
+      </SpringTabTrack>
 
       <FilterEnhancementsMenu
         cellColors={pageCellColors}

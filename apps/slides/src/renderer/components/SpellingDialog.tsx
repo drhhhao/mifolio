@@ -489,6 +489,7 @@ export interface SpellingDialogProps {
   /** Optional override for unit testing without Electron `webFrame`. */
   spellEngine?: SlidesSpellEngine | null
   onClose: () => void
+  dataState?: 'open' | 'closing'
 }
 
 export function SpellingDialog({
@@ -500,6 +501,7 @@ export function SpellingDialog({
   onStatus,
   spellEngine,
   onClose,
+  dataState = 'open',
 }: SpellingDialogProps) {
   const { lang } = useI18n()
   const copy = useMemo(() => copyFor(lang), [lang])
@@ -756,6 +758,8 @@ export function SpellingDialog({
 
   return (
     <div
+      className="spelling-panel"
+      data-state={dataState}
       role="dialog"
       aria-label={copy.title}
       style={panelStyle}

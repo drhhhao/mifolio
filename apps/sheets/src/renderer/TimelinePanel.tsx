@@ -5,6 +5,7 @@ import {
 } from '@mifolio/xlsx-gateway/domain/pivot-timeline'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SheetsRightDrawer, useLastValue } from './SheetsMotion'
 
 /// Timeline: a month-granularity date-range filter bound to one pivot date
 /// field. Like slicers it drives the pivot's hidden entries (applyPivotSlicer),
@@ -93,73 +94,75 @@ export function TimelinePanels({
   readonly onRemove: (timelineId: string) => void
 }): React.JSX.Element | null {
   const { t } = useI18n()
-  if (timelines.length === 0) return null
+  const shownTimelines = useLastValue(timelines.length > 0 ? timelines : null) ?? timelines
   return (
-    <div className="slicer-stack">
-      {timelines.map((timeline) => {
-        const months: MonthKey[] = []
-        for (let key = timeline.minMonth; key <= timeline.maxMonth; key++) months.push(key)
-        const range = timeline.range
-        const label =
-          range === null
-            ? `${monthLabel(timeline.minMonth)} – ${monthLabel(timeline.maxMonth)}`
-            : range.start === range.end
-              ? monthLabel(range.start)
-              : `${monthLabel(range.start)} – ${monthLabel(range.end)}`
-        return (
-          <section
-            key={timeline.id}
-            className="slicer-panel timeline-panel"
-            aria-label={t('dlgTimelineAria', { name: timeline.fieldName })}
-          >
-            <header>
-              <span className="slicer-title" data-tip={timeline.pivotPath}>
-                {timeline.fieldName}
-              </span>
-              <button
-                className="slicer-clear"
-                data-tip={t('dlgTimelineClear')}
-                aria-label={t('dlgTimelineClear')}
-                disabled={range === null}
-                onClick={() => onClear(timeline.id)}
-              >
-                ⧉
-              </button>
-              <button
-                className="slicer-close"
-                data-tip={t('dlgTimelineRemove')}
-                aria-label={t('dlgTimelineRemove')}
-                onClick={() => onRemove(timeline.id)}
-              >
-                ×
-              </button>
-            </header>
-            <div className="timeline-range">{label}</div>
-            <div className="timeline-months">
-              {months.map((key) => {
-                const selected = range !== null && key >= range.start && key <= range.end
-                const { month } = monthKeyParts(key)
-                return (
-                  <button
-                    key={key}
-                    className={selected ? 'timeline-month selected' : 'timeline-month'}
-                    data-tip={monthLabel(key)}
-                    onClick={(event) => {
-                      if (event.shiftKey && range !== null) {
-                        onRange(timeline.id, Math.min(range.start, key), Math.max(range.end, key))
-                      } else {
-                        onRange(timeline.id, key, key)
-                      }
-                    }}
-                  >
-                    {month === 1 ? monthLabel(key) : String(month)}
-                  </button>
-                )
-              })}
-            </div>
-          </section>
-        )
-      })}
-    </div>
+    <SheetsRightDrawer open={timelines.length > 0} width={260}>
+      <div className="slicer-stack">
+        {shownTimelines.map((timeline) => {
+          const months: MonthKey[] = []
+          for (let key = timeline.minMonth; key <= timeline.maxMonth; key++) months.push(key)
+          const range = timeline.range
+          const label =
+            range === null
+              ? `${monthLabel(timeline.minMonth)} – ${monthLabel(timeline.maxMonth)}`
+              : range.start === range.end
+                ? monthLabel(range.start)
+                : `${monthLabel(range.start)} – ${monthLabel(range.end)}`
+          return (
+            <section
+              key={timeline.id}
+              className="slicer-panel timeline-panel"
+              aria-label={t('dlgTimelineAria', { name: timeline.fieldName })}
+            >
+              <header>
+                <span className="slicer-title" data-tip={timeline.pivotPath}>
+                  {timeline.fieldName}
+                </span>
+                <button
+                  className="slicer-clear"
+                  data-tip={t('dlgTimelineClear')}
+                  aria-label={t('dlgTimelineClear')}
+                  disabled={range === null}
+                  onClick={() => onClear(timeline.id)}
+                >
+                  ⧉
+                </button>
+                <button
+                  className="slicer-close"
+                  data-tip={t('dlgTimelineRemove')}
+                  aria-label={t('dlgTimelineRemove')}
+                  onClick={() => onRemove(timeline.id)}
+                >
+                  ×
+                </button>
+              </header>
+              <div className="timeline-range">{label}</div>
+              <div className="timeline-months">
+                {months.map((key) => {
+                  const selected = range !== null && key >= range.start && key <= range.end
+                  const { month } = monthKeyParts(key)
+                  return (
+                    <button
+                      key={key}
+                      className={selected ? 'timeline-month selected' : 'timeline-month'}
+                      data-tip={monthLabel(key)}
+                      onClick={(event) => {
+                        if (event.shiftKey && range !== null) {
+                          onRange(timeline.id, Math.min(range.start, key), Math.max(range.end, key))
+                        } else {
+                          onRange(timeline.id, key, key)
+                        }
+                      }}
+                    >
+                      {month === 1 ? monthLabel(key) : String(month)}
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+          )
+        })}
+      </div>
+    </SheetsRightDrawer>
   )
 }

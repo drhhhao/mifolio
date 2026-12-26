@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useDismissablePopover } from '@mifolio/ui'
+import { SpringTrack } from './SpringTrack'
 import type { PageCut } from '../pagination-cuts'
 import type { Editor } from '@tiptap/core'
 import type { Node as PmNode } from '@tiptap/pm/model'
@@ -34,6 +35,7 @@ import {
 import { useI18n } from '../i18n/locale'
 import { NavPageThumbs } from './NavPageThumbs'
 import { IconClose, IconSearch } from './icons'
+import { SmoothCollapse, quadrantOrigin, useDocsPresence, useLastValue } from './motion-helpers'
 import { usePaneWidth } from './pane-width'
 
 export type NavTab = 'headings' | 'pages' | 'results'
@@ -141,6 +143,8 @@ export function NavPane({
   tabRequest,
   onTabRequestDone,
   onTabChange,
+  onWidthChange,
+  onResizingChange,
 }: {
   editor: Editor
   doc: PmNode
@@ -155,6 +159,8 @@ export function NavPane({
   /** the request was acted on; one left standing would be acted on again when the pane next opens */
   onTabRequestDone?: () => void
   onTabChange?: (tab: NavTab) => void
+  onWidthChange?: (width: number) => void
+  onResizingChange?: (resizing: boolean) => void
 }) {
   const { t } = useI18n()
   const session = sessionOf(editor)
@@ -169,9 +175,22 @@ export function NavPane({
   const [matches, setMatches] = useState<FindMatch[]>([])
   const [index, setIndex] = useState(0)
   const [scanning, setScanning] = useState(false)
-  const { width, onResizeStart } = usePaneWidth(WIDTH_KEY, DEFAULT_WIDTH, MIN_WIDTH, MAX_WIDTH)
+  const { width, resizing, onResizeStart } = usePaneWidth(
+    WIDTH_KEY,
+    DEFAULT_WIDTH,
+    MIN_WIDTH,
+    MAX_WIDTH,
+  )
+  useEffect(() => {
+    onWidthChange?.(width)
+  }, [width, onWidthChange])
+  useEffect(() => {
+    onResizingChange?.(resizing)
+  }, [resizing, onResizingChange])
   const [caret, setCaret] = useState(() => editor.state.selection.from)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const menuPresence = useDocsPresence(menu !== null)
+  const shownMenu = useLastValue(menu)
   const [drag, setDrag] = useState<{ index: number; where: 'before' | 'after' } | null>(null)
   const dragFromRef = useRef<number | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -530,12 +549,21 @@ export function NavPane({
           </span>
         )}
       </div>
-      <div className="nav-tabs" role="tablist">
+      <SpringTrack
+        className="nav-tabs"
+        role="tablist"
+        activeKey={tab}
+        preset="segmented"
+        hoverPreset="tabHover"
+        itemSelector=".nav-tab"
+        skipSelector=".on"
+      >
         {tabs.map((tb) => (
           <button
             key={tb.id}
             role="tab"
             type="button"
+            data-spring-key={tb.id}
             aria-selected={tab === tb.id}
             className={`nav-tab${tab === tb.id ? ' on' : ''}`}
             onClick={() => setTab(tb.id)}
@@ -543,81 +571,108 @@ export function NavPane({
             {tb.label}
           </button>
         ))}
-      </div>
+      </SpringTrack>
       <div className="nav-body">
         {tab === 'headings' && (
-          <div
+          <SpringTrack
             className="nav-tree"
             role="tree"
-            ref={treeRef}
+            containerRef={treeRef}
+            activeKey={currentIndex >= 0 ? String(currentIndex) : null}
+            axis="y"
+            preset="treeActive"
+            hoverPreset="treeHover"
+            keyAttr="data-index"
+            itemSelector=".nav-row"
+            skipSelector=".on"
+            indicatorClassName="spring-active-row"
+            hoverClassName="spring-hover-row"
+            accentClassName="spring-accent-bar"
+            accentInsetPx={5}
+            disabled={drag !== null}
             onDragLeave={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(null)
             }}
           >
-            {rows.map((row) => {
-              const i = row.node.index
-              const count = counts ? counts.subtree[i] : 0
-              const cls = [
-                'nav-row',
-                i === currentIndex ? 'on' : '',
-                counts && count === 0 ? 'dim' : '',
-                drag?.index === i ? `drop-${drag.where}` : '',
-              ]
-                .filter(Boolean)
-                .join(' ')
-              return (
-                <div
-                  key={`${headingKey(row.node.ref)}-${i}`}
-                  className={cls}
-                  role="treeitem"
-                  aria-level={row.node.ref.level}
-                  aria-expanded={row.hasChildren ? !row.collapsed : undefined}
-                  aria-selected={i === currentIndex}
-                  data-index={i}
-                  data-tip={row.node.ref.text}
-                  tabIndex={0}
-                  draggable={canEdit}
-                  style={{ paddingLeft: 6 + row.depth * 14 }}
-                  onClick={() => jumpToHeading(row.node.ref.pos)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') jumpToHeading(row.node.ref.pos)
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault()
-                    setMenu({ x: e.clientX, y: e.clientY, index: i })
-                  }}
-                  onDragStart={(e) => onDragStart(e, i)}
-                  onDragOver={(e) => onDragOver(e, i)}
-                  onDrop={(e) => onDrop(e, i)}
-                  onDragEnd={endDrag}
-                >
-                  <button
-                    type="button"
-                    className={`nav-twisty${row.hasChildren ? '' : ' leaf'}${row.collapsed ? ' closed' : ''}`}
-                    tabIndex={-1}
-                    aria-label={row.collapsed ? t('appNavExpand') : t('appNavCollapse')}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      if (row.hasChildren) toggleCollapsed(row.node.ref)
-                    }}
-                  >
-                    {row.hasChildren && (
-                      <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
-                        <path d="M1.5 1l4 3-4 3z" fill="currentColor" />
-                      </svg>
-                    )}
-                  </button>
-                  <span className="nav-row-text">{row.node.ref.text || '\u00a0'}</span>
-                  {counts && count > 0 && (
-                    <span className="nav-badge" title={t('appFindResults', { count })}>
-                      {count}
-                    </span>
-                  )}
-                </div>
-              )
-            })}
+            {(() => {
+              const renderNodes = (nodes: NavNode[], depth: number): React.ReactNode =>
+                nodes
+                  .filter((node) => node.ref.level <= maxLevel)
+                  .map((node) => {
+                    const i = node.index
+                    const visibleChildren = node.children.filter((c) => c.ref.level <= maxLevel)
+                    const hasChildren = visibleChildren.length > 0
+                    const collapsed = hasChildren && session.collapsed.has(headingKey(node.ref))
+                    const count = counts ? counts.subtree[i] : 0
+                    const cls = [
+                      'nav-row',
+                      i === currentIndex ? 'on' : '',
+                      counts && count === 0 ? 'dim' : '',
+                      drag?.index === i ? `drop-${drag.where}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                    return (
+                      <div key={`${headingKey(node.ref)}-${i}`} className="nav-branch">
+                        <div
+                          className={cls}
+                          role="treeitem"
+                          aria-level={node.ref.level}
+                          aria-expanded={hasChildren ? !collapsed : undefined}
+                          aria-selected={i === currentIndex}
+                          data-index={i}
+                          data-tip={node.ref.text}
+                          tabIndex={0}
+                          draggable={canEdit}
+                          style={{ paddingLeft: 6 + depth * 14 }}
+                          onClick={() => jumpToHeading(node.ref.pos)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') jumpToHeading(node.ref.pos)
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault()
+                            setMenu({ x: e.clientX, y: e.clientY, index: i })
+                          }}
+                          onDragStart={(e) => onDragStart(e, i)}
+                          onDragOver={(e) => onDragOver(e, i)}
+                          onDrop={(e) => onDrop(e, i)}
+                          onDragEnd={endDrag}
+                        >
+                          <button
+                            type="button"
+                            className={`nav-twisty${hasChildren ? '' : ' leaf'}${collapsed ? ' closed' : ''}`}
+                            tabIndex={-1}
+                            aria-label={collapsed ? t('appNavExpand') : t('appNavCollapse')}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (hasChildren) toggleCollapsed(node.ref)
+                            }}
+                          >
+                            {hasChildren && (
+                              <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
+                                <path d="M1.5 1l4 3-4 3z" fill="currentColor" />
+                              </svg>
+                            )}
+                          </button>
+                          <span className="nav-row-text">{node.ref.text || '\u00a0'}</span>
+                          {counts && count > 0 && (
+                            <span className="nav-badge" title={t('appFindResults', { count })}>
+                              {count}
+                            </span>
+                          )}
+                        </div>
+                        {hasChildren && (
+                          <SmoothCollapse open={!collapsed}>
+                            {renderNodes(visibleChildren, depth + 1)}
+                          </SmoothCollapse>
+                        )}
+                      </div>
+                    )
+                  })
+              return renderNodes(tree, 0)
+            })()}
             {rows.length === 0 && <div className="nav-empty">{t('appNavNoHeadings')}</div>}
-          </div>
+          </SpringTrack>
         )}
         {tab === 'pages' && (
           <NavPageThumbs
@@ -662,27 +717,30 @@ export function NavPane({
         )}
       </div>
       <div className="nav-pane-resizer" onPointerDown={onResizeStart} />
-      {menu && (
+      {menuPresence.present && shownMenu && (
         <NavMenu
-          menu={menu}
-          heading={headings[menu.index]}
+          menu={shownMenu}
+          dataState={menuPresence.dataState}
+          heading={headings[shownMenu.index]}
           canEdit={canEdit}
           maxLevel={maxLevel}
           onClose={() => setMenu(null)}
-          onPromote={() => changeLevel(menu.index, -1)}
-          onDemote={() => changeLevel(menu.index, 1)}
+          onPromote={() => changeLevel(shownMenu.index, -1)}
+          onDemote={() => changeLevel(shownMenu.index, 1)}
           onNewBefore={() =>
-            run((tr) => insertHeadingSibling(tr, editor.schema, headings, menu.index, 'before'))
+            run((tr) =>
+              insertHeadingSibling(tr, editor.schema, headings, shownMenu.index, 'before'),
+            )
           }
           onNewAfter={() =>
-            run((tr) => insertHeadingSibling(tr, editor.schema, headings, menu.index, 'after'))
+            run((tr) => insertHeadingSibling(tr, editor.schema, headings, shownMenu.index, 'after'))
           }
           onDelete={() =>
-            run((tr) => deleteHeadingSubtree(tr, editor.schema, headings, menu.index))
+            run((tr) => deleteHeadingSubtree(tr, editor.schema, headings, shownMenu.index))
           }
           onSelect={() =>
             run((tr) => {
-              selectHeadingSubtree(tr, headings, menu.index)
+              selectHeadingSubtree(tr, headings, shownMenu.index)
               return true
             })
           }
@@ -697,6 +755,7 @@ export function NavPane({
 
 function NavMenu({
   menu,
+  dataState,
   heading,
   canEdit,
   maxLevel,
@@ -712,6 +771,7 @@ function NavMenu({
   onShowLevels,
 }: {
   menu: MenuState
+  dataState: 'open' | 'closing'
   heading: HeadingRef | undefined
   canEdit: boolean
   maxLevel: number
@@ -730,6 +790,7 @@ function NavMenu({
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: menu.x, top: menu.y })
   const [levels, setLevels] = useState(false)
+  const levelsPresence = useDocsPresence(levels)
 
   useEffect(() => {
     const el = ref.current
@@ -738,6 +799,7 @@ function NavMenu({
     let left = menu.x
     let top = menu.y
     if (left + rect.width > window.innerWidth - 8) left = window.innerWidth - rect.width - 8
+    left = Math.max(8, left)
     if (top + rect.height > window.innerHeight - 8) top = Math.max(8, menu.y - rect.height)
     setPos({ left, top })
   }, [menu])
@@ -763,10 +825,13 @@ function NavMenu({
       <span className="ctx-label">{label}</span>
     </button>
   )
+  const origin = quadrantOrigin(menu.x, menu.y, pos.left, pos.top)
   return (
     <div
       ref={ref}
-      className="ctx-menu nav-menu"
+      className="ctx-menu nav-menu ui-motion-pop"
+      data-origin={origin}
+      data-state={dataState}
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -790,8 +855,11 @@ function NavMenu({
           <span className="ctx-label">{t('appNavShowLevels')}</span>
           <span className="ctx-arrow">›</span>
         </button>
-        {levels && (
-          <div className="ctx-submenu">
+        {levelsPresence.present && (
+          <div
+            className="ctx-submenu ui-motion-pop ui-motion-pop--right"
+            data-state={levelsPresence.dataState}
+          >
             {Array.from({ length: MAX_HEADING_LEVEL }, (_, k) => k + 1).map((n) => (
               <button
                 key={n}

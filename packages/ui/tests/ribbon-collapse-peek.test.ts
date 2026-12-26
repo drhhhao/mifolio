@@ -2,7 +2,7 @@
 import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useRibbonCollapse, type RibbonCollapse } from '../src/ribbon-collapse'
+import { RibbonToggleButton, useRibbonCollapse, type RibbonCollapse } from '../src/ribbon-collapse'
 
 let host: HTMLDivElement
 let root: ReturnType<typeof createRoot>
@@ -172,5 +172,60 @@ describe('useRibbonCollapse Peek Overlay', () => {
     })
     expect(latestCollapse.collapsed).toBe(false)
     expect(latestCollapse.peeking).toBe(false)
+  })
+
+  it('adds ribbon-peek-closing during exit and toggles RibbonToggleButton aria-expanded', () => {
+    vi.useFakeTimers()
+    localStorage.setItem('test.ribbon.peek', '1')
+    function ToggleHarness() {
+      const [tab, setTab] = useState<'home' | 'insert'>('home')
+      const collapse = useRibbonCollapse('test.ribbon.peek', {
+        collapse: 'Collapse ribbon',
+        expand: 'Expand ribbon',
+      })
+      latestCollapse = collapse
+      return createElement(
+        'div',
+        { ref: collapse.rootRef, className: collapse.rootClass, 'data-ribbon-root': '1' },
+        createElement(
+          'button',
+          {
+            type: 'button',
+            'data-tab': 'home',
+            onClick: () => collapse.onTabClick('home', tab, setTab),
+          },
+          'Home',
+        ),
+        createElement(RibbonToggleButton, {
+          state: collapse,
+          collapseLabel: 'Collapse ribbon',
+          expandLabel: 'Expand ribbon',
+        }),
+        createElement('div', { 'data-ribbon-body': '1' }, 'Body'),
+      )
+    }
+
+    act(() => root.render(createElement(ToggleHarness)))
+    const rootEl = host.querySelector<HTMLElement>('[data-ribbon-root="1"]')!
+    const toggleBtn = host.querySelector<HTMLButtonElement>('.ribbon-toggle-btn')!
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false')
+    expect(toggleBtn.classList.contains('is-collapsed')).toBe(true)
+
+    act(() => host.querySelector<HTMLButtonElement>('[data-tab="home"]')!.click())
+    expect(rootEl.classList.contains('ribbon-peeking')).toBe(true)
+
+    act(() => host.querySelector<HTMLButtonElement>('[data-tab="home"]')!.click())
+    expect(rootEl.classList.contains('ribbon-peeking')).toBe(false)
+    expect(rootEl.classList.contains('ribbon-peek-closing')).toBe(true)
+
+    act(() => {
+      vi.advanceTimersByTime(140)
+    })
+    expect(rootEl.classList.contains('ribbon-peek-closing')).toBe(false)
+
+    act(() => toggleBtn.click())
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true')
+    expect(toggleBtn.classList.contains('is-collapsed')).toBe(false)
+    vi.useRealTimers()
   })
 })

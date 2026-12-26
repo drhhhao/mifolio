@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  menuOrigin,
   menuPlace,
   menuSelection,
   pasteOffset,
@@ -62,6 +63,13 @@ describe('where the menu opens', () => {
 
   it('stays on screen in a workspace smaller than the menu', () => {
     expect(menuPlace({ x: 50, y: 50 }, menu, { width: 200, height: 200 })).toEqual({ x: 8, y: 8 })
+  })
+
+  it('picks a transform-origin quadrant matching the pointer side of the placed menu', () => {
+    expect(menuOrigin({ x: 300, y: 200 }, { x: 300, y: 200 }, menu)).toBe('top-left')
+    expect(menuOrigin({ x: 990, y: 200 }, { x: 772, y: 200 }, menu)).toBe('top-right')
+    expect(menuOrigin({ x: 300, y: 690 }, { x: 300, y: 392 }, menu)).toBe('bottom-left')
+    expect(menuOrigin({ x: 990, y: 690 }, { x: 772, y: 392 }, menu)).toBe('bottom-right')
   })
 })
 

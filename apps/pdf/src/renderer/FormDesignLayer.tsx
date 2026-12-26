@@ -611,7 +611,7 @@ export function FormFieldProps({
   const stop = (e: { stopPropagation(): void }) => e.stopPropagation()
   return (
     <div
-      className="pdf-formdesign-props"
+      className="pdf-formdesign-props ui-motion-pop"
       style={style}
       onPointerDown={stop}
       onClick={stop}

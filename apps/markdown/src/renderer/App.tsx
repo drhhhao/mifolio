@@ -5,6 +5,7 @@ import {
   type MarkdownSourceSnapshot,
 } from './markdown/roundtripSerializer'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import {
   ExternalReloadToast,
   ImageViewer,
@@ -12,6 +13,8 @@ import {
   createZoomWheelClassifier,
   officeZoomStepPct,
   useAutoSavePref,
+  usePresence,
+  useSpringActiveGlide,
   IS_MAC_PLATFORM,
   isCommandKey,
   publishViewState,
@@ -65,7 +68,7 @@ import { deriveAutoFileName } from './auto-file-name'
 import type { MarkdownTheme } from '../shared/markdown-theme'
 import { pageSizeInches, pageViewWidthPx, type MarkdownPageSize } from '../shared/markdown-page'
 import { ImageHostDialog } from './components/ImageHostDialog'
-import { OutlinePane } from './components/OutlinePane'
+import { clampOutlineWidth, OutlinePane } from './components/OutlinePane'
 import { SourcePane } from './components/SourcePane'
 import { SlashMenu, type SlashMenuHandle } from './components/SlashMenu'
 import { WikiSuggestMenu, type WikiSuggestMenuHandle } from './components/WikiSuggestMenu'
@@ -158,6 +161,134 @@ function applyImageRewrites(
 /** Measure a document image via the DOM (the editor already displays it) */
 export { deriveAutoFileName } from './auto-file-name'
 
+/** Persistent sidebar shell keeping the segmented switcher mounted and smoothly squeezing the editor. */
+function MarkdownSideShell({
+  open,
+  sidePane,
+  onSelectPane,
+  width,
+  onResize,
+  children,
+}: {
+  open: boolean
+  sidePane: 'outline' | 'backlinks' | 'tags'
+  onSelectPane: (pane: 'outline' | 'backlinks' | 'tags') => void
+  width?: number
+  onResize: (width: number) => void
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  const [dragging, setDragging] = useState(false)
+  const drag = useRef<{ x: number; width: number } | null>(null)
+  const current = clampOutlineWidth(width ?? 220)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findSegItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.md-seg-item[data-seg-key]')
+    for (const el of items) {
+      if (el.dataset.segKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: trackRef,
+    indicatorRef,
+    activeKey: open ? sidePane : null,
+    findElement: findSegItem,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !open) return
+    drag.current = { x: e.clientX, width: current }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragging(true)
+  }
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return
+    onResize(clampOutlineWidth(drag.current.width + e.clientX - drag.current.x))
+  }
+  const onPointerUp = () => {
+    drag.current = null
+    setDragging(false)
+  }
+
+  const labelKey =
+    sidePane === 'outline' ? 'outline' : sidePane === 'backlinks' ? 'backlinks' : 'tags'
+
+  return (
+    <>
+      <div
+        className={`md-side-drawer ui-motion-drawer ui-motion-drawer--left${open ? ' is-open' : ''}${dragging ? ' is-resizing' : ''}`}
+        style={{ '--ui-drawer-width': `${current}px` } as CSSProperties}
+        aria-hidden={!open || undefined}
+      >
+        <aside
+          className={`md-side-shell ui-motion-drawer-inner ${sidePane === 'outline' ? 'md-outline' : 'md-backlinks'}`}
+          aria-label={t(labelKey)}
+        >
+          <div className="md-side-switcher">
+            <div className="md-seg-track" role="tablist" ref={trackRef}>
+              <span className="md-seg-indicator" ref={indicatorRef} aria-hidden="true" />
+              <button
+                type="button"
+                role="tab"
+                data-seg-key="outline"
+                aria-selected={sidePane === 'outline'}
+                tabIndex={open ? undefined : -1}
+                className={`md-seg-item${sidePane === 'outline' ? ' active' : ''}`}
+                onClick={() => onSelectPane('outline')}
+              >
+                {t('outline')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-seg-key="backlinks"
+                aria-selected={sidePane === 'backlinks'}
+                tabIndex={open ? undefined : -1}
+                className={`md-seg-item${sidePane === 'backlinks' ? ' active' : ''}`}
+                onClick={() => onSelectPane('backlinks')}
+              >
+                {t('backlinks')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                data-seg-key="tags"
+                aria-selected={sidePane === 'tags'}
+                tabIndex={open ? undefined : -1}
+                className={`md-seg-item${sidePane === 'tags' ? ' active' : ''}`}
+                onClick={() => onSelectPane('tags')}
+              >
+                {t('tags')}
+              </button>
+            </div>
+          </div>
+          <div className="md-side-pane-body" key={sidePane}>
+            {children}
+          </div>
+        </aside>
+      </div>
+      <div
+        className={`md-outline-resizer${dragging ? ' dragging' : ''}${!open ? ' is-hidden' : ''}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={t('outlineResize')}
+        aria-hidden={!open || undefined}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+    </>
+  )
+}
+
 export default function App() {
   const { lang, t } = useI18n()
   const [status, setStatus] = useState<LoadStatus>('loading')
@@ -188,6 +319,12 @@ export default function App() {
   const [showFind, setShowFind] = useState(false)
   const [findFocus, setFindFocus] = useState<FindFocusRequest>({ field: 'find', nonce: 0 })
   const [sidePane, setSidePane] = useState<'outline' | 'backlinks' | 'tags' | null>(null)
+  const [lastSidePane, setLastSidePane] = useState<'outline' | 'backlinks' | 'tags' | null>(null)
+  useEffect(() => {
+    if (sidePane !== null) setLastSidePane(sidePane)
+  }, [sidePane])
+  const renderedSidePane = sidePane ?? lastSidePane ?? 'outline'
+  const hasEverOpenedSide = sidePane !== null || lastSidePane !== null
   const outlineOpen = sidePane === 'outline'
   const backlinksOpen = sidePane === 'backlinks'
   const tagsOpen = sidePane === 'tags'
@@ -1531,6 +1668,21 @@ export default function App() {
     replaceAll: t('replaceAll'),
   }
 
+  const fmPresence = usePresence(fmOpen, 200)
+  const sourcePresence = usePresence(sourceViewOpen, 140)
+  const diskNoticeVisible = Boolean(diskNotice && !hostedByShell)
+  const diskNoticePresence = usePresence(diskNoticeVisible, 160)
+  const lastDiskNoticeRef = useRef<'changed' | 'conflict' | null>(null)
+  if (diskNotice) lastDiskNoticeRef.current = diskNotice
+  const activeDiskNotice = diskNotice ?? lastDiskNoticeRef.current
+  const graphPresence = usePresence(graphOpen)
+  const imageHostPresence = usePresence(imageHostOpen)
+  const findPresence = usePresence(Boolean(showFind && findTarget))
+  const lastViewImageRef = useRef<string | null>(null)
+  if (viewImage) lastViewImageRef.current = viewImage
+  const viewImagePresence = usePresence(Boolean(viewImage))
+  const activeViewImage = viewImage ?? lastViewImageRef.current
+
   if (status === 'error') {
     return (
       <div className="app">
@@ -1582,97 +1734,79 @@ export default function App() {
       />
       {status === 'loading' && <div className="center-note">{t('loading')}</div>}
       <div className="app-main" style={status === 'ready' ? undefined : { display: 'none' }}>
-        {sidePane !== null &&
-          !sourceMode &&
-          (() => {
-            const switcher = (
-              <div className="md-side-switcher">
-                <div className="md-seg-track" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={outlineOpen}
-                    className={`md-seg-item${outlineOpen ? ' active' : ''}`}
-                    onClick={() => setSidePane('outline')}
-                  >
-                    {t('outline')}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={backlinksOpen}
-                    className={`md-seg-item${backlinksOpen ? ' active' : ''}`}
-                    onClick={() => setSidePane('backlinks')}
-                  >
-                    {t('backlinks')}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tagsOpen}
-                    className={`md-seg-item${tagsOpen ? ' active' : ''}`}
-                    onClick={() => setSidePane('tags')}
-                  >
-                    {t('tags')}
-                  </button>
-                </div>
-              </div>
-            )
-            if (outlineOpen) {
-              return (
+        {!sourceMode && (
+          <MarkdownSideShell
+            open={sidePane !== null}
+            sidePane={renderedSidePane}
+            onSelectPane={setSidePane}
+            width={outlineWidth}
+            onResize={setOutlineWidth}
+          >
+            {hasEverOpenedSide ? (
+              renderedSidePane === 'outline' ? (
                 <OutlinePane
+                  embedded
                   items={outlineItems}
                   activePos={activeOutlinePos}
                   onJump={jumpToOutline}
-                  width={outlineWidth}
                   onResize={setOutlineWidth}
-                  switcher={switcher}
                 />
-              )
-            }
-            if (backlinksOpen) {
-              return (
+              ) : renderedSidePane === 'backlinks' ? (
                 <BacklinksPane
+                  embedded
                   path={filePath}
                   onOpen={(path) => void window.markdownApi.openSourcePath(path)}
-                  width={outlineWidth}
-                  onResize={setOutlineWidth}
-                  switcher={switcher}
+                />
+              ) : (
+                <TagsPane
+                  embedded
+                  onOpen={(path) => void window.markdownApi.openSourcePath(path)}
                 />
               )
-            }
-            return (
-              <TagsPane
-                onOpen={(path) => void window.markdownApi.openSourcePath(path)}
-                width={outlineWidth}
-                onResize={setOutlineWidth}
-                switcher={switcher}
-              />
-            )
-          })()}
+            ) : null}
+          </MarkdownSideShell>
+        )}
         <div className="app-content">
           <ExternalReloadToast
             reloadedAt={externalReloadedAt}
             lang={lang}
             onAcknowledge={acknowledgeExternalReview}
           />
-          {diskNotice && !hostedByShell && (
-            <div className="disk-notice" role="status">
-              <span>{t(diskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}</span>
-              <button type="button" onClick={() => void reloadNow()}>
-                {t('diskReload')}
-              </button>
-              <button type="button" onClick={diskNotice === 'changed' ? keepMine : overwriteNow}>
-                {t(diskNotice === 'changed' ? 'diskKeepMine' : 'diskOverwrite')}
-              </button>
+          <div
+            className="disk-notice-wrap ui-motion-collapse"
+            data-open={diskNoticeVisible ? 'true' : 'false'}
+            aria-hidden={!diskNoticeVisible || undefined}
+          >
+            <div className="ui-motion-collapse-inner">
+              {diskNoticePresence.present && activeDiskNotice && (
+                <div
+                  className="disk-notice"
+                  data-state={diskNoticePresence.dataState}
+                  role="status"
+                >
+                  <span>
+                    {t(activeDiskNotice === 'changed' ? 'diskChangedMsg' : 'diskConflictMsg')}
+                  </span>
+                  <button type="button" onClick={() => void reloadNow()}>
+                    {t('diskReload')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={activeDiskNotice === 'changed' ? keepMine : overwriteNow}
+                  >
+                    {t(activeDiskNotice === 'changed' ? 'diskKeepMine' : 'diskOverwrite')}
+                  </button>
+                </div>
+              )}
             </div>
-          )}
-          {showFind && findTarget && (
+          </div>
+          {findPresence.present && findTarget && (
             <FindPanel
               target={findTarget}
               strings={findStrings}
               onClose={() => setShowFind(false)}
               focusRequest={findFocus}
+              dataState={findPresence.dataState}
             />
           )}
           {/* Two different things, three branches. A .txt/.json has no block
@@ -1696,9 +1830,9 @@ export default function App() {
               />
             </div>
           ) : (
-            <>
+            <div className="md-surface-stage">
               <div
-                className={`editor-scroll${sourceViewOpen ? ' source-off' : ''}`}
+                className={`editor-scroll${sourceViewOpen ? ' source-off' : ''}${sourcePresence.closing ? ' source-returning' : ''}`}
                 ref={scrollRef}
               >
                 <div
@@ -1708,18 +1842,29 @@ export default function App() {
                     ...(mdPageWidthPx ? { '--md-page-width': `${mdPageWidthPx}px` } : {}),
                   }}
                 >
-                  {fmOpen && <FrontmatterPanel value={fmText} onChange={onFrontmatterChange} />}
+                  <div
+                    className="fm-reveal ui-motion-collapse"
+                    data-open={fmOpen ? 'true' : 'false'}
+                    aria-hidden={!fmOpen || undefined}
+                  >
+                    <div className="fm-reveal-inner ui-motion-collapse-inner">
+                      {fmPresence.present && (
+                        <FrontmatterPanel value={fmText} onChange={onFrontmatterChange} />
+                      )}
+                    </div>
+                  </div>
                   <EditorContent editor={editor} />
                 </div>
               </div>
-              {sourceViewOpen && (
+              {sourcePresence.present && (
                 <SourcePane
                   value={sourceText}
                   onChange={onSourceChange}
                   onFocusChange={onSourceFocusChange}
+                  dataState={sourcePresence.dataState}
                 />
               )}
-            </>
+            </div>
           )}
           <footer className="status-bar">
             <div className="status-left">
@@ -1814,9 +1959,10 @@ export default function App() {
         />
       )}
       <ToastHost />
-      {graphOpen && (
+      {graphPresence.present && (
         <GraphView
           current={filePath}
+          dataState={graphPresence.dataState}
           onClose={() => setGraphOpen(false)}
           onOpen={(path) => {
             setGraphOpen(false)
@@ -1824,13 +1970,18 @@ export default function App() {
           }}
         />
       )}
-      {imageHostOpen && (
-        <ImageHostDialog onClose={() => setImageHostOpen(false)} onSaved={() => {}} />
+      {imageHostPresence.present && (
+        <ImageHostDialog
+          dataState={imageHostPresence.dataState}
+          onClose={() => setImageHostOpen(false)}
+          onSaved={() => {}}
+        />
       )}
-      {viewImage && (
+      {viewImagePresence.present && activeViewImage && (
         <ImageViewer
-          src={viewImage}
+          src={activeViewImage}
           lang={lang}
+          dataState={viewImagePresence.dataState}
           labels={{
             zoomIn: t('zoomIn'),
             zoomOut: t('zoomOut'),
@@ -1840,7 +1991,7 @@ export default function App() {
             close: t('closeEsc'),
           }}
           onClose={() => setViewImage(null)}
-          onSave={() => void window.markdownApi.saveImageAs(viewImage)}
+          onSave={() => void window.markdownApi.saveImageAs(activeViewImage)}
         />
       )}
       {!sourceMode && <TableMenu editor={editor} scrollRef={scrollRef} zoom={zoom} />}

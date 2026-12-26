@@ -15,6 +15,7 @@ import {
 import type { StringKey } from '../i18n/locale'
 import { ChartKindThumb } from './ChartTypeDialog'
 import { TableInsertDialog } from './InsertDialogs'
+import { PresenceWrap } from './PresenceSlot'
 import { ShapePreview, SmartArtPreview } from './gallery-previews'
 import {
   Icon3d,
@@ -239,7 +240,7 @@ export function RibbonInsertTab({
             </span>
             <span>{t('ribbonNewSlide')}</span>
           </button>
-          {layoutOpen && (
+          <PresenceWrap open={layoutOpen}>
             <div className="rb-drop rb-layout-panel" onMouseDown={(e) => e.stopPropagation()}>
               <div className="rb-drop-title">{t('ribbonChooseLayoutNew')}</div>
               <LayoutList
@@ -257,7 +258,7 @@ export function RibbonInsertTab({
                 }}
               />
             </div>
-          )}
+          </PresenceWrap>
         </div>
       </Group>
       <div className="ribbon-sep" />
@@ -280,40 +281,42 @@ export function RibbonInsertTab({
             <span>{t('ribbonGroupTable')}</span>
             {renderKeyTip?.('insert', 'T')}
           </button>
-          {tableOpen && (
-            <div className="rb-drop rb-table-picker" onMouseDown={(e) => e.stopPropagation()}>
-              <div className="rb-table-picker-label">
-                {tableHover.r > 0
-                  ? t('ribbonTableSize', { r: tableHover.r, c: tableHover.c })
-                  : t('ribbonTablePickerHint')}
+          <PresenceWrap open={tableOpen}>
+            {() => (
+              <div className="rb-drop rb-table-picker" onMouseDown={(e) => e.stopPropagation()}>
+                <div className="rb-table-picker-label">
+                  {(tableHover?.r ?? 0) > 0
+                    ? t('ribbonTableSize', { r: tableHover.r, c: tableHover.c })
+                    : t('ribbonTablePickerHint')}
+                </div>
+                <div className="rb-table-grid" onMouseLeave={() => setTableHover({ r: 0, c: 0 })}>
+                  {Array.from({ length: 8 }, (_, r) =>
+                    Array.from({ length: 10 }, (_, c) => (
+                      <button
+                        key={`${r}-${c}`}
+                        className={`rb-table-cell ${r < (tableHover?.r ?? 0) && c < (tableHover?.c ?? 0) ? 'on' : ''}`}
+                        onMouseEnter={() => setTableHover({ r: r + 1, c: c + 1 })}
+                        onClick={() => {
+                          setTableOpen(false)
+                          onInsertTable(r + 1, c + 1)
+                        }}
+                      />
+                    )),
+                  )}
+                </div>
+                <button
+                  className="rb-table-custom"
+                  onClick={() => {
+                    setTableOpen(false)
+                    setTableDialogOpen(true)
+                  }}
+                >
+                  {t('ribbonTableInsertDialog')}
+                </button>
               </div>
-              <div className="rb-table-grid" onMouseLeave={() => setTableHover({ r: 0, c: 0 })}>
-                {Array.from({ length: 8 }, (_, r) =>
-                  Array.from({ length: 10 }, (_, c) => (
-                    <button
-                      key={`${r}-${c}`}
-                      className={`rb-table-cell ${r < tableHover.r && c < tableHover.c ? 'on' : ''}`}
-                      onMouseEnter={() => setTableHover({ r: r + 1, c: c + 1 })}
-                      onClick={() => {
-                        setTableOpen(false)
-                        onInsertTable(r + 1, c + 1)
-                      }}
-                    />
-                  )),
-                )}
-              </div>
-              <button
-                className="rb-table-custom"
-                onClick={() => {
-                  setTableOpen(false)
-                  setTableDialogOpen(true)
-                }}
-              >
-                {t('ribbonTableInsertDialog')}
-              </button>
-            </div>
-          )}
-          {tableDialogOpen && (
+            )}
+          </PresenceWrap>
+          <PresenceWrap open={tableDialogOpen} className="slides-modal-presence">
             <TableInsertDialog
               onInsert={(rows, cols) => {
                 setTableDialogOpen(false)
@@ -321,7 +324,7 @@ export function RibbonInsertTab({
               }}
               onClose={() => setTableDialogOpen(false)}
             />
-          )}
+          </PresenceWrap>
         </div>
       </Group>
       <div className="ribbon-sep" />

@@ -21,6 +21,41 @@
   color: var(--text-primary);
   text-align: start;
   cursor: default;
+  transform-origin: top left;
+  animation: gcp-palette-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .gcp-palette {
+  transform-origin: top right;
+}
+
+.gcp-palette[data-state='closing'] {
+  animation: gcp-palette-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@keyframes gcp-palette-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes gcp-palette-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, calc(var(--pop-offset-y, 6px) * -1), 0)
+      scale(var(--pop-scale-from, 0.95));
+  }
 }
 
 .gcp-palette.gcp-palette .gcp-auto {
@@ -37,11 +72,17 @@
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition:
+    background var(--transition-fast),
+    transform 110ms var(--ease-damped);
 }
 
 .gcp-palette.gcp-palette .gcp-auto:hover {
   background: var(--hover);
+}
+
+.gcp-palette.gcp-palette .gcp-auto:active {
+  transform: scale(0.98);
 }
 
 /* Selected (color unset / no fill applied): the per-app accent tint, matching
@@ -90,6 +131,15 @@
   border: 1px solid color-mix(in srgb, var(--text-primary) 16%, transparent);
   border-radius: 3px;
   cursor: pointer;
+  transition: transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.gcp-palette.gcp-palette .gcp-swatch:hover {
+  transform: scale(1.08);
+}
+
+.gcp-palette.gcp-palette .gcp-swatch:active {
+  transform: scale(0.92);
 }
 
 .gcp-palette.gcp-palette .gcp-swatch:hover,
@@ -146,4 +196,17 @@
   height: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gcp-palette,
+  .gcp-palette[data-state='closing'] {
+    animation: none;
+  }
+
+  .gcp-palette.gcp-palette .gcp-auto,
+  .gcp-palette.gcp-palette .gcp-swatch,
+  .gcp-palette.gcp-palette .gcp-more {
+    transition: none;
+  }
 }

@@ -31,7 +31,12 @@ export function useModalDialog(onClose: () => void): {
       card.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
     }
     return () => {
-      if (opener && opener !== document.body && opener.isConnected) opener.focus()
+      const active = document.activeElement
+      const shouldRestore =
+        !active || active === document.body || (card != null && card.contains(active))
+      if (shouldRestore && opener && opener !== document.body && opener.isConnected) {
+        opener.focus()
+      }
     }
   }, [opener])
 

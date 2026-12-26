@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useCallback, useRef, type ReactNode } from 'react'
+import { useSpringActiveGlide } from '@mifolio/ui'
 import type { Shape } from '../shared/board'
 import { Icon, type IconName } from './icons'
 import { useI18n } from './i18n/locale'
@@ -13,6 +14,80 @@ const HEADS = { open: '→', triangle: '▶', oval: '●', diamond: '◆' }
 /** The look of a line jump, drawn over a crossing, for its menus. */
 export const JUMP_GLYPHS = { arc: '──⌒──', gap: '── ──', square: '──⊓──', sharp: '──∧──' }
 
+function AlignButtons({
+  align,
+  apply,
+}: {
+  align: 'left' | 'center' | 'right'
+  apply(patch: StylePatch): void
+}) {
+  const { t } = useI18n()
+  const trackRef = useRef<HTMLSpanElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findAlignBtn = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.icon-button[data-align-key]')
+    for (const el of items) {
+      if (el.dataset.alignKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: trackRef,
+    indicatorRef,
+    activeKey: align,
+    findElement: findAlignBtn,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
+
+  const items = [
+    ['left', 'textLeft', 'alignLeft'],
+    ['center', 'textCenter', 'alignCenter'],
+    ['right', 'textRight', 'alignRight'],
+  ] as const
+
+  return (
+    <span
+      className="style-buttons style-align-seg"
+      role="group"
+      aria-label={t('alignHeading')}
+      ref={trackRef}
+    >
+      <span className="style-align-indicator" ref={indicatorRef} aria-hidden="true" />
+      {items.map(([value, icon, labelKey]) => (
+        <button
+          className="icon-button"
+          type="button"
+          key={value}
+          data-align-key={value}
+          data-tip={t(labelKey)}
+          aria-label={t(labelKey)}
+          aria-pressed={align === value}
+          onClick={() => apply({ align: value })}
+        >
+          <Icon name={icon} />
+        </button>
+      ))}
+    </span>
+  )
+}
+
+function CollapseBlock({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <div
+      className={`ui-motion-collapse${open ? ' is-open' : ''}`}
+      data-open={open ? 'true' : 'false'}
+      aria-hidden={!open || undefined}
+      inert={!open}
+    >
+      <div className="ui-motion-collapse-inner">{children}</div>
+    </div>
+  )
+}
+
 /** The look of the selected objects; each control shows the first object that has that part. */
 export function StylePanel({
   shapes,
@@ -25,6 +100,7 @@ export function StylePanel({
 }) {
   const { t } = useI18n()
   const open = shapes.filter((shape) => !shape.locked)
+  const selectionKey = open.map((shape) => shape.id).join(',')
   const scopes = open.map(styleScope)
   const first = (part: keyof StyleScope) => {
     const at = scopes.findIndex((scope) => scope[part])
@@ -38,6 +114,36 @@ export function StylePanel({
   const dash = first('dash')
   const fill = first('fill')
   const arrow = first('arrow')
+
+  // Cache the last non-empty style snapshot per capability so conditional sections
+  // collapse smoothly via Grid 0fr <-> 1fr without emptying mid-transition.
+  const lastRef = useRef<{
+    text?: ReturnType<typeof styleOf>
+    size?: ReturnType<typeof styleOf>
+    side?: ReturnType<typeof styleOf>
+    outline?: ReturnType<typeof styleOf>
+    width?: ReturnType<typeof styleOf>
+    dash?: ReturnType<typeof styleOf>
+    fill?: ReturnType<typeof styleOf>
+    arrow?: ReturnType<typeof styleOf>
+  }>({})
+  if (text) lastRef.current.text = text
+  if (size) lastRef.current.size = size
+  if (side) lastRef.current.side = side
+  if (outline) lastRef.current.outline = outline
+  if (width) lastRef.current.width = width
+  if (dash) lastRef.current.dash = dash
+  if (fill) lastRef.current.fill = fill
+  if (arrow) lastRef.current.arrow = arrow
+
+  const shownText = text ?? lastRef.current.text
+  const shownSize = size ?? lastRef.current.size
+  const shownSide = side ?? lastRef.current.side
+  const shownOutline = outline ?? lastRef.current.outline
+  const shownWidth = width ?? lastRef.current.width
+  const shownDash = dash ?? lastRef.current.dash
+  const shownFill = fill ?? lastRef.current.fill
+  const shownArrow = arrow ?? lastRef.current.arrow
 
   const toggle = (icon: IconName, label: string, pressed: boolean, patch: StylePatch) => (
     <button
@@ -111,98 +217,113 @@ export function StylePanel({
 
   return (
     <>
-      {size && choice(t('fontSize'), size.fontSize, SIZES, number, (fontSize) => ({ fontSize }))}
-      {text && (
-        <div className="style-row">
-          <span className="style-buttons">
-            {toggle('bold', t('bold'), text.bold, { bold: !text.bold })}
-            {toggle('italic', t('italic'), text.italic, { italic: !text.italic })}
-          </span>
-          {side && (
-            <span className="style-buttons" role="group" aria-label={t('alignHeading')}>
-              {toggle('textLeft', t('alignLeft'), side.align === 'left', { align: 'left' })}
-              {toggle('textCenter', t('alignCenter'), side.align === 'center', { align: 'center' })}
-              {toggle('textRight', t('alignRight'), side.align === 'right', { align: 'right' })}
+      {shownSize && (
+        <CollapseBlock open={Boolean(size)}>
+          {choice(t('fontSize'), shownSize.fontSize, SIZES, number, (fontSize) => ({ fontSize }))}
+        </CollapseBlock>
+      )}
+      {shownText && (
+        <CollapseBlock open={Boolean(text)}>
+          <div className="style-row">
+            <span className="style-buttons">
+              {toggle('bold', t('bold'), shownText.bold, { bold: !shownText.bold })}
+              {toggle('italic', t('italic'), shownText.italic, { italic: !shownText.italic })}
             </span>
+            {side && shownSide && (
+              <AlignButtons key={selectionKey} align={shownSide.align} apply={apply} />
+            )}
+          </div>
+          {chips(t('textColor'), shownText.textColor, (textColor) => ({ textColor }))}
+        </CollapseBlock>
+      )}
+      {shownOutline && (
+        <CollapseBlock open={Boolean(outline)}>
+          {chips(
+            t('lineColor'),
+            shownOutline.stroke,
+            (stroke) => ({ stroke }),
+            <button
+              className="color-chip color-none"
+              type="button"
+              title={t('lineNone')}
+              aria-label={t('lineNone')}
+              aria-pressed={shownOutline.stroke === 'none'}
+              onClick={() => apply({ stroke: 'none' })}
+            />,
           )}
-        </div>
+        </CollapseBlock>
       )}
-      {text && chips(t('textColor'), text.textColor, (textColor) => ({ textColor }))}
-      {outline &&
-        chips(
-          t('lineColor'),
-          outline.stroke,
-          (stroke) => ({ stroke }),
-          <button
-            className="color-chip color-none"
-            type="button"
-            title={t('lineNone')}
-            aria-label={t('lineNone')}
-            aria-pressed={outline.stroke === 'none'}
-            onClick={() => apply({ stroke: 'none' })}
-          />,
-        )}
-      {width &&
-        choice(t('lineWidth'), width.strokeWidth, WIDTHS, number, (strokeWidth) => ({
-          strokeWidth,
-        }))}
-      {dash &&
-        choice(
-          t('lineDash'),
-          dash.dash,
-          keys(DASHES),
-          (value) => DASHES[value],
-          (value) => ({ dash: value }),
-        )}
-      {arrow &&
-        choice(
-          t('arrowEnds'),
-          arrow.ends,
-          keys(ENDS),
-          (value) => ENDS[value],
-          (ends) => ({ ends }),
-        )}
-      {arrow &&
-        arrow.ends !== 'none' &&
-        choice(
-          t('arrowHead'),
-          arrow.head,
-          keys(HEADS),
-          (value) => HEADS[value],
-          (head) => ({ head }),
-        )}
-      {arrow &&
-        choice(
-          t('lineJumps'),
-          arrow.jump,
-          ['board', 'never', ...keys(JUMP_GLYPHS)] as const,
-          (value) =>
-            value === 'board'
-              ? t('jumpFollowBoard')
-              : value === 'never'
-                ? t('jumpNever')
-                : JUMP_GLYPHS[value],
-          (jump) => ({ jump }),
-        )}
-      {fill && (
-        <label className="setting-row">
-          {t('noFill')}
-          <input
-            type="checkbox"
-            checked={fill.noFill}
-            onChange={(event) => apply({ noFill: event.target.checked })}
-          />
-        </label>
+      {shownWidth && (
+        <CollapseBlock open={Boolean(width)}>
+          {choice(t('lineWidth'), shownWidth.strokeWidth, WIDTHS, number, (strokeWidth) => ({
+            strokeWidth,
+          }))}
+        </CollapseBlock>
       )}
-      {fill &&
-        !fill.noFill &&
-        choice(
-          t('fillOpacity'),
-          fill.fillOpacity,
-          OPACITIES,
-          (value) => `${Math.round(value * 100)}%`,
-          (fillOpacity) => ({ fillOpacity }),
-        )}
+      {shownDash && (
+        <CollapseBlock open={Boolean(dash)}>
+          {choice(
+            t('lineDash'),
+            shownDash.dash,
+            keys(DASHES),
+            (value) => DASHES[value],
+            (value) => ({ dash: value }),
+          )}
+        </CollapseBlock>
+      )}
+      {shownArrow && (
+        <CollapseBlock open={Boolean(arrow)}>
+          {choice(
+            t('arrowEnds'),
+            shownArrow.ends,
+            keys(ENDS),
+            (value) => ENDS[value],
+            (ends) => ({ ends }),
+          )}
+          <CollapseBlock open={Boolean(arrow && arrow.ends !== 'none')}>
+            {choice(
+              t('arrowHead'),
+              shownArrow.head,
+              keys(HEADS),
+              (value) => HEADS[value],
+              (head) => ({ head }),
+            )}
+          </CollapseBlock>
+          {choice(
+            t('lineJumps'),
+            shownArrow.jump,
+            ['board', 'never', ...keys(JUMP_GLYPHS)] as const,
+            (value) =>
+              value === 'board'
+                ? t('jumpFollowBoard')
+                : value === 'never'
+                  ? t('jumpNever')
+                  : JUMP_GLYPHS[value],
+            (jump) => ({ jump }),
+          )}
+        </CollapseBlock>
+      )}
+      {shownFill && (
+        <CollapseBlock open={Boolean(fill)}>
+          <label className="setting-row">
+            {t('noFill')}
+            <input
+              type="checkbox"
+              checked={shownFill.noFill}
+              onChange={(event) => apply({ noFill: event.target.checked })}
+            />
+          </label>
+          <CollapseBlock open={Boolean(fill && !fill.noFill)}>
+            {choice(
+              t('fillOpacity'),
+              shownFill.fillOpacity,
+              OPACITIES,
+              (value) => `${Math.round(value * 100)}%`,
+              (fillOpacity) => ({ fillOpacity }),
+            )}
+          </CollapseBlock>
+        </CollapseBlock>
+      )}
     </>
   )
 }

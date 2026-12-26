@@ -162,9 +162,13 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos }: NodeVi
           {copied ? t('codeCopied') : t('codeCopy')}
         </button>
       </div>
-      <pre>
-        <NodeViewContent<'code'> as="code" />
-      </pre>
+      <div className="md-diagram-source-wrap">
+        <div className="md-diagram-source-inner">
+          <pre>
+            <NodeViewContent<'code'> as="code" />
+          </pre>
+        </div>
+      </div>
       {error && (
         <div className="md-diagram-error" contentEditable={false}>
           {t('mermaidError')}: {error}

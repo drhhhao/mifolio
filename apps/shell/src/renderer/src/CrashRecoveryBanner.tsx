@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePresence } from '@mifolio/ui'
 import type { RecoveryDocumentKind } from '@mifolio/electron-utils/recovery-copy'
 import { useI18n } from './locale'
 
@@ -146,79 +147,95 @@ export function CrashRecoveryBanner({
     }
   }, [busyId, discardingAll, onDiscardAll])
 
-  if (entries.length === 0) return null
+  const lastEntriesRef = useRef<CrashRecoveryItem[]>([])
+  if (entries.length > 0) lastEntriesRef.current = entries
+  const presence = usePresence(entries.length > 0, 200)
+  const visibleEntries =
+    entries.length > 0 ? entries : presence.present ? lastEntriesRef.current : []
+
+  if (!presence.present || visibleEntries.length === 0) return null
 
   return (
-    <section
-      className="crash-recovery-banner"
-      role="region"
-      aria-label={t('crashRecoveryRegion')}
+    <div
+      className="crash-recovery-wrap"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
     >
-      <div className="crash-recovery-header">
-        <div className="crash-recovery-title-group">
-          <span className="crash-recovery-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M12 3.5 2.8 19.5h18.4L12 3.5Z"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M12 9.5v4.5M12 16.8v.4"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
-          <span className="crash-recovery-heading">
-            {t('crashRecoveryHeading', { n: entries.length })}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="crash-recovery-discard-all"
-          disabled={discardingAll || busyId !== null}
-          onClick={() => void handleDiscardAll()}
+      <div className="crash-recovery-wrap-inner">
+        <section
+          className="crash-recovery-banner"
+          role="region"
+          aria-label={t('crashRecoveryRegion')}
         >
-          {t('crashRecoveryDiscardAll')}
-        </button>
-      </div>
+          <div className="crash-recovery-header">
+            <div className="crash-recovery-title-group">
+              <span className="crash-recovery-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 3.5 2.8 19.5h18.4L12 3.5Z"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M12 9.5v4.5M12 16.8v.4"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
+              <span className="crash-recovery-heading">
+                {t('crashRecoveryHeading', { n: visibleEntries.length })}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="crash-recovery-discard-all"
+              disabled={discardingAll || busyId !== null || presence.closing}
+              onClick={() => void handleDiscardAll()}
+            >
+              {t('crashRecoveryDiscardAll')}
+            </button>
+          </div>
 
-      <ul className="crash-recovery-list">
-        {entries.map((entry) => {
-          const timestampLabel = formatRecoveryTime(entry.updatedAt, dateLocale)
-          const kindKey = KIND_LABEL_KEYS[entry.kind]
-          const kindLabel = kindKey ? t(kindKey) : entry.kind
-          const isRestoring = busyId === entry.id
-          return (
-            <li key={entry.id} className="crash-recovery-row">
-              <div className="crash-recovery-meta">
-                <span
-                  className="crash-recovery-doc-title"
-                  title={entry.originalPath ?? entry.title}
-                >
-                  {entry.title}
-                </span>
-                <span className="crash-recovery-kind">{kindLabel}</span>
-                {entry.originalPath === null && (
-                  <span className="crash-recovery-untitled">{t('untitled')}</span>
-                )}
-                {timestampLabel && <span className="crash-recovery-time">{timestampLabel}</span>}
-              </div>
-              <button
-                type="button"
-                className="crash-recovery-restore-btn"
-                disabled={isRestoring || discardingAll}
-                onClick={() => void handleRestore(entry)}
-              >
-                {isRestoring ? t('crashRecoveryRestoring') : t('crashRecoveryRestore')}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
+          <ul className="crash-recovery-list">
+            {visibleEntries.map((entry) => {
+              const timestampLabel = formatRecoveryTime(entry.updatedAt, dateLocale)
+              const kindKey = KIND_LABEL_KEYS[entry.kind]
+              const kindLabel = kindKey ? t(kindKey) : entry.kind
+              const isRestoring = busyId === entry.id
+              return (
+                <li key={entry.id} className="crash-recovery-row">
+                  <div className="crash-recovery-meta">
+                    <span
+                      className="crash-recovery-doc-title"
+                      title={entry.originalPath ?? entry.title}
+                    >
+                      {entry.title}
+                    </span>
+                    <span className="crash-recovery-kind">{kindLabel}</span>
+                    {entry.originalPath === null && (
+                      <span className="crash-recovery-untitled">{t('untitled')}</span>
+                    )}
+                    {timestampLabel && (
+                      <span className="crash-recovery-time">{timestampLabel}</span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="crash-recovery-restore-btn"
+                    disabled={isRestoring || discardingAll || presence.closing}
+                    onClick={() => void handleRestore(entry)}
+                  >
+                    {isRestoring ? t('crashRecoveryRestoring') : t('crashRecoveryRestore')}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      </div>
+    </div>
   )
 }

@@ -23,8 +23,8 @@ import type { BrowserWindow, WebContents } from 'electron'
 import {
   RIBBON_WIDTH_PX,
   SIDEBAR_CHANNELS,
-  SIDEBAR_TRANSITION_MS,
   computeSidebarInsetPx,
+  sidebarTransitionDurationMs,
 } from '../shared/sidebar-api'
 import type { TabKind } from '../shared/tabs-api'
 import {
@@ -40,23 +40,80 @@ import {
   waitCollapsePageLock,
 } from './sidebar-page-flip'
 
-const MIN_RETARGET_MS = 85
+const MIN_RETARGET_MS = 100
 const FIRST_TICK_TIMEOUT_MS = 35
 const FALLBACK_WATCHDOG_MS = 10
 const RIBBON_UNSUPPRESS_DELAY_MS = 48
 const INITIAL_FRAME_ELAPSED_MS = 4
-const COLLAPSE_FLIP_RATIO = 0.78
-const EXPAND_FLIP_RATIO = 0.78
-const MIN_PAGE_FLIP_MS = 55
+const COLLAPSE_FLIP_RATIO = 0.86
+const EXPAND_FLIP_RATIO = 0.86
+const MIN_PAGE_FLIP_MS = 65
 const COLLAPSE_FLIP_DELAY_MS = 0
 const EXPAND_FLIP_DELAY_MS = 0
 const COLLAPSE_LOCK_TIMEOUT_MS = 45
 const UNFREEZE_AFTER_EXPAND_COMMIT_MS = 24
 
-/** Quadratic ease-out matching CSS `cubic-bezier(0.25, 0.46, 0.45, 0.94)`. */
-export function easeOutQuad(u: number): number {
-  const clamped = Math.max(0, Math.min(1, u))
-  return 1 - (1 - clamped) * (1 - clamped)
+/**
+ * Exact CSS cubic-bezier(x1, y1, x2, y2) solver (Newton-Raphson with bisection
+ * fallback) so the native WebContentsView bounds glide stays 100% locked to
+ * CSS `--ease-damped`.
+ */
+export function evaluateCubicBezier(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  u: number,
+): number {
+  if (u <= 0) return 0
+  if (u >= 1) return 1
+
+  const cx = 3 * x1
+  const bx = 3 * (x2 - x1) - cx
+  const ax = 1 - cx - bx
+
+  const cy = 3 * y1
+  const by = 3 * (y2 - y1) - cy
+  const ay = 1 - cy - by
+
+  const sampleX = (t: number): number => ((ax * t + bx) * t + cx) * t
+  const sampleY = (t: number): number => ((ay * t + by) * t + cy) * t
+  const sampleDerivX = (t: number): number => (3 * ax * t + 2 * bx) * t + cx
+
+  let lo = 0
+  let hi = 1
+  let t = u
+
+  for (let i = 0; i < 8; i++) {
+    const err = sampleX(t) - u
+    if (Math.abs(err) < 1e-6) return sampleY(t)
+    if (err < 0) lo = t
+    else hi = t
+    const d = sampleDerivX(t)
+    if (Math.abs(d) > 1e-6) {
+      const next = t - err / d
+      if (next > lo && next < hi) {
+        t = next
+        continue
+      }
+    }
+    t = (lo + hi) * 0.5
+  }
+
+  for (let i = 0; i < 12; i++) {
+    const err = sampleX(t) - u
+    if (Math.abs(err) < 1e-6) break
+    if (err < 0) lo = t
+    else hi = t
+    t = (lo + hi) * 0.5
+  }
+
+  return sampleY(t)
+}
+
+/** Smooth damped easing matching CSS `--ease-damped: cubic-bezier(0.22, 1, 0.36, 1)`. */
+export function easeDamped(u: number): number {
+  return evaluateCubicBezier(0.22, 1, 0.36, 1, u)
 }
 
 export interface SidebarMotionFrame {
@@ -74,7 +131,7 @@ export function computeMotionFrame(options: {
 }): SidebarMotionFrame {
   const { fromInset, toInset, elapsedMs, durationMs, constantWidthPx } = options
   const u = durationMs <= 0 ? 1 : Math.max(0, Math.min(1, elapsedMs / durationMs))
-  const eased = easeOutQuad(u)
+  const eased = easeDamped(u)
   const insetPx = u >= 1 ? toInset : Math.round(fromInset + (toInset - fromInset) * eased)
   return { insetPx, constantWidthPx, done: u >= 1 }
 }
@@ -440,11 +497,10 @@ export function createSidebarMotion(deps: SidebarMotionDeps): SidebarMotionContr
     if (prevToken > 0) sendMotionStop(prevToken)
 
     const token = ++tokenSeq
+    const baseDurationMs = sidebarTransitionDurationMs(targetOpen)
     const ratio = Math.min(1, Math.abs(toInset - fromInset) / fullSpan)
     const durationMs =
-      ratio >= 0.99
-        ? SIDEBAR_TRANSITION_MS
-        : Math.max(MIN_RETARGET_MS, Math.round(SIDEBAR_TRANSITION_MS * ratio))
+      ratio >= 0.99 ? baseDurationMs : Math.max(MIN_RETARGET_MS, Math.round(baseDurationMs * ratio))
 
     const useConstWidth = sidebarSide() === 'left'
     const constantWidthPx = useConstWidth ? Math.max(240, winWidth - closedInset) : undefined

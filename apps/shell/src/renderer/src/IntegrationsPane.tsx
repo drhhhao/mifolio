@@ -54,6 +54,50 @@ export function mcpConfigJson(launch: McpLaunch): string {
 
 const api = () => window.aiOfficeIntegrations
 
+function Disclosure({
+  className,
+  summary,
+  defaultOpen = false,
+  children,
+}: {
+  className?: string
+  summary: string
+  defaultOpen?: boolean
+  children: React.ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <div className={`set-intg-details${className ? ` ${className}` : ''}${open ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className="set-intg-summary"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{summary}</span>
+        <span className={`set-intg-chevron${open ? ' is-open' : ''}`} aria-hidden="true">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+            <path
+              d="M4.2 2.5 8 6 4.2 9.5"
+              stroke="currentColor"
+              strokeWidth="1.45"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </span>
+      </button>
+      <div
+        className={`set-intg-accordion${open ? ' is-open' : ''}`}
+        aria-hidden={!open}
+        inert={!open}
+      >
+        <div className="set-intg-accordion-inner">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 export function IntegrationsPane({
   t,
   onStatus,
@@ -345,8 +389,7 @@ export function IntegrationsPane({
           </div>
         )}
 
-        <details className="set-intg-details" open={status.agents.length === 0}>
-          <summary>{t('intgOtherToggle')}</summary>
+        <Disclosure summary={t('intgOtherToggle')} defaultOpen={status.agents.length === 0}>
           <div className="set-field-desc set-intg-lead">{t('intgOtherDesc')}</div>
 
           <div className="set-intg-option">
@@ -389,10 +432,9 @@ export function IntegrationsPane({
           {notice && !notice.agentId && (
             <div className="set-field-desc set-intg-notice">{notice.text}</div>
           )}
-        </details>
+        </Disclosure>
 
-        <details className="set-intg-details set-intg-cli">
-          <summary>{t('intgCliTitle')}</summary>
+        <Disclosure className="set-intg-cli" summary={t('intgCliTitle')}>
           <div className="set-field-desc set-intg-lead">
             {status.cli.ephemeral
               ? t('intgCliEphemeral')
@@ -423,7 +465,7 @@ export function IntegrationsPane({
               </button>
             </div>
           </div>
-        </details>
+        </Disclosure>
       </section>
 
       <section className="set-intg-part">

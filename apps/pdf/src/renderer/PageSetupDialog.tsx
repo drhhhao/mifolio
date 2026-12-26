@@ -111,7 +111,7 @@ export function PageSetupDialog({ print, onClose }: { print: PrintJobApi; onClos
 
   return (
     <div
-      className="pdf-modal-mask pdf-page-setup-mask"
+      className="pdf-modal-mask pdf-page-setup-mask ui-motion-backdrop"
       onClick={(e) => {
         // rendered inside the print dialog's mask, which closes that dialog on a click
         e.stopPropagation()
@@ -119,7 +119,7 @@ export function PageSetupDialog({ print, onClose }: { print: PrintJobApi; onClos
       }}
     >
       <div
-        className="pdf-modal pdf-page-setup"
+        className="pdf-modal pdf-page-setup ui-motion-modal"
         role="dialog"
         aria-label={t('printPageSetup').replace(/…$/, '')}
         onClick={(e) => e.stopPropagation()}

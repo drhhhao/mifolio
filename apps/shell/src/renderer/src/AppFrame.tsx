@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, TransitionEvent } from 'react'
 import { isRtlLang } from '@mifolio/i18n'
 import type { ExternalSyncSnapshot } from '../../shared/external-sync-api'
 import {
   DEFAULT_SIDEBAR_STATE,
   SIDEBAR_EASING,
-  SIDEBAR_TRANSITION_MS,
-  clampSidebarWidth,
   computeSidebarTotalWidth,
+  sidebarTransitionDurationMs,
 } from '../../shared/sidebar-api'
 import type { SidebarState } from '../../shared/sidebar-api'
 import type { TabSummary } from '../../shared/tabs-api'
@@ -30,24 +29,6 @@ const EMPTY_EXTERNAL_SYNC: ExternalSyncSnapshot = {
   recentlyReloadedTabIds: [],
 }
 
-const HOME_GLIDE_EASE = SIDEBAR_EASING
-
-function readCurrentTranslateX(el: HTMLElement): number {
-  const tr = window.getComputedStyle(el).transform
-  if (!tr || tr === 'none') return 0
-  const m = tr.match(/matrix\(([^)]+)\)/)
-  if (m) {
-    const tx = parseFloat(m[1].split(',')[4])
-    return Number.isFinite(tx) ? tx : 0
-  }
-  const m3 = tr.match(/matrix3d\(([^)]+)\)/)
-  if (m3) {
-    const tx = parseFloat(m3[1].split(',')[12])
-    return Number.isFinite(tx) ? tx : 0
-  }
-  return 0
-}
-
 function queryReducedMotion(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -66,7 +47,7 @@ export function AppFrame(_props: AppFrameProps = {}) {
   const [committedInsetOpen, setCommittedInsetOpen] = useState<boolean>(DEFAULT_SIDEBAR_STATE.open)
   const [sidebarResizing, setSidebarResizing] = useState(false)
   const [reducedMotion, setReducedMotion] = useState<boolean>(queryReducedMotion)
-  const [homeGliding, setHomeGliding] = useState(false)
+  const [homeSqueezing, setHomeSqueezing] = useState(false)
   const [externalSync, setExternalSync] = useState<ExternalSyncSnapshot>(EMPTY_EXTERNAL_SYNC)
 
   const sidebarStateRef = useRef(sidebarState)
@@ -77,39 +58,25 @@ export function AppFrame(_props: AppFrameProps = {}) {
   reducedMotionRef.current = reducedMotion
   const resizingRef = useRef(sidebarResizing)
   resizingRef.current = sidebarResizing
-  const rtlRef = useRef(rtl)
-  rtlRef.current = rtl
-  const committedInsetOpenRef = useRef(committedInsetOpen)
-  committedInsetOpenRef.current = committedInsetOpen
   const contentRef = useRef<HTMLDivElement | null>(null)
-  const pendingHomeFlipRef = useRef<{
-    fromTx: number
-    toTx: number
-    commitOpenOnEnd: boolean
-  } | null>(null)
 
   // Sequence guard so rapid toggles never get overwritten by stale IPC echoes
   // or out-of-order `stateChanged` broadcasts.
   const reqSeqRef = useRef(0)
   const latestHandledSeqRef = useRef(0)
-  const homeExpandCommitTimerRef = useRef<number | null>(null)
+  const homeSqueezeTimerRef = useRef<number | null>(null)
 
-  const clearHomeContentGlide = useCallback(() => {
-    pendingHomeFlipRef.current = null
-    setHomeGliding(false)
-    const el = contentRef.current
-    if (el) {
-      el.style.transition = ''
-      el.style.transform = ''
+  const clearHomeSqueezeTimer = useCallback(() => {
+    if (homeSqueezeTimerRef.current !== null) {
+      window.clearTimeout(homeSqueezeTimerRef.current)
+      homeSqueezeTimerRef.current = null
     }
   }, [])
 
-  const clearHomeExpandTimer = useCallback(() => {
-    if (homeExpandCommitTimerRef.current !== null) {
-      window.clearTimeout(homeExpandCommitTimerRef.current)
-      homeExpandCommitTimerRef.current = null
-    }
-  }, [])
+  const finishHomeSqueeze = useCallback(() => {
+    clearHomeSqueezeTimer()
+    setHomeSqueezing(false)
+  }, [clearHomeSqueezeTimer])
 
   // Sync prefers-reduced-motion live with both renderer and main process.
   useEffect(() => {
@@ -119,8 +86,7 @@ export function AppFrame(_props: AppFrameProps = {}) {
       setReducedMotion(matches)
       window.aiOfficeSidebar?.setReducedMotion?.(matches)
       if (matches) {
-        clearHomeExpandTimer()
-        clearHomeContentGlide()
+        finishHomeSqueeze()
         setCommittedInsetOpen(sidebarStateRef.current.open)
       }
     }
@@ -128,7 +94,7 @@ export function AppFrame(_props: AppFrameProps = {}) {
     const onChange = (event: MediaQueryListEvent) => sync(event.matches)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [clearHomeContentGlide, clearHomeExpandTimer])
+  }, [finishHomeSqueeze])
 
   useEffect(() => {
     const applyTabs = (nextTabs: TabSummary[]) => {
@@ -136,8 +102,7 @@ export function AppFrame(_props: AppFrameProps = {}) {
       const active = nextTabs.find((tab) => tab.active)
       const nextHome = !active || active.kind === 'home'
       if (nextHome !== homeActiveRef.current) {
-        clearHomeExpandTimer()
-        clearHomeContentGlide()
+        finishHomeSqueeze()
         setCommittedInsetOpen(sidebarStateRef.current.open)
       }
       setHomeActive(nextHome)
@@ -145,85 +110,43 @@ export function AppFrame(_props: AppFrameProps = {}) {
     }
     void window.aiOfficeTabs.list().then(applyTabs)
     return window.aiOfficeTabs.onChanged(applyTabs)
-  }, [clearHomeContentGlide, clearHomeExpandTimer])
-
-  const finishHomeContentGlide = useCallback(() => {
-    clearHomeExpandTimer()
-    pendingHomeFlipRef.current = null
-    setHomeGliding(false)
-    if (homeActiveRef.current) {
-      setCommittedInsetOpen(sidebarStateRef.current.open)
-    }
-  }, [clearHomeExpandTimer])
-
-  // Apply or clear `.app-frame-content` GPU transform atomically with React's
-  // `marginInlineStart` commit before paint so there is never a 1-frame jump.
-  useLayoutEffect(() => {
-    const el = contentRef.current
-    const pending = pendingHomeFlipRef.current
-    if (!pending) {
-      if (!homeGliding && el && (el.style.transform || el.style.transition)) {
-        el.style.transition = ''
-        el.style.transform = ''
-      }
-      return
-    }
-    pendingHomeFlipRef.current = null
-    if (!el || !homeActiveRef.current || reducedMotionRef.current || resizingRef.current) {
-      if (el) {
-        el.style.transition = ''
-        el.style.transform = ''
-      }
-      setHomeGliding(false)
-      return
-    }
-    el.style.transition = 'none'
-    el.style.transform = `translate3d(${pending.fromTx}px, 0, 0)`
-    void el.offsetWidth
-    el.style.transition = `transform ${SIDEBAR_TRANSITION_MS}ms ${HOME_GLIDE_EASE}`
-    el.style.transform = `translate3d(${pending.toTx}px, 0, 0)`
-  }, [homeGliding, committedInsetOpen])
+  }, [finishHomeSqueeze])
 
   const coordinateInsetForOpenChange = useCallback(
     (prevOpen: boolean, nextOpen: boolean) => {
       if (prevOpen === nextOpen) return
-      clearHomeExpandTimer()
+      clearHomeSqueezeTimer()
 
       if (reducedMotionRef.current || resizingRef.current) {
-        clearHomeContentGlide()
+        setHomeSqueezing(false)
         setCommittedInsetOpen(nextOpen)
         return
       }
 
       if (homeActiveRef.current) {
-        // Home mirrors the document choreography in pure GPU CSS:
-        // - `.ws-panel` fades opacity + 8px drift.
-        // - `.app-frame-content` commits its final layout margin ONCE at t=0
-        //   and FLIP-glides smoothly via GPU translate3d into translate3d(0,0,0),
-        //   landing pixel-for-pixel at rest with zero end snap.
-        const panelW = clampSidebarWidth(sidebarStateRef.current.width)
-        const sign = rtlRef.current ? -1 : 1
-        const el = contentRef.current
-        const liveTx = el ? readCurrentTranslateX(el) : 0
-        const wasCommittedOpen = committedInsetOpenRef.current
-        const marginDelta = (nextOpen ? 1 : 0) - (wasCommittedOpen ? 1 : 0)
-        const fromTx = -marginDelta * sign * panelW + liveTx
-
-        pendingHomeFlipRef.current = { fromTx, toTx: 0, commitOpenOnEnd: false }
-        setHomeGliding(true)
+        // Home mode: `.ws-panel-clip` width and `.app-frame-content`
+        // `margin-inline-start` transition together in the exact same frame
+        // using identical duration (240ms expand / 200ms collapse) and
+        // `cubic-bezier(0.22, 1, 0.36, 1)`, keeping the sidebar border glued
+        // to Home with zero blank gap, zero inner reflow, and full mid-flight
+        // interruption support.
+        setHomeSqueezing(true)
         setCommittedInsetOpen(nextOpen)
-        homeExpandCommitTimerRef.current = window.setTimeout(() => {
-          homeExpandCommitTimerRef.current = null
-          finishHomeContentGlide()
-        }, SIDEBAR_TRANSITION_MS + 35)
+        homeSqueezeTimerRef.current = window.setTimeout(
+          () => {
+            homeSqueezeTimerRef.current = null
+            setHomeSqueezing(false)
+          },
+          sidebarTransitionDurationMs(nextOpen) + 50,
+        )
         return
       }
 
       // Document tab: native WebContentsView motion glides synchronized with
-      // live `.ws-panel` fade/drift; update banner offset immediately.
+      // live `.ws-panel-stage` fade/drift; update banner offset immediately.
       setCommittedInsetOpen(nextOpen)
     },
-    [clearHomeContentGlide, clearHomeExpandTimer, finishHomeContentGlide],
+    [clearHomeSqueezeTimer],
   )
 
   useEffect(() => {
@@ -287,9 +210,9 @@ export function AppFrame(_props: AppFrameProps = {}) {
       stopPump()
       offStart?.()
       offStop?.()
-      clearHomeExpandTimer()
+      clearHomeSqueezeTimer()
     }
-  }, [clearHomeExpandTimer])
+  }, [clearHomeSqueezeTimer])
 
   useEffect(() => {
     const api = window.aiOfficeExternalSync
@@ -333,20 +256,26 @@ export function AppFrame(_props: AppFrameProps = {}) {
       setSidebarResizing(nextResizing)
       window.aiOfficeSidebar?.setResizing?.(nextResizing)
       if (nextResizing) {
-        clearHomeExpandTimer()
-        clearHomeContentGlide()
+        finishHomeSqueeze()
         setCommittedInsetOpen(sidebarStateRef.current.open)
       }
     },
-    [clearHomeContentGlide, clearHomeExpandTimer],
+    [finishHomeSqueeze],
   )
 
   const handleHomeContentTransitionEnd = useCallback(
     (event: TransitionEvent<HTMLDivElement>) => {
-      if (event.target !== event.currentTarget || event.propertyName !== 'transform') return
-      finishHomeContentGlide()
+      if (
+        event.target !== event.currentTarget ||
+        (event.propertyName !== 'margin-inline-start' &&
+          event.propertyName !== 'margin-left' &&
+          event.propertyName !== 'margin-right')
+      ) {
+        return
+      }
+      finishHomeSqueeze()
     },
-    [finishHomeContentGlide],
+    [finishHomeSqueeze],
   )
 
   const committedInsetWidth = computeSidebarTotalWidth({
@@ -362,8 +291,11 @@ export function AppFrame(_props: AppFrameProps = {}) {
   const homeInsetWidth = homeActive ? committedInsetWidth : lastHomeInsetRef.current
   const memoHome = useMemo(() => <Home />, [])
 
+  const activeDurationMs = sidebarTransitionDurationMs(sidebarState.open)
   const frameStyle = {
     '--ws-sidebar-inset': `${committedInsetWidth}px`,
+    '--ws-sidebar-duration': `${activeDurationMs}ms`,
+    '--ws-sidebar-ease': SIDEBAR_EASING,
   } as CSSProperties
 
   return (
@@ -386,6 +318,7 @@ export function AppFrame(_props: AppFrameProps = {}) {
         externalSync={externalSync}
         rtl={rtl}
         homeActive={homeActive}
+        homeSqueezing={homeSqueezing}
         onResizingChange={handleSidebarResizingChange}
       />
       <ExternalSyncBanner
@@ -396,7 +329,7 @@ export function AppFrame(_props: AppFrameProps = {}) {
        * by the main process to cover this area — only Home paints its own content here. */}
       <div
         ref={contentRef}
-        className={`app-frame-content${homeGliding ? ' is-gliding' : ''}`}
+        className={`app-frame-content${homeSqueezing ? ' is-home-squeezing' : ''}`}
         onTransitionEnd={handleHomeContentTransitionEnd}
         style={{
           visibility: homeActive ? 'visible' : 'hidden',

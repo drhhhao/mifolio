@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import type { EditGroupMemberOp, SlideObjectRow } from '../../shared/ipc'
+import type { EditGroupMemberOp, SlideObjectChildRow, SlideObjectRow } from '../../shared/ipc'
 import { useI18n } from '../i18n/locale'
 import {
   committedName,
@@ -12,6 +12,7 @@ import {
   type PaneLine,
 } from '../selection-pane'
 import { IconEye, IconEyeOff, IconLock, IconLockOpen, IconSidebarCollapse } from './icons'
+import { CollapseChevron } from './PresenceSlot'
 
 interface Props {
   rows: SlideObjectRow[]
@@ -113,14 +114,16 @@ export function SelectionPane({
       ? !enteredGroupId && selectedIds.includes(line.sourceId)
       : enteredGroupId === line.top.sourceId && selectedIds.includes(line.sourceId)
 
-  const moveSelection = (e: React.KeyboardEvent, at: number) => {
+  const moveSelection = (e: React.KeyboardEvent, line: PaneLine) => {
+    const at = lines.findIndex((l) => l.key === line.key)
+    if (at < 0) return
     const next = lines[at + (e.key === 'ArrowDown' ? 1 : -1)]
     if (!next) return
     e.preventDefault()
     pick(next, false)
-    const list = e.currentTarget.parentElement
+    const tree = e.currentTarget.closest('[role="tree"]')
     requestAnimationFrame(() =>
-      list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(next.sourceId)}"]`)?.focus(),
+      tree?.querySelector<HTMLElement>(`[data-row="${CSS.escape(next.sourceId)}"]`)?.focus(),
     )
   }
 
@@ -130,6 +133,160 @@ export function SelectionPane({
     } else if (!line.top.hidden && !line.hidden) {
       onSelectMember(line.top.sourceId, line.sourceId)
     }
+  }
+
+  const firstVisibleKey = lines[0]?.key ?? null
+
+  const renderTreeRow = (
+    line: PaneLine,
+    children: readonly SlideObjectChildRow[] | undefined,
+  ): React.ReactNode => {
+    const row = line.top
+    const selected = lineSelected(line)
+    const hideLabel = line.hidden ? t('paneSelShow') : t('paneSelHide')
+    const lockLabel = line.locked ? t('paneSelUnlock') : t('paneSelLock')
+    const open = expanded.has(line.key)
+    return (
+      <div key={`${line.parentId ?? ''}/${line.sourceId}`} className="selection-pane-node">
+        <div
+          data-row={line.sourceId}
+          role="treeitem"
+          tabIndex={selected || (line.key === firstVisibleKey && selectedIds.length === 0) ? 0 : -1}
+          aria-level={line.depth + 1}
+          aria-selected={selected}
+          aria-expanded={line.expandable ? open : undefined}
+          draggable={renaming === null}
+          className={`selection-pane-row${selected ? ' selected' : ''}${
+            row.hidden || line.hidden ? ' is-hidden' : ''
+          }${dragId === line.sourceId ? ' dragging' : ''}${
+            dropBefore === line.sourceId && drag && drag.parentId === line.parentId
+              ? ' drop-before'
+              : ''
+          }`}
+          style={{ paddingLeft: 8 + line.depth * 16 }}
+          onClick={(e) => pick(line, e.shiftKey || e.metaKey || e.ctrlKey)}
+          onDoubleClick={() => setRenaming({ sourceId: line.sourceId, draft: line.name })}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return
+            // arrows walk the list; they must not also nudge the object on the slide
+            if (e.key.startsWith('Arrow')) e.stopPropagation()
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moveSelection(e, line)
+            else if (line.expandable && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+              e.preventDefault()
+              if (open !== (e.key === 'ArrowRight')) toggleExpanded(line.key)
+            }
+          }}
+          onDragStart={(e) => {
+            e.dataTransfer.effectAllowed = 'move'
+            e.dataTransfer.setData('text/plain', line.name)
+            setDrag(line)
+          }}
+          onDragOver={(e) => {
+            if (!drag) return
+            const box = e.currentTarget.getBoundingClientRect()
+            const target = dropTarget(line, e.clientY < box.top + box.height / 2)
+            if (target === null) return
+            e.preventDefault()
+            e.stopPropagation()
+            e.dataTransfer.dropEffect = 'move'
+            setDropBefore(target)
+          }}
+          onDragEnd={endDrag}
+        >
+          {line.expandable ? (
+            <button
+              className={`selection-pane-twisty${open ? ' open' : ''}`}
+              aria-label={open ? t('paneSelCollapseGroup') : t('paneSelExpandGroup')}
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleExpanded(line.key)
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              <CollapseChevron size={10} />
+            </button>
+          ) : (
+            <span className="selection-pane-twisty" aria-hidden="true" />
+          )}
+          {renaming?.sourceId === line.sourceId ? (
+            <input
+              className="selection-pane-input"
+              autoFocus
+              value={renaming.draft}
+              aria-label={t('paneSelTitle')}
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              onChange={(e) => setRenaming({ sourceId: line.sourceId, draft: e.target.value })}
+              onBlur={commitRename}
+              onKeyDown={(e) => {
+                e.stopPropagation()
+                if (e.key === 'Enter') commitRename()
+                else if (e.key === 'Escape') setRenaming(null)
+              }}
+            />
+          ) : (
+            <span className="selection-pane-name">{line.name}</span>
+          )}
+          <button
+            className={`selection-pane-lock${line.locked ? ' is-on' : ''}`}
+            data-tip={lockLabel}
+            aria-label={lockLabel}
+            aria-pressed={line.locked}
+            disabled={row.hidden || line.hidden}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (line.nvId) onEditMember(row.sourceId, line.nvId, { locked: !line.locked })
+              else onSetLocked([row.sourceId], !line.locked)
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            {line.locked ? <IconLock size={16} /> : <IconLockOpen size={16} />}
+          </button>
+          <button
+            className="selection-pane-eye"
+            data-tip={hideLabel}
+            aria-label={hideLabel}
+            aria-pressed={line.hidden}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (line.nvId) onEditMember(row.sourceId, line.nvId, { hidden: !line.hidden })
+              else onSetHidden([row.sourceId], !line.hidden)
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            {line.hidden ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+          </button>
+        </div>
+        {children && children.length > 0 && (
+          <div
+            className="selection-pane-children ui-motion-collapse"
+            data-open={open ? 'true' : 'false'}
+            aria-hidden={!open || undefined}
+            inert={!open ? true : undefined}
+          >
+            <div className="ui-motion-collapse-inner">
+              {children.map((child) => {
+                const childKey = `${line.key}/${child.nvId}`
+                const childLine: PaneLine = {
+                  sourceId: child.sourceId,
+                  key: childKey,
+                  nvId: child.nvId,
+                  name: child.name,
+                  kind: child.kind,
+                  hidden: child.hidden,
+                  locked: child.locked,
+                  depth: line.depth + 1,
+                  top: row,
+                  parentId: line.sourceId,
+                  expandable: !!child.children?.length,
+                }
+                return renderTreeRow(childLine, child.children)
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -186,124 +343,20 @@ export function SelectionPane({
             <p>{t('paneSelEmpty')}</p>
           </div>
         )}
-        {lines.map((line, at) => {
-          const row = line.top
-          const selected = lineSelected(line)
-          const hideLabel = line.hidden ? t('paneSelShow') : t('paneSelHide')
-          const lockLabel = line.locked ? t('paneSelUnlock') : t('paneSelLock')
-          const open = expanded.has(line.key)
-          return (
-            <div
-              key={`${line.parentId ?? ''}/${line.sourceId}`}
-              data-row={line.sourceId}
-              role="treeitem"
-              tabIndex={selected || (at === 0 && selectedIds.length === 0) ? 0 : -1}
-              aria-level={line.depth + 1}
-              aria-selected={selected}
-              aria-expanded={line.expandable ? open : undefined}
-              draggable={renaming === null}
-              className={`selection-pane-row${selected ? ' selected' : ''}${
-                row.hidden || line.hidden ? ' is-hidden' : ''
-              }${dragId === line.sourceId ? ' dragging' : ''}${
-                dropBefore === line.sourceId && drag && drag.parentId === line.parentId
-                  ? ' drop-before'
-                  : ''
-              }`}
-              style={{ paddingLeft: 8 + line.depth * 16 }}
-              onClick={(e) => pick(line, e.shiftKey || e.metaKey || e.ctrlKey)}
-              onDoubleClick={() => setRenaming({ sourceId: line.sourceId, draft: line.name })}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return
-                // arrows walk the list; they must not also nudge the object on the slide
-                if (e.key.startsWith('Arrow')) e.stopPropagation()
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') moveSelection(e, at)
-                else if (line.expandable && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-                  e.preventDefault()
-                  if (open !== (e.key === 'ArrowRight')) toggleExpanded(line.key)
-                }
-              }}
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = 'move'
-                e.dataTransfer.setData('text/plain', line.name)
-                setDrag(line)
-              }}
-              onDragOver={(e) => {
-                if (!drag) return
-                const box = e.currentTarget.getBoundingClientRect()
-                const target = dropTarget(line, e.clientY < box.top + box.height / 2)
-                if (target === null) return
-                e.preventDefault()
-                e.stopPropagation()
-                e.dataTransfer.dropEffect = 'move'
-                setDropBefore(target)
-              }}
-              onDragEnd={endDrag}
-            >
-              {line.expandable ? (
-                <button
-                  className={`selection-pane-twisty${open ? ' open' : ''}`}
-                  aria-label={open ? t('paneSelCollapseGroup') : t('paneSelExpandGroup')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggleExpanded(line.key)
-                  }}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                >
-                  ▸
-                </button>
-              ) : (
-                <span className="selection-pane-twisty" aria-hidden />
-              )}
-              {renaming?.sourceId === line.sourceId ? (
-                <input
-                  className="selection-pane-input"
-                  autoFocus
-                  value={renaming.draft}
-                  aria-label={t('paneSelTitle')}
-                  onClick={(e) => e.stopPropagation()}
-                  onDoubleClick={(e) => e.stopPropagation()}
-                  onChange={(e) => setRenaming({ sourceId: line.sourceId, draft: e.target.value })}
-                  onBlur={commitRename}
-                  onKeyDown={(e) => {
-                    e.stopPropagation()
-                    if (e.key === 'Enter') commitRename()
-                    else if (e.key === 'Escape') setRenaming(null)
-                  }}
-                />
-              ) : (
-                <span className="selection-pane-name">{line.name}</span>
-              )}
-              <button
-                className={`selection-pane-lock${line.locked ? ' is-on' : ''}`}
-                data-tip={lockLabel}
-                aria-label={lockLabel}
-                aria-pressed={line.locked}
-                disabled={row.hidden || line.hidden}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (line.nvId) onEditMember(row.sourceId, line.nvId, { locked: !line.locked })
-                  else onSetLocked([row.sourceId], !row.locked)
-                }}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {line.locked ? <IconLock size={16} /> : <IconLockOpen size={16} />}
-              </button>
-              <button
-                className="selection-pane-eye"
-                data-tip={hideLabel}
-                aria-label={hideLabel}
-                aria-pressed={line.hidden}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (line.nvId) onEditMember(row.sourceId, line.nvId, { hidden: !line.hidden })
-                  else onSetHidden([row.sourceId], !row.hidden)
-                }}
-                onDoubleClick={(e) => e.stopPropagation()}
-              >
-                {line.hidden ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-              </button>
-            </div>
-          )
+        {rows.map((row) => {
+          const key = row.key ?? row.sourceId
+          const line: PaneLine = {
+            sourceId: row.sourceId,
+            key,
+            name: row.name,
+            kind: row.kind,
+            hidden: row.hidden,
+            locked: row.locked,
+            depth: 0,
+            top: row,
+            expandable: !!row.children?.length,
+          }
+          return renderTreeRow(line, row.children)
         })}
       </div>
 

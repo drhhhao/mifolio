@@ -77,16 +77,19 @@ export function PasswordInput({
       {!hideReveal && (
         <button
           type="button"
-          className="pwd-eye"
+          className={`pwd-eye${show ? ' is-revealed' : ''}`}
           tabIndex={-1}
           disabled={disabled}
           aria-label={t(show ? 'appPwdHide' : 'appPwdShow')}
+          aria-pressed={show}
           // keep the caret in the password field: without this, clicking the
           // toggle focuses the button and further typing goes nowhere
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggleShow}
         >
-          {show ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+          <span className="pwd-eye-icon" key={show ? 'off' : 'on'}>
+            {show ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+          </span>
         </button>
       )}
     </span>

@@ -38,17 +38,39 @@ body,
   display: flex;
   flex-direction: column;
   gap: 2px;
-  animation: vault-menu-in 110ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: top left;
+  animation: vault-menu-in var(--dur-pop, 200ms) var(--ease-spring-pop) backwards;
+}
+
+[dir='rtl'] .vault-menu-card {
+  transform-origin: top right;
+}
+
+.vault-menu-card[data-state='closing'] {
+  pointer-events: none;
+  animation: vault-menu-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 @keyframes vault-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-3px) scale(0.985);
+    transform: translate3d(0, calc(-1 * var(--pop-offset-y, 6px)), 0)
+      scale(var(--pop-scale-from, 0.95));
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes vault-menu-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.96);
   }
 }
 
@@ -77,7 +99,13 @@ body,
   min-width: 0;
   height: 32px;
   border-radius: var(--radius-8);
-  transition: background 110ms ease;
+  transition:
+    background 110ms ease,
+    transform 110ms var(--ease-damped);
+}
+
+.vault-menu-row:active {
+  transform: scale(0.985);
 }
 
 .vault-menu-row:hover,

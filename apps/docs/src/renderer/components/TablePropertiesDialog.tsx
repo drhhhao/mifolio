@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { withStepName } from '../commands/undo-names'
 import type { Editor } from '@tiptap/core'
 import type { Command } from '@tiptap/pm/state'
@@ -528,12 +529,21 @@ export function TablePropertiesDialog({
           </span>
           <h2>{t('ribbonTableProperties')}</h2>
         </div>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {TABS.map((k) => (
             <button
               key={k}
               type="button"
               role="tab"
+              data-spring-key={k}
               aria-selected={tab === k}
               className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
@@ -541,15 +551,26 @@ export function TablePropertiesDialog({
               {t(TAB_LABELS[k])}
             </button>
           ))}
-        </div>
+        </SpringTrack>
 
         {tab === 'table' && (
           <>
             <section className="table-properties-card">
               <h3>{t('ribbonAutoFit')}</h3>
-              <div className="table-properties-segments">
+              <SpringTrack
+                className="table-properties-segments"
+                activeKey={tableValue.autoFit}
+                preset="segmented"
+                hoverPreset="tabHover"
+                itemSelector=".table-properties-segment"
+                skipSelector=".is-active"
+              >
                 {TABLE_AUTO_FIT_OPTIONS.map(([mode, label]) => (
-                  <label key={mode} className="table-properties-segment">
+                  <label
+                    key={mode}
+                    data-spring-key={mode}
+                    className={`table-properties-segment${tableValue.autoFit === mode ? ' is-active' : ''}`}
+                  >
                     <input
                       type="radio"
                       name="table-autofit"
@@ -559,11 +580,18 @@ export function TablePropertiesDialog({
                     <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
-              </div>
+              </SpringTrack>
             </section>
             <section className="table-properties-card">
               <h3>{t('ribbonGroupTableAlign')}</h3>
-              <div className="table-properties-segments">
+              <SpringTrack
+                className="table-properties-segments"
+                activeKey={tableValue.align}
+                preset="segmented"
+                hoverPreset="tabHover"
+                itemSelector=".table-properties-segment"
+                skipSelector=".is-active"
+              >
                 {(
                   [
                     ['left', 'appAlignLeft'],
@@ -571,7 +599,11 @@ export function TablePropertiesDialog({
                     ['right', 'appAlignRight'],
                   ] as Array<[TableAlign, StringKey]>
                 ).map(([mode, label]) => (
-                  <label key={mode} className="table-properties-segment">
+                  <label
+                    key={mode}
+                    data-spring-key={mode}
+                    className={`table-properties-segment${tableValue.align === mode ? ' is-active' : ''}`}
+                  >
                     <input
                       type="radio"
                       name="table-align"
@@ -581,11 +613,18 @@ export function TablePropertiesDialog({
                     <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
-              </div>
+              </SpringTrack>
             </section>
             <section className="table-properties-card">
               <h3>{t('ribbonWrapText')}</h3>
-              <div className="table-properties-segments">
+              <SpringTrack
+                className="table-properties-segments"
+                activeKey={tableValue.wrap}
+                preset="segmented"
+                hoverPreset="tabHover"
+                itemSelector=".table-properties-segment"
+                skipSelector=".is-active"
+              >
                 {(
                   [
                     ['none', 'appWrapInline'],
@@ -593,7 +632,11 @@ export function TablePropertiesDialog({
                     ['right', 'appWrapSquareRight'],
                   ] as Array<[TableWrapMode, StringKey]>
                 ).map(([mode, label]) => (
-                  <label key={mode} className="table-properties-segment">
+                  <label
+                    key={mode}
+                    data-spring-key={mode}
+                    className={`table-properties-segment${tableValue.wrap === mode ? ' is-active' : ''}`}
+                  >
                     <input
                       type="radio"
                       name="table-wrap"
@@ -603,7 +646,7 @@ export function TablePropertiesDialog({
                     <span className="table-properties-segment-label">{t(label)}</span>
                   </label>
                 ))}
-              </div>
+              </SpringTrack>
               {tableValue.wrap !== 'none' && (
                 <div className="table-properties-grid">
                   {cmInput(tableValue.positionXCm, (n) => updateTable('wrap', { positionXCm: n }), {

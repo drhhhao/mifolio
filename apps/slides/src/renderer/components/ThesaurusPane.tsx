@@ -11,6 +11,7 @@ import { saveEditSelection } from '../TextEditOverlay'
 import { lookupSynonyms, type PartOfSpeech, type ThesaurusSense } from '../thesaurus'
 import { ContextMenu } from './ContextMenu'
 import { IconFind, IconSidebarCollapse } from './icons'
+import { CollapseChevron, usePresenceValue } from './PresenceSlot'
 
 const POS_LABEL: Record<PartOfSpeech, string> = { n: 'n.', v: 'v.', a: 'adj.', r: 'adv.' }
 
@@ -31,6 +32,7 @@ export function ThesaurusPane({
   const [senses, setSenses] = useState<ThesaurusSense[] | null>(null)
   const [folded, setFolded] = useState<ReadonlySet<number>>(new Set())
   const [menu, setMenu] = useState<{ x: number; y: number; word: string } | null>(null)
+  const menuPresence = usePresenceValue(menu)
   const looked = trail[trail.length - 1]!
   useEffect(() => {
     let live = true
@@ -125,23 +127,37 @@ export function ThesaurusPane({
             {t('appThesaurusEnglishOnly')}
           </p>
         )}
-        {senses?.map((sense, i) => (
-          <div key={i} className="thesaurus-sense">
-            <div className="thesaurus-head">
-              <button
-                type="button"
-                className={`selection-pane-twisty${folded.has(i) ? '' : ' open'}`}
-                aria-expanded={!folded.has(i)}
-                aria-label={`${sense.words[0]} (${POS_LABEL[sense.pos]})`}
-                onClick={() => fold(i)}
+        {senses?.map((sense, i) => {
+          const isOpen = !folded.has(i)
+          return (
+            <div key={i} className="thesaurus-sense">
+              <div className="thesaurus-head">
+                <button
+                  type="button"
+                  className={`selection-pane-twisty${isOpen ? ' open' : ''}`}
+                  aria-expanded={isOpen}
+                  aria-label={`${sense.words[0]} (${POS_LABEL[sense.pos]})`}
+                  onClick={() => fold(i)}
+                >
+                  <CollapseChevron size={10} />
+                </button>
+                {wordRow(sense.words[0]!, `${sense.words[0]} (${POS_LABEL[sense.pos]})`)}
+              </div>
+              <div
+                className="thesaurus-words ui-motion-collapse"
+                data-open={isOpen ? 'true' : 'false'}
+                aria-hidden={!isOpen || undefined}
+                inert={!isOpen ? true : undefined}
               >
-                ▸
-              </button>
-              {wordRow(sense.words[0]!, `${sense.words[0]} (${POS_LABEL[sense.pos]})`)}
+                <div className="ui-motion-collapse-inner">
+                  {sense.words.slice(1).map((w) => (
+                    <div key={w}>{wordRow(w)}</div>
+                  ))}
+                </div>
+              </div>
             </div>
-            {!folded.has(i) && sense.words.slice(1).map((w) => <div key={w}>{wordRow(w)}</div>)}
-          </div>
-        ))}
+          )
+        })}
       </div>
       <div className="thesaurus-footer">
         <span>{languageName('en-US', lang)}</span>
@@ -149,21 +165,22 @@ export function ThesaurusPane({
           {t('ribbonScreenshotBack')}
         </button>
       </div>
-      {menu && (
+      {menuPresence.present && menuPresence.value && (
         <ContextMenu
-          x={menu.x}
-          y={menu.y}
+          x={menuPresence.value.x}
+          y={menuPresence.value.y}
           keepEdit
+          dataState={menuPresence.dataState}
           onClose={() => setMenu(null)}
           items={[
             {
-              label: t('appThesaurusCopyWord', { word: menu.word }),
-              onClick: () => void navigator.clipboard.writeText(menu.word),
+              label: t('appThesaurusCopyWord', { word: menuPresence.value.word }),
+              onClick: () => void navigator.clipboard.writeText(menuPresence.value!.word),
             },
             {
-              label: t('appThesaurusInsertWord', { word: menu.word }),
+              label: t('appThesaurusInsertWord', { word: menuPresence.value.word }),
               disabled: !canInsert,
-              onClick: () => onInsert(menu.word),
+              onClick: () => onInsert(menuPresence.value!.word),
             },
           ]}
         />

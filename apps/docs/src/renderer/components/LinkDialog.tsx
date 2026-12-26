@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { getMarkRange } from '@tiptap/core'
 import type { Editor } from '@tiptap/core'
 import { useI18n, type StringKey } from '../i18n/locale'
@@ -247,12 +248,21 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
             placeholder={t('ribbonLinkTextPh')}
           />
         </label>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {TABS.map(({ key, nameKey }) => (
             <button
               key={key}
               type="button"
               role="tab"
+              data-spring-key={key}
               aria-selected={tab === key}
               className={tab === key ? 'active' : ''}
               onClick={() => setTab(key)}
@@ -260,7 +270,7 @@ export function LinkInsertModal({ editor, onClose }: { editor: Editor; onClose: 
               {t(nameKey)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         {tab === 'web' && (
           <div className="link-address-row">
             <label>

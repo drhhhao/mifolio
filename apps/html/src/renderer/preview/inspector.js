@@ -1,4 +1,4 @@
-/* global window, document */
+/* global window, document, getComputedStyle, ResizeObserver, requestAnimationFrame */
 /* Injected into the sandboxed preview frame. Plain ES2020, no imports: this
  * file is loaded as a raw string and appended as a <script>. It never mutates
  * the document except for its own overlay nodes (marked data-gx-inspector) and

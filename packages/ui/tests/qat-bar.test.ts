@@ -70,6 +70,7 @@ describe('QatBar & useQatPrefs', () => {
   ]
 
   it('invokes single-step and multi-step undo/redo with cumulative hover highlight', () => {
+    vi.useFakeTimers()
     const onUndo = vi.fn()
     const onRedo = vi.fn()
     const longUndo = Array.from({ length: 25 }, (_, i) => `Action ${i + 1}`)
@@ -107,9 +108,15 @@ describe('QatBar & useQatPrefs', () => {
     expect(items[3]!.classList.contains('is-cumulative')).toBe(false)
     expect(host.querySelector('.gs-qat-history-footer')?.textContent).toBe('Undo 3 actions')
 
-    // Clicking item index 2 invokes onUndo(3) and closes the popover
+    // Clicking item index 2 invokes onUndo(3), enters closing state, then unmounts after 140ms
     act(() => items[2]!.click())
     expect(onUndo).toHaveBeenCalledWith(3)
+    expect(host.querySelector('[data-qat-history-menu="undo"]')?.getAttribute('data-state')).toBe(
+      'closing',
+    )
+    act(() => {
+      vi.advanceTimersByTime(140)
+    })
     expect(host.querySelector('[data-qat-history-menu="undo"]')).toBeNull()
 
     // Redo dropdown keyboard selection: ArrowDown + ArrowDown + Enter -> onRedo(2)
@@ -125,6 +132,7 @@ describe('QatBar & useQatPrefs', () => {
       redoTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     expect(onRedo).toHaveBeenCalledWith(2)
+    vi.useRealTimers()
   })
 
   it('persists pinned commands in localStorage via customize menu and supports reset', () => {
@@ -158,5 +166,47 @@ describe('QatBar & useQatPrefs', () => {
     expect(host.querySelector('[data-keytip="1"]')).not.toBeNull()
     expect(host.querySelector('[data-keytip="2"]')).not.toBeNull()
     expect(host.querySelector('[data-keytip="3"]')).not.toBeNull()
+  })
+
+  it('retains history items during the closing animation even when undo empties the stack', () => {
+    vi.useFakeTimers()
+    const commands = makeCommands()
+    const onUndo = vi.fn()
+    act(() =>
+      root.render(
+        createElement(Harness, {
+          commands,
+          undoStack: ['Edit heading'],
+          onUndo,
+        }),
+      ),
+    )
+
+    act(() => {
+      host.querySelector<HTMLButtonElement>('[data-qat-history-trigger="undo"]')!.click()
+    })
+    const item = host.querySelector<HTMLButtonElement>('.gs-qat-history-item')!
+    act(() => {
+      item.click()
+      // Parent immediately clears undoStack upon commit while exit animation runs
+      root.render(
+        createElement(Harness, {
+          commands,
+          undoStack: [],
+          onUndo,
+        }),
+      )
+    })
+
+    const menu = host.querySelector('[data-qat-history-menu="undo"]')!
+    expect(menu.getAttribute('data-state')).toBe('closing')
+    expect(menu.querySelectorAll('.gs-qat-history-item')).toHaveLength(1)
+    expect(menu.querySelector('.gs-qat-history-footer')?.textContent).toBe('Undo 1 action')
+
+    act(() => {
+      vi.advanceTimersByTime(140)
+    })
+    expect(host.querySelector('[data-qat-history-menu="undo"]')).toBeNull()
+    vi.useRealTimers()
   })
 })

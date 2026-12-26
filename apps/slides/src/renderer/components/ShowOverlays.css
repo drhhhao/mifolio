@@ -11,6 +11,22 @@
   padding: 20px 28px 28px;
   box-sizing: border-box;
   overflow: hidden;
+  animation: ui-modal-backdrop-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.ss-grid-overlay[data-state='closing'] {
+  animation: ui-modal-backdrop-out var(--dur-exit, 140ms) var(--ease-exit) both;
+  pointer-events: none;
+}
+
+.ss-grid-overlay > .ss-grid-header,
+.ss-grid-overlay > .ss-grid-cards {
+  animation: ui-modal-card-in var(--dur-modal, 230ms) var(--ease-damped) backwards;
+}
+
+.ss-grid-overlay[data-state='closing'] > .ss-grid-header,
+.ss-grid-overlay[data-state='closing'] > .ss-grid-cards {
+  animation: ui-modal-card-out var(--dur-exit, 140ms) var(--ease-exit) both;
 }
 
 .ss-grid-header {
@@ -158,10 +174,19 @@
   justify-content: center;
   font-size: 14px;
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
 }
 
 .ss-floating-btn:hover {
   background: var(--surface);
+}
+
+.ss-floating-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .ss-floating-btn.on {
@@ -189,4 +214,27 @@
 
 .ss-zoom-in.panning {
   cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-grid-overlay,
+  .ss-grid-overlay[data-state='closing'],
+  .ss-grid-overlay > .ss-grid-header,
+  .ss-grid-overlay > .ss-grid-cards,
+  .ss-grid-overlay[data-state='closing'] > .ss-grid-header,
+  .ss-grid-overlay[data-state='closing'] > .ss-grid-cards {
+    animation: none;
+  }
+
+  .ss-grid-card,
+  .ss-floating-tools,
+  .ss-floating-btn,
+  .ss-zoom-viewport {
+    transition: none;
+  }
+
+  .ss-grid-card:hover,
+  .ss-floating-btn:active {
+    transform: none;
+  }
 }

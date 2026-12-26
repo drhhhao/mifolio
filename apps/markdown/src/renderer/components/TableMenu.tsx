@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
+import { usePresence } from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import {
   IconColDelete,
@@ -59,6 +60,7 @@ function Btn({
 export function TableMenu({ editor, scrollRef, zoom }: Props) {
   const { t } = useI18n()
   const [rect, setRect] = useState<{ top: number; left: number } | null>(null)
+  const lastRectRef = useRef<{ top: number; left: number } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const inTable = useEditorState({
@@ -83,12 +85,16 @@ export function TableMenu({ editor, scrollRef, zoom }: Props) {
       const r = table.getBoundingClientRect()
       const pad = 8
       const vw = window.innerWidth
-      // The toolbar uses translateX(-100%), so `left` anchors its right edge.
+      const vh = window.innerHeight
+      // The toolbar anchor uses translateX(-100%), so `left` anchors its right edge.
       const menuWidth = Math.min(menuRef.current?.offsetWidth || 240, Math.max(0, vw - pad * 2))
+      const menuHeight = menuRef.current?.offsetHeight || 30
       const minLeft = Math.min(vw - pad, menuWidth + pad)
       const maxLeft = Math.max(pad, vw - pad)
       const left = Math.min(maxLeft, Math.max(minLeft, r.right - pad))
-      setRect({ top: r.top - 40, left })
+      const minTop = Math.max(pad, (scrollRef.current?.getBoundingClientRect().top ?? 0) + 4)
+      const top = Math.max(minTop, Math.min(r.top - 40, vh - menuHeight - pad))
+      setRect({ top, left })
     }
     reposition()
     editor.on('selectionUpdate', reposition)
@@ -104,44 +110,57 @@ export function TableMenu({ editor, scrollRef, zoom }: Props) {
     }
   }, [editor, inTable, scrollRef, zoom])
 
-  if (!editor || !inTable || !rect) return null
-  const run = (action: TableAction) =>
-    uiOp(editor, { op: 'editTable', target: 'selection', action })
+  const isOpen = Boolean(editor && inTable && rect)
+  if (rect) lastRectRef.current = rect
+  const presence = usePresence(isOpen)
+  const pos = rect ?? lastRectRef.current
+
+  if (!editor || !presence.present || !pos) return null
+  const run = (action: TableAction) => {
+    if (!presence.closing) uiOp(editor, { op: 'editTable', target: 'selection', action })
+  }
   const ICON = 15
 
   return (
     <div
-      ref={menuRef}
-      className="table-menu"
-      style={{ position: 'fixed', top: rect.top, left: rect.left, transform: 'translateX(-100%)' }}
-      onMouseDown={(e) => e.preventDefault()}
+      className="table-menu-anchor"
+      style={{ top: pos.top, left: pos.left }}
+      aria-hidden={presence.closing || undefined}
     >
-      <Btn title={t('tableRowAbove')} onClick={() => run('addRowBefore')}>
-        <IconRowInsertAbove size={ICON} />
-      </Btn>
-      <Btn title={t('tableRowBelow')} onClick={() => run('addRowAfter')}>
-        <IconRowInsertBelow size={ICON} />
-      </Btn>
-      <Btn title={t('tableDeleteRow')} danger onClick={() => run('deleteRow')}>
-        <IconRowDelete size={ICON} />
-      </Btn>
-      <span className="tm-sep" />
-      <Btn title={t('tableColLeft')} onClick={() => run('addColumnBefore')}>
-        <IconColInsertLeft size={ICON} />
-      </Btn>
-      <Btn title={t('tableColRight')} onClick={() => run('addColumnAfter')}>
-        <IconColInsertRight size={ICON} />
-      </Btn>
-      <Btn title={t('tableDeleteCol')} danger onClick={() => run('deleteColumn')}>
-        <IconColDelete size={ICON} />
-      </Btn>
-      <span className="tm-sep" />
-      <Btn title={t('tableToggleHeaderRow')} onClick={() => run('toggleHeaderRow')}>
-        <IconHeaderRow size={ICON} />
-      </Btn>
-      <Btn title={t('tableDeleteTable')} danger onClick={() => run('deleteTable')}>
-        <IconTableDelete size={ICON} />
-      </Btn>
+      <div
+        ref={menuRef}
+        className="table-menu ui-motion-pop"
+        data-origin="bottom-right"
+        data-state={presence.dataState}
+        onMouseDown={(e) => e.preventDefault()}
+      >
+        <Btn title={t('tableRowAbove')} onClick={() => run('addRowBefore')}>
+          <IconRowInsertAbove size={ICON} />
+        </Btn>
+        <Btn title={t('tableRowBelow')} onClick={() => run('addRowAfter')}>
+          <IconRowInsertBelow size={ICON} />
+        </Btn>
+        <Btn title={t('tableDeleteRow')} danger onClick={() => run('deleteRow')}>
+          <IconRowDelete size={ICON} />
+        </Btn>
+        <span className="tm-sep" />
+        <Btn title={t('tableColLeft')} onClick={() => run('addColumnBefore')}>
+          <IconColInsertLeft size={ICON} />
+        </Btn>
+        <Btn title={t('tableColRight')} onClick={() => run('addColumnAfter')}>
+          <IconColInsertRight size={ICON} />
+        </Btn>
+        <Btn title={t('tableDeleteCol')} danger onClick={() => run('deleteColumn')}>
+          <IconColDelete size={ICON} />
+        </Btn>
+        <span className="tm-sep" />
+        <Btn title={t('tableToggleHeaderRow')} onClick={() => run('toggleHeaderRow')}>
+          <IconHeaderRow size={ICON} />
+        </Btn>
+        <Btn title={t('tableDeleteTable')} danger onClick={() => run('deleteTable')}>
+          <IconTableDelete size={ICON} />
+        </Btn>
+      </div>
     </div>
   )
 }

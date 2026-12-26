@@ -5,6 +5,7 @@
 import React, { useMemo, useState } from 'react'
 import { latexToOmml, ommlToMathML } from '@mifolio/docx-engine/math'
 import { useModalDialog } from './modal-dialog'
+import { SpringTrack } from './SpringTrack'
 import { Dropdown } from '@mifolio/ui'
 import type { LinkTargetOp, PageHeaderFooter } from '../../shared/ipc'
 import { EQUATION_GALLERY } from '../insert-presets'
@@ -189,7 +190,15 @@ export function HeaderFooterDialog({
       <div className="modal" {...dialogProps} onClick={(e) => e.stopPropagation()}>
         <h2 id={titleId}>{t('ribbonDlgHeaderFooter')}</h2>
         {pages && (
-          <div className="dlg-tabs" role="tablist">
+          <SpringTrack
+            className="dlg-tabs"
+            role="tablist"
+            activeKey={tab}
+            preset="segmented"
+            hoverPreset="tabHover"
+            itemSelector="button[role='tab']"
+            skipSelector="[aria-selected='true']"
+          >
             {(
               [
                 ['slide', 'ribbonDlgHfTabSlide'],
@@ -200,13 +209,14 @@ export function HeaderFooterDialog({
                 key={key}
                 type="button"
                 role="tab"
+                data-spring-key={key}
                 aria-selected={tab === key}
                 onClick={() => setTab(key)}
               >
                 {t(label)}
               </button>
             ))}
-          </div>
+          </SpringTrack>
         )}
         {tab === 'slide' ? (
           <div role="tabpanel">

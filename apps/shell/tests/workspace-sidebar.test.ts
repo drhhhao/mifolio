@@ -6,10 +6,15 @@ import {
   DEFAULT_SIDEBAR_STATE,
   RIBBON_WIDTH_PX,
   SIDEBAR_CHANNELS,
+  SIDEBAR_COLLAPSE_MS,
+  SIDEBAR_EASING,
+  SIDEBAR_EXPAND_MS,
   SIDEBAR_MAX_WIDTH_PX,
   SIDEBAR_MIN_WIDTH_PX,
+  sidebarTransitionDurationMs,
   type SidebarMenuAction,
 } from '../src/shared/sidebar-api'
+import { computeMotionFrame, easeDamped, evaluateCubicBezier } from '../src/main/sidebar-motion'
 
 type EventHandler = (...args: unknown[]) => void
 
@@ -103,7 +108,6 @@ vi.mock('electron', () => {
     setBackgroundColor = vi.fn()
     webContents = (() => {
       const onceMap = new Map<string, Set<EventHandler>>()
-      const self = this
       return {
         isDestroyed: vi.fn(() => false),
         once: vi.fn((ev: string, fn: EventHandler) => {
@@ -116,7 +120,7 @@ vi.mock('electron', () => {
         }),
         send: vi.fn((channel: string, payload: Record<string, unknown>) => {
           if (channel === 'sidebar-curtain:cmd') {
-            self.sentCmds.push(payload)
+            this.sentCmds.push(payload)
             const res =
               payload.type === 'retarget' ? { curTx: -100, targetTx: 0, durationMs: 90 } : true
             queueMicrotask(() => {
@@ -224,6 +228,54 @@ function makeMockWebContents(id: number): MockWebContents {
     },
   }
 }
+
+describe('sidebar-motion damped cubic-bezier', () => {
+  it('evaluates exact cubic-bezier(0.22, 1, 0.36, 1) matching CSS --ease-damped and 240/200ms durations', () => {
+    expect(SIDEBAR_EXPAND_MS).toBe(240)
+    expect(SIDEBAR_COLLAPSE_MS).toBe(200)
+    expect(SIDEBAR_EASING).toBe('cubic-bezier(0.22, 1, 0.36, 1)')
+    expect(sidebarTransitionDurationMs(true)).toBe(240)
+    expect(sidebarTransitionDurationMs(false)).toBe(200)
+
+    expect(easeDamped(0)).toBe(0)
+    expect(easeDamped(1)).toBe(1)
+    expect(easeDamped(-0.5)).toBe(0)
+    expect(easeDamped(1.5)).toBe(1)
+
+    // Strictly monotonic and strongly front-loaded (cubic-bezier(0.22, 1, 0.36, 1)
+    // reaches ~0.95 at u=0.5, matching CSS --ease-damped)
+    const samples = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].map(easeDamped)
+    for (let i = 1; i < samples.length; i++) {
+      expect(samples[i]!).toBeGreaterThan(samples[i - 1]!)
+    }
+    expect(samples[3]!).toBeGreaterThan(0.92)
+    expect(samples[3]!).toBeLessThan(0.98)
+
+    // Linear control curve sanity check
+    expect(evaluateCubicBezier(0, 0, 1, 1, 0.37)).toBeCloseTo(0.37, 5)
+
+    // computeMotionFrame uses exact damped curve and snaps cleanly at end
+    const mid = computeMotionFrame({
+      fromInset: 44,
+      toInset: 304,
+      elapsedMs: 120,
+      durationMs: SIDEBAR_EXPAND_MS,
+      constantWidthPx: 1236,
+    })
+    expect(mid.done).toBe(false)
+    expect(mid.insetPx).toBe(Math.round(44 + 260 * easeDamped(0.5)))
+    expect(mid.constantWidthPx).toBe(1236)
+
+    const end = computeMotionFrame({
+      fromInset: 44,
+      toInset: 304,
+      elapsedMs: SIDEBAR_EXPAND_MS,
+      durationMs: SIDEBAR_EXPAND_MS,
+    })
+    expect(end.done).toBe(true)
+    expect(end.insetPx).toBe(304)
+  })
+})
 
 describe('workspace-sidebar pure helpers', () => {
   it('reads defaults when settings file is missing and persists sanitized state', () => {
@@ -798,8 +850,8 @@ describe('installWorkspaceSidebar controller', () => {
       expect.stringContaining('.armCollapseLock('),
     )
 
-    // Pump simulated VSync ticks until motion completes
-    for (let i = 0; i < 20; i++) {
+    // Pump simulated VSync ticks until motion completes (200ms collapse)
+    for (let i = 0; i < 32; i++) {
       await new Promise((r) => setTimeout(r, 12))
       for (const fn of ipcListeners.get(SIDEBAR_CHANNELS.motionTick) ?? []) {
         fn({}, token1)

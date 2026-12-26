@@ -7,19 +7,24 @@ interface Props {
   onChange: (value: string) => void
   /** fired on both focus edges so the caller can flush and re-sync */
   onFocusChange: () => void
+  dataState?: 'open' | 'closing'
 }
 
 /** Raw Markdown surface: a bare textarea (native undo, no highlighting) over the exact file text. */
-export function SourcePane({ value, onChange, onFocusChange }: Props) {
+export function SourcePane({ value, onChange, onFocusChange, dataState = 'open' }: Props) {
   const { t } = useI18n()
   const ref = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
-    ref.current?.focus()
-  }, [])
+    if (dataState === 'open') ref.current?.focus()
+  }, [dataState])
 
   return (
-    <div className="source-pane">
+    <div
+      className="source-pane"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
+    >
       <div className="source-sheet">
         <div className="source-head">
           <span className="source-title">{t('sourceView')}</span>

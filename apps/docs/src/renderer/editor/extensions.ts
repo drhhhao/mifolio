@@ -43,6 +43,7 @@ import {
   normalizeActiveWrap,
   type LayoutWrapMode,
 } from '../components/LayoutOptionsPopover'
+import { docsExitMs } from '../components/motion-helpers'
 import {
   CanvasCropOverlay,
   ZERO_CROP,
@@ -9287,15 +9288,26 @@ function floatingObjectDragPlugin(): Plugin {
   })
 }
 
-let activeLayoutPortal: { container: HTMLDivElement; root: Root } | null = null
+let activeLayoutPortal: { container: HTMLDivElement; root: Root; closeTimer?: number } | null = null
 let activeCropPortal: { container: HTMLDivElement; root: Root } | null = null
 
-export function closeLayoutOptionsPopover(): void {
+export function closeLayoutOptionsPopover(immediate = false): void {
   if (!activeLayoutPortal) return
-  const { container, root } = activeLayoutPortal
+  const portal = activeLayoutPortal
   activeLayoutPortal = null
-  root.unmount()
-  container.remove()
+  if (portal.closeTimer !== undefined) window.clearTimeout(portal.closeTimer)
+  const pop = portal.container.querySelector<HTMLElement>('.doc-layout-popover')
+  const ms = immediate ? 0 : docsExitMs()
+  if (ms <= 0 || !pop) {
+    portal.root.unmount()
+    portal.container.remove()
+    return
+  }
+  pop.dataset.state = 'closing'
+  portal.closeTimer = window.setTimeout(() => {
+    portal.root.unmount()
+    portal.container.remove()
+  }, ms)
 }
 
 export function exitCanvasCropMode(): void {
@@ -9432,7 +9444,7 @@ function openLayoutOptionsForNode(
   pos: number,
   anchorRect: { left: number; top: number; right: number; bottom: number },
 ): void {
-  closeLayoutOptionsPopover()
+  closeLayoutOptionsPopover(true)
   const node = view.state.doc.nodeAt(pos)
   if (!node) return
   const canCrop =

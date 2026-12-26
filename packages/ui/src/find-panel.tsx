@@ -43,11 +43,19 @@ interface FindPanelProps {
   strings: FindPanelStrings
   onClose: () => void
   focusRequest?: FindFocusRequest
+  /** Lifecycle animation state when driven by `usePresence` (`'open' | 'closing'`). */
+  dataState?: 'open' | 'closing'
 }
 
 const SCAN_DEBOUNCE_MS = 150
 
-export function FindPanel({ target, strings, onClose, focusRequest }: FindPanelProps) {
+export function FindPanel({
+  target,
+  strings,
+  onClose,
+  focusRequest,
+  dataState = 'open',
+}: FindPanelProps) {
   const [query, setQuery] = useState('')
   const [replacement, setReplacement] = useState('')
   const [count, setCount] = useState(0)
@@ -188,7 +196,11 @@ export function FindPanel({ target, strings, onClose, focusRequest }: FindPanelP
   }, [canEdit, flushPending, count, replacement, query, refresh, target])
 
   return (
-    <div className="find-panel">
+    <div
+      className="find-panel"
+      data-state={dataState}
+      aria-hidden={dataState === 'closing' || undefined}
+    >
       <div className="find-row">
         <input
           ref={inputRef}

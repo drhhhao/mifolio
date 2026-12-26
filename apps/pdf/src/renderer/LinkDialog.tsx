@@ -17,11 +17,13 @@ export interface LinkDraft {
 export function LinkDialog({
   t,
   pageCount,
+  dataState,
   onCancel,
   onApply,
 }: {
   t: TFunc
   pageCount: number
+  dataState?: 'open' | 'closing'
   onCancel: () => void
   onApply: (target: { url: string } | { destPage: number }) => void
 }): ReactElement {
@@ -42,10 +44,10 @@ export function LinkDialog({
         : null
 
   return (
-    <div className="pdf-modal-mask" onClick={onCancel}>
+    <div className="pdf-modal-mask ui-motion-backdrop" data-state={dataState} onClick={onCancel}>
       <div
         ref={dialogRef}
-        className="pdf-modal"
+        className="pdf-modal ui-motion-modal"
         role="dialog"
         aria-modal="true"
         aria-label={t('linkDialogTitle')}

@@ -21,6 +21,7 @@ import {
 } from '../editor/table-ops'
 import { IconCellAlign } from './table-icons'
 import { IconPasteMerge, IconPasteSource, IconPasteText } from './icons'
+import { quadrantOrigin, useDocsPresence, useLastValue } from './motion-helpers'
 import { spellcheckEnabled } from '../spellcheck-pref'
 import { misspellingAt, spellWordAt, spellingDismissed, wordSetAside } from '../editor/spell-menu'
 import {
@@ -104,6 +105,8 @@ interface EditorContextMenuProps {
   } | null
   /** comment thread under the pointer (Word: Reply / Delete / Resolve stay listed, greyed off a comment) */
   comment?: CommentTarget | null
+  /** Motion lifecycle state for smooth damped enter/exit. */
+  dataState?: 'open' | 'closing'
 }
 
 const MENU_WIDTH = 240
@@ -124,7 +127,15 @@ const CTX_CELL_ALIGN: Array<[CellVAlign, CellHAlign, StringKey]> = [
  * the bottom edge it shifts up; one too tall for the whole window anchors to the
  * top edge and scrolls the rest (the Translate menu's twenty languages were
  * unreachable on a laptop). */
-function CtxSubmenu({ children, grown }: { children: ReactNode; grown?: unknown }) {
+function CtxSubmenu({
+  children,
+  grown,
+  dataState = 'open',
+}: {
+  children: ReactNode
+  grown?: unknown
+  dataState?: 'open' | 'closing'
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState<{ top: number; maxHeight?: number } | null>(null)
   const applied = useRef<number | null>(null)
@@ -148,7 +159,8 @@ function CtxSubmenu({ children, grown }: { children: ReactNode; grown?: unknown 
     <div
       ref={ref}
       role="menu"
-      className="ctx-submenu ctx-submenu-scroll"
+      className="ctx-submenu ctx-submenu-scroll ui-motion-pop ui-motion-pop--right"
+      data-state={dataState}
       style={fit ? { top: fit.top, maxHeight: fit.maxHeight } : undefined}
     >
       {children}
@@ -172,10 +184,16 @@ export function EditorContextMenu({
   onRespell,
   revisions,
   comment,
+  dataState = 'open',
 }: EditorContextMenuProps) {
   const { t, lang } = useI18n()
   const ref = useRef<HTMLDivElement>(null)
   const [submenu, setSubmenu] = useState<string | null>(null)
+  const submenuPresence = useDocsPresence(submenu !== null)
+  const lastSubmenu = useLastValue(submenu)
+  const shownSubmenu = submenu ?? (submenuPresence.present ? lastSubmenu : null)
+  const subState = (key: string): 'open' | 'closing' =>
+    submenu === key ? 'open' : submenuPresence.dataState
   const activeElRef = useRef<HTMLButtonElement | null>(null)
   const pendingFocusSubmenu = useRef(false)
 
@@ -577,8 +595,10 @@ export function EditorContextMenu({
       ) : row.children ? (
         <div key={i} className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
           {entry(row, i, row.id)}
-          {submenu === row.id && !row.disabled && (
-            <CtxSubmenu>{row.children.map((child, j) => entry(child, j))}</CtxSubmenu>
+          {shownSubmenu === row.id && !row.disabled && (
+            <CtxSubmenu dataState={subState(row.id)}>
+              {row.children.map((child, j) => entry(child, j))}
+            </CtxSubmenu>
           )}
         </div>
       ) : (
@@ -608,8 +628,8 @@ export function EditorContextMenu({
   const wrapItem = (
     <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
       {item(t('appWrapTextMenu'), { submenuKey: 'wrap', disabled: !isFloating && !runPicture })}
-      {submenu === 'wrap' && (isFloating || !!runPicture) && (
-        <CtxSubmenu>
+      {shownSubmenu === 'wrap' && (isFloating || !!runPicture) && (
+        <CtxSubmenu dataState={subState('wrap')}>
           {WRAP_OPTIONS.map((opt) => (
             <button
               key={String(opt.value)}
@@ -631,8 +651,8 @@ export function EditorContextMenu({
   const groupItem = (
     <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
       {item(t('appGroupMenu'), { submenuKey: 'group', disabled: !canGroup && !canUngroup })}
-      {submenu === 'group' && (canGroup || canUngroup) && (
-        <CtxSubmenu>
+      {shownSubmenu === 'group' && (canGroup || canUngroup) && (
+        <CtxSubmenu dataState={subState('group')}>
           <button
             className="ctx-item"
             disabled={!canGroup}
@@ -655,8 +675,8 @@ export function EditorContextMenu({
     <>
       <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
         {item(t('appBringToFront'), { submenuKey: 'toFront', disabled: !canOrder })}
-        {submenu === 'toFront' && canOrder && (
-          <CtxSubmenu>
+        {shownSubmenu === 'toFront' && canOrder && (
+          <CtxSubmenu dataState={subState('toFront')}>
             <button className="ctx-item" onClick={run(() => onCommand('arrange-order', 'front'))}>
               <span className="ctx-label">{t('appBringToFront')}</span>
             </button>
@@ -668,8 +688,8 @@ export function EditorContextMenu({
       </div>
       <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
         {item(t('appSendToBack'), { submenuKey: 'toBack', disabled: !canOrder })}
-        {submenu === 'toBack' && canOrder && (
-          <CtxSubmenu>
+        {shownSubmenu === 'toBack' && canOrder && (
+          <CtxSubmenu dataState={subState('toBack')}>
             <button className="ctx-item" onClick={run(() => onCommand('arrange-order', 'back'))}>
               <span className="ctx-label">{t('appSendToBack')}</span>
             </button>
@@ -721,12 +741,16 @@ export function EditorContextMenu({
     onClick: run(() => onCommand('insert-comment')),
   })
 
+  const origin = quadrantOrigin(menu.x, menu.y, pos.left, pos.top)
+
   if (ownRows)
     return (
       <div
         ref={ref}
         role="menu"
-        className="ctx-menu"
+        className="ctx-menu ui-motion-pop"
+        data-origin={origin}
+        data-state={dataState}
         style={{ left: pos.left, top: pos.top, minWidth: MENU_WIDTH }}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -738,7 +762,9 @@ export function EditorContextMenu({
     <div
       ref={ref}
       role="menu"
-      className="ctx-menu"
+      className="ctx-menu ui-motion-pop"
+      data-origin={origin}
+      data-state={dataState}
       style={{ left: pos.left, top: pos.top, minWidth: MENU_WIDTH }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -748,8 +774,8 @@ export function EditorContextMenu({
           {spellLangs && spellLangs.available.length > 0 && (
             <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
               {item(t('appSpellLanguage'), { submenuKey: 'spellLang' })}
-              {submenu === 'spellLang' && (
-                <CtxSubmenu>
+              {shownSubmenu === 'spellLang' && (
+                <CtxSubmenu dataState={subState('spellLang')}>
                   {spellLangOrder.map((code) => (
                     <button key={code} className="ctx-item" onClick={() => toggleLanguage(code)}>
                       <span className="ctx-label">
@@ -855,8 +881,8 @@ export function EditorContextMenu({
               submenuKey: 'changePicture',
               disabled: !canEdit || !canChange,
             })}
-            {submenu === 'changePicture' && canEdit && canChange && (
-              <CtxSubmenu>
+            {shownSubmenu === 'changePicture' && canEdit && canChange && (
+              <CtxSubmenu dataState={subState('changePicture')}>
                 <button className="ctx-item" onClick={run(() => onCommand('picture-replace'))}>
                   <span className="ctx-label">{t('appChangePictureFromFile')}</span>
                 </button>
@@ -947,8 +973,8 @@ export function EditorContextMenu({
           <div className="ctx-sep" />
           <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
             {item(t('ribbonInsert'), { submenuKey: 'tableInsert', disabled: !canEdit })}
-            {submenu === 'tableInsert' && canEdit && (
-              <CtxSubmenu>
+            {shownSubmenu === 'tableInsert' && canEdit && (
+              <CtxSubmenu dataState={subState('tableInsert')}>
                 {(
                   [
                     ['ribbonInsertAbove', 'table-insert-rows-above'],
@@ -1007,8 +1033,8 @@ export function EditorContextMenu({
           })}
           <div className="ctx-item-wrap" onMouseLeave={() => setSubmenu(null)}>
             {item(t('ribbonCellAlignment'), { submenuKey: 'tableAlign', disabled: !canEdit })}
-            {submenu === 'tableAlign' && canEdit && (
-              <CtxSubmenu>
+            {shownSubmenu === 'tableAlign' && canEdit && (
+              <CtxSubmenu dataState={subState('tableAlign')}>
                 {CTX_CELL_ALIGN.map(([v, h, labelKey]) => (
                   <button
                     key={`${v}-${h}`}
@@ -1074,8 +1100,8 @@ export function EditorContextMenu({
                 disabled: !onChangeListLevel || !canEdit,
                 submenuKey: 'listLevel',
               })}
-              {submenu === 'listLevel' && onChangeListLevel && canEdit && (
-                <CtxSubmenu>
+              {shownSubmenu === 'listLevel' && onChangeListLevel && canEdit && (
+                <CtxSubmenu dataState={subState('listLevel')}>
                   {Array.from({ length: 9 }, (_, i) => (
                     <button
                       key={i}

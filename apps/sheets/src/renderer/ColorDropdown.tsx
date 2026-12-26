@@ -10,7 +10,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ColorPicker } from '@mifolio/ui'
+import { ColorPicker, usePresence } from '@mifolio/ui'
 // module-level t (not useI18n): this dropdown also renders inside Univer's
 // float-DOM React root, which lives outside our LocaleProvider; the module
 // translator is kept in sync on every language switch and re-renders arrive
@@ -24,25 +24,38 @@ import { t } from './i18n/locale'
 function PortalPop({
   anchor,
   popRef,
+  dataState,
+  closing,
   children,
 }: {
   readonly anchor: HTMLElement
   readonly popRef: React.RefObject<HTMLDivElement | null>
+  readonly dataState: 'open' | 'closing'
+  readonly closing: boolean
   readonly children: React.ReactNode
 }): React.JSX.Element {
   useLayoutEffect(() => {
     const el = popRef.current
     if (!el) return
     const r = anchor.getBoundingClientRect()
-    const left = Math.min(Math.max(8, r.left), window.innerWidth - el.offsetWidth - 8)
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - el.offsetWidth - 8))
     let top = r.bottom + 4
-    if (top + el.offsetHeight > window.innerHeight - 8)
+    let placement: 'below' | 'above' = 'below'
+    if (top + el.offsetHeight > window.innerHeight - 8) {
       top = Math.max(8, r.top - el.offsetHeight - 4)
+      placement = 'above'
+    }
     el.style.left = `${left}px`
     el.style.top = `${top}px`
+    el.dataset.placement = placement
   }, [anchor, popRef])
   return createPortal(
-    <div ref={popRef} className="sheets-color-pop-portal">
+    <div
+      ref={popRef}
+      className="sheets-color-pop-portal ui-motion-pop"
+      data-state={dataState}
+      aria-hidden={closing || undefined}
+    >
       {children}
     </div>,
     document.body,
@@ -78,6 +91,7 @@ export function ColorDropdown({
   readonly onPick: (hex: string | null) => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const presence = usePresence(open)
   const wrapRef = useRef<HTMLDivElement>(null)
   const popRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -142,11 +156,12 @@ export function ColorDropdown({
           </svg>
         </button>
       )}
-      {open &&
+      {presence.present &&
         (() => {
           const picker = (
             <ColorPicker
-              className={portal ? undefined : 'sheets-color-pop'}
+              className={portal ? undefined : 'sheets-color-pop ui-motion-pop'}
+              dataState={portal ? undefined : presence.dataState}
               value={value}
               strings={{
                 auto,
@@ -166,7 +181,12 @@ export function ColorDropdown({
             />
           )
           return portal && wrapRef.current ? (
-            <PortalPop anchor={wrapRef.current} popRef={popRef}>
+            <PortalPop
+              anchor={wrapRef.current}
+              popRef={popRef}
+              dataState={presence.dataState}
+              closing={presence.closing}
+            >
               {picker}
             </PortalPop>
           ) : (

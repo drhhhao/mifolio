@@ -44,6 +44,8 @@ export interface EditableSplitPaneProps {
   fallbackHtml?: string
   /** Optional HTML change callback when operating in HTML fallback mode. */
   onFallbackHtmlChange?: (html: string) => void
+  /** Notifies parent wrapper while dragging the divider so drawer height transitions pause. */
+  onDraggingChange?: (dragging: boolean) => void
 }
 
 /** Clamp split height between configured minimum and maximum bounds. */
@@ -112,11 +114,15 @@ export function EditableSplitPane({
   onSplitViewReady,
   fallbackHtml,
   onFallbackHtmlChange,
+  onDraggingChange,
 }: EditableSplitPaneProps) {
   const [heightPx, setHeightPx] = useState(() =>
     clampSplitHeight(initialHeightPx, minHeightPx, maxHeightPx),
   )
   const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    onDraggingChange?.(dragging)
+  }, [dragging, onDraggingChange])
   const hostRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const splitViewRef = useRef<EditorView | null>(null)

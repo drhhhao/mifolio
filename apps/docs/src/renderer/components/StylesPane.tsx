@@ -33,6 +33,7 @@ import {
 } from './ribbon-tabs'
 import { StyleDialog, formValuesOf, upsertFromForm, type StyleFormValues } from './StyleDialog'
 import { StyleOrganizerDialog } from './StyleOrganizerDialog'
+import { ModalPresence, quadrantOrigin, useDocsPresence, useLastValue } from './motion-helpers'
 
 type Show = 'recommended' | 'all' | 'inUse'
 
@@ -129,6 +130,8 @@ export function StylesPane({
   const [query, setQuery] = useState('')
   const [show, setShow] = useState<Show>('recommended')
   const [menu, setMenu] = useState<{ x: number; y: number; info: StyleInfo } | null>(null)
+  const menuPresence = useDocsPresence(menu !== null)
+  const shownMenu = useLastValue(menu)
   const [dialog, setDialog] = useState<{
     target: StyleInfo | null
     initial: StyleFormValues
@@ -372,92 +375,107 @@ export function StylesPane({
           </select>
         </label>
       </div>
-      {menu && (
-        <div
-          className="styles-pane-menu-backdrop"
-          onMouseDown={() => setMenu(null)}
-          onContextMenu={(e) => {
-            e.preventDefault()
-            setMenu(null)
-          }}
-        >
-          <div
-            className="ctx-menu"
-            style={{ left: Math.min(menu.x, window.innerWidth - 240), top: menu.y }}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <button
-              className="ctx-item"
-              onClick={() => {
+      {menuPresence.present &&
+        shownMenu &&
+        (() => {
+          const left = Math.max(8, Math.min(shownMenu.x, window.innerWidth - 248))
+          const top = Math.max(8, Math.min(shownMenu.y, window.innerHeight - 180))
+          const origin = quadrantOrigin(shownMenu.x, shownMenu.y, left, top)
+          return (
+            <div
+              className="styles-pane-menu-backdrop"
+              onMouseDown={() => setMenu(null)}
+              onContextMenu={(e) => {
+                e.preventDefault()
                 setMenu(null)
-                setDialog({ target: menu.info, initial: formValuesOf(menu.info) })
               }}
             >
-              <span className="ctx-label">{t('ribbonStyleModify')}</span>
-            </button>
-            <button
-              className="ctx-item"
-              onClick={() => {
-                setMenu(null)
-                updateFromSelection(menu.info)
-              }}
-            >
-              <span className="ctx-label">{t('ribbonStyleUpdateFromSelection')}</span>
-            </button>
-            <button
-              className="ctx-item"
-              disabled={!!fs.sub}
-              onClick={() => {
-                setMenu(null)
-                selectInstances(menu.info)
-              }}
-            >
-              <span className="ctx-label">
-                {t('ribbonStyleSelectAllInstances', { count: String(instanceCount(menu.info)) })}
-              </span>
-            </button>
-            <div className="ctx-sep" />
-            <button
-              className="ctx-item"
-              onClick={() => {
-                setMenu(null)
-                setDialog({
-                  target: null,
-                  initial: selectionFormValues(
-                    editor,
-                    fs,
-                    map,
-                    menu.info.type === 'character' ? 'character' : 'paragraph',
-                  ),
-                })
-              }}
-            >
-              <span className="ctx-label">{t('ribbonStyleNew')}</span>
-            </button>
-          </div>
-        </div>
-      )}
-      {organizer && (
-        <StyleOrganizerDialog
-          docName={docName}
-          docBytes={docBytes}
-          pending={pending}
-          onUpsert={onUpsert}
-          onDelete={removeStyle}
-          onNotice={onNotice}
-          onClose={() => setOrganizer(false)}
-        />
-      )}
-      {dialog && (
-        <StyleDialog
-          target={dialog.target}
-          initial={dialog.initial}
-          styles={map}
-          pending={pending}
-          onSubmit={submitDialog}
-          onClose={() => setDialog(null)}
-        />
-      )}
+              <div
+                className="ctx-menu ui-motion-pop"
+                data-origin={origin}
+                data-state={menuPresence.dataState}
+                style={{ left, top }}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <button
+                  className="ctx-item"
+                  onClick={() => {
+                    setMenu(null)
+                    setDialog({ target: shownMenu.info, initial: formValuesOf(shownMenu.info) })
+                  }}
+                >
+                  <span className="ctx-label">{t('ribbonStyleModify')}</span>
+                </button>
+                <button
+                  className="ctx-item"
+                  onClick={() => {
+                    setMenu(null)
+                    updateFromSelection(shownMenu.info)
+                  }}
+                >
+                  <span className="ctx-label">{t('ribbonStyleUpdateFromSelection')}</span>
+                </button>
+                <button
+                  className="ctx-item"
+                  disabled={!!fs.sub}
+                  onClick={() => {
+                    setMenu(null)
+                    selectInstances(shownMenu.info)
+                  }}
+                >
+                  <span className="ctx-label">
+                    {t('ribbonStyleSelectAllInstances', {
+                      count: String(instanceCount(shownMenu.info)),
+                    })}
+                  </span>
+                </button>
+                <div className="ctx-sep" />
+                <button
+                  className="ctx-item"
+                  onClick={() => {
+                    setMenu(null)
+                    setDialog({
+                      target: null,
+                      initial: selectionFormValues(
+                        editor,
+                        fs,
+                        map,
+                        shownMenu.info.type === 'character' ? 'character' : 'paragraph',
+                      ),
+                    })
+                  }}
+                >
+                  <span className="ctx-label">{t('ribbonStyleNew')}</span>
+                </button>
+              </div>
+            </div>
+          )
+        })()}
+      <ModalPresence open={organizer}>
+        {organizer && (
+          <StyleOrganizerDialog
+            docName={docName}
+            docBytes={docBytes}
+            pending={pending}
+            onUpsert={onUpsert}
+            onDelete={removeStyle}
+            onNotice={onNotice}
+            onClose={() => setOrganizer(false)}
+          />
+        )}
+      </ModalPresence>
+      <ModalPresence open={Boolean(dialog)}>
+        {dialog && (
+          <StyleDialog
+            target={dialog.target}
+            initial={dialog.initial}
+            styles={map}
+            pending={pending}
+            onSubmit={submitDialog}
+            onClose={() => setDialog(null)}
+          />
+        )}
+      </ModalPresence>
     </aside>
   )
 }

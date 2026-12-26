@@ -8,19 +8,28 @@ export function RecordingBar({
   slideElapsedMs,
   elapsedMs,
   onTogglePause,
+  dataState = 'open',
 }: {
   phase: RecordingPhase
   slideElapsedMs: number
   elapsedMs: number
   onTogglePause: () => void
+  dataState?: 'open' | 'closing'
 }) {
   const { t } = useI18n()
   if (phase === 'failed') {
-    return <div className="ss-record ss-record-failed">{t('paneShowRecordFailed')}</div>
+    return (
+      <div className="ss-record ss-record-failed" data-state={dataState}>
+        {t('paneShowRecordFailed')}
+      </div>
+    )
   }
   return (
-    <div className="ss-record" onClick={(e) => e.stopPropagation()}>
-      <span className={`ss-record-dot${phase === 'recording' ? ' on' : ''}`} aria-hidden="true" />
+    <div className="ss-record" data-state={dataState} onClick={(e) => e.stopPropagation()}>
+      <span
+        className={`ss-record-dot${phase === 'recording' ? ' on ui-motion-pulse-dot' : ''}`}
+        aria-hidden="true"
+      />
       <span className="ss-record-state">
         {t(phase === 'paused' ? 'paneShowRecordPaused' : 'paneShowRecording')}
       </span>

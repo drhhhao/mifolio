@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from 'react-dom'
 import { BooleanNumber } from '@univerjs/core'
 import { SheetCanvasFloatDomManagerService } from '@univerjs/sheets-drawing-ui'
-import { Dropdown, shapePreviewPath, useDismissablePopover } from '@mifolio/ui'
+import { Dropdown, shapePreviewPath, useDismissablePopover, usePresence } from '@mifolio/ui'
 
 import { formatNumberForDisplay } from './numfmt-fix'
 import { numberTextToLocal } from './number-separators'
@@ -2589,6 +2589,40 @@ function visualMenuItems(
   ]
 }
 
+function VisualContextSubmenu({
+  open,
+  children,
+  onClose,
+}: {
+  readonly open: boolean
+  readonly children: readonly { readonly label: string; readonly action: () => void }[]
+  readonly onClose: () => void
+}): React.JSX.Element | null {
+  const presence = usePresence(open)
+  if (!presence.present) return null
+  return (
+    <div
+      className="chart-menu chart-menu-child ui-motion-pop ui-motion-pop--right"
+      data-state={presence.dataState}
+      aria-hidden={presence.closing || undefined}
+      role="menu"
+    >
+      {children.map((child) => (
+        <button
+          key={child.label}
+          onClick={(event) => {
+            event.stopPropagation()
+            child.action()
+            onClose()
+          }}
+        >
+          {child.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function VisualContextMenu({
   x,
   y,
@@ -2606,6 +2640,10 @@ function VisualContextMenu({
   // (the click-through backdrop below stays as belt and braces). The menu is
   // portaled to the body, so the inside guard must be its own element.
   useDismissablePopover(true, onClose, { inside: () => [menuRef.current], escape: true })
+  const estHeight = items.length * 32 + 12
+  const flipX = x > window.innerWidth - 200
+  const flipY = y > window.innerHeight - estHeight
+  const origin = `${flipY ? 'bottom' : 'top'}-${flipX ? 'right' : 'left'}`
   // Portal to the body: the float-DOM container clips overflowing children.
   return createPortal(
     <div
@@ -2615,10 +2653,11 @@ function VisualContextMenu({
     >
       <div
         ref={menuRef}
-        className="chart-menu"
+        className="chart-menu ui-motion-pop"
+        data-origin={origin}
         style={{
-          left: Math.min(x, window.innerWidth - 200),
-          top: Math.min(y, window.innerHeight - items.length * 32 - 12),
+          left: Math.max(8, Math.min(x, window.innerWidth - 208)),
+          top: Math.max(8, Math.min(y, window.innerHeight - estHeight - 8)),
         }}
       >
         {items.map((item, index) =>
@@ -2643,22 +2682,11 @@ function VisualContextMenu({
                   ▸
                 </span>
               </button>
-              {openSubmenu === index && (
-                <div className="chart-menu chart-menu-child" role="menu">
-                  {item.children.map((child) => (
-                    <button
-                      key={child.label}
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        child.action()
-                        onClose()
-                      }}
-                    >
-                      {child.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              <VisualContextSubmenu
+                open={openSubmenu === index}
+                children={item.children}
+                onClose={onClose}
+              />
             </div>
           ) : (
             <button
@@ -2977,7 +3005,7 @@ function ChartEditor({
     // the sheet canvas — without this the grid scrolls (dragging the chart
     // and this panel along with it) instead of the panel's own list.
     <div
-      className="chart-editor"
+      className="chart-editor ui-motion-pop"
       onWheel={(event) => event.stopPropagation()}
       onFocusCapture={(event) => {
         if (!event.target.classList.contains('chart-editor-range')) setPickTarget(null)

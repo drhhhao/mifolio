@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import {
   Dropdown,
-  RibbonCollapseButton,
   RibbonEdgeScroll,
-  RibbonExpandButton,
+  RibbonToggleButton,
   useDismissablePopover,
+  usePresence,
   useRibbonCollapse,
+  useSpringActiveGlide,
 } from '@mifolio/ui'
 import { useI18n } from '../i18n/locale'
 import { MARKDOWN_THEME_IDS, type MarkdownTheme } from '../../shared/markdown-theme'
@@ -126,6 +127,58 @@ const MARKDOWN_THEME_LABELS: Record<Exclude<MarkdownTheme, 'default'>, string> =
   newsprint: 'Newsprint',
 }
 
+/** Keep a fixed ribbon popover inside the viewport even when its trigger is
+ *  partially scrolled past the left or right edge of .ribbon-body. */
+function useClampFixedPopover(
+  active: boolean,
+  anchorRef: RefObject<HTMLElement | null>,
+  popRef: RefObject<HTMLElement | null>,
+): void {
+  useLayoutEffect(() => {
+    if (!active) return
+    const place = () => {
+      const el = popRef.current
+      const anchor = anchorRef.current
+      if (!el || !anchor) return
+      const w = el.offsetWidth
+      const h = el.offsetHeight
+      if (w <= 0 || h <= 0) return
+      const ar = anchor.getBoundingClientRect()
+      const pad = 8
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      let left = ar.left
+      if (left + w > vw - pad && ar.right - w >= pad) left = ar.right - w
+      left = Math.max(pad, Math.min(left, vw - pad - w))
+      let top = ar.bottom + 6
+      if (top + h > vh - pad && ar.top - 6 - h >= pad) top = ar.top - 6 - h
+      top = Math.max(pad, Math.min(top, vh - pad - h))
+      el.style.setProperty('position-anchor', 'auto')
+      el.style.setProperty('position-try-fallbacks', 'none')
+      el.style.setProperty('position-visibility', 'always')
+      el.style.marginLeft = ''
+      el.style.marginRight = ''
+      el.style.marginTop = ''
+      el.style.marginBottom = ''
+      delete el.dataset.mifolioClampX
+      delete el.dataset.mifolioClampXProp
+      delete el.dataset.mifolioClampY
+      delete el.dataset.mifolioClampYProp
+      el.style.left = `${Math.round(left)}px`
+      el.style.top = `${Math.round(top)}px`
+      el.style.right = 'auto'
+      el.style.bottom = 'auto'
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [active, anchorRef, popRef])
+}
+
 /** Paper theme picker: a ribbon button with a small theme list. Selecting a
  *  theme persists through the caller and re-scopes the paper via
  *  data-markdown-theme (see markdown-themes.css). */
@@ -140,7 +193,10 @@ function ThemePicker({
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const menuPresence = usePresence(open)
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const popRef = useRef<HTMLDivElement | null>(null)
+  useClampFixedPopover(menuPresence.present, wrapRef, popRef)
   useDismissablePopover(open, () => setOpen(false), {
     inside: () => [wrapRef.current],
   })
@@ -150,12 +206,21 @@ function ThemePicker({
         title={t('mdThemeTitle')}
         active={open}
         disabled={disabled}
+        ariaHaspopup="menu"
+        ariaExpanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <IconPalette size={18} />
       </IconBtn>
-      {open && (
-        <div className="md-theme-menu" role="menu" aria-label={t('mdThemeTitle')}>
+      {menuPresence.present && (
+        <div
+          ref={popRef}
+          className="md-theme-menu ui-motion-pop"
+          data-state={menuPresence.dataState}
+          aria-hidden={menuPresence.closing || undefined}
+          role="menu"
+          aria-label={t('mdThemeTitle')}
+        >
           {(
             ['default', ...MARKDOWN_THEME_IDS.filter((id) => id !== 'default')] as MarkdownTheme[]
           ).map((id) => (
@@ -193,7 +258,10 @@ function PageSizePicker({
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const menuPresence = usePresence(open)
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const popRef = useRef<HTMLDivElement | null>(null)
+  useClampFixedPopover(menuPresence.present, wrapRef, popRef)
   useDismissablePopover(open, () => setOpen(false), {
     inside: () => [wrapRef.current],
   })
@@ -210,12 +278,21 @@ function PageSizePicker({
         title={t('mdPageSizeTitle')}
         active={open}
         disabled={disabled}
+        ariaHaspopup="menu"
+        ariaExpanded={open}
         onClick={() => setOpen((v) => !v)}
       >
         <IconProperties size={18} />
       </IconBtn>
-      {open && (
-        <div className="md-theme-menu" role="menu" aria-label={t('mdPageSizeTitle')}>
+      {menuPresence.present && (
+        <div
+          ref={popRef}
+          className="md-theme-menu ui-motion-pop"
+          data-state={menuPresence.dataState}
+          aria-hidden={menuPresence.closing || undefined}
+          role="menu"
+          aria-label={t('mdPageSizeTitle')}
+        >
           {items.map(({ id, label }) => (
             <button
               key={id}
@@ -242,12 +319,16 @@ function IconBtn({
   title,
   active,
   disabled,
+  ariaHaspopup,
+  ariaExpanded,
   onClick,
   children,
 }: {
   title: string
   active?: boolean
   disabled?: boolean
+  ariaHaspopup?: 'menu' | 'dialog' | 'listbox' | 'true'
+  ariaExpanded?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -257,6 +338,8 @@ function IconBtn({
       className={`rb-btn${active ? ' active' : ''}`}
       data-tip={title}
       aria-label={title}
+      aria-haspopup={ariaHaspopup}
+      aria-expanded={ariaExpanded}
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
@@ -308,15 +391,39 @@ export function Ribbon({
   })
   // a narrow window takes spacing, then the big captions, before the band scrolls
   const ribbonRoot = collapse.rootRef
+  const modeTrackRef = useRef<HTMLDivElement>(null)
+  const modeIndicatorRef = useRef<HTMLSpanElement>(null)
+  const activeModeKey = sourceMode ? null : graphOpen ? 'graph' : sourceViewOpen ? 'source' : 'rich'
+
+  const findSegItem = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.md-seg-item[data-seg-key]')
+    for (const el of items) {
+      if (el.dataset.segKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: modeTrackRef,
+    indicatorRef: modeIndicatorRef,
+    activeKey: activeModeKey,
+    findElement: findSegItem,
+    axis: 'x',
+    preset: 'segmented',
+    glidingClass: 'is-seg-gliding',
+  })
   useEffect(() => {
     const root = ribbonRoot.current
     return root ? installRibbonFit(root) : undefined
   }, [ribbonRoot])
 
   const [linkOpen, setLinkOpen] = useState(false)
+  const linkPresence = usePresence(linkOpen)
   const [linkUrl, setLinkUrl] = useState('')
   const linkInputRef = useRef<HTMLInputElement>(null)
   const linkAnchorRef = useRef<HTMLSpanElement>(null)
+  const linkPopRef = useRef<HTMLSpanElement>(null)
+  useClampFixedPopover(linkPresence.present, linkAnchorRef, linkPopRef)
 
   const state = useEditorState({
     editor,
@@ -457,10 +564,12 @@ export function Ribbon({
           </div>
 
           {!sourceMode && (
-            <div className="md-seg-track md-mode-orbit" role="tablist">
+            <div className="md-seg-track md-mode-orbit" role="tablist" ref={modeTrackRef}>
+              <span className="md-seg-indicator" ref={modeIndicatorRef} aria-hidden="true" />
               <button
                 type="button"
                 role="tab"
+                data-seg-key="rich"
                 aria-selected={!sourceViewOpen && !graphOpen}
                 className={`md-seg-item${!sourceViewOpen && !graphOpen ? ' active' : ''}`}
                 disabled={disabled}
@@ -474,6 +583,7 @@ export function Ribbon({
               <button
                 type="button"
                 role="tab"
+                data-seg-key="source"
                 aria-selected={sourceViewOpen && !graphOpen}
                 className={`md-seg-item${sourceViewOpen && !graphOpen ? ' active' : ''}`}
                 disabled={disabled}
@@ -487,6 +597,7 @@ export function Ribbon({
               <button
                 type="button"
                 role="tab"
+                data-seg-key="graph"
                 aria-selected={graphOpen}
                 className={`md-seg-item${graphOpen ? ' active' : ''}`}
                 disabled={disabled}
@@ -498,7 +609,11 @@ export function Ribbon({
             </div>
           )}
         </div>
-        <RibbonExpandButton state={collapse} label={t('ribbonExpand')} />
+        <RibbonToggleButton
+          state={collapse}
+          collapseLabel={t('ribbonCollapse')}
+          expandLabel={t('ribbonExpand')}
+        />
       </div>
 
       <div className="ribbon-body" data-ribbon-body="">
@@ -565,11 +680,24 @@ export function Ribbon({
                 <IconInlineCode size={ICON} />
               </IconBtn>
               <span className="rb-link-anchor" ref={linkAnchorRef}>
-                <IconBtn title={t('link')} active={state?.link} disabled={off} onClick={openLink}>
+                <IconBtn
+                  title={t('link')}
+                  active={state?.link || linkOpen}
+                  disabled={off}
+                  ariaHaspopup="dialog"
+                  ariaExpanded={linkOpen}
+                  onClick={openLink}
+                >
                   <IconLink size={ICON} />
                 </IconBtn>
-                {linkOpen && (
-                  <span className="rb-link-pop" onMouseDown={(e) => e.stopPropagation()}>
+                {linkPresence.present && (
+                  <span
+                    ref={linkPopRef}
+                    className="rb-link-pop ui-motion-pop"
+                    data-state={linkPresence.dataState}
+                    aria-hidden={linkPresence.closing || undefined}
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
                     <input
                       ref={linkInputRef}
                       value={linkUrl}
@@ -742,7 +870,6 @@ export function Ribbon({
         </div>
       </div>
       <RibbonEdgeScroll />
-      <RibbonCollapseButton state={collapse} label={t('ribbonCollapse')} />
     </div>
   )
 }

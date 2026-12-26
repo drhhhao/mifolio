@@ -4,7 +4,8 @@
  * preview of the printed sheets on the right. Every field comes off
  * usePrintJob's return value; the dialog owns only what is open.
  */
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { usePresence, useSpringActiveGlide } from '@mifolio/ui'
 import { useI18n, type StringKey } from './i18n/locale'
 import { PRINT_DUPLEX_MODES, PRINT_SYSTEM_DIALOG, type PrintJobApi } from './usePrintJob'
 import type { PageParity } from './print'
@@ -274,9 +275,33 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
   const [moreOptions, setMoreOptions] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const [pageSetup, setPageSetup] = useState(false)
-  // the mask covers the whole app, so mount only when open
+  const modesRef = useRef<HTMLDivElement>(null)
+  const modeIndicatorRef = useRef<HTMLSpanElement>(null)
+
+  const findMode = useCallback((container: HTMLElement, key: string): HTMLElement | null => {
+    const items = container.querySelectorAll<HTMLElement>('.pdf-print-mode[data-mode-key]')
+    for (const el of items) {
+      if (el.dataset.modeKey === key) return el
+    }
+    return null
+  }, [])
+
+  useSpringActiveGlide({
+    containerRef: modesRef,
+    indicatorRef: modeIndicatorRef,
+    activeKey: print.printDlg ? print.printLayout.mode : null,
+    findElement: findMode,
+    axis: 'x',
+    preset: 'segmented',
+    disabled: !print.printDlg || print.layoutLocked,
+    glidingClass: 'is-seg-gliding',
+  })
+
+  const dialogPresence = usePresence(print.printDlg)
+
+  // the mask covers the whole app, so mount only when open (or finishing exit)
   // the prompt between the passes of a two-sided print by hand outlives the dialog
-  if (!print.printDlg) return <ManualDuplexDialog print={print} />
+  if (!dialogPresence.present) return <ManualDuplexDialog print={print} />
   const layout = print.printLayout
   const twoSided =
     layout.mode === 'booklet' ? layout.bookletSubset === 'both' : print.printDuplex !== 'simplex'
@@ -284,9 +309,13 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
   const systemDialog = print.printDevice === PRINT_SYSTEM_DIALOG
   const locked = print.layoutLocked
   return (
-    <div className="pdf-modal-mask" onClick={() => print.setPrintDlg(false)}>
+    <div
+      className="pdf-modal-mask ui-motion-backdrop"
+      data-state={dialogPresence.dataState}
+      onClick={() => print.setPrintDlg(false)}
+    >
       <div
-        className="pdf-modal pdf-print-modal"
+        className="pdf-modal pdf-print-modal ui-motion-modal"
         role="dialog"
         aria-label={t('print')}
         onClick={(e) => e.stopPropagation()}
@@ -318,29 +347,52 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
                 aria-expanded={advanced}
                 onClick={() => setAdvanced((v) => !v)}
               >
+                <svg
+                  className={`pdf-print-caret ui-motion-chevron${advanced ? ' open is-open' : ''}`}
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4.25 2.75 7.75 6l-3.5 3.25"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
                 {t('printAdvanced')}
               </button>
             )}
           </div>
-          {advanced &&
-            print.driverOptions.map((group) => (
-              <label key={group.name} className="pdf-print-field">
-                <span>{group.translation}</span>
-                <select
-                  className="pdf-modal-input"
-                  value={print.driverChoices[group.name] ?? group.defaultValue ?? group.values[0]}
-                  onChange={(e) =>
-                    print.setDriverChoices((c) => ({ ...c, [group.name]: e.target.value }))
-                  }
-                >
-                  {group.values.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
+          {print.driverOptions.length > 0 && (
+            <div className={`ui-motion-collapse${advanced ? ' is-open' : ''}`}>
+              <div className="ui-motion-collapse-inner pdf-print-collapse-inner">
+                {print.driverOptions.map((group) => (
+                  <label key={group.name} className="pdf-print-field">
+                    <span>{group.translation}</span>
+                    <select
+                      className="pdf-modal-input"
+                      value={
+                        print.driverChoices[group.name] ?? group.defaultValue ?? group.values[0]
+                      }
+                      onChange={(e) =>
+                        print.setDriverChoices((c) => ({ ...c, [group.name]: e.target.value }))
+                      }
+                    >
+                      {group.values.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="pdf-print-row">
             <label className="pdf-print-inline">
               <span>{t('printCopies')}</span>
@@ -496,37 +548,54 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
                 aria-expanded={moreOptions}
                 onClick={() => setMoreOptions((v) => !v)}
               >
-                <span className={`pdf-print-caret${moreOptions ? ' open' : ''}`}>▸</span>
+                <svg
+                  className={`pdf-print-caret ui-motion-chevron${moreOptions ? ' open is-open' : ''}`}
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4.25 2.75 7.75 6l-3.5 3.25"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
                 {t('printMoreOptions')}
               </button>
-              {moreOptions && (
-                <div className="pdf-print-options">
-                  <label className="pdf-print-field">
-                    <span>{t('printOddEven')}</span>
-                    <select
-                      className="pdf-modal-input"
-                      value={print.printParity}
-                      onChange={(e) => {
-                        print.setPrintParity(e.target.value as PageParity)
-                        print.setPrintInvalid(false)
-                      }}
-                    >
-                      <option value="all">{t('printSubsetAll')}</option>
-                      <option value="odd">{t('printSubsetOdd')}</option>
-                      <option value="even">{t('printSubsetEven')}</option>
-                    </select>
-                  </label>
-                  <label className="pdf-modal-check">
-                    <input
-                      type="checkbox"
-                      checked={layout.reverse}
-                      disabled={locked}
-                      onChange={(e) => set({ reverse: e.target.checked })}
-                    />
-                    {t('printReverse')}
-                  </label>
+              <div className={`ui-motion-collapse${moreOptions ? ' is-open' : ''}`}>
+                <div className="ui-motion-collapse-inner">
+                  <div className="pdf-print-options">
+                    <label className="pdf-print-field">
+                      <span>{t('printOddEven')}</span>
+                      <select
+                        className="pdf-modal-input"
+                        value={print.printParity}
+                        onChange={(e) => {
+                          print.setPrintParity(e.target.value as PageParity)
+                          print.setPrintInvalid(false)
+                        }}
+                      >
+                        <option value="all">{t('printSubsetAll')}</option>
+                        <option value="odd">{t('printSubsetOdd')}</option>
+                        <option value="even">{t('printSubsetEven')}</option>
+                      </select>
+                    </label>
+                    <label className="pdf-modal-check">
+                      <input
+                        type="checkbox"
+                        checked={layout.reverse}
+                        disabled={locked}
+                        onChange={(e) => set({ reverse: e.target.checked })}
+                      />
+                      {t('printReverse')}
+                    </label>
+                  </div>
                 </div>
-              )}
+              </div>
               {print.printInvalid && (
                 <div className="pdf-modal-hint pdf-print-empty">{t('printSubsetEmpty')}</div>
               )}
@@ -538,12 +607,19 @@ export function PrintDialog({ print }: { print: PrintJobApi }) {
                   className="pdf-print-modes"
                   role="radiogroup"
                   aria-label={t('printLayoutTitle')}
+                  ref={modesRef}
                 >
+                  <span
+                    className="pdf-print-mode-indicator"
+                    ref={modeIndicatorRef}
+                    aria-hidden="true"
+                  />
                   {MODES.map(([mode, label]) => (
                     <button
                       key={mode}
                       type="button"
                       role="radio"
+                      data-mode-key={mode}
                       aria-checked={layout.mode === mode}
                       className={`pdf-print-mode${layout.mode === mode ? ' active' : ''}`}
                       onClick={() => set({ mode })}

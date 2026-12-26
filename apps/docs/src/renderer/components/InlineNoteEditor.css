@@ -35,6 +35,24 @@
   font-size: 11px;
   font-family: var(--gs-font-sans);
   cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.inline-note-tool-btn:active {
+  transform: scale(var(--motion-press-scale, 0.94));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-note-tool-btn {
+    transition: none;
+  }
+  .inline-note-tool-btn:active {
+    transform: none;
+  }
 }
 
 .inline-note-tool-btn:hover {

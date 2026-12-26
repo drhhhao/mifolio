@@ -6,6 +6,8 @@ import { fitTabRow } from './ribbon-tab-fit'
 import type { StyleSetSource } from '../style-set-previews'
 import type { SavedTheme } from '../saved-themes'
 import { ArrangeGroup } from './ribbon-arrange-group'
+import { SpringTrack } from './SpringTrack'
+import { useDocsPresence, useLastValue } from './motion-helpers'
 import type { Lang } from '@mifolio/i18n'
 
 import type {
@@ -991,7 +993,11 @@ function RibbonInner({
     expandFull: t('ribbonExpand'),
   })
   const [tab, setTab] = useState<RibbonTab>('home')
-  const [dropdown, setDropdown] = useState<string | null>(null)
+  const [openDropdown, setDropdown] = useState<string | null>(null)
+  const dropdownPresence = useDocsPresence(openDropdown !== null)
+  const lastDropdown = useLastValue(openDropdown)
+  const dropdown = openDropdown ?? (dropdownPresence.present ? lastDropdown : null)
+  const dropdownClosing = openDropdown === null && dropdownPresence.closing
   const [graphicFill, setGraphicFill] = useState<string | null>(null)
   // null = Automatic: the pen button clears the run colour instead of writing one
   const [penColor, setPenColor] = useState<string | null>('FF0000')
@@ -1060,7 +1066,7 @@ function RibbonInner({
   // that also holds the trigger button — so a press on the open dropdown's own
   // trigger counts as "inside" and falls through to the trigger's onClick
   // toggle (closing it) instead of being treated as an outside press.
-  useDismissablePopover(dropdown != null, () => setDropdown(null), {
+  useDismissablePopover(openDropdown != null, () => setDropdown(null), {
     escape: true,
     inside: () =>
       Array.from(document.querySelectorAll('[data-rb-panel]')).flatMap((panel) => [
@@ -1547,7 +1553,7 @@ function RibbonInner({
   ]
   const fontMenuWindow = useScrollWindow(dropdown === 'fontFamily')
   const openFontMenu = () => {
-    if (dropdown === 'fontFamily') return
+    if (openDropdown === 'fontFamily') return
     loadSystemFonts()
     setDropdown('fontFamily')
   }
@@ -2056,6 +2062,7 @@ function RibbonInner({
   ) => (
     <button
       className={`rb-icon ${shapeTextActive.align === align ? 'active' : ''}`}
+      data-spring-key={align}
       disabled={!canEdit}
       data-tip={title}
       aria-label={title}
@@ -2077,6 +2084,18 @@ function RibbonInner({
       {t(key)}
     </button>
   ))
+
+  const tabVisible = !collapse.collapsed || collapse.peeking
+  const isRegularTab =
+    tabVisible && (tab === ZOTERO_TAB || (TABS as readonly string[]).includes(tab))
+  const activeRegularTab = isRegularTab ? tab : null
+  const activeCtxTab = tabVisible && !isRegularTab ? tab : null
+  const activeHomeAlign = !hasDoc
+    ? null
+    : fs.align === 'distribute'
+      ? 'align-distributed'
+      : `align-${fs.align ?? (fs.bidi ? 'right' : 'left')}`
+  const activeHomeDir = !hasDoc ? null : fs.bidi ? 'direction-rtl' : 'direction-ltr'
 
   // the tab row, in order: what ribbon-tab-fit may move into the more menu
   const rowTabs: string[] = [
@@ -2625,7 +2644,11 @@ function RibbonInner({
     items: keyTipItems,
     activeScope: tab,
     onStepBack: (exited) => {
-      if (exited === 'home-borders' || exited === 'insert-table-menu' || exited === 'layout-orient') {
+      if (
+        exited === 'home-borders' ||
+        exited === 'insert-table-menu' ||
+        exited === 'layout-orient'
+      ) {
         setDropdown(null)
       }
     },
@@ -2771,9 +2794,11 @@ function RibbonInner({
 
   return (
     <RibbonKeyTipsContext.Provider value={ribbonKeyTipsCtx}>
-    <div
+      {/* prettier-ignore */}
+      <div
       className={`ribbon ${collapse.rootClass}${collapse.peeking && !collapse.rootClass.includes('ribbon-peeking') ? ' ribbon-peeking' : ''}`}
       data-ribbon-root=""
+      data-rb-closing={dropdownClosing ? 'true' : undefined}
       ref={collapse.rootRef}
       onMouseDown={keepDocumentFocus}
     >
@@ -2833,7 +2858,16 @@ function RibbonInner({
           </div>
         )}
         {renderedQuickActions}
-        <div className="ribbon-tabs-track">
+        <SpringTrack
+          className="ribbon-tabs-track"
+          activeKey={activeRegularTab}
+          preset="tab"
+          hoverPreset="tabHover"
+          keyAttr="data-tab"
+          itemSelector=".ribbon-tab"
+          skipSelector=".active"
+          hoverClassName="spring-hover-pill spring-hover-ribbon"
+        >
           {[...TABS, ...(showZotero ? [ZOTERO_TAB] : [])]
             .filter((tabName) => tabName !== 'file')
             .map((tabName) => {
@@ -2862,10 +2896,18 @@ function RibbonInner({
                 </button>
               )
             })}
-        </div>
+        </SpringTrack>
         {/* contextual tabs render in a subtle accent pill track appended to the row */}
         {(inTable || inImage || inShape || inHf) && (
-          <div className="ribbon-ctx-tabs">
+          <SpringTrack
+            className="ribbon-ctx-tabs"
+            activeKey={activeCtxTab}
+            preset="tab"
+            hoverPreset="tabHover"
+            keyAttr="data-tab"
+            itemSelector=".ribbon-tab-ctx"
+            skipSelector=".active"
+          >
             {inTable &&
               TABLE_TABS.map((tableTab) => (
                 <button
@@ -2929,7 +2971,7 @@ function RibbonInner({
                   {t(TAB_LABEL_KEYS[hfTab])}
                 </button>
               ))}
-          </div>
+          </SpringTrack>
         )}
         {/* tabs that do not fit the row (ribbon-tab-fit); shown only while one is out */}
         <div className="mode-menu-wrap ribbon-tabs-more">
@@ -3216,12 +3258,21 @@ function RibbonInner({
                         )}
                       </div>
                     </div>
-                    <div className="rb-row">
+                    <SpringTrack
+                      className="rb-row rb-align-track"
+                      activeKey={shapeTextActive.align ?? null}
+                      preset="segmented"
+                      hoverPreset="tabHover"
+                      itemSelector=".rb-icon"
+                      skipSelector=".active"
+                      indicatorClassName="spring-active-pill spring-active-icon"
+                      hoverClassName="spring-hover-pill spring-hover-icon"
+                    >
                       {shapeAlignBtn('left', t('ribbonAlignLeftTip'), <IconAlignLeft />)}
                       {shapeAlignBtn('center', t('ribbonAlignCenterTip'), <IconAlignCenter />)}
                       {shapeAlignBtn('right', t('ribbonAlignRightTip'), <IconAlignRight />)}
                       {shapeAlignBtn('justify', t('ribbonJustifyTip'), <IconAlignJustify />)}
-                    </div>
+                    </SpringTrack>
                   </div>
                   <Dropdown
                     className="rb-wrap-dd"
@@ -3272,7 +3323,7 @@ function RibbonInner({
                         data-tip={t('ribbonGraphicsFill')}
                         // command-exempt: opens this control's own colour palette
                         onClick={() => {
-                          if (dropdown === 'graphicsFill') return setDropdown(null)
+                          if (openDropdown === 'graphicsFill') return setDropdown(null)
                           // the fill is read from the picture's SVG, which may have to be fetched
                           void selectedGraphicFill(editor).then((fill) => {
                             setGraphicFill(fill ?? null)
@@ -3468,6 +3519,7 @@ function RibbonInner({
                   look={tableLook}
                   activeStyleId={(tableAttrs.tblStyleId as string | null) ?? null}
                   open={dropdown === 'tableStyles'}
+                  closing={dropdownClosing && dropdown === 'tableStyles'}
                   onOpenChange={(open) => setDropdown(open ? 'tableStyles' : null)}
                   onPick={(styleId) => runCommand('table-style', styleId ?? NONE)}
                 />
@@ -4222,7 +4274,7 @@ function RibbonInner({
                       data-tip={t('ribbonFontFamilyTip')}
                       aria-label={t('ribbonFontFamilyTip')}
                       onClick={() => {
-                        if (dropdown !== 'fontFamily') loadSystemFonts()
+                        if (openDropdown !== 'fontFamily') loadSystemFonts()
                         setDropdown((v) => (v === 'fontFamily' ? null : 'fontFamily'))
                       }}
                     >
@@ -4719,7 +4771,9 @@ function RibbonInner({
                       disabled={!canEdit}
                       data-tip={t('ribbonAsianLayout')}
                       aria-label={t('ribbonAsianLayout')}
-                      onClick={() => setDropdown(dropdown === 'asianlayout' ? null : 'asianlayout')}
+                      onClick={() =>
+                        setDropdown((v) => (v === 'asianlayout' ? null : 'asianlayout'))
+                      }
                     >
                       <IconAsianLayout />
                     </button>
@@ -4742,30 +4796,52 @@ function RibbonInner({
                   </RbCommand>
                 </div>
                 <div className="rb-row">
-                  <RbCommand cmd="align-left">
-                    <IconAlignLeft />
-                  </RbCommand>
-                  <RbCommand cmd="align-center">
-                    <IconAlignCenter />
-                  </RbCommand>
-                  <RbCommand cmd="align-right">
-                    <IconAlignRight />
-                  </RbCommand>
-                  <RbCommand cmd="align-justify">
-                    <IconAlignJustify />
-                  </RbCommand>
-                  <RbCommand cmd="align-distributed">
-                    <IconAlignDistributed />
-                  </RbCommand>
+                  <SpringTrack
+                    className="rb-align-track"
+                    activeKey={activeHomeAlign}
+                    preset="segmented"
+                    hoverPreset="tabHover"
+                    itemSelector=".rb-icon"
+                    skipSelector=".active"
+                    indicatorClassName="spring-active-pill spring-active-icon"
+                    hoverClassName="spring-hover-pill spring-hover-icon"
+                  >
+                    <RbCommand cmd="align-left">
+                      <IconAlignLeft />
+                    </RbCommand>
+                    <RbCommand cmd="align-center">
+                      <IconAlignCenter />
+                    </RbCommand>
+                    <RbCommand cmd="align-right">
+                      <IconAlignRight />
+                    </RbCommand>
+                    <RbCommand cmd="align-justify">
+                      <IconAlignJustify />
+                    </RbCommand>
+                    <RbCommand cmd="align-distributed">
+                      <IconAlignDistributed />
+                    </RbCommand>
+                  </SpringTrack>
                   {showDirection && (
                     <>
                       <span className="rb-mini-sep" />
-                      <RbCommand cmd="direction-ltr">
-                        <IconDirLtr />
-                      </RbCommand>
-                      <RbCommand cmd="direction-rtl">
-                        <IconDirRtl />
-                      </RbCommand>
+                      <SpringTrack
+                        className="rb-align-track"
+                        activeKey={activeHomeDir}
+                        preset="segmented"
+                        hoverPreset="tabHover"
+                        itemSelector=".rb-icon"
+                        skipSelector=".active"
+                        indicatorClassName="spring-active-pill spring-active-icon"
+                        hoverClassName="spring-hover-pill spring-hover-icon"
+                      >
+                        <RbCommand cmd="direction-ltr">
+                          <IconDirLtr />
+                        </RbCommand>
+                        <RbCommand cmd="direction-rtl">
+                          <IconDirRtl />
+                        </RbCommand>
+                      </SpringTrack>
                     </>
                   )}
                   <span className="rb-mini-sep" />

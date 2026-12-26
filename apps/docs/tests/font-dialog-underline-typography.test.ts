@@ -64,7 +64,11 @@ function openDialog(editor: Editor, onDefault = vi.fn()) {
     const trigger = container.querySelector<HTMLButtonElement>(`.gs-dd-btn[aria-label="${label}"]`)!
     act(() => trigger.click())
     act(() =>
-      container.querySelector<HTMLButtonElement>(`.gs-dd-item[data-value="${value}"]`)!.click(),
+      container
+        .querySelector<HTMLButtonElement>(
+          `.gs-dd-pop:not([data-state="closing"]) .gs-dd-item[data-value="${value}"]`,
+        )!
+        .click(),
     )
   }
   const click = (text: string) =>

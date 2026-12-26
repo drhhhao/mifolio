@@ -1,5 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { prefersReducedMotion, usePresence } from '@mifolio/ui'
 import '@mifolio/ui/tokens.css'
 import './tray-menu.css'
 import { FileBadge } from './file-badge'
@@ -54,10 +55,42 @@ function IconOpenFile() {
 function IconWorkspace() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2.25" y="2.25" width="4.75" height="4.75" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
-      <rect x="9" y="2.25" width="4.75" height="4.75" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
-      <rect x="2.25" y="9" width="4.75" height="4.75" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
-      <rect x="9" y="9" width="4.75" height="4.75" rx="1.2" stroke="currentColor" strokeWidth="1.4" />
+      <rect
+        x="2.25"
+        y="2.25"
+        width="4.75"
+        height="4.75"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="9"
+        y="2.25"
+        width="4.75"
+        height="4.75"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="2.25"
+        y="9"
+        width="4.75"
+        height="4.75"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="9"
+        y="9"
+        width="4.75"
+        height="4.75"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
     </svg>
   )
 }
@@ -176,7 +209,12 @@ function IconCheck() {
 function IconPlus() {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M8 3.25v9.5M3.25 8h9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M8 3.25v9.5M3.25 8h9.5"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   )
 }
@@ -202,23 +240,54 @@ function IconExternalFolder() {
   )
 }
 
+const POPUP_EXIT_MS = 135
+
 function TrayMenuApp() {
   const [state, setState] = useState<TrayMenuState | null>(null)
   const [openSubmenu, setOpenSubmenu] = useState<SubmenuId>(null)
+  const [closingCard, setClosingCard] = useState(false)
   const [subTop, setSubTop] = useState(0)
+  const lastSubmenuRef = useRef<Exclude<SubmenuId, null> | null>(null)
+  if (openSubmenu !== null) lastSubmenuRef.current = openSubmenu
+  const subPresence = usePresence(openSubmenu !== null)
+  const visibleSubmenu = openSubmenu ?? (subPresence.present ? lastSubmenuRef.current : null)
   const lastNonceRef = useRef<number>(-1)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cardCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const subSlotRef = useRef<HTMLDivElement | null>(null)
   const subCardRef = useRef<HTMLDivElement | null>(null)
   const newTriggerRef = useRef<HTMLButtonElement | null>(null)
   const wsTriggerRef = useRef<HTMLButtonElement | null>(null)
 
-  const clearCloseTimer = () => {
+  const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) {
       clearTimeout(closeTimerRef.current)
       closeTimerRef.current = null
     }
-  }
+  }, [])
+
+  const clearCardCloseTimer = useCallback(() => {
+    if (cardCloseTimerRef.current !== null) {
+      clearTimeout(cardCloseTimerRef.current)
+      cardCloseTimerRef.current = null
+    }
+  }, [])
+
+  const dismissAnimated = useCallback(() => {
+    if (closingCard) return
+    clearCloseTimer()
+    setOpenSubmenu(null)
+    if (prefersReducedMotion()) {
+      window.aiOfficeTrayMenu.dismiss()
+      return
+    }
+    setClosingCard(true)
+    clearCardCloseTimer()
+    cardCloseTimerRef.current = setTimeout(() => {
+      cardCloseTimerRef.current = null
+      window.aiOfficeTrayMenu.dismiss()
+    }, POPUP_EXIT_MS)
+  }, [closingCard, clearCloseTimer, clearCardCloseTimer])
 
   const scheduleCloseSubmenu = () => {
     clearCloseTimer()
@@ -238,6 +307,8 @@ function TrayMenuApp() {
       if (next.nonce !== lastNonceRef.current) {
         lastNonceRef.current = next.nonce
         clearCloseTimer()
+        clearCardCloseTimer()
+        setClosingCard(false)
         setOpenSubmenu(null)
       }
     }
@@ -248,28 +319,30 @@ function TrayMenuApp() {
     return () => {
       alive = false
       clearCloseTimer()
+      clearCardCloseTimer()
       off()
     }
-  }, [])
+  }, [clearCloseTimer, clearCardCloseTimer])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (closingCard) return
       if (event.key === 'Escape') {
         event.preventDefault()
         if (openSubmenu !== null) {
           setOpenSubmenu(null)
         } else {
-          window.aiOfficeTrayMenu.dismiss()
+          dismissAnimated()
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [openSubmenu])
+  }, [closingCard, openSubmenu, dismissAnimated])
 
   useLayoutEffect(() => {
-    if (!openSubmenu || !subSlotRef.current || !subCardRef.current) return
-    const triggerEl = openSubmenu === 'new' ? newTriggerRef.current : wsTriggerRef.current
+    if (!visibleSubmenu || !subSlotRef.current || !subCardRef.current) return
+    const triggerEl = visibleSubmenu === 'new' ? newTriggerRef.current : wsTriggerRef.current
     if (!triggerEl) return
     const slotRect = subSlotRef.current.getBoundingClientRect()
     const triggerRect = triggerEl.getBoundingClientRect()
@@ -277,15 +350,17 @@ function TrayMenuApp() {
     const desiredTop = triggerRect.top - slotRect.top - 4
     const maxTop = Math.max(0, slotRect.height - cardHeight)
     setSubTop(Math.max(0, Math.min(desiredTop, maxTop)))
-  }, [openSubmenu, state])
+  }, [visibleSubmenu, state])
 
   if (!state) return null
 
   const run = (action: TrayMenuAction) => {
+    if (closingCard) return
     void window.aiOfficeTrayMenu.runAction(action)
   }
 
   const openSub = (id: Exclude<SubmenuId, null>) => {
+    if (closingCard) return
     clearCloseTimer()
     setOpenSubmenu(id)
   }
@@ -296,7 +371,7 @@ function TrayMenuApp() {
     <div
       className={`tray-menu-shell${state.expandSide === 'right' ? ' is-expand-right' : ''}`}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) window.aiOfficeTrayMenu.dismiss()
+        if (event.target === event.currentTarget) dismissAnimated()
       }}
     >
       <div
@@ -305,10 +380,12 @@ function TrayMenuApp() {
         onMouseEnter={clearCloseTimer}
         onMouseLeave={scheduleCloseSubmenu}
       >
-        {openSubmenu === 'new' && (
+        {subPresence.present && visibleSubmenu === 'new' && (
           <div
             ref={subCardRef}
             className="tray-menu-sub-card"
+            data-state={subPresence.dataState}
+            aria-hidden={subPresence.closing || undefined}
             role="menu"
             aria-label={state.labels.newDocument}
             style={{ top: `${subTop}px` }}
@@ -331,10 +408,12 @@ function TrayMenuApp() {
           </div>
         )}
 
-        {openSubmenu === 'workspace' && (
+        {subPresence.present && visibleSubmenu === 'workspace' && (
           <div
             ref={subCardRef}
             className="tray-menu-sub-card is-workspace"
+            data-state={subPresence.dataState}
+            aria-hidden={subPresence.closing || undefined}
             role="menu"
             aria-label={state.labels.openWorkspace}
             style={{ top: `${subTop}px` }}
@@ -412,6 +491,8 @@ function TrayMenuApp() {
       <div
         key={state.nonce}
         className="tray-menu-card"
+        data-state={closingCard ? 'closing' : 'open'}
+        aria-hidden={closingCard || undefined}
         role="menu"
         aria-label="Mifolio"
         style={{ marginTop: `${state.mainTopOffset}px` }}
@@ -509,9 +590,7 @@ function TrayMenuApp() {
             aria-checked={state.launchAtLogin}
             className="tray-menu-row"
             onMouseEnter={scheduleCloseSubmenu}
-            onClick={() =>
-              run({ type: 'toggle-launch-at-login', enabled: !state.launchAtLogin })
-            }
+            onClick={() => run({ type: 'toggle-launch-at-login', enabled: !state.launchAtLogin })}
           >
             <span className="tray-menu-icon">
               <IconPower />

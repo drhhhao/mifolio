@@ -24,6 +24,9 @@
 }
 
 .cs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 500;
@@ -34,7 +37,13 @@
   cursor: pointer;
   transition:
     background var(--transition-fast),
-    border-color var(--transition-fast);
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    transform var(--dur-micro, 110ms) var(--ease-damped);
+}
+
+.cs-btn:active:not(:disabled) {
+  transform: scale(var(--motion-press-scale, 0.94));
 }
 
 .cs-btn:hover:not(:disabled) {

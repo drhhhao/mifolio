@@ -1,5 +1,6 @@
 /** Word's Tools ▸ AutoCorrect Options…: every switch and list applies as it is changed. */
 import { useState, type ReactNode } from 'react'
+import { SpringTrack } from './SpringTrack'
 import {
   autocorrectLists,
   autocorrectPrefs,
@@ -251,12 +252,21 @@ function ExceptionsDialog({
         aria-label={t('appAcExceptionsTitle')}
       >
         <h2>{t('appAcExceptionsTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {(['firstLetter', 'initialCaps'] as const).map((k) => (
             <button
               key={k}
               type="button"
               role="tab"
+              data-spring-key={k}
               aria-selected={tab === k}
               className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
@@ -264,7 +274,7 @@ function ExceptionsDialog({
               {t(k === 'firstLetter' ? 'appAcExFirstLetter' : 'appAcExInitialCaps')}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         {tab === 'firstLetter' ? (
           <WordList
             key="firstLetter"
@@ -476,12 +486,21 @@ export function AutoCorrectDialog({
       >
         <h2>{t('appAcTitle')}</h2>
         {check('enabled', 'appAcMaster')}
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {TABS.map(([k, label]) => (
             <button
               key={k}
               type="button"
               role="tab"
+              data-spring-key={k}
               aria-selected={tab === k}
               className={tab === k ? 'active' : ''}
               onClick={() => setTab(k)}
@@ -489,7 +508,7 @@ export function AutoCorrectDialog({
               {t(label)}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         {tab === 'autocorrect' && (
           <>
             {check('smartButton', 'appAcSmartButton')}

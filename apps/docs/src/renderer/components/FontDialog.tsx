@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SpringTrack } from './SpringTrack'
 import { withStepName } from '../commands/undo-names'
 import type { Editor } from '@tiptap/core'
 import type { Mark } from '@tiptap/pm/model'
@@ -827,12 +828,21 @@ export function FontDialog({
     >
       <div className="modal font-dialog">
         <h2>{t('appFontDialogTitle')}</h2>
-        <div className="dlg-tabs" role="tablist">
+        <SpringTrack
+          className="dlg-tabs"
+          role="tablist"
+          activeKey={tab}
+          preset="segmented"
+          hoverPreset="tabHover"
+          indicatorClassName="spring-active-underline"
+          hoverClassName="spring-hover-pill spring-hover-tab-subtle"
+        >
           {(['font', 'advanced'] as Tab[]).map((k) => (
             <button
               key={k}
               type="button"
               role="tab"
+              data-spring-key={k}
               aria-selected={tab === k}
               className={tab === k ? 'active' : undefined}
               onClick={() => setTab(k)}
@@ -840,7 +850,7 @@ export function FontDialog({
               {t(k === 'font' ? 'appFontTabFont' : 'appFontTabAdvanced')}
             </button>
           ))}
-        </div>
+        </SpringTrack>
         <div role="tabpanel">{tab === 'font' ? fontTab : advancedTab}</div>
         <div
           className="font-preview"

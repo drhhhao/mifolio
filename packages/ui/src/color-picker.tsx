@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
 } from 'react'
+import { useFixedPopoverClamp } from './popover-clamp'
 
 /** One named palette entry; `name` is the English color name (tooltip fallback). */
 export interface ColorSwatch {
@@ -152,6 +153,8 @@ export interface ColorPickerProps {
   /** Merged onto the hidden native input; lets callers override onChange (debounce,
       selection restore) or hook onPointerDown (e.g. arming the input). */
   moreInputProps?: InputHTMLAttributes<HTMLInputElement> | undefined
+  /** Lifecycle animation state when driven by `usePresence` (`'open' | 'closing'`). */
+  dataState?: 'open' | 'closing' | undefined
 }
 
 const normalizeHex = (hex: string): string => `#${hex.replace(/^#/, '').toUpperCase()}`
@@ -166,12 +169,14 @@ export function ColorPicker({
   recentColors,
   onPick,
   moreInputProps,
+  dataState = 'open',
 }: ColorPickerProps): ReactElement {
   const current = value ? normalizeHex(value) : null
   const isSelected = (hex: string): boolean => current === `#${hex}`
   const rootRef = useRef<HTMLDivElement>(null)
   const [focusPos, setFocusPos] = useState<string | null>(null)
   const palette = useContext(ColorPickerThemeContext)
+  useFixedPopoverClamp(rootRef, dataState === 'open')
 
   interface Cell {
     hex: string
@@ -312,7 +317,11 @@ export function ColorPicker({
   )
 
   return (
-    <div ref={rootRef} className={`gcp-palette${className ? ` ${className}` : ''}`}>
+    <div
+      ref={rootRef}
+      className={`gcp-palette${className ? ` ${className}` : ''}`}
+      data-state={dataState}
+    >
       {strings.auto && (
         <button
           type="button"

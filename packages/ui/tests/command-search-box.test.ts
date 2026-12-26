@@ -69,6 +69,7 @@ describe('searchCommands fuzzy matching', () => {
 
 describe('CommandSearchBox component', () => {
   it('opens on Alt+Q, filters commands, navigates with arrows skipping disabled items, and executes on Enter', () => {
+    vi.useFakeTimers()
     const runBold = vi.fn()
     const runTable = vi.fn()
     const runDisabled = vi.fn()
@@ -109,17 +110,23 @@ describe('CommandSearchBox component', () => {
     const active = host.querySelector<HTMLElement>('.gs-cmd-search-item.is-active')!
     expect(active.getAttribute('data-command-id')).toBe('table')
 
-    // Enter executes Insert Table, clears query, and closes popover
+    // Enter executes Insert Table, clears query, enters closing state, then unmounts after 140ms
     act(() => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     expect(runTable).toHaveBeenCalledTimes(1)
     expect(runDisabled).not.toHaveBeenCalled()
     expect(onExecute).toHaveBeenCalledWith(expect.objectContaining({ id: 'table' }))
+    expect(host.querySelector('[role="listbox"]')?.getAttribute('data-state')).toBe('closing')
+    act(() => {
+      vi.advanceTimersByTime(140)
+    })
     expect(host.querySelector('[role="listbox"]')).toBeNull()
+    vi.useRealTimers()
   })
 
   it('closes on Escape and shows empty message when nothing matches', () => {
+    vi.useFakeTimers()
     const commands: CommandSearchItem[] = [{ id: 'bold', label: 'Bold', run: vi.fn() }]
     act(() => {
       root.render(
@@ -143,6 +150,11 @@ describe('CommandSearchBox component', () => {
     act(() => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     })
+    expect(host.querySelector('[role="listbox"]')?.getAttribute('data-state')).toBe('closing')
+    act(() => {
+      vi.advanceTimersByTime(140)
+    })
     expect(host.querySelector('[role="listbox"]')).toBeNull()
+    vi.useRealTimers()
   })
 })

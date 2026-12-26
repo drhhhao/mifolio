@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { excelTextCompare } from './excel-parity/collation'
 import { useI18n } from './i18n/locale'
 import { useModalDialog } from './modal-dialog'
+import { SheetsChevron, SheetsCollapse } from './SheetsMotion'
 import './CustomSortDialog.css'
 
 /// Excel-parity Custom Sort dialog and multi-level sort engine.
@@ -441,6 +442,7 @@ export function CustomSortDialog({
                 aria-expanded={showOptions}
                 onClick={() => setShowOptions((prev) => !prev)}
               >
+                <SheetsChevron open={showOptions} />
                 Options…
               </button>
             </div>
@@ -454,7 +456,7 @@ export function CustomSortDialog({
             </label>
           </div>
 
-          {showOptions && (
+          <SheetsCollapse open={showOptions}>
             <div className="cs-options-bar" aria-label="Sort Options">
               <label className="dialog-check">
                 <input
@@ -485,7 +487,7 @@ export function CustomSortDialog({
                 </label>
               </div>
             </div>
-          )}
+          </SheetsCollapse>
 
           <div className="cs-levels-scroll">
             <table className="cs-levels-table">
