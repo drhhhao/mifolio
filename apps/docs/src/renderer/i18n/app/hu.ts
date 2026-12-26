@@ -152,8 +152,7 @@ export const hu = {
   appFontsMissing: 'Hiányzó dokumentumbetűtípusok: {names} (helyettesítő betűtípusok jelennek meg)',
   appVerticalTextNotice:
     'A dokumentum függőleges szöveget tartalmaz (egyelőre vízszintesen jelenik meg; a mentést ez nem érinti)',
-  appNewDocCreated:
-    'Üres dokumentum létrehozva. Írd le a bal oldali AI-panelen, mit szeretnél létrehozni.',
+  appNewDocCreated: 'Üres dokumentum létrehozva.',
   appNewFailed: 'Nem sikerült létrehozni a dokumentumot: {error}',
   appSaveFailed: 'Nem sikerült menteni: {error}',
   appAutoSavedAt: 'AutoMentés ({time})',

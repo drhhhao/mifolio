@@ -149,7 +149,7 @@ export const pt = {
   appFontsMissing: 'Fontes do documento ausentes: {names} (substitutas exibidas)',
   appVerticalTextNotice:
     'Este documento contém texto vertical (exibido horizontalmente por enquanto; o salvamento não é afetado)',
-  appNewDocCreated: 'Documento em branco criado. Descreva o que gerar no painel de IA à esquerda.',
+  appNewDocCreated: 'Documento em branco criado.',
   appNewFailed: 'Falha ao criar o documento: {error}',
   appSaveFailed: 'Falha ao salvar: {error}',
   appAutoSavedAt: 'Salvo automaticamente ({time})',
@@ -449,7 +449,8 @@ export const pt = {
   appPrefsTitle: 'Preferências',
   appPrefsUnitsLabel: 'Mostrar medidas em',
   appPrefsStyleArea: 'Largura da área de estilos nos modos Rascunho e Estrutura de Tópicos',
-  appPrefsShowWhitespace: 'Mostrar espaço em branco entre páginas no modo de exibição Layout de Impressão',
+  appPrefsShowWhitespace:
+    'Mostrar espaço em branco entre páginas no modo de exibição Layout de Impressão',
   appHideWhitespaceTip: 'Clique duas vezes para ocultar o espaço em branco',
   appShowWhitespaceTip: 'Clique duas vezes para mostrar o espaço em branco',
   appUnitInches: 'Polegadas',

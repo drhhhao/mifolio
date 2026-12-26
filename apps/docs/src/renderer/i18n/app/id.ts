@@ -149,8 +149,7 @@ export const id = {
   appFontsMissing: 'Font dokumen tidak tersedia: {names} (ditampilkan dengan font pengganti)',
   appVerticalTextNotice:
     'Dokumen ini berisi teks vertikal (sementara ditampilkan horizontal; penyimpanan tidak terpengaruh)',
-  appNewDocCreated:
-    'Dokumen kosong telah dibuat. Jelaskan konten yang ingin dibuat di panel AI sebelah kiri',
+  appNewDocCreated: 'Dokumen kosong telah dibuat.',
   appNewFailed: 'Gagal membuat dokumen: {error}',
   appSaveFailed: 'Gagal menyimpan: {error}',
   appAutoSavedAt: 'Disimpan otomatis ({time})',
@@ -449,7 +448,8 @@ export const id = {
   appPrefsTitle: 'Preferensi',
   appPrefsUnitsLabel: 'Tampilkan pengukuran dalam satuan',
   appPrefsStyleArea: 'Lebar area gaya dalam tampilan Draf dan Kerangka',
-  appPrefsShowWhitespace: 'Tampilkan ruang kosong di antara halaman dalam tampilan Tata Letak Cetak',
+  appPrefsShowWhitespace:
+    'Tampilkan ruang kosong di antara halaman dalam tampilan Tata Letak Cetak',
   appHideWhitespaceTip: 'Klik dua kali untuk menyembunyikan ruang kosong',
   appShowWhitespaceTip: 'Klik dua kali untuk menampilkan ruang kosong',
   appUnitInches: 'Inci',

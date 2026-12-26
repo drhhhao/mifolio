@@ -52,7 +52,7 @@ export const hu = {
   inspectHint:
     'Kattints az előnézetben egy elemre a kijelöléshez, a szöveg szerkesztéséhez kattints duplán',
   nodeDynamic:
-    'Ezt az elemet az oldal szkriptje hozta létre, így nincs forrása; a forrásban vagy az AI-val szerkesztheted',
+    'Ezt az elemet az oldal szkriptje hozta létre, így nincs forrása; a forrásban szerkesztheted',
   nodeDynamicShort: 'szkriptgenerált',
   nodeDirty:
     'Az oldal szkriptje módosította ezt az elemet; a forrásba írt szerkesztéseket a szkript felülírhatja',

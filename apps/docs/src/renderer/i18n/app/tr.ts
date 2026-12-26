@@ -149,7 +149,7 @@ export const tr = {
   appFontsMissing: 'Eksik belge yazı tipleri: {names} (yerine geçenler gösteriliyor)',
   appVerticalTextNotice:
     'Bu belge dikey metin içeriyor (şimdilik yatay gösteriliyor; kaydetme etkilenmez)',
-  appNewDocCreated: 'Boş belge oluşturuldu. Soldaki AI bölmesinde ne oluşturulacağını açıklayın.',
+  appNewDocCreated: 'Boş belge oluşturuldu.',
   appNewFailed: 'Belge oluşturulamadı: {error}',
   appSaveFailed: 'Kaydetme başarısız: {error}',
   appAutoSavedAt: 'Otomatik kaydedildi ({time})',

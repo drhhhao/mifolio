@@ -149,8 +149,7 @@ export const ms = {
   appFontsMissing: 'Fon dokumen tiada: {names} (dipaparkan dengan fon ganti)',
   appVerticalTextNotice:
     'Dokumen ini mengandungi teks menegak (dipaparkan mendatar buat masa ini; penyimpanan tidak terjejas)',
-  appNewDocCreated:
-    'Dokumen kosong telah dibuat. Terangkan kandungan yang hendak dijana di panel AI sebelah kiri.',
+  appNewDocCreated: 'Dokumen kosong telah dibuat.',
   appNewFailed: 'Gagal membuat dokumen: {error}',
   appSaveFailed: 'Gagal menyimpan: {error}',
   appAutoSavedAt: 'Disimpan secara automatik ({time})',

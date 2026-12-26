@@ -52,7 +52,7 @@ export const tr = {
   previewNeedsSave: 'Göreli görseller ve stiller dosya kaydedildikten sonra önizlemede görünür',
   inspectHint: 'Seçmek için önizlemede bir öğeye tıklayın, metni düzenlemek için çift tıklayın',
   nodeDynamic:
-    'Bu öğe sayfa betiği tarafından oluşturuldu ve kaynağı yok; kaynak veya AI üzerinden düzenleyin',
+    'Bu öğe sayfa betiği tarafından oluşturuldu ve kaynağı yok; kaynak üzerinden düzenleyin',
   nodeDynamicShort: 'betik tarafından oluşturuldu',
   nodeDirty:
     'Sayfa betiği bu öğeyi değiştirdi; kaynağa yazılan düzenlemeler betik tarafından geçersiz kılınabilir',

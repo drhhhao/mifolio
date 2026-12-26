@@ -149,7 +149,7 @@ export const it = {
   appFontsMissing: 'Font del documento mancanti: {names} (mostrati sostituti)',
   appVerticalTextNotice:
     'Questo documento contiene testo verticale (mostrato orizzontalmente per ora; il salvataggio non è interessato)',
-  appNewDocCreated: 'Documento vuoto creato. Descrivi cosa generare nel pannello IA a sinistra.',
+  appNewDocCreated: 'Documento vuoto creato.',
   appNewFailed: 'Creazione del documento non riuscita: {error}',
   appSaveFailed: 'Salvataggio non riuscito: {error}',
   appAutoSavedAt: 'Salvato automaticamente ({time})',
@@ -455,7 +455,8 @@ export const it = {
   appPrefsTitle: 'Preferenze',
   appPrefsUnitsLabel: 'Mostra misure in',
   appPrefsStyleArea: 'Larghezza dell’area degli stili nelle visualizzazioni Bozza e Struttura',
-  appPrefsShowWhitespace: 'Mostra spazio vuoto tra le pagine nella visualizzazione Layout di stampa',
+  appPrefsShowWhitespace:
+    'Mostra spazio vuoto tra le pagine nella visualizzazione Layout di stampa',
   appHideWhitespaceTip: 'Fai doppio clic per nascondere lo spazio vuoto',
   appShowWhitespaceTip: 'Fai doppio clic per mostrare lo spazio vuoto',
   appUnitInches: 'Pollici',

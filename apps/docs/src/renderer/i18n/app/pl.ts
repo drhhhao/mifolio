@@ -150,7 +150,7 @@ export const pl = {
   appFontsMissing: 'Brak czcionek dokumentu: {names} (wyświetlane zamienniki)',
   appVerticalTextNotice:
     'Ten dokument zawiera tekst pionowy (na razie wyświetlany poziomo; zapis pozostaje bez zmian)',
-  appNewDocCreated: 'Utworzono pusty dokument. Opisz w panelu AI po lewej, co wygenerować.',
+  appNewDocCreated: 'Utworzono pusty dokument.',
   appNewFailed: 'Nie udało się utworzyć dokumentu: {error}',
   appSaveFailed: 'Zapisywanie nie powiodło się: {error}',
   appAutoSavedAt: 'Zapisano automatycznie ({time})',
