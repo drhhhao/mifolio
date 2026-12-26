@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Guidance for AI agents and human contributors working in this repo.
+@AGENTS.md
+
+Guidance for AI agents and human contributors working in this repo. Architecture routing, requirement tiers (L0/L1/L2), and Review 1/2 workflow live in `AGENTS.md`.
 
 ## Theming rules (mandatory)
 
@@ -15,8 +17,8 @@ system mode).
    `var(--surface)`, `var(--text)`, `var(--hover)`, etc. from
    `packages/ui/src/tokens.css`. Raw values are allowed only on custom-property
    definition lines (`--x: #...;` — token, accent, or app-scoped variable
-   definitions). CI enforces this for new/changed renderer CSS lines
-   (`tools/check-theme-colors.mjs`).
+   definitions). Enforced locally for new/changed renderer CSS lines via
+   `npm run check:theme-colors` (`tools/check-theme-colors.mjs`).
 2. **Every new token gets both values.** Adding a token means adding it to all
    three blocks in `tokens.css` (light, dark, system-dark fallback).
 3. **Accent colors stay per-app.** Each app defines `--accent` /
@@ -60,9 +62,9 @@ action behaves the same wherever it is started.
    What the handler needs from the app goes on `CommandHost`.
 2. **Entry points run the command.** A ribbon or right-click control calls
    `runCommand(id, payload)` (or `<RbCommand cmd="…">`); it does not reach
-   into the editor itself. CI enforces this for new and changed click
-   handlers in `Ribbon.tsx`, `ribbon-*.tsx` and `ContextMenu.tsx`
-   (`tools/check-docs-commands.mjs`).
+   into the editor itself. Enforced locally for new and changed click
+   handlers in `Ribbon.tsx`, `ribbon-*.tsx` and `ContextMenu.tsx` via
+   `npm run check:docs-commands` (`tools/check-docs-commands.mjs`).
 3. **Not everything is a command.** Opening a control's own dropdown or dialog
    is UI state. A handler that is neither takes a
    `// command-exempt: <why>` comment on one of the three lines above it.
