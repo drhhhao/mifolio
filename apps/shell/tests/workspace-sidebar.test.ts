@@ -17,40 +17,159 @@ const ipcHandlers = new Map<string, (...args: unknown[]) => unknown>()
 const ipcListeners = new Map<string, Set<EventHandler>>()
 const appListeners = new Map<string, Set<EventHandler>>()
 const builtMenus: Array<{ template: unknown[]; popup: ReturnType<typeof vi.fn> }> = []
+const createdOverlayWins: Array<{
+  options: Record<string, unknown>
+  bounds: unknown
+  shape: unknown[]
+  visible: boolean
+  opacity: number
+  destroyed: boolean
+  setBounds: ReturnType<typeof vi.fn>
+  setShape: ReturnType<typeof vi.fn>
+  setOpacity: ReturnType<typeof vi.fn>
+  setIgnoreMouseEvents: ReturnType<typeof vi.fn>
+  setBackgroundColor: ReturnType<typeof vi.fn>
+  showInactive: ReturnType<typeof vi.fn>
+  show: ReturnType<typeof vi.fn>
+  hide: ReturnType<typeof vi.fn>
+  destroy: ReturnType<typeof vi.fn>
+  isDestroyed: ReturnType<typeof vi.fn>
+  contentView: { addChildView: ReturnType<typeof vi.fn> }
+}> = []
+const createdOverlayViews: Array<{
+  sentCmds: Array<Record<string, unknown>>
+  setBounds: ReturnType<typeof vi.fn>
+  setBackgroundColor: ReturnType<typeof vi.fn>
+  webContents: {
+    isDestroyed: ReturnType<typeof vi.fn>
+    once: ReturnType<typeof vi.fn>
+    loadURL: ReturnType<typeof vi.fn>
+    send: ReturnType<typeof vi.fn>
+    close: ReturnType<typeof vi.fn>
+  }
+}> = []
 
-vi.mock('electron', () => ({
-  app: {
-    on: vi.fn((event: string, listener: EventHandler) => {
-      if (!appListeners.has(event)) appListeners.set(event, new Set())
-      appListeners.get(event)!.add(listener)
-    }),
-    removeListener: vi.fn((event: string, listener: EventHandler) => {
-      appListeners.get(event)?.delete(listener)
-    }),
-  },
-  ipcMain: {
-    handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
-      ipcHandlers.set(channel, handler)
-    }),
-    removeHandler: vi.fn((channel: string) => {
-      ipcHandlers.delete(channel)
-    }),
-    on: vi.fn((channel: string, listener: EventHandler) => {
-      if (!ipcListeners.has(channel)) ipcListeners.set(channel, new Set())
-      ipcListeners.get(channel)!.add(listener)
-    }),
-    removeListener: vi.fn((channel: string, listener: EventHandler) => {
-      ipcListeners.get(channel)?.delete(listener)
-    }),
-  },
-  Menu: {
-    buildFromTemplate: vi.fn((template: unknown[]) => {
-      const popup = vi.fn()
-      builtMenus.push({ template, popup })
-      return { popup }
-    }),
-  },
-}))
+vi.mock('electron', () => {
+  class MockBaseWindow {
+    options: Record<string, unknown>
+    bounds: unknown = { x: 0, y: 0, width: 0, height: 0 }
+    shape: unknown[] = []
+    visible = false
+    opacity = 0
+    destroyed = false
+    setBounds = vi.fn((b: unknown) => {
+      this.bounds = b
+    })
+    setShape = vi.fn((rects: unknown[]) => {
+      this.shape = rects
+    })
+    setOpacity = vi.fn((o: number) => {
+      this.opacity = o
+    })
+    setIgnoreMouseEvents = vi.fn()
+    setBackgroundColor = vi.fn()
+    showInactive = vi.fn(() => {
+      this.visible = true
+    })
+    show = vi.fn(() => {
+      this.visible = true
+    })
+    hide = vi.fn(() => {
+      this.visible = false
+    })
+    destroy = vi.fn(() => {
+      this.visible = false
+      this.destroyed = true
+    })
+    isDestroyed = vi.fn(() => this.destroyed)
+    contentView = { addChildView: vi.fn() }
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = options
+      if (typeof options.opacity === 'number') this.opacity = options.opacity
+      if (typeof options.x === 'number' && typeof options.y === 'number') {
+        this.bounds = {
+          x: options.x,
+          y: options.y,
+          width: (options.width as number) ?? 0,
+          height: (options.height as number) ?? 0,
+        }
+      }
+      createdOverlayWins.push(this)
+    }
+  }
+  class MockWebContentsView {
+    sentCmds: Array<Record<string, unknown>> = []
+    setBounds = vi.fn()
+    setBackgroundColor = vi.fn()
+    webContents = (() => {
+      const onceMap = new Map<string, Set<EventHandler>>()
+      const self = this
+      return {
+        isDestroyed: vi.fn(() => false),
+        once: vi.fn((ev: string, fn: EventHandler) => {
+          if (!onceMap.has(ev)) onceMap.set(ev, new Set())
+          onceMap.get(ev)!.add(fn)
+        }),
+        loadURL: vi.fn(async () => {
+          for (const fn of [...(onceMap.get('did-finish-load') ?? [])]) fn()
+          onceMap.get('did-finish-load')?.clear()
+        }),
+        send: vi.fn((channel: string, payload: Record<string, unknown>) => {
+          if (channel === 'sidebar-curtain:cmd') {
+            self.sentCmds.push(payload)
+            const res =
+              payload.type === 'retarget' ? { curTx: -100, targetTx: 0, durationMs: 90 } : true
+            queueMicrotask(() => {
+              for (const fn of ipcListeners.get('sidebar-curtain:ack') ?? []) {
+                fn({}, { id: payload.id, result: res })
+              }
+            })
+          }
+        }),
+        close: vi.fn(),
+      }
+    })()
+    constructor() {
+      createdOverlayViews.push(this)
+    }
+  }
+  return {
+    app: {
+      on: vi.fn((event: string, listener: EventHandler) => {
+        if (!appListeners.has(event)) appListeners.set(event, new Set())
+        appListeners.get(event)!.add(listener)
+      }),
+      removeListener: vi.fn((event: string, listener: EventHandler) => {
+        appListeners.get(event)?.delete(listener)
+      }),
+    },
+    ipcMain: {
+      handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
+        ipcHandlers.set(channel, handler)
+      }),
+      removeHandler: vi.fn((channel: string) => {
+        ipcHandlers.delete(channel)
+      }),
+      on: vi.fn((channel: string, listener: EventHandler) => {
+        if (!ipcListeners.has(channel)) ipcListeners.set(channel, new Set())
+        ipcListeners.get(channel)!.add(listener)
+      }),
+      removeListener: vi.fn((channel: string, listener: EventHandler) => {
+        ipcListeners.get(channel)?.delete(listener)
+      }),
+    },
+    Menu: {
+      buildFromTemplate: vi.fn((template: unknown[]) => {
+        const popup = vi.fn()
+        builtMenus.push({ template, popup })
+        return { popup }
+      }),
+    },
+    BaseWindow: MockBaseWindow,
+    WebContentsView: MockWebContentsView,
+    screen: { on: vi.fn(), removeListener: vi.fn() },
+  }
+})
 
 import {
   buildBookmarkMenuTemplate,
@@ -354,6 +473,8 @@ describe('installWorkspaceSidebar controller', () => {
     ipcListeners.clear()
     appListeners.clear()
     builtMenus.length = 0
+    createdOverlayWins.length = 0
+    createdOverlayViews.length = 0
   })
 
   afterEach(() => {
@@ -462,6 +583,7 @@ describe('installWorkspaceSidebar controller', () => {
       { open: true, activePanel: 'quick' },
     )
     expect(quickState).toMatchObject({ open: true, activePanel: 'quick' })
+    controller.flushPersist()
     expect(readSidebarState(settingsFile).activePanel).toBe('files')
 
     // Global shortcut from a document WebContentsView created via web-contents-created
@@ -602,5 +724,163 @@ describe('installWorkspaceSidebar controller', () => {
     expect(allItems.map((i) => i.label).filter(Boolean)).toContain('管理工作区（2 个）')
 
     controller.dispose()
+  })
+
+  it('animates document-tab toggle via native VSync WebContentsView motion (zero BaseWindow, constw + page-flip on Docs, constw on Sheets, retarget, reduced-motion, display-scale)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sidebar-motion-'))
+    const settingsFile = join(dir, 'app-settings.json')
+    const shellWc = makeMockWebContents(1)
+    const docWc = {
+      ...makeMockWebContents(2),
+      executeJavaScript: vi.fn(async () => true),
+    }
+    const winListeners = new Map<string, Set<EventHandler>>()
+    const shellWindow = {
+      isDestroyed: vi.fn(() => false),
+      getBounds: vi.fn(() => ({ x: 0, y: 0, width: 1280, height: 800 })),
+      getContentBounds: vi.fn(() => ({ x: 0, y: 0, width: 1280, height: 800 })),
+      on: vi.fn((ev: string, fn: EventHandler) => {
+        if (!winListeners.has(ev)) winListeners.set(ev, new Set())
+        winListeners.get(ev)!.add(fn)
+      }),
+      removeListener: vi.fn((ev: string, fn: EventHandler) => {
+        winListeners.get(ev)?.delete(fn)
+      }),
+      webContents: shellWc,
+    }
+
+    let activeKind: 'docs' | 'sheets' = 'docs'
+    let side: 'left' | 'right' = 'left'
+    const motionFrames: Array<{ insetPx: number; constantWidthPx?: number }> = []
+    const tabManager = {
+      layout: vi.fn(),
+      setInputFocusLocked: vi.fn(),
+      tabIdForWebContents: vi.fn(() => undefined),
+      hasVisibleDocumentView: vi.fn(() => true),
+      getActiveDocumentKind: vi.fn(() => activeKind),
+      getActiveDocumentWebContents: vi.fn(() => docWc as never),
+      getActiveDocumentBounds: vi.fn(() => ({ x: 304, y: 40, width: 976, height: 760 })),
+      applySidebarMotionFrame: vi.fn((insetPx: number, constantWidthPx?: number) => {
+        motionFrames.push({ insetPx, constantWidthPx })
+      }),
+    }
+
+    const controller = installWorkspaceSidebar({
+      shellWindow: shellWindow as never,
+      tabManager,
+      settingsPath: () => settingsFile,
+      uiScale: () => 1,
+      sidebarSide: () => side,
+      getFolderRoots: () => [],
+      openSettings: vi.fn(),
+      openHome: vi.fn(),
+      openInNewWindow: vi.fn(),
+      platform: 'win32',
+    })
+
+    // Zero extra BaseWindow / WebContentsView overlay created!
+    expect(createdOverlayWins).toHaveLength(0)
+    expect(createdOverlayViews).toHaveLength(0)
+
+    // 1. Docs Collapse (LTR constant-width + synchronous ResizeObserver FLIP):
+    //    suppresses ribbon-fit, arms collapse page FLIP, glides monotonically 304 -> 44
+    //    at constant closedWidth so toolbar/layout never reflows mid-glide.
+    controller.updateState({ open: false })
+    await vi.waitFor(() => {
+      expect(shellWc.send.mock.calls.some(([ch]) => ch === SIDEBAR_CHANNELS.motionStart)).toBe(true)
+    })
+    const startCall = shellWc.send.mock.calls.find(([ch]) => ch === SIDEBAR_CHANNELS.motionStart)
+    const token1 = (startCall![1] as { token: number }).token
+    expect(docWc.executeJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining("setAttribute('data-mifolio-curtain-resize'"),
+    )
+    expect(docWc.executeJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('.armCollapseLock('),
+    )
+
+    // Pump simulated VSync ticks until motion completes
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 12))
+      for (const fn of ipcListeners.get(SIDEBAR_CHANNELS.motionTick) ?? []) {
+        fn({}, token1)
+      }
+      if (
+        shellWc.send.mock.calls.some(
+          ([ch, p]) =>
+            ch === SIDEBAR_CHANNELS.motionStop && (p as { token: number }).token === token1,
+        )
+      ) {
+        break
+      }
+    }
+    await vi.waitFor(() => {
+      expect(tabManager.layout).toHaveBeenCalledTimes(1)
+    })
+    expect(motionFrames.length).toBeGreaterThanOrEqual(3)
+    for (const f of motionFrames) {
+      expect(f.constantWidthPx).toBe(1280 - RIBBON_WIDTH_PX)
+    }
+    // Strictly monotonic decreasing insets during collapse
+    for (let i = 1; i < motionFrames.length; i++) {
+      expect(motionFrames[i]!.insetPx).toBeLessThan(motionFrames[i - 1]!.insetPx)
+    }
+    expect(controller.getLeftInsetPx()).toBe(RIBBON_WIDTH_PX)
+    expect(createdOverlayWins).toHaveLength(0)
+
+    // 2. Sheets Expand (constw in LTR, no centered FLIP target): keeps
+    //    constantWidthPx === winWidth - closedInset (1236) during glide and
+    //    commits final layout at settle.
+    activeKind = 'sheets'
+    docWc.executeJavaScript.mockImplementation(async () => false)
+    motionFrames.length = 0
+    shellWc.send.mockClear()
+    tabManager.layout.mockClear()
+    controller.updateState({ open: true })
+    const startCall2 = shellWc.send.mock.calls.find(([ch]) => ch === SIDEBAR_CHANNELS.motionStart)
+    expect(startCall2).toBeTruthy()
+    const token2 = (startCall2![1] as { token: number }).token
+    await new Promise((r) => setTimeout(r, 40))
+    for (const fn of ipcListeners.get(SIDEBAR_CHANNELS.motionTick) ?? []) {
+      fn({}, token2)
+    }
+    expect(motionFrames.length).toBeGreaterThanOrEqual(1)
+    expect(motionFrames[0]!.constantWidthPx).toBe(1280 - RIBBON_WIDTH_PX)
+
+    // 3. Mid-flight reverse (Sheets Expand -> Collapse): smoothly reverses from live inset!
+    const midInset = controller.getLeftInsetPx()
+    expect(midInset).toBeGreaterThan(RIBBON_WIDTH_PX)
+    expect(midInset).toBeLessThan(RIBBON_WIDTH_PX + DEFAULT_SIDEBAR_STATE.width)
+    controller.updateState({ open: false })
+    await vi.waitFor(() => {
+      expect(controller.getLeftInsetPx()).toBe(RIBBON_WIDTH_PX)
+    })
+
+    // 4. RTL Docs Expand: x stays pinned at 0, uses variable width (constantWidthPx === undefined)
+    activeKind = 'docs'
+    side = 'right'
+    motionFrames.length = 0
+    controller.updateState({ open: true })
+    await new Promise((r) => setTimeout(r, 30))
+    expect(motionFrames.every((f) => f.constantWidthPx === undefined)).toBe(true)
+    controller.cancelTransition()
+    expect(controller.getLeftInsetPx()).toBe(RIBBON_WIDTH_PX + DEFAULT_SIDEBAR_STATE.width)
+
+    // 5. Reduced motion skips motionStart and commits layout synchronously.
+    shellWc.send.mockClear()
+    tabManager.layout.mockClear()
+    for (const listener of ipcListeners.get(SIDEBAR_CHANNELS.setReducedMotion) ?? []) {
+      listener({}, true)
+    }
+    controller.updateState({ open: false })
+    expect(shellWc.send.mock.calls.some(([ch]) => ch === SIDEBAR_CHANNELS.motionStart)).toBe(false)
+    expect(tabManager.layout).toHaveBeenCalledTimes(1)
+
+    // 6. Debounced persistence flushes cleanly on dispose; vetoed 'close' never tears down motion.
+    expect(winListeners.has('close')).toBe(false)
+    controller.updateState({ open: true, width: 300 })
+    controller.updateState({ width: 340 })
+    controller.dispose()
+    expect(readSidebarState(settingsFile).width).toBe(340)
+    expect(createdOverlayWins).toHaveLength(0)
   })
 })

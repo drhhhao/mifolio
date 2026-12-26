@@ -73,6 +73,7 @@ import {
   createZoomWheelClassifier,
   isCommandKey,
   publishViewState,
+  registerSidebarMotionTarget,
   useAutoSavePref,
   useDismissablePopover,
   useEscapeLayer,
@@ -5577,6 +5578,10 @@ export function App() {
     [refitZoom],
   )
 
+  const sidebarTransitionFrozenRef = useRef(false)
+  const sidebarRefitDirtyRef = useRef(false)
+  const runSidebarRefitRef = useRef<() => void>(() => {})
+
   // On scroller size changes (window/AI-dock/nav-pane toggles): follow with a
   // re-fit while in fit mode, and clamp any manual zoom back down to width-fit
   // whenever the page no longer fits horizontally — the canvas must never
@@ -5586,7 +5591,11 @@ export function App() {
     const el = document.querySelector('.editor-scroll')
     if (!doc || !el) return
     let lastWidth = -1
-    const ro = new ResizeObserver(() => {
+    const handleResize = (): void => {
+      if (sidebarTransitionFrozenRef.current) {
+        sidebarRefitDirtyRef.current = true
+        return
+      }
       const raw = rawFitWidth()
       if (raw == null) return
       const widthChanged = el.clientWidth !== lastWidth
@@ -5602,9 +5611,14 @@ export function App() {
       // zoomed-in page) must not clamp a zoom the user just chose.
       if (!widthChanged || zoomLiveRef.current <= raw + 0.5) return
       refitZoom('width')
-    })
+    }
+    runSidebarRefitRef.current = handleResize
+    const ro = new ResizeObserver(handleResize)
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      if (runSidebarRefitRef.current === handleResize) runSidebarRefitRef.current = () => {}
+    }
   }, [doc, refitZoom, rawFitWidth])
 
   // markup column appearing/disappearing changes the canvas width without a
@@ -10858,6 +10872,23 @@ export function App() {
     })
   })
 
+  // App-owned page FLIP target for workspace sidebar native transitions.
+  useEffect(() => {
+    return registerSidebarMotionTarget({
+      getElements: () => {
+        const el = document.querySelector<HTMLElement>('.doc-zoom')
+        return el ? [el] : []
+      },
+      onTransitionActive: (active) => {
+        sidebarTransitionFrozenRef.current = active
+        if (!active && sidebarRefitDirtyRef.current) {
+          sidebarRefitDirtyRef.current = false
+          runSidebarRefitRef.current()
+        }
+      },
+    })
+  }, [])
+
   useEffect(() => (editor ? installSelectionBar(editor) : undefined), [editor])
 
   // e2e/automation hook: lets tests drive open/edit/save without native dialogs
@@ -12682,12 +12713,12 @@ export function App() {
   const [paneW, setPaneW] = useState(0)
   useEffect(() => {
     const el = scrollContainerRef.current
-    if (!doc || !el) return
+    if (!doc || !el || !multipageMode) return
     const ro = new ResizeObserver(() => setPaneW(el.clientWidth))
     ro.observe(el)
     setPaneW(el.clientWidth)
     return () => ro.disconnect()
-  }, [doc])
+  }, [doc, multipageMode])
   const mpPaperW = canvasBox ? paperWidthPx(sections, canvasSection) : 0
   const mpSlotW = mpPaperW + markupExtra
   // differing paper widths keep the single column (their sheets are drawn per page)

@@ -1,6 +1,12 @@
 export { shortFileError } from './file-error'
 export { publishViewState, type ViewStateHook } from './view-state'
 export {
+  SIDEBAR_MOTION_KEY,
+  registerSidebarMotionTarget,
+  type SidebarMotionRuntime,
+  type SidebarMotionTarget,
+} from './sidebar-motion'
+export {
   AI_CUSTOM_FONT_MAX_PX,
   AI_CUSTOM_FONT_MIN_PX,
   AI_FONT_BASE_PX,

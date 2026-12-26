@@ -226,6 +226,7 @@ import {
   useDismissablePopover,
   useRibbonCollapse,
   isCommandKey,
+  registerSidebarMotionTarget,
   useStorageFollow,
 } from '@mifolio/ui'
 import { useI18n } from './i18n/locale'
@@ -2068,7 +2069,16 @@ export default function App() {
     [drawTool, noteDraft, drawings, annotDeletes, savedNotes],
   )
 
+  const sidebarTransitionFrozenRef = useRef(false)
+  const sidebarFitDirtyRef = useRef(false)
+  const recomputeFitRef = useRef<() => void>(() => {})
+  const predictScaleDeltaRef = useRef<(deltaW: number) => number | null>(() => null)
+
   const recomputeFit = useCallback(() => {
+    if (sidebarTransitionFrozenRef.current) {
+      sidebarFitDirtyRef.current = true
+      return
+    }
     const mode = fitModeRef.current
     const el = scrollRef.current
     if (!mode || !el || rows.length === 0) return
@@ -2088,6 +2098,95 @@ export default function App() {
     anchorZoomScroll(next)
     setScale(next)
   }, [rows, rowSize, anchorZoomScroll, noteMarginOn])
+
+  useEffect(() => {
+    recomputeFitRef.current = recomputeFit
+  }, [recomputeFit])
+
+  useEffect(() => {
+    predictScaleDeltaRef.current = (deltaW: number): number | null => {
+      const mode = fitModeRef.current
+      const el = scrollRef.current
+      if (!mode || !el || rows.length === 0 || scale <= 0) return null
+      const dims = rows.map((r) => rowSize(r))
+      const maxW = Math.max(...dims.map((s) => s.width))
+      if (maxW <= 0) return null
+      const nextAvailW = Math.max(
+        40,
+        el.clientWidth + deltaW - SCROLL_PAD * 2 - (noteMarginOn ? NOTE_MARGIN_W + PAGE_GAP : 0),
+      )
+      const next =
+        mode === 'width'
+          ? clampScale(nextAvailW / maxW)
+          : clampScale(
+              Math.min(
+                nextAvailW / maxW,
+                (el.clientHeight - PAGE_GAP * 2) / Math.max(...dims.map((s) => s.height)),
+              ),
+            )
+      const ratio = next / scale
+      return Math.abs(ratio - 1) > 0.01 ? ratio : null
+    }
+  }, [rows, rowSize, noteMarginOn, scale])
+
+  // App-owned PDF row FLIP target for workspace sidebar native transitions.
+  // Only animates rows intersecting the viewport (+/- 1 viewport buffer) so
+  // multi-hundred-page PDFs stay O(visible rows); freezes fit-to-width/page
+  // zoom during both Collapse and Expand and hands off GPU scale() atomically
+  // on the exact ResizeObserver frame recomputeFit() commits.
+  useEffect(() => {
+    const getVisiblePdfRows = (): HTMLElement[] => {
+      const scroller = scrollRef.current
+      if (!scroller) return []
+      const scrRect = scroller.getBoundingClientRect()
+      const margin = Math.max(200, scrRect.height)
+      const topBound = scrRect.top - margin
+      const bottomBound = scrRect.bottom + margin
+      const all = Array.from(scroller.querySelectorAll<HTMLElement>('.pdf-row'))
+      const vis = all.filter((row) => {
+        const r = row.getBoundingClientRect()
+        return r.bottom >= topBound && r.top <= bottomBound
+      })
+      return vis.length ? vis : all.slice(0, 2)
+    }
+    let releaseScrollHideRaf = 0
+    return registerSidebarMotionTarget({
+      getElements: getVisiblePdfRows,
+      getMeasureElement: () => {
+        for (const row of getVisiblePdfRows()) {
+          const page = row.querySelector<HTMLElement>(':scope > .pdf-page')
+          if (page) return page
+        }
+        return scrollRef.current?.querySelector<HTMLElement>('.pdf-row > .pdf-page') ?? null
+      },
+      predictNarrowScale: (panelW) => predictScaleDeltaRef.current(-panelW),
+      predictWideScale: (panelW) => predictScaleDeltaRef.current(panelW),
+      onTransitionActive: (active) => {
+        sidebarTransitionFrozenRef.current = active
+        const scroller = scrollRef.current
+        if (active) {
+          if (releaseScrollHideRaf) {
+            cancelAnimationFrame(releaseScrollHideRaf)
+            releaseScrollHideRaf = 0
+          }
+          scroller?.classList.add('pdf-sidebar-gliding')
+        } else {
+          if (sidebarFitDirtyRef.current) {
+            sidebarFitDirtyRef.current = false
+            recomputeFitRef.current()
+          }
+          if (scroller) {
+            releaseScrollHideRaf = requestAnimationFrame(() => {
+              releaseScrollHideRaf = requestAnimationFrame(() => {
+                releaseScrollHideRaf = 0
+                scroller.classList.remove('pdf-sidebar-gliding')
+              })
+            })
+          }
+        }
+      },
+    })
+  }, [])
 
   useEffect(() => {
     if (status !== 'ready') return

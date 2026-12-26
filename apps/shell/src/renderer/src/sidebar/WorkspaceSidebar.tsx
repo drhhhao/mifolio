@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { CSSProperties, PointerEvent as ReactPointerEvent, TransitionEvent } from 'react'
 import type { ExternalSyncSnapshot } from '../../../shared/external-sync-api'
 import type { FolderListing, FolderRoot } from '../../../shared/home-api'
-import { clampSidebarWidth } from '../../../shared/sidebar-api'
+import { SIDEBAR_TRANSITION_MS, clampSidebarWidth } from '../../../shared/sidebar-api'
 import type {
   SidebarMenuAction,
   SidebarPanel,
@@ -47,6 +47,10 @@ interface WorkspaceSidebarProps {
   tabs: readonly TabSummary[]
   activeFilePath?: string
   externalSync: ExternalSyncSnapshot
+  rtl?: boolean
+  homeActive?: boolean
+  onResizingChange?: (resizing: boolean) => void
+  onPanelTransitionEnd?: (open: boolean) => void
 }
 
 export function WorkspaceSidebar({
@@ -55,6 +59,10 @@ export function WorkspaceSidebar({
   tabs,
   activeFilePath,
   externalSync,
+  rtl = false,
+  homeActive = true,
+  onResizingChange,
+  onPanelTransitionEnd,
 }: WorkspaceSidebarProps) {
   const { t } = useI18n()
   const tRef = useRef(t)
@@ -78,6 +86,10 @@ export function WorkspaceSidebar({
   listingsRef.current = listings
 
   const [resizing, setResizing] = useState(false)
+  const [panelSliding, setPanelSliding] = useState(false)
+  const prevOpenRef = useRef(state.open)
+  const prevStageRef = useRef({ open: state.open, panel: state.activePanel })
+  const slideFallbackTimerRef = useRef<number | null>(null)
   const [searchFocusNonce, setSearchFocusNonce] = useState(0)
   const [quickFocusNonce, setQuickFocusNonce] = useState(0)
   const [bookmarksRefreshNonce, setBookmarksRefreshNonce] = useState(0)
@@ -510,6 +522,40 @@ export function WorkspaceSidebar({
     void window.aiOfficeSidebar?.openSettings()
   }, [])
 
+  // Track active Home-mode slide transitions so `.ws-panel-clip` clips while sliding
+  // and restores `overflow: visible` once docked (preserving the 7px resizer hit strip).
+  useEffect(() => {
+    const prevOpen = prevOpenRef.current
+    prevOpenRef.current = state.open
+    if (!homeActive || resizing) {
+      if (slideFallbackTimerRef.current !== null) {
+        window.clearTimeout(slideFallbackTimerRef.current)
+        slideFallbackTimerRef.current = null
+      }
+      setPanelSliding(false)
+      return
+    }
+    if (prevOpen !== state.open) {
+      setPanelSliding(true)
+      if (slideFallbackTimerRef.current !== null) {
+        window.clearTimeout(slideFallbackTimerRef.current)
+      }
+      slideFallbackTimerRef.current = window.setTimeout(() => {
+        slideFallbackTimerRef.current = null
+        setPanelSliding(false)
+      }, SIDEBAR_TRANSITION_MS + 40)
+    }
+  }, [state.open, homeActive, resizing])
+
+  useEffect(
+    () => () => {
+      if (slideFallbackTimerRef.current !== null) {
+        window.clearTimeout(slideFallbackTimerRef.current)
+      }
+    },
+    [],
+  )
+
   // Drag resizer clamped to 200..480px, throttled with requestAnimationFrame
   const handleResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
@@ -517,6 +563,7 @@ export function WorkspaceSidebar({
     const el = event.currentTarget
     el.setPointerCapture(event.pointerId)
     setResizing(true)
+    onResizingChange?.(true)
 
     const startX = event.clientX
     const startWidth = stateRef.current.width
@@ -532,7 +579,8 @@ export function WorkspaceSidebar({
     }
 
     const onMove = (e: PointerEvent) => {
-      const next = clampSidebarWidth(startWidth + (e.clientX - startX))
+      const dx = rtl ? startX - e.clientX : e.clientX - startX
+      const next = clampSidebarWidth(startWidth + dx)
       pendingWidth = next
       if (!rafId) {
         rafId = window.requestAnimationFrame(flushWidth)
@@ -552,12 +600,26 @@ export function WorkspaceSidebar({
         pendingWidth = null
       }
       setResizing(false)
+      onResizingChange?.(false)
     }
 
     el.addEventListener('pointermove', onMove)
     el.addEventListener('pointerup', onEnd)
     el.addEventListener('pointercancel', onEnd)
   }
+
+  const handlePanelTransitionEnd = useCallback(
+    (event: TransitionEvent<HTMLDivElement>) => {
+      if (event.target !== event.currentTarget || event.propertyName !== 'opacity') return
+      if (slideFallbackTimerRef.current !== null) {
+        window.clearTimeout(slideFallbackTimerRef.current)
+        slideFallbackTimerRef.current = null
+      }
+      setPanelSliding(false)
+      onPanelTransitionEnd?.(stateRef.current.open)
+    },
+    [onPanelTransitionEnd],
+  )
 
   const hasUnseenFilesPulse =
     externalSync.pulses.length > 0 && (!state.open || state.activePanel !== 'files')
@@ -569,8 +631,23 @@ export function WorkspaceSidebar({
     onUpdateStateRef.current({ activeRootPath: rootPath })
   }, [])
 
+  const panelWidth = clampSidebarWidth(state.width)
+  const panelVisuallyOpen = state.open
+  const panelInert = !state.open
+  // Only animate the stage cross-fade when switching panels while the sidebar
+  // was ALREADY open; opening from closed uses the outer stage fade/drift.
+  const animateStageSwitch =
+    prevStageRef.current.open && state.open && prevStageRef.current.panel !== state.activePanel
+  prevStageRef.current = { open: state.open, panel: state.activePanel }
+  const clipStyle = {
+    '--ws-panel-width': `${panelWidth}px`,
+  } as CSSProperties
+
   return (
-    <aside className="ws-sidebar" aria-label={t('wsFiles')}>
+    <aside
+      className={`ws-sidebar${resizing ? ' is-resizing' : ''}${homeActive ? ' is-home-mode' : ' is-doc-mode'}`}
+      aria-label={t('wsFiles')}
+    >
       <RibbonBar
         open={state.open}
         activePanel={state.activePanel}
@@ -582,67 +659,82 @@ export function WorkspaceSidebar({
         onOpenSettings={handleOpenSettings}
       />
 
-      {state.open && (
-        <div className="ws-panel" style={{ width: `${clampSidebarWidth(state.width)}px` }}>
-          {state.activePanel === 'files' && (
-            <FilesPanel
-              roots={roots}
-              activeRootPath={state.activeRootPath}
-              sortMode={state.sortMode}
-              activeFilePath={activeFilePath}
-              pulses={externalSync.pulses}
-              listings={listings}
-              expandedDirs={expandedDirs}
-              onToggleDir={handleToggleDir}
-              onExpandDirs={handleExpandDirs}
-              onCollapseAll={handleCollapseAll}
-              onRefreshDirs={loadDirs}
-              onRefreshRoots={handleRefreshRoots}
-              onOpenFile={handleOpenFile}
-              onOpenVaultMenu={handleOpenVaultMenu}
-              onSelectRoot={handleSelectRoot}
-              renameRequest={renameRequest}
-              onClearRenameRequest={clearRenameRequest}
-              newFolderRequest={newFolderRequest}
-              onClearNewFolderRequest={clearNewFolderRequest}
-            />
-          )}
+      <div
+        className={`ws-panel-clip${panelVisuallyOpen ? ' is-open' : ' is-closed'}${panelSliding ? ' is-sliding' : ''}`}
+        style={clipStyle}
+      >
+        <div
+          className={`ws-panel${panelVisuallyOpen ? ' is-open' : ' is-closed'}${panelSliding ? ' is-sliding' : ''}`}
+          aria-hidden={panelInert}
+          inert={panelInert}
+          onTransitionEnd={handlePanelTransitionEnd}
+        >
+          <div className="ws-panel-stage">
+            <div
+              className={`ws-panel-stage-inner${animateStageSwitch ? ' is-switching' : ''}`}
+              key={state.activePanel}
+            >
+              {state.activePanel === 'files' && (
+                <FilesPanel
+                  roots={roots}
+                  activeRootPath={state.activeRootPath}
+                  sortMode={state.sortMode}
+                  activeFilePath={activeFilePath}
+                  pulses={externalSync.pulses}
+                  listings={listings}
+                  expandedDirs={expandedDirs}
+                  onToggleDir={handleToggleDir}
+                  onExpandDirs={handleExpandDirs}
+                  onCollapseAll={handleCollapseAll}
+                  onRefreshDirs={loadDirs}
+                  onRefreshRoots={handleRefreshRoots}
+                  onOpenFile={handleOpenFile}
+                  onOpenVaultMenu={handleOpenVaultMenu}
+                  onSelectRoot={handleSelectRoot}
+                  renameRequest={renameRequest}
+                  onClearRenameRequest={clearRenameRequest}
+                  newFolderRequest={newFolderRequest}
+                  onClearNewFolderRequest={clearNewFolderRequest}
+                />
+              )}
 
-          {state.activePanel === 'search' && (
-            <SearchPanel
-              roots={roots}
-              activeRootPath={state.activeRootPath}
-              focusNonce={searchFocusNonce}
-              onOpenFile={handleOpenFile}
-              onOpenVaultMenu={handleOpenVaultMenu}
-            />
-          )}
+              {state.activePanel === 'search' && (
+                <SearchPanel
+                  roots={roots}
+                  activeRootPath={state.activeRootPath}
+                  focusNonce={searchFocusNonce}
+                  onOpenFile={handleOpenFile}
+                  onOpenVaultMenu={handleOpenVaultMenu}
+                />
+              )}
 
-          {state.activePanel === 'bookmarks' && (
-            <BookmarksPanel
-              roots={roots}
-              activeRootPath={state.activeRootPath}
-              activeFilePath={activeFilePath}
-              pulses={externalSync.pulses}
-              refreshNonce={bookmarksRefreshNonce}
-              onOpenFile={handleOpenFile}
-              onOpenVaultMenu={handleOpenVaultMenu}
-            />
-          )}
+              {state.activePanel === 'bookmarks' && (
+                <BookmarksPanel
+                  roots={roots}
+                  activeRootPath={state.activeRootPath}
+                  activeFilePath={activeFilePath}
+                  pulses={externalSync.pulses}
+                  refreshNonce={bookmarksRefreshNonce}
+                  onOpenFile={handleOpenFile}
+                  onOpenVaultMenu={handleOpenVaultMenu}
+                />
+              )}
 
-          {state.activePanel === 'quick' && (
-            <QuickSwitcherPanel
-              roots={roots}
-              activeRootPath={state.activeRootPath}
-              tabs={tabs}
-              listings={listings}
-              focusNonce={quickFocusNonce}
-              onOpenFile={handleOpenFile}
-              onActivateTab={(tabId) => void window.aiOfficeTabs.activate(tabId)}
-              onClose={closeQuickSwitcher}
-              onOpenVaultMenu={handleOpenVaultMenu}
-            />
-          )}
+              {state.activePanel === 'quick' && (
+                <QuickSwitcherPanel
+                  roots={roots}
+                  activeRootPath={state.activeRootPath}
+                  tabs={tabs}
+                  listings={listings}
+                  focusNonce={quickFocusNonce}
+                  onOpenFile={handleOpenFile}
+                  onActivateTab={(tabId) => void window.aiOfficeTabs.activate(tabId)}
+                  onClose={closeQuickSwitcher}
+                  onOpenVaultMenu={handleOpenVaultMenu}
+                />
+              )}
+            </div>
+          </div>
 
           <div
             className={`ws-resizer${resizing ? ' is-dragging' : ''}`}
@@ -651,7 +743,7 @@ export function WorkspaceSidebar({
             onPointerDown={handleResizePointerDown}
           />
         </div>
-      )}
+      </div>
     </aside>
   )
 }

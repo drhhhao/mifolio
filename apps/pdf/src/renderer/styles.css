@@ -1308,6 +1308,10 @@ button {
   background: var(--editor-ambient), var(--canvas-bg);
 }
 
+.pdf-scroll.pdf-sidebar-gliding {
+  overflow-x: hidden;
+}
+
 /* One row: one page in single-page mode, two side by side in two-page mode.
    `safe` keeps the row left-anchored (scrollable) instead of clipping the page's
    left edge when the comments margin makes the row wider than the viewport. */

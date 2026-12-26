@@ -12,6 +12,8 @@ import {
   IS_MAC_PLATFORM,
   isCommandKey,
   publishViewState,
+  registerSidebarMotionTarget,
+  type SidebarMotionRuntime,
 } from '@mifolio/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
 import { useI18n } from './i18n/locale'
@@ -405,6 +407,67 @@ export default function App() {
     return () => ro.disconnect()
   }, [status, measureStage])
 
+  const sidebarMotionPendingRef = useRef<Map<number, (ok: boolean) => void>>(new Map())
+  const sidebarMotionReqSeqRef = useRef(0)
+
+  // App-owned FLIP target for workspace sidebar transitions:
+  //  - tablet/mobile: compensates centered `.preview-host` directly
+  //  - desktop: delegates to the sandboxed preview iframe (`inspector.js`) so
+  //    centered user pages (`margin: 0 auto`, flex/grid) glide smoothly with 0 jump
+  //    while left-aligned pages skip compensation automatically.
+  useEffect(() => {
+    const callIframe = (action: string, args: unknown[] = [], timeoutMs = 45): Promise<boolean> => {
+      const frame = previewRef.current
+      if (!frame) return Promise.resolve(false)
+      const reqId = ++sidebarMotionReqSeqRef.current
+      return new Promise<boolean>((resolve) => {
+        const timer = window.setTimeout(() => {
+          sidebarMotionPendingRef.current.delete(reqId)
+          resolve(false)
+        }, timeoutMs)
+        sidebarMotionPendingRef.current.set(reqId, (ok) => {
+          window.clearTimeout(timer)
+          resolve(ok)
+        })
+        frame.post({ type: 'gx:sidebarMotion', reqId, action, args })
+      })
+    }
+    const iframeDelegate: SidebarMotionRuntime = {
+      hasTarget: () => Boolean(previewRef.current),
+      setTransitionActive: () => true,
+      armCollapseLock: (panelW = 0) => callIframe('armCollapseLock', [panelW]),
+      waitCollapseLock: (timeoutMs) => callIframe('waitCollapseLock', [timeoutMs], timeoutMs + 25),
+      startCollapseGlide: (durationMs, easing, delayMs = 0) =>
+        callIframe('startCollapseGlide', [durationMs, easing, delayMs]),
+      armCollapseCommitClear: () => false,
+      prepareExpand: (panelW, skipRaf = false) =>
+        callIframe('prepareExpand', [panelW, skipRaf], 45),
+      startPreparedExpand: (durationMs, easing, delayMs = 0) =>
+        callIframe('startPreparedExpand', [durationMs, easing, delayMs]),
+      reverseToClosed: (durationMs, easing, delayMs = 0) =>
+        callIframe('reverseToClosed', [durationMs, easing, delayMs]),
+      armExpandCommitClear: () => callIframe('armExpandCommitClear'),
+      clear: () => callIframe('clear'),
+    }
+    return registerSidebarMotionTarget({
+      getDelegate: () => {
+        const stage = stageRef.current
+        if (!stage) return null
+        const dev = stage.getAttribute('data-device')
+        if (dev === 'tablet' || dev === 'mobile') return null
+        return previewRef.current ? iframeDelegate : null
+      },
+      getElements: () => {
+        const stage = stageRef.current
+        if (!stage) return []
+        const dev = stage.getAttribute('data-device')
+        if (dev !== 'tablet' && dev !== 'mobile') return []
+        const host = stage.querySelector<HTMLElement>('.preview-host')
+        return host && host.offsetWidth > 0 ? [host] : []
+      },
+    })
+  }, [])
+
   useLayoutEffect(() => {
     measureStage()
   }, [status, view, device, zoom, panelOpen, panelDismissedSid, selectedSid, measureStage])
@@ -597,6 +660,14 @@ export default function App() {
 
   const onInspectorMessage = useCallback(
     (msg: FromInspector) => {
+      if (msg.type === 'gx:sidebarMotionAck') {
+        const resolve = sidebarMotionPendingRef.current.get(msg.reqId)
+        if (resolve) {
+          sidebarMotionPendingRef.current.delete(msg.reqId)
+          resolve(msg.ok)
+        }
+        return
+      }
       // a click that lands while the frame is reloading carries sids from the previous copy
       if (!frameVersionsRef.current.has(msg.version)) return
       switch (msg.type) {

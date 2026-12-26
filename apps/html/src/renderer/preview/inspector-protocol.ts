@@ -18,6 +18,8 @@ export type ToInspector =
   | { type: 'gx:mark'; marks: Array<{ sid: number; label: string }> }
   /** restore the window scroll of the copy an edit just replaced */
   | { type: 'gx:scrollTo'; y: number }
+  /** sidebar native glide FLIP compensation inside the sandboxed preview frame */
+  | { type: 'gx:sidebarMotion'; reqId: number; action: string; args?: unknown[] }
 
 /** effective styles of the selected element (px numbers without unit, colours as #rrggbb, '' when transparent) */
 export interface ComputedSnapshot {
@@ -98,6 +100,7 @@ export type FromInspectorBody =
   /** rich inline edit (text mixed with <strong> / <a> / <br> children): the whole inner HTML, data-gx-sid stripped */
   | { type: 'gx:htmlEditCommit'; sid: number; html: string }
   | { type: 'gx:textEditCancel' }
+  | { type: 'gx:sidebarMotionAck'; reqId: number; ok: boolean }
   | {
       type: 'gx:keyCommand'
       command:
@@ -153,6 +156,7 @@ const KNOWN_FROM_INSPECTOR = new Set([
   'gx:resize',
   'gx:moveTo',
   'gx:drag',
+  'gx:sidebarMotionAck',
 ])
 
 export function isFromInspector(data: unknown): data is FromInspector {

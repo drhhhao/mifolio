@@ -795,9 +795,7 @@ function applyLaunchAtLoginSetting(enabled: boolean): boolean {
     try {
       app.setLoginItemSettings({
         openAtLogin: enabled,
-        ...(process.platform === 'win32'
-          ? { path: process.execPath, args: [AUTOSTART_ARG] }
-          : {}),
+        ...(process.platform === 'win32' ? { path: process.execPath, args: [AUTOSTART_ARG] } : {}),
       })
     } catch (err) {
       console.warn('[shell] failed to update OS login item settings:', err)
@@ -5173,6 +5171,7 @@ function installUiScale(): void {
   // move too — and the Windows/Linux caption band is sized from it.
   onUiScaleChanged((scale) => {
     currentUiScale = scale
+    workspaceSidebar?.cancelTransition()
     tabManager?.layout()
     // also re-lays out detached windows under their (taller or shorter) strip
     refreshTitleBarOverlay()
@@ -5185,7 +5184,10 @@ function installUiScale(): void {
 
 function refreshTitleBarOverlay(): void {
   refreshDetachedChrome()
+  workspaceSidebar?.cancelTransition()
+  tabManager?.refreshThemeBackground()
   if (process.platform === 'darwin' || !shellWindow || shellWindow.isDestroyed()) return
+  shellWindow.setBackgroundColor(shellWindowBackground(nativeTheme.shouldUseDarkColors))
   shellWindow.setTitleBarOverlay(tabStripOverlay(nativeTheme.shouldUseDarkColors, currentUiScale))
 }
 
@@ -5321,6 +5323,7 @@ function createShellWindow(options?: { startHidden?: boolean }): void {
     win,
     () => {
       win.webContents.send(TABS_CHANNELS.changed, manager.list())
+      workspaceSidebar?.onTabActivated()
       externalSync?.onTabActivated()
       publishAllOpenDocuments()
     },
@@ -5409,10 +5412,12 @@ function createShellWindow(options?: { startHidden?: boolean }): void {
       const tab = manager.findTabByPath(filePath)
       if (tab && manager.canDetachTab(tab.id)) detachTabToWindow(tab.id)
     },
+    sidebarSide: () => (isRtlLang(currentLang()) ? 'right' : 'left'),
     onStateChanged: () => {
       systemTray?.refresh()
     },
   })
+  manager.setSidebarTransitionGuard(() => workspaceSidebar?.cancelTransition())
   externalSync = installExternalSync({
     shellWindow: win,
     tabManager: manager,
@@ -5432,11 +5437,15 @@ function createShellWindow(options?: { startHidden?: boolean }): void {
   win.webContents.once('did-finish-load', () => crashRecovery?.pushToRenderer())
   manager.setClosedListener((closed) => recentlyClosed.push(closed))
   const stopSleepSweeper = manager.startSleepSweeper(tabSleepEnabled)
+  win.on('close', () => {
+    workspaceSidebar?.flushPersist()
+  })
   win.once('closed', () => {
     stopSleepSweeper()
     setDetachedClosedListener(null)
     closeNewMenuPopup()
     closeVaultMenuPopup()
+    manager.setSidebarTransitionGuard(null)
     workspaceSidebar = (workspaceSidebar?.dispose(), null)
     externalSync = (externalSync?.dispose(), null)
   })
@@ -9123,6 +9132,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  workspaceSidebar?.flushPersist()
   // No close prompt may fall through to "Save" during shutdown
   markSheetsShuttingDown()
   stopSheetsSidecar()

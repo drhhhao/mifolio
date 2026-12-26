@@ -8,6 +8,7 @@ import type {
   IpcMainEvent,
   MenuItemConstructorOptions,
   NativeImage,
+  Rectangle,
   WebContents,
 } from 'electron'
 import type { FolderRoot } from '../shared/home-api'
@@ -27,9 +28,12 @@ import {
   type SidebarVaultContextMenuPayload,
   type SidebarVaultMenuPayload,
 } from '../shared/sidebar-api'
+import type { TabKind } from '../shared/tabs-api'
 import { readAppSettings, writeAppSetting } from './app-settings'
+import { createSidebarMotion } from './sidebar-motion'
 
 export const SIDEBAR_SETTINGS_KEY = 'workspaceSidebar'
+const PERSIST_DEBOUNCE_MS = 250
 
 export interface SidebarKeyInput {
   type: string
@@ -45,6 +49,11 @@ export interface WorkspaceSidebarTabHost {
   layout(): void
   setInputFocusLocked(locked: boolean): void
   tabIdForWebContents(webContentsId: number): string | undefined
+  hasVisibleDocumentView?: () => boolean
+  getActiveDocumentKind?: () => TabKind | null
+  getActiveDocumentWebContents?: () => WebContents | null
+  getActiveDocumentBounds?: () => Rectangle | null
+  applySidebarMotionFrame?: (insetPx: number, constantWidthPx?: number) => void
 }
 
 export interface SidebarMenuIcons {
@@ -86,6 +95,7 @@ export interface WorkspaceSidebarDeps {
     ) => MenuItemConstructorOptions[]
   }) => void
   onStateChanged?: (state: SidebarState) => void
+  sidebarSide?: () => 'left' | 'right'
   platform?: NodeJS.Platform
 }
 
@@ -93,6 +103,9 @@ export interface WorkspaceSidebarController {
   getLeftInsetPx: () => number
   getState: () => SidebarState
   updateState: (patch: Partial<SidebarState>) => SidebarState
+  cancelTransition: () => void
+  onTabActivated: () => void
+  flushPersist: () => void
   dispose: () => void
 }
 
@@ -764,12 +777,57 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     getMenuIcons,
     openNewFilePopup,
     openVaultPopup,
+    sidebarSide = () => 'left',
     platform = process.platform,
   } = deps
   const isMac = platform === 'darwin'
 
   let state: SidebarState = readSidebarState(settingsPath())
   let disposed = false
+  let reducedMotion = false
+  let resizing = false
+  let persistTimer: ReturnType<typeof setTimeout> | null = null
+  let dirtyPersist = false
+
+  const flushPersist = (): void => {
+    if (persistTimer) {
+      clearTimeout(persistTimer)
+      persistTimer = null
+    }
+    if (!dirtyPersist) return
+    dirtyPersist = false
+    writeSidebarState(settingsPath(), state)
+  }
+
+  const schedulePersist = (): void => {
+    dirtyPersist = true
+    if (persistTimer) clearTimeout(persistTimer)
+    persistTimer = setTimeout(() => {
+      persistTimer = null
+      if (!dirtyPersist) return
+      dirtyPersist = false
+      writeSidebarState(settingsPath(), state)
+    }, PERSIST_DEBOUNCE_MS)
+  }
+
+  const motion = createSidebarMotion({
+    shellWindow,
+    uiScale,
+    sidebarSide,
+    hasVisibleDocumentView: () => tabManager.hasVisibleDocumentView?.() ?? false,
+    getActiveDocumentKind: () => tabManager.getActiveDocumentKind?.() ?? null,
+    getActiveDocumentWebContents: () => tabManager.getActiveDocumentWebContents?.() ?? null,
+    applyMotionFrame: (insetPx, constantWidthPx) => {
+      if (typeof tabManager.applySidebarMotionFrame === 'function') {
+        tabManager.applySidebarMotionFrame(insetPx, constantWidthPx)
+      } else {
+        tabManager.layout()
+      }
+    },
+    commitLayout: () => {
+      tabManager.layout()
+    },
+  })
 
   const emitMenuAction = (action: SidebarMenuAction): void => {
     if (!shellWindow.isDestroyed()) {
@@ -778,24 +836,49 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
   }
 
   const updateState = (patch: Partial<SidebarState>): SidebarState => {
-    const prevOpen = state.open
+    const prev = state
     state = mergeSidebarState(state, patch)
-    if (prevOpen && !state.open) {
+    if (prev.open && !state.open) {
       tabManager.setInputFocusLocked(false)
     }
-    writeSidebarState(settingsPath(), state)
-    tabManager.layout()
+    const openChanged = prev.open !== state.open
+    const widthChanged = prev.width !== state.width
+
     if (!shellWindow.isDestroyed()) {
       shellWindow.webContents.send(SIDEBAR_CHANNELS.stateChanged, state)
     }
+
+    if (openChanged && !resizing) {
+      if (tabManager.hasVisibleDocumentView?.()) {
+        motion.transition(state.open, state.width, reducedMotion)
+      } else {
+        if (motion.isActive()) motion.cancel()
+        else tabManager.layout()
+      }
+    } else if (widthChanged || openChanged) {
+      if (motion.isActive()) motion.cancel()
+      else tabManager.layout()
+    }
+
+    schedulePersist()
     deps.onStateChanged?.(state)
     return state
   }
 
   const getLeftInsetPx = (): number => {
     if (shellWindow.isDestroyed()) return 0
+    const animated = motion.getAnimatedInsetPx()
+    if (animated !== null) return animated
     const { width } = shellWindow.getContentBounds()
     return computeSidebarInsetPx(state, uiScale(), width)
+  }
+
+  const cancelTransition = (): void => {
+    motion.cancel()
+  }
+
+  const onTabActivated = (): void => {
+    if (motion.isActive()) motion.cancel()
   }
 
   const dispatchShortcut = (cmd: SidebarShortcutCommand): void => {
@@ -865,6 +948,29 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
     tabManager.setInputFocusLocked(locked === true)
   }
   ipcMain.on(SIDEBAR_CHANNELS.setInputFocusLock, onSetInputFocusLock)
+
+  const onMotionTick = (_event: IpcMainEvent, token: unknown): void => {
+    if (typeof token === 'number' && Number.isFinite(token)) {
+      motion.handleTick(token)
+    }
+  }
+  ipcMain.on(SIDEBAR_CHANNELS.motionTick, onMotionTick)
+
+  const onSetReducedMotion = (_event: IpcMainEvent, value: unknown): void => {
+    reducedMotion = value === true
+    if (reducedMotion && motion.isActive()) {
+      motion.cancel()
+    }
+  }
+  ipcMain.on(SIDEBAR_CHANNELS.setReducedMotion, onSetReducedMotion)
+
+  const onSetResizing = (_event: IpcMainEvent, value: unknown): void => {
+    resizing = value === true
+    if (resizing && motion.isActive()) {
+      motion.cancel()
+    }
+  }
+  ipcMain.on(SIDEBAR_CHANNELS.setResizing, onSetResizing)
 
   ipcMain.handle(SIDEBAR_CHANNELS.openSettings, () => {
     openSettings()
@@ -1014,6 +1120,8 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
   const dispose = (): void => {
     if (disposed) return
     disposed = true
+    flushPersist()
+    motion.dispose()
     app.removeListener('web-contents-created', onWebContentsCreated)
     for (const [contents, listener] of trackedContents) {
       if (!contents.isDestroyed()) {
@@ -1025,12 +1133,18 @@ export function installWorkspaceSidebar(deps: WorkspaceSidebarDeps): WorkspaceSi
       ipcMain.removeHandler(channel)
     }
     ipcMain.removeListener(SIDEBAR_CHANNELS.setInputFocusLock, onSetInputFocusLock)
+    ipcMain.removeListener(SIDEBAR_CHANNELS.motionTick, onMotionTick)
+    ipcMain.removeListener(SIDEBAR_CHANNELS.setReducedMotion, onSetReducedMotion)
+    ipcMain.removeListener(SIDEBAR_CHANNELS.setResizing, onSetResizing)
   }
 
   return {
     getLeftInsetPx,
     getState: () => ({ ...state }),
     updateState,
+    cancelTransition,
+    onTabActivated,
+    flushPersist,
     dispose,
   }
 }

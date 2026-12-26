@@ -1323,8 +1323,421 @@
         document.documentElement.style.setProperty('--gx-edit', dark ? '#3b82f6' : '#2563eb')
         document.documentElement.style.setProperty('--gx-dynamic', '#f59e0b')
         break
+      case 'gx:sidebarMotion':
+        handleSidebarMotion(msg.reqId, msg.action, msg.args || [])
+        break
     }
   })
+
+  // ---- Workspace sidebar native FLIP compensation inside sandboxed preview ----
+  // Uses the standalone CSS `translate` property (never touches `style.transform`)
+  // and snapshots/restores exact original inline `(value, priority)` for every
+  // touched property so user inline/class/animated `transform`, `transition`,
+  // `translate`, and `will-change` styles are 100% preserved during and after.
+  const sb = {
+    ro: null,
+    anims: [],
+    timer: 0,
+    els: [],
+    saved: new Map(),
+    lockedShift: 0,
+    lockResolve: null,
+    prepared: null,
+  }
+  const sbParseTranslate = (raw) => {
+    if (!raw || raw === 'none') return [0, 0, 0]
+    const parts = raw
+      .trim()
+      .split(/\s+/)
+      .map((p) => parseFloat(p))
+    return [
+      Number.isFinite(parts[0]) ? parts[0] : 0,
+      Number.isFinite(parts[1]) ? parts[1] : 0,
+      Number.isFinite(parts[2]) ? parts[2] : 0,
+    ]
+  }
+  const sbFormatTranslate = (base, dx) => {
+    const x = base[0] + dx
+    return `${x}px ${base[1]}px ${base[2]}px`
+  }
+  const sbSnapshot = (els) => {
+    for (const el of els) {
+      if (!el || sb.saved.has(el)) continue
+      sb.saved.set(el, {
+        translate: [
+          el.style.getPropertyValue('translate'),
+          el.style.getPropertyPriority('translate'),
+        ],
+        transition: [
+          el.style.getPropertyValue('transition'),
+          el.style.getPropertyPriority('transition'),
+        ],
+        willChange: [
+          el.style.getPropertyValue('will-change'),
+          el.style.getPropertyPriority('will-change'),
+        ],
+        base: sbParseTranslate(getComputedStyle(el).translate),
+      })
+    }
+  }
+  const sbRestoreProp = (el, prop, pair) => {
+    if (pair[0]) el.style.setProperty(prop, pair[0], pair[1])
+    else el.style.removeProperty(prop)
+  }
+  const sbRestoreEl = (el) => {
+    const orig = sb.saved.get(el)
+    if (!orig) return
+    sb.saved.delete(el)
+    if (!el || !el.isConnected) return
+    sbRestoreProp(el, 'transition', orig.transition)
+    sbRestoreProp(el, 'translate', orig.translate)
+    sbRestoreProp(el, 'will-change', orig.willChange)
+  }
+  const sbReadDx = (el) => {
+    const orig = sb.saved.get(el)
+    const baseX = orig ? orig.base[0] : 0
+    const cur = sbParseTranslate(getComputedStyle(el).translate)
+    return cur[0] - baseX
+  }
+  const sbResolveLock = () => {
+    if (sb.lockResolve) {
+      const r = sb.lockResolve
+      sb.lockResolve = null
+      r(true)
+    }
+  }
+  const sbCancelAnims = () => {
+    for (const a of sb.anims) {
+      try {
+        a.cancel()
+      } catch {}
+    }
+    sb.anims = []
+  }
+  const sbCleanup = (clearTransform) => {
+    if (sb.ro) {
+      try {
+        sb.ro.disconnect()
+      } catch {}
+      sb.ro = null
+    }
+    if (sb.timer) {
+      clearTimeout(sb.timer)
+      sb.timer = 0
+    }
+    sbResolveLock()
+    sbCancelAnims()
+    sb.prepared = null
+    if (clearTransform) {
+      for (const el of [...sb.saved.keys()]) sbRestoreEl(el)
+      sb.els = []
+      sb.lockedShift = 0
+    }
+  }
+  const sbTargets = () => {
+    const body = document.body
+    if (!body) return []
+    const bodyRect = body.getBoundingClientRect()
+    const docW = document.documentElement.clientWidth
+    // If body itself is centered/constrained, translate body; otherwise translate
+    // visible direct block children so body's full-bleed background never tears.
+    if (bodyRect.left > 4 || (bodyRect.width > 0 && bodyRect.width < docW - 8)) {
+      return [body]
+    }
+    const skip = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'TEMPLATE'])
+    const kids = []
+    for (const c of body.children) {
+      if (skip.has(c.tagName) || c.hasAttribute(MARK)) continue
+      const r = c.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0) kids.push(c)
+    }
+    return kids.length ? kids : [body]
+  }
+  // Probe exact layout shift for any CSS centering (margin:0 auto, flex, grid, etc.)
+  // synchronously inside one JS turn before paint — returns 0 for left-aligned pages.
+  const sbProbeShift = (els, deltaW) => {
+    const docEl = document.documentElement
+    const curW = docEl.clientWidth
+    if (!els.length || curW <= 0) return 0
+    const primary = els[0]
+    const curDx = sbReadDx(primary)
+    const beforeLeft = primary.getBoundingClientRect().left - curDx
+    const prevW = [docEl.style.getPropertyValue('width'), docEl.style.getPropertyPriority('width')]
+    docEl.style.setProperty('width', Math.max(100, curW + deltaW) + 'px')
+    const afterLeft = primary.getBoundingClientRect().left - curDx
+    sbRestoreProp(docEl, 'width', prevW)
+    return afterLeft - beforeLeft
+  }
+  const sbRunAnim = (els, fromDip, toDip, durationMs, easing, clearOnEnd, delayMs) => {
+    const delay = Math.max(0, delayMs || 0)
+    sbSnapshot(els)
+    sb.els = els
+    sbCancelAnims()
+    for (const el of els) {
+      const orig = sb.saved.get(el)
+      const base = orig ? orig.base : [0, 0, 0]
+      el.style.setProperty('transition', 'none', 'important')
+      el.style.setProperty(
+        'will-change',
+        orig && orig.willChange[0] ? `${orig.willChange[0]}, translate` : 'translate',
+      )
+      if (clearOnEnd) {
+        sbRestoreProp(el, 'translate', orig ? orig.translate : ['', ''])
+      } else {
+        // Must NOT use 'important' — in CSS Cascade, !important inline styles
+        // override WAAPI animations! Normal priority holds end pose cleanly.
+        el.style.setProperty('translate', sbFormatTranslate(base, toDip))
+      }
+      if (durationMs <= 0 || Math.abs(toDip - fromDip) < 0.25 || typeof el.animate !== 'function') {
+        if (clearOnEnd) sbRestoreEl(el)
+        continue
+      }
+      const anim = el.animate(
+        [
+          { translate: sbFormatTranslate(base, fromDip) },
+          { translate: sbFormatTranslate(base, toDip) },
+        ],
+        { duration: durationMs, delay, easing, fill: 'backwards' },
+      )
+      sb.anims.push(anim)
+      anim.finished
+        .then(() => {
+          const idx = sb.anims.indexOf(anim)
+          if (idx === -1) return
+          sb.anims.splice(idx, 1)
+          if (clearOnEnd) sbRestoreEl(el)
+        })
+        .catch(() => {})
+    }
+  }
+  const sbReply = (reqId, ok) => {
+    if (reqId) post({ type: 'gx:sidebarMotionAck', reqId, ok: !!ok })
+  }
+  const handleSidebarMotion = (reqId, action, args) => {
+    switch (action) {
+      case 'armCollapseLock': {
+        const panelW = Number(args[0]) || 0
+        const els = sbTargets()
+        if (!els.length) {
+          sbReply(reqId, false)
+          return
+        }
+        if (panelW > 0 && Math.abs(sbProbeShift(els, panelW)) < 0.5) {
+          sbReply(reqId, false)
+          return
+        }
+        const primary = els[0]
+        const oldLeft = primary.getBoundingClientRect().left
+        const startW = document.documentElement.clientWidth
+        sbCleanup(false)
+        sbSnapshot(els)
+        sb.els = els
+        sb.lockedShift = 0
+        for (const el of els) {
+          const orig = sb.saved.get(el)
+          el.style.setProperty(
+            'will-change',
+            orig && orig.willChange[0] ? `${orig.willChange[0]}, translate` : 'translate',
+          )
+        }
+        const onResized = () => {
+          if (sb.ro) {
+            sb.ro.disconnect()
+            sb.ro = null
+          }
+          if (sb.timer) {
+            clearTimeout(sb.timer)
+            sb.timer = 0
+          }
+          for (const el of els) {
+            if (!el.isConnected) continue
+            const orig = sb.saved.get(el)
+            el.style.setProperty('transition', 'none', 'important')
+            sbRestoreProp(el, 'translate', orig ? orig.translate : ['', ''])
+          }
+          const newLeft = primary.isConnected ? primary.getBoundingClientRect().left : oldLeft
+          const shiftDip = oldLeft - newLeft
+          sb.lockedShift = shiftDip
+          if (Math.abs(shiftDip) >= 0.25) {
+            for (const el of els) {
+              if (!el.isConnected) continue
+              const orig = sb.saved.get(el)
+              const base = orig ? orig.base : [0, 0, 0]
+              el.style.setProperty('translate', sbFormatTranslate(base, shiftDip))
+            }
+          }
+          sbResolveLock()
+        }
+        const ro = new ResizeObserver(() => {
+          if (Math.abs(document.documentElement.clientWidth - startW) >= 2) onResized()
+        })
+        ro.observe(document.documentElement)
+        sb.ro = ro
+        sbReply(reqId, true)
+        return
+      }
+      case 'waitCollapseLock': {
+        const timeoutMs = Number(args[0]) || 45
+        if (!sb.ro) {
+          sbReply(reqId, true)
+          return
+        }
+        sb.lockResolve = () => sbReply(reqId, true)
+        sb.timer = setTimeout(() => {
+          if (sb.ro) {
+            try {
+              sb.ro.disconnect()
+            } catch {}
+            sb.ro = null
+          }
+          sb.timer = 0
+          sbResolveLock()
+        }, timeoutMs)
+        return
+      }
+      case 'startCollapseGlide': {
+        const els = sb.els.filter((el) => el && el.isConnected)
+        const activeEls = els.length ? els : sbTargets()
+        if (!activeEls.length) {
+          sbReply(reqId, false)
+          return
+        }
+        const fromDip = sb.lockedShift || sbReadDx(activeEls[0])
+        sb.lockedShift = 0
+        sbRunAnim(
+          activeEls,
+          fromDip,
+          0,
+          Number(args[0]) || 100,
+          String(args[1] || 'ease-out'),
+          true,
+          Number(args[2]) || 0,
+        )
+        sbReply(reqId, true)
+        return
+      }
+      case 'prepareExpand': {
+        const panelW = Number(args[0]) || 0
+        const skipRaf = Boolean(args[1])
+        const els = sbTargets()
+        if (!els.length) {
+          sbReply(reqId, false)
+          return
+        }
+        const curDx = sbReadDx(els[0])
+        const targetDx = sbProbeShift(els, -panelW)
+        if (Math.abs(targetDx) < 0.5 && Math.abs(curDx) < 0.5) {
+          sbReply(reqId, false)
+          return
+        }
+        sbCleanup(false)
+        sbSnapshot(els)
+        sb.els = els
+        for (const el of els) {
+          const orig = sb.saved.get(el)
+          const base = orig ? orig.base : [0, 0, 0]
+          el.style.setProperty(
+            'will-change',
+            orig && orig.willChange[0] ? `${orig.willChange[0]}, translate` : 'translate',
+          )
+          el.style.setProperty('transition', 'none', 'important')
+          el.style.setProperty('translate', sbFormatTranslate(base, curDx))
+        }
+        sb.prepared = { els, fromDip: curDx, toDip: targetDx }
+        if (skipRaf) {
+          sbReply(reqId, true)
+          return
+        }
+        let done = false
+        const finish = () => {
+          if (!done) {
+            done = true
+            sbReply(reqId, true)
+          }
+        }
+        const guard = setTimeout(finish, 20)
+        requestAnimationFrame(() => {
+          clearTimeout(guard)
+          finish()
+        })
+        return
+      }
+      case 'startPreparedExpand': {
+        const prep = sb.prepared
+        sb.prepared = null
+        if (!prep || !prep.els.some((el) => el && el.isConnected)) {
+          sbReply(reqId, false)
+          return
+        }
+        const els = prep.els.filter((el) => el && el.isConnected)
+        sbRunAnim(
+          els,
+          prep.fromDip,
+          prep.toDip,
+          Number(args[0]) || 100,
+          String(args[1] || 'ease-out'),
+          false,
+          Number(args[2]) || 0,
+        )
+        sbReply(reqId, true)
+        return
+      }
+      case 'reverseToClosed': {
+        const els = sb.els.filter((el) => el && el.isConnected)
+        const activeEls = els.length ? els : sbTargets()
+        if (!activeEls.length) {
+          sbReply(reqId, false)
+          return
+        }
+        const curDx = sbReadDx(activeEls[0])
+        sbCleanup(false)
+        sbRunAnim(
+          activeEls,
+          curDx,
+          0,
+          Number(args[0]) || 100,
+          String(args[1] || 'ease-out'),
+          true,
+          Number(args[2]) || 0,
+        )
+        sbReply(reqId, true)
+        return
+      }
+      case 'armExpandCommitClear': {
+        const els = sb.els.filter((el) => el && el.isConnected)
+        if (!els.length) {
+          sbReply(reqId, false)
+          return
+        }
+        const startW = document.documentElement.clientWidth
+        if (sb.ro) {
+          try {
+            sb.ro.disconnect()
+          } catch {}
+          sb.ro = null
+        }
+        if (sb.timer) {
+          clearTimeout(sb.timer)
+          sb.timer = 0
+        }
+        const clearNow = () => sbCleanup(true)
+        const ro = new ResizeObserver(() => {
+          if (Math.abs(document.documentElement.clientWidth - startW) >= 2) clearNow()
+        })
+        ro.observe(document.documentElement)
+        sb.ro = ro
+        sb.timer = setTimeout(clearNow, 120)
+        sbReply(reqId, true)
+        return
+      }
+      case 'clear':
+        sbCleanup(true)
+        sbReply(reqId, true)
+        return
+      default:
+        sbReply(reqId, false)
+    }
+  }
 
   post({
     type: 'gx:ready',

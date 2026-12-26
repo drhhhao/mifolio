@@ -40,7 +40,12 @@ import type { FoundSkill, RecommendedSkill } from '../shared/found-skill'
 import type { DetachedStripInfo, DockPreview, TabsApi, TabSummary } from '../shared/tabs-api'
 import { TABS_CHANNELS } from '../shared/tabs-api'
 import { SIDEBAR_CHANNELS, sanitizeSidebarState } from '../shared/sidebar-api'
-import type { SidebarApi, SidebarMenuAction, SidebarShortcutCommand } from '../shared/sidebar-api'
+import type {
+  SidebarApi,
+  SidebarMenuAction,
+  SidebarMotionPayload,
+  SidebarShortcutCommand,
+} from '../shared/sidebar-api'
 import { EXTERNAL_SYNC_CHANNELS } from '../shared/external-sync-api'
 import type { ExternalSyncApi, ExternalSyncSnapshot } from '../shared/external-sync-api'
 import type { RecoveryManifestEntry } from '@mifolio/electron-utils'
@@ -1114,6 +1119,41 @@ const sidebarApi: SidebarApi = {
   },
   setInputFocusLock(locked) {
     ipcRenderer.send(SIDEBAR_CHANNELS.setInputFocusLock, Boolean(locked))
+  },
+  onMotionStart(handler) {
+    const listener = (_event: IpcRendererEvent, payload: unknown) => {
+      if (
+        payload &&
+        typeof payload === 'object' &&
+        typeof (payload as { token?: unknown }).token === 'number'
+      ) {
+        handler(payload as SidebarMotionPayload)
+      }
+    }
+    ipcRenderer.on(SIDEBAR_CHANNELS.motionStart, listener)
+    return () => ipcRenderer.removeListener(SIDEBAR_CHANNELS.motionStart, listener)
+  },
+  sendMotionTick(token) {
+    ipcRenderer.send(SIDEBAR_CHANNELS.motionTick, token)
+  },
+  onMotionStop(handler) {
+    const listener = (_event: IpcRendererEvent, payload: unknown) => {
+      if (
+        payload &&
+        typeof payload === 'object' &&
+        typeof (payload as { token?: unknown }).token === 'number'
+      ) {
+        handler(payload as SidebarMotionPayload)
+      }
+    }
+    ipcRenderer.on(SIDEBAR_CHANNELS.motionStop, listener)
+    return () => ipcRenderer.removeListener(SIDEBAR_CHANNELS.motionStop, listener)
+  },
+  setReducedMotion(reduced) {
+    ipcRenderer.send(SIDEBAR_CHANNELS.setReducedMotion, Boolean(reduced))
+  },
+  setResizing(resizing) {
+    ipcRenderer.send(SIDEBAR_CHANNELS.setResizing, Boolean(resizing))
   },
 }
 

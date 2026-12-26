@@ -263,6 +263,7 @@ import {
   createWheelPager,
   createZoomWheelClassifier,
   publishViewState,
+  registerSidebarMotionTarget,
   useAutoSavePref,
   usePaneCycle,
   type MiniToolbarAction,
@@ -1612,6 +1613,10 @@ export function App() {
   // re-fit while in fit mode, and clamp any manual zoom back down to fit whenever
   // the container gets too small — the canvas must never overflow the pane. A
   // manual zoom smaller than fit is left alone.
+  const sidebarTransitionFrozenRef = useRef(false)
+  const sidebarFitDirtyRef = useRef(false)
+  const runSidebarFitRef = useRef<() => void>(() => {})
+
   useEffect(() => {
     const el = stageWrapRef.current
     if (!hasDoc || !el) return
@@ -1621,7 +1626,11 @@ export function App() {
     // zoom-in above fit straight back to fit. Only a border-box change is a real
     // window/pane resize allowed to clamp a manual zoom.
     let outerBox: { w: number; h: number } | null = null
-    const ro = new ResizeObserver(() => {
+    const handleStageResize = (): void => {
+      if (sidebarTransitionFrozenRef.current) {
+        sidebarFitDirtyRef.current = true
+        return
+      }
       const nextSize = { w: el.clientWidth, h: el.clientHeight }
       setStageViewportSize((previous) =>
         previous.w === nextSize.w && previous.h === nextSize.h ? previous : nextSize,
@@ -1641,9 +1650,14 @@ export function App() {
       }
       lastFitRef.current = z
       setZoom(z)
-    })
+    }
+    runSidebarFitRef.current = handleStageResize
+    const ro = new ResizeObserver(handleStageResize)
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      if (runSidebarFitRef.current === handleStageResize) runSidebarFitRef.current = () => {}
+    }
     // viewMode: reading/sorter unmount the editor, so the observer must re-bind
     // to the remounted .stage-wrap or window resizes stop re-fitting the canvas
   }, [hasDoc, fitZoom, rawFit, viewMode])
@@ -5740,6 +5754,25 @@ export function App() {
       },
     })
   })
+
+  // App-owned stage FLIP target for workspace sidebar native transitions.
+  // Freezes Konva fit-keeper re-renders during the glide so the slide stays
+  // crisp and monotonic, then refits once on settle if viewport bounds changed.
+  useEffect(() => {
+    return registerSidebarMotionTarget({
+      getElements: () => {
+        const el = stageWrapRef.current?.querySelector<HTMLElement>('.stage-zoom-box')
+        return el ? [el] : []
+      },
+      onTransitionActive: (active) => {
+        sidebarTransitionFrozenRef.current = active
+        if (!active && sidebarFitDirtyRef.current) {
+          sidebarFitDirtyRef.current = false
+          runSidebarFitRef.current()
+        }
+      },
+    })
+  }, [])
 
   const applySlideSize = (cx: number, cy: number, scaleMode?: SlideSizeScaleMode) =>
     void window.slidesApi

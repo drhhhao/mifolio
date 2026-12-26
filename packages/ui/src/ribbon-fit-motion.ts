@@ -63,12 +63,24 @@ function reducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function curtainResizeActive(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.documentElement?.hasAttribute('data-mifolio-curtain-resize') === true
+  )
+}
+
 /**
  * Run `fit` on the band and animate what it moved. Without the Web Animations
- * API (a test DOM) or with reduced motion asked for, it only runs `fit`.
+ * API (a test DOM), with reduced motion asked for, or while the shell sidebar
+ * curtain is resizing the viewport offscreen, it snaps straight to the fit.
  */
 export function withRibbonMotion(band: HTMLElement, spec: RibbonMotionSpec, fit: () => void): void {
-  if (typeof band.getAnimations !== 'function' || reducedMotion()) {
+  if (typeof band.getAnimations !== 'function' || reducedMotion() || curtainResizeActive()) {
+    if (typeof band.getAnimations === 'function') {
+      for (const animation of running(band)) animation.finish()
+      widths.set(band, band.clientWidth)
+    }
     fit()
     return
   }

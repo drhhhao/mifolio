@@ -71,6 +71,26 @@ describe('withRibbonMotion', () => {
     withRibbonMotion(el, SPEC, () => {})
     expect(animate).not.toHaveBeenCalled()
   })
+
+  it('snaps straight to fit without creating animations during shell curtain resize', () => {
+    const el = band()
+    el.getAnimations = () => []
+    let width = 900
+    Object.defineProperty(el, 'clientWidth', { get: () => width })
+    const animate = vi.fn()
+    for (const button of el.querySelectorAll('button')) button.animate = animate
+    withRibbonMotion(el, SPEC, () => {})
+    width = 1160
+    document.documentElement.setAttribute('data-mifolio-curtain-resize', '')
+    try {
+      const fit = vi.fn(() => el.classList.add('tight'))
+      withRibbonMotion(el, SPEC, fit)
+      expect(fit).toHaveBeenCalledTimes(1)
+      expect(animate).not.toHaveBeenCalled()
+    } finally {
+      document.documentElement.removeAttribute('data-mifolio-curtain-resize')
+    }
+  })
 })
 
 describe('a slide under way while the window goes on changing', () => {

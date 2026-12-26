@@ -97,11 +97,11 @@ function removeNightOverlayCanvases(holder: HTMLElement): void {
   }
 }
 
-function createNightOverlayCanvas(viewport: PageViewport): HTMLCanvasElement {
+function createNightOverlayCanvas(_viewport: PageViewport): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.className = 'pdf-night-images'
-  canvas.style.width = `${Math.floor(viewport.width)}px`
-  canvas.style.height = `${Math.floor(viewport.height)}px`
+  canvas.style.width = '100%'
+  canvas.style.height = '100%'
   return canvas
 }
 
@@ -201,8 +201,11 @@ export function PdfPage({
         const canvas = document.createElement('canvas')
         canvas.width = Math.floor(viewport.width * dpr)
         canvas.height = Math.floor(viewport.height * dpr)
-        canvas.style.width = `${Math.floor(viewport.width)}px`
-        canvas.style.height = `${Math.floor(viewport.height)}px`
+        // Size via 100% of `.pdf-page-content` so an in-flight zoom change scales
+        // the existing bitmap atomically with `.pdf-page` instead of overflowing
+        // or leaving a misaligned fragment while PDF.js rasterizes the new bitmap.
+        canvas.style.width = '100%'
+        canvas.style.height = '100%'
         const context = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
         const restoreDrawImage = context && smoothPageImageUpscaling(context)
         try {

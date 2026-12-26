@@ -7,6 +7,8 @@ export const RIBBON_WIDTH_PX = 44
 export const SIDEBAR_DEFAULT_WIDTH_PX = 260
 export const SIDEBAR_MIN_WIDTH_PX = 200
 export const SIDEBAR_MAX_WIDTH_PX = 480
+export const SIDEBAR_TRANSITION_MS = 140
+export const SIDEBAR_EASING = 'cubic-bezier(0.25, 0.46, 0.45, 0.94)'
 
 export type SidebarPanel = 'files' | 'search' | 'bookmarks' | 'quick'
 
@@ -153,6 +155,10 @@ export interface SidebarBookmarkMenuPayload {
 
 export type SidebarShortcutCommand = 'toggle-sidebar' | 'focus-search' | 'open-quick-switcher'
 
+export interface SidebarMotionPayload {
+  token: number
+}
+
 export interface SidebarApi {
   getState(): Promise<SidebarState>
   updateState(patch: Partial<SidebarState>): Promise<SidebarState>
@@ -169,6 +175,11 @@ export interface SidebarApi {
   openHome(): Promise<void>
   openInNewWindow(filePath: string): Promise<void>
   setInputFocusLock(locked: boolean): void
+  onMotionStart?(handler: (payload: SidebarMotionPayload) => void): () => void
+  sendMotionTick?(token: number): void
+  onMotionStop?(handler: (payload: SidebarMotionPayload) => void): () => void
+  setReducedMotion?(reduced: boolean): void
+  setResizing?(resizing: boolean): void
 }
 
 export const SIDEBAR_CHANNELS = {
@@ -187,4 +198,9 @@ export const SIDEBAR_CHANNELS = {
   openHome: 'sidebar:open-home',
   openInNewWindow: 'sidebar:open-in-new-window',
   setInputFocusLock: 'sidebar:set-input-focus-lock',
+  motionStart: 'sidebar:motion-start',
+  motionTick: 'sidebar:motion-tick',
+  motionStop: 'sidebar:motion-stop',
+  setReducedMotion: 'sidebar:set-reduced-motion',
+  setResizing: 'sidebar:set-resizing',
 } as const

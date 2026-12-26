@@ -15,6 +15,7 @@ import {
   IS_MAC_PLATFORM,
   isCommandKey,
   publishViewState,
+  registerSidebarMotionTarget,
   type TextBlockSnapshot,
 } from '@mifolio/ui'
 import { pollUntilReady, runHeadlessRendererExport } from '@mifolio/electron-utils/headless-export'
@@ -781,6 +782,18 @@ export default function App() {
       },
     })
   })
+
+  // App-owned centered paper FLIP target for workspace sidebar native transitions.
+  useEffect(() => {
+    return registerSidebarMotionTarget({
+      getElements: () => {
+        const scroller = scrollRef.current
+        if (!scroller || scroller.classList.contains('source-off')) return []
+        const page = scroller.querySelector<HTMLElement>('.doc-page')
+        return page && page.offsetWidth > 0 ? [page] : []
+      },
+    })
+  }, [])
 
   // A keystroke is re-parsed into the editor rather than saved, so save,
   // autosave, the AI tools and the outline keep reading one document. The

@@ -526,9 +526,15 @@ export function TabBar({
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="3" stroke="currentColor" strokeWidth="1.5" />
           <path d="M9 4v16" stroke="currentColor" strokeWidth="1.5" />
-          {sidebarOpen && (
-            <rect x="4.5" y="5.5" width="3" height="13" rx="1" fill="currentColor" opacity="0.28" />
-          )}
+          <rect
+            className="tab-sidebar-toggle-fill"
+            x="4.5"
+            y="5.5"
+            width="3"
+            height="13"
+            rx="1"
+            fill="currentColor"
+          />
         </svg>
       </button>
       <div

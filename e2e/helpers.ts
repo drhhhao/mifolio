@@ -35,6 +35,8 @@ interface LaunchOptions {
   openFile?: string
   /** extra environment variables for the launched app */
   env?: Record<string, string>
+  /** override screencast video recording (defaults to enabled on Windows visible runs) */
+  recordVideo?: boolean
 }
 
 export interface LaunchedApp {
@@ -93,7 +95,10 @@ export async function launchShell(options: LaunchOptions): Promise<LaunchedApp> 
     // Silent E2E windows stay hidden (no desktop popup / focus steal), so skip
     // screencast recording there as well.
     recordVideo:
-      process.platform === 'linux' || process.platform === 'darwin' || silentE2e
+      options.recordVideo === false ||
+      process.platform === 'linux' ||
+      process.platform === 'darwin' ||
+      silentE2e
         ? undefined
         : {
             dir: join(ARTIFACTS_DIR, options.videoDir),

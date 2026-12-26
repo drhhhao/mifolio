@@ -369,7 +369,7 @@ test('Obsidian sidebar UI, alignment, collapse, search, bookmarks & markdown hot
 
     // 6. Collapse sidebar via TabBar toggle -> WebContentsView x shrinks to 44px (Ribbon only).
     await page.locator('.tab-sidebar-toggle-btn').click()
-    await expect(page.locator('.ws-panel')).toHaveCount(0)
+    await expect(page.locator('.ws-panel')).toBeHidden()
     await expect
       .poll(async () => (await activeViewBounds(app))?.x ?? 0, { timeout: 5_000 })
       .toBe(44)

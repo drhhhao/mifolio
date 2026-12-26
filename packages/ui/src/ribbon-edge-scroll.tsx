@@ -74,7 +74,21 @@ export function RibbonEdgeScroll(): ReactElement {
     const schedule = (): void => {
       if (!frame) frame = requestAnimationFrame(read)
     }
-    const size = new ResizeObserver(schedule)
+    const onResize = (): void => {
+      // Flush synchronously inside ResizeObserver when the shell sidebar
+      // settles a constant-width glide so overflow chevrons update on the
+      // exact same frame as the ribbon fit instead of 1-2 rAFs later.
+      if (document.documentElement?.hasAttribute('data-mifolio-curtain-resize')) {
+        if (frame) {
+          cancelAnimationFrame(frame)
+          frame = 0
+        }
+        read()
+        return
+      }
+      schedule()
+    }
+    const size = new ResizeObserver(onResize)
     const read = (): void => {
       frame = 0
       // a tab switch or a density change can swap the band element

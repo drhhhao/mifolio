@@ -156,6 +156,8 @@ export class TabManager {
   private inputFocusLocked = false
   /** the launch splash is playing over the shell page: document views stay hidden */
   private covered = false
+  /** Invoked before tab switches, window resizes, or splash cover changes to cancel any active sidebar curtain. */
+  private sidebarTransitionGuard: (() => void) | null = null
 
   constructor(
     private readonly shellWindow: BrowserWindow,
@@ -177,6 +179,7 @@ export class TabManager {
     // pre-maximize size inside the handler and a follow-up layout is required.
     // See https://github.com/genspark-ai/mifolio/issues/15
     shellWindow.on('resize', () => {
+      this.sidebarTransitionGuard?.()
       this.layout()
       setImmediate(() => this.layout())
     })
@@ -186,6 +189,7 @@ export class TabManager {
     // are usually already right) and once more on the next tick. Bounded: exactly
     // two layout passes per restore, no polling, no recurring timers.
     shellWindow.on('restore', () => {
+      this.sidebarTransitionGuard?.()
       this.reconcileAfterWindowRestore()
       setImmediate(() => this.reconcileAfterWindowRestore())
     })
@@ -213,6 +217,58 @@ export class TabManager {
     if (typeof view.setBackgroundColor === 'function') {
       view.setBackgroundColor(this.themeBg())
     }
+  }
+
+  /** Re-apply the active theme surface color to every open tab view and spare view
+   *  so runtime light/dark theme switches never flash the previous theme's background
+   *  when a document view resizes. */
+  refreshThemeBackground(): void {
+    if (!this.themeBg) return
+    for (const tab of this.tabs) {
+      if (tab.view && !tab.view.webContents.isDestroyed()) {
+        this.applyThemeBackground(tab.view)
+      }
+    }
+    for (const slot of this.spareViews.values()) {
+      if (!slot.view.webContents.isDestroyed()) {
+        this.applyThemeBackground(slot.view)
+      }
+    }
+  }
+
+  /** Register a hook invoked before tab switches, window resizes, or cover toggles
+   *  so any in-flight sidebar curtain can commit final bounds and tear down cleanly. */
+  setSidebarTransitionGuard(guard: (() => void) | null): void {
+    this.sidebarTransitionGuard = guard
+  }
+
+  /** Whether an editor WebContentsView is currently visible over the shell DOM. */
+  hasVisibleDocumentView(): boolean {
+    if (this.covered || this.shellWindow.isDestroyed()) return false
+    const active = this.tabs.find((t) => t.id === this.activeId)
+    if (!active?.view || active.view.webContents.isDestroyed()) return false
+    return typeof active.view.getVisible === 'function' ? active.view.getVisible() : true
+  }
+
+  /** Active visible document WebContents, or null when on Home / splash-covered. */
+  getActiveDocumentWebContents(): WebContents | null {
+    if (!this.hasVisibleDocumentView()) return null
+    const active = this.tabs.find((t) => t.id === this.activeId)
+    return active?.view?.webContents ?? null
+  }
+
+  /** Active visible document kind (e.g. 'docs' | 'sheets' | 'slides'), or null on Home. */
+  getActiveDocumentKind(): TabKind | null {
+    if (!this.hasVisibleDocumentView()) return null
+    const active = this.tabs.find((t) => t.id === this.activeId)
+    return active?.kind ?? null
+  }
+
+  /** Current native bounds of the active visible document view, or null on Home. */
+  getActiveDocumentBounds(): Rectangle | null {
+    if (!this.hasVisibleDocumentView()) return null
+    const active = this.tabs.find((t) => t.id === this.activeId)
+    return active?.view?.getBounds?.() ?? null
   }
 
   private createSpareView(kind: SpareKind): WebContentsView {
@@ -338,6 +394,7 @@ export class TabManager {
    */
   setCovered(covered: boolean): void {
     if (this.covered === covered) return
+    this.sidebarTransitionGuard?.()
     this.covered = covered
     if (this.shellWindow.isDestroyed()) return
     for (const t of this.tabs) t.view?.setVisible(!covered && t.id === this.activeId)
@@ -351,7 +408,7 @@ export class TabManager {
     this.inputFocusLocked = locked
   }
 
-  private contentBounds(): Rectangle {
+  private contentBoundsForInset(sidebarInsetPx: number): Rectangle {
     const { width, height } = this.shellWindow.getContentBounds()
     if (this.htmlFullScreenId !== null && this.htmlFullScreenId === this.activeId) {
       return { x: 0, y: 0, width, height }
@@ -367,10 +424,34 @@ export class TabManager {
       windowWidth: width,
       windowHeight: height,
       uiScale: this.uiScale(),
-      sidebarInsetPx: this.leftInsetPx(),
+      sidebarInsetPx,
       topBannerPx: this.topBannerPx(),
       sidebarSide: this.sidebarSide(),
     })
+  }
+
+  private contentBounds(): Rectangle {
+    return this.contentBoundsForInset(this.leftInsetPx())
+  }
+
+  /** Apply an intermediate animated bounds frame during a native sidebar glide. */
+  applySidebarMotionFrame(insetPx: number, constantWidthPx?: number): void {
+    if (this.shellWindow.isDestroyed() || this.covered) return
+    const active = this.tabs.find((t) => t.id === this.activeId)
+    if (!active?.view || active.view.webContents.isDestroyed()) return
+    if (
+      (this.htmlFullScreenId !== null && this.htmlFullScreenId === active.id) ||
+      this.bleedWcIds.has(active.view.webContents.id)
+    ) {
+      return
+    }
+    const base = this.contentBoundsForInset(insetPx)
+    if (!isSettledRect(base)) return
+    const bounds =
+      typeof constantWidthPx === 'number' && constantWidthPx > 0
+        ? { ...base, width: constantWidthPx }
+        : base
+    active.view.setBounds(bounds)
   }
 
   /** Grow/restore a tab view over the tab strip on request (slides show fullscreen) */
@@ -413,7 +494,9 @@ export class TabManager {
     // after a Windows taskbar restore. Keep the last good layout instead.
     if (!isSettledRect(bounds)) return
     const active = this.tabs.find((t) => t.id === this.activeId)
-    if (active?.view) active.view.setBounds(bounds)
+    if (active?.view) {
+      active.view.setBounds(bounds)
+    }
   }
 
   /**
@@ -847,6 +930,7 @@ export class TabManager {
   activateTab(id: string): void {
     const target = this.tabs.find((t) => t.id === id)
     if (!target) return
+    this.sidebarTransitionGuard?.()
     if (target.dormant) this.reviveTab(target)
     const now = Date.now()
     const previous = this.tabs.find((t) => t.id === this.activeId)

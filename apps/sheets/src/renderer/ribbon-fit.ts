@@ -193,7 +193,21 @@ export function installRibbonFit(header: HTMLElement): () => void {
   const schedule = (): void => {
     if (!frame) frame = requestAnimationFrame(run)
   }
-  const resize = new ResizeObserver(schedule)
+  const onResize = (): void => {
+    // When the shell sidebar settles a constant-width glide, flush fitRibbon
+    // synchronously inside ResizeObserver so the ribbon snaps in 1 single frame
+    // instead of deferring 1-2 rAFs after commitLayout().
+    if (document.documentElement?.hasAttribute('data-mifolio-curtain-resize')) {
+      if (frame) {
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+      run()
+      return
+    }
+    schedule()
+  }
+  const resize = new ResizeObserver(onResize)
   resize.observe(header)
   const content = new MutationObserver(schedule)
   content.observe(header, { childList: true, subtree: true, characterData: true })
